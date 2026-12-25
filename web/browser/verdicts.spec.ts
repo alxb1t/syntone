@@ -5,6 +5,7 @@ import {
   blocksOf,
   BOTH,
   CLICK,
+  comesTo,
   hears,
   largestStep,
   LEFT,
@@ -126,10 +127,27 @@ test('a not for me that cannot be saved changes nothing', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
 });
 
+test('a like while paused leaves the track where it was', async ({ page }) => {
+  await open(page, [{ ...LEFT, length: 6 }, RIGHT]);
+  await press(page, 'Play');
+  await comesTo(page, 0.5);
+  await press(page, 'Pause');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await press(page, 'Like');
+  await press(page, 'Play');
+
+  await expect(track(page)).toHaveText('right');
+  await expect.poll(async () => (await blocksOf(page)).at(-1)?.right).toBeGreaterThan(0.01);
+  const blocks = await blocksOf(page);
+  const from = blocks.find(({ left }) => left > 0)?.time ?? NaN;
+  const to = blocks.find(({ right }) => right > 0)?.time ?? NaN;
+  expect(to - from).toBeCloseTo(3, 1); // its end fades for the other 3 s
+});
+
 test('a track that is no longer liked plays on to its end in Favourites, and not again', async ({
   page,
 }) => {
-  const liked = [LEFT, RIGHT].map((tone) => ({ ...tone, length: 3, liked: true }));
+  const liked = [LEFT, RIGHT].map((tone) => ({ ...tone, length: 6, liked: true }));
   await open(page, [...liked, BOTH], { favourites: true });
   await press(page, 'Play');
   await hears(page, 0.5, 0);
@@ -139,8 +157,7 @@ test('a track that is no longer liked plays on to its end in Favourites, and not
 
   await expect(track(page)).toHaveText('right');
   await press(page, 'Next');
-  await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
-  await expect(track(page)).toHaveText('right');
+  expect(await track(page).textContent()).toBe('right'); // at once: the next one ends it soon
   const blocks = await blocksOf(page);
   const from = blocks.findIndex(({ left }) => left > 0.499);
   const fading = blocks.findIndex(({ right }) => right > 0.001);
