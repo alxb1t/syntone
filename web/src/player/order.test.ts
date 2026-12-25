@@ -262,31 +262,34 @@ test('after the last track is removed none is current, until there are tracks ag
   expect(go(order, 1)).toEqual(['c']);
 });
 
-test('tracks that come while it plays join the round, and the next one stays, also one that plays again', () => {
+test('tracks that come while it plays join the round, and a next one that would play again gives way', () => {
+  const some = ['a', 'b', 'c'];
   for (const seed of SEEDS) {
-    for (let before = 1; before <= 5; before++) {
-      const order = orderOf(['a', 'b', 'c'], seed);
+    for (let before = 1; before <= 6; before++) {
+      const order = orderOf(some, seed);
       const played = go(order, before);
       const { current } = order;
       const next = order.next();
-      order.renew(TRACKS);
+      order.tracks = TRACKS;
       expect(order.current).toBe(current);
-      expect(order.next()).toBe(next);
+      const round = played.slice(-(before % 3 || 3));
+      if (round.length < 3) expect(order.next()).toBe(next);
+      else expect(some).not.toContain(order.next()?.id);
       // No round is over before the new ones have played.
-      const inRound = played.length % 3 || 3;
-      const isLast = inRound === 3;
-      const round = isLast ? [] : played.slice(-inRound);
       expect([...round, ...go(order, TRACKS.length - round.length)].sort()).toEqual(TRACKS);
     }
   }
 });
 
-test('a next one that is gone when the tracks are read again gives its turn to another', () => {
-  const order = orderOf(['a', 'b', 'c']);
-  order.forward();
-  const { current } = order;
-  const next = order.next()?.id;
-  order.renew(['a', 'b', 'c'].filter((id) => id !== next));
-  expect(order.next()?.id).not.toBe(next);
-  expect(order.current).toBe(current);
+test('after going back, tracks that come wait until it is forward again where it was', () => {
+  for (const seed of SEEDS) {
+    const order = orderOf(['a', 'b', 'c'], seed);
+    const played = go(order, 3);
+    order.next();
+    order.back();
+    order.back();
+    order.tracks = TRACKS;
+    expect(go(order, 2)).toEqual(played.slice(1));
+    expect(go(order, 2).sort()).toEqual(['d', 'e']);
+  }
 });

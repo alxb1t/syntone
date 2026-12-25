@@ -9,6 +9,7 @@ import {
   CLICK,
   comesTo,
   control,
+  fadeOf,
   give,
   hears,
   largestStep,
@@ -62,6 +63,51 @@ test('new tracks do not disturb the sound, nor the next track, and play in this 
   await press(page, 'Next');
   await expect(track(page)).toHaveText('both');
   await hears(page, 0.3, 0.3);
+});
+
+test('a track that comes while the only one plays is the next one, without a gap or a click', async ({
+  page,
+}) => {
+  const left = { ...LEFT, length: 14 };
+  await open(page, [left]);
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+
+  const right = page.waitForResponse(audioOf(RIGHT));
+  await come(page, [left, RIGHT, BOTH]);
+  await right;
+  await comesTo(page, 15);
+  const blocks = await blocksOf(page);
+  // At the first end of left, which was to play again.
+  expect(blocks.find(({ right }) => right > 0)?.time).toBeCloseTo(10, 0);
+  await expect(track(page)).toHaveText('right');
+  await hears(page, 0, 0.5);
+  expect(longestSilence(blocks)).toBeLessThan(0.01);
+  expect(largestStep(blocks)).toBeLessThan(CLICK);
+  expect(fadeOf(blocks)).toBeCloseTo(4, 0);
+
+  await press(page, 'Next');
+  await expect(track(page)).toHaveText('both');
+  await press(page, 'Next');
+  await expect(track(page)).toHaveText('left');
+});
+
+test('a next turn that sounds already stays when a track comes, however late the browser says so', async ({
+  page,
+}) => {
+  // The player's timers never call it: only the clock says that the next turn has begun.
+  await page.addInitScript(() => {
+    Object.defineProperty(ConstantSourceNode.prototype, 'onended', { set: () => undefined });
+  });
+  const left = { ...LEFT, length: 10 };
+  await open(page, [left]);
+  await press(page, 'Play');
+  await comesTo(page, 7); // the next turn has begun at 6, and the one after it begins at 12
+  await come(page, [left, RIGHT]);
+  await comesTo(page, 13);
+  const blocks = await blocksOf(page);
+  expect(blocks.find(({ right }) => right > 0)?.time).toBeCloseTo(12, 0);
+  expect(largestStep(blocks)).toBeLessThan(CLICK);
 });
 
 test('a track that comes for a selection without one is there, paused, and Play plays it', async ({

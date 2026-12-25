@@ -84,8 +84,6 @@ test('new tracks are there, and the track, the selection and the pulse of this p
   expect(ids(player)).toEqual(['c', 'b', 'a']);
   expect(library?.selection).toEqual(ALL);
   expect([current?.id, pulse, playing]).toEqual(['a', 'High', false]);
-  player.next();
-  expect(player.getState().track?.id).not.toBe('a');
 });
 
 test.each([
@@ -187,3 +185,24 @@ test('the current track stays when the other app has removed it, and counts no m
   player.previous();
   expect(player.getState().track?.id).toBe('a');
 });
+
+test.each([false, true])(
+  'the heart of a current track that the other app has removed shows what it saves, from %s',
+  async (before) => {
+    saved = { ...saved, tracks: [track('a', { liked: before })] };
+    const player = await loaded();
+    saved = { ...saved, tracks: [track('b')] };
+    void player.readAgain();
+    await answer('/api/player');
+    const liked = () => player.getState().track?.liked;
+
+    player.setLiked('a', !before);
+    expect(liked()).toBe(!before);
+    await answer('/api/tracks/a/liked');
+    player.setLiked('a', before);
+    expect(liked()).toBe(before);
+    await answer('/api/tracks/a/liked', 500);
+    expect(liked()).toBe(!before);
+    expect(ids(player)).toEqual(['b']);
+  },
+);

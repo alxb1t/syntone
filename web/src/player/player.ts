@@ -289,13 +289,15 @@ export class Player {
     for (const { id } of tracks) this.gone.delete(id);
     this.change({ library });
     this.go(() => {
-      this.order.renew(chosen(library).map(({ id }) => id));
+      this.orderFrom(library);
       if (!this.order.current) this.order.forward(); // nothing matched until now
     });
   }
 
   private showLiked(id: string, liked: boolean) {
     if (!this.state.library) return;
+    const gone = this.gone.get(id);
+    if (gone) this.gone.set(id, { ...gone, liked });
     const tracks = this.state.library.tracks.map((track) =>
       track.id === id ? { ...track, liked } : track,
     );
