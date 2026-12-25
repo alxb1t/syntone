@@ -1,7 +1,8 @@
 """The library's one SQLite file: made, upgraded in order, or refused and left as it is."""
 
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Generator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
 # The schema version is the number of these that ran. A change to the tables is a new entry at the
@@ -11,7 +12,78 @@ UPGRADES: tuple[str, ...] = (
     CREATE TABLE meta (schema_version INTEGER NOT NULL) STRICT;
     INSERT INTO meta VALUES (1);
     """,
+    # What each table and column means, and who writes it: docs/library.md.
+    # The checks guard what both apps write, and an id, which is also the name of a file.
+    """
+    CREATE TABLE categories (
+        name TEXT NOT NULL PRIMARY KEY,
+        hue INTEGER NOT NULL,
+        position INTEGER NOT NULL UNIQUE
+    ) STRICT;
+    INSERT INTO categories
+        VALUES ('Electronic', 200, 1), ('Classical', 25, 2), ('Cinematic', 285, 3);
+
+    CREATE TABLE moods (
+        name TEXT NOT NULL PRIMARY KEY,
+        position INTEGER NOT NULL UNIQUE
+    ) STRICT;
+    INSERT INTO moods VALUES ('Calm', 1), ('Steady', 2), ('Driving', 3);
+
+    CREATE TABLE tracks (
+        id TEXT NOT NULL PRIMARY KEY CHECK (
+            id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-?*'
+            AND id NOT GLOB '*[^a-z0-9-]*'
+        ),
+        name TEXT NOT NULL UNIQUE,
+        category TEXT NOT NULL REFERENCES categories (name),
+        mood TEXT NOT NULL REFERENCES moods (name),
+        preset TEXT,
+        prompt TEXT NOT NULL,
+        seed INTEGER NOT NULL,
+        model TEXT NOT NULL,
+        asked_tempo REAL NOT NULL,
+        asked_length REAL NOT NULL,
+        made_at TEXT NOT NULL CHECK (made_at IS strftime('%Y-%m-%dT%H:%M:%SZ', made_at)),
+        length REAL,
+        sample_rate INTEGER,
+        loudness REAL,
+        tempo REAL,
+        first_beat REAL,
+        beats TEXT,
+        beat_fit REAL,
+        CHECK ((length IS NULL) = (sample_rate IS NULL) AND (length IS NULL) = (beats IS NULL))
+    ) STRICT;
+
+    CREATE TABLE verdicts (
+        track TEXT NOT NULL PRIMARY KEY REFERENCES tracks (id) ON DELETE CASCADE,
+        liked INTEGER NOT NULL DEFAULT 0 CHECK (liked IN (0, 1)),
+        not_for_me_at TEXT CHECK (not_for_me_at IS strftime('%Y-%m-%dT%H:%M:%SZ', not_for_me_at)),
+        heard INTEGER NOT NULL DEFAULT 0 CHECK (heard IN (0, 1)),
+        own_name TEXT CHECK (trim(own_name) <> '')
+    ) STRICT;
+
+    CREATE TABLE presets (
+        name TEXT NOT NULL PRIMARY KEY,
+        prompt TEXT NOT NULL,
+        category TEXT NOT NULL REFERENCES categories (name),
+        mood TEXT NOT NULL REFERENCES moods (name),
+        tempo REAL NOT NULL,
+        length REAL NOT NULL
+    ) STRICT;
+
+    CREATE TABLE player (
+        id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+        favourites INTEGER NOT NULL DEFAULT 0 CHECK (favourites IN (0, 1)),
+        category TEXT REFERENCES categories (name),
+        mood TEXT REFERENCES moods (name),
+        pulse TEXT NOT NULL DEFAULT 'Medium' CHECK (pulse IN ('Off', 'Low', 'Medium', 'High')),
+        CHECK (NOT favourites OR (category IS NULL AND mood IS NULL))
+    ) STRICT;
+    INSERT INTO player (id) VALUES (1);
+    """,
 )
+
+PATIENCE = 5.0  # seconds that a write waits for the one of the other app
 
 
 class DatabaseRefused(Exception):
@@ -23,29 +95,41 @@ def open_database(path: Path, upgrades: Sequence[str] = UPGRADES) -> sqlite3.Con
 
     Raises DatabaseRefused for a newer database, and for a file of something else.
     """
-    database = sqlite3.connect(path, autocommit=True)
+    database = sqlite3.connect(path, timeout=PATIENCE, autocommit=True)
     try:
         if _version(database, path, len(upgrades)) < len(upgrades):
             _upgrade(database, path, upgrades)
+        # Two apps use the file at once: with the write-ahead log, reading and writing never wait
+        # for each other. The file keeps this one; foreign keys are a matter of each connection, and
+        # come after the upgrades, so that these can rebuild a table that others refer to.
+        database.execute("PRAGMA journal_mode = WAL")
+        database.execute("PRAGMA foreign_keys = ON")
     except BaseException:
         database.close()
         raise
     return database
 
 
-def _upgrade(database: sqlite3.Connection, path: Path, upgrades: Sequence[str]) -> None:
-    """Run the upgrades that are missing, all of them or none."""
+@contextmanager
+def writing(database: sqlite3.Connection) -> Generator[None]:
+    """All that is written inside is written, or nothing. No other process writes meanwhile."""
     database.execute("BEGIN IMMEDIATE")
     try:
-        # Read again now that no other process can write: one may have upgraded it just before.
-        for upgrade in upgrades[_version(database, path, len(upgrades)) :]:
-            database.executescript(upgrade)
-        database.execute("UPDATE meta SET schema_version = ?", (len(upgrades),))
+        yield
     except BaseException:
         if database.in_transaction:  # SQLite ends it by itself on some errors, like a full disk
             database.execute("ROLLBACK")
         raise
     database.execute("COMMIT")
+
+
+def _upgrade(database: sqlite3.Connection, path: Path, upgrades: Sequence[str]) -> None:
+    """Run the upgrades that are missing, all of them or none."""
+    with writing(database):
+        # Read again now that no other process can write: one may have upgraded it just before.
+        for upgrade in upgrades[_version(database, path, len(upgrades)) :]:
+            database.executescript(upgrade)
+        database.execute("UPDATE meta SET schema_version = ?", (len(upgrades),))
 
 
 def _version(database: sqlite3.Connection, path: Path, newest: int) -> int:

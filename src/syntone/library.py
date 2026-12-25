@@ -1,12 +1,280 @@
-"""The music folder: the tracks in `library/`, and beside them the database of all that is known."""
+"""The music folder: the tracks in `library/`, and beside them the database of all that is known.
 
+docs/library.md says what each table and column means, for whoever reads it without this code.
+"""
+
+import json
 import sqlite3
+from dataclasses import astuple, dataclass, fields
+from datetime import UTC, datetime
+from enum import StrEnum
 from pathlib import Path
+from typing import Any, Self
 
-from syntone.database import open_database
+from syntone.database import open_database, writing
+from syntone.names import name_for
 
 
-def open_library(folder: Path) -> sqlite3.Connection:
-    """The database of the music folder. The folder, `library/` and the database are made if new."""
+@dataclass(frozen=True)
+class Category:
+    name: str
+    hue: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewTrack:
+    """What is known of a track once it is made: what was asked for, and by what it was made."""
+
+    id: str
+    category: str
+    mood: str
+    preset: str | None
+    prompt: str
+    seed: int
+    model: str
+    asked_tempo: float  # beats a minute
+    asked_length: float  # seconds
+    made_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class Measurement:
+    """What was measured in the audio. Times are in seconds from its start."""
+
+    length: float
+    sample_rate: int
+    loudness: float | None  # LUFS; None for silence
+    tempo: float | None  # beats a minute; None when no beat was found
+    first_beat: float | None  # of the straight grid at `tempo`; it may lie just before the start
+    beats: tuple[float, ...]
+    beat_fit: float | None  # how far the beats lie from that grid, in milliseconds (RMS)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Track(NewTrack):
+    given_name: str
+    own_name: str | None
+    liked: bool
+    not_for_me_at: datetime | None  # None while the track is in the library
+    heard: bool  # judged at least once; until then the track is new
+    measured: Measurement | None
+
+    @property
+    def name(self) -> str:
+        """The name on screen."""
+        return self.own_name or self.given_name
+
+
+@dataclass(frozen=True)
+class Preset:
+    name: str
+    prompt: str
+    category: str
+    mood: str
+    tempo: float  # beats a minute
+    length: float  # seconds
+
+
+@dataclass(frozen=True)
+class Selection:
+    """Favourites, or one category or any with one mood or any. An empty one is Everything."""
+
+    favourites: bool = False
+    category: str | None = None
+    mood: str | None = None
+
+
+class Pulse(StrEnum):
+    OFF = "Off"
+    LOW = "Low"
+    MEDIUM = "Medium"
+    HIGH = "High"
+
+
+@dataclass(frozen=True)
+class Player:
+    selection: Selection
+    pulse: Pulse
+
+
+class NoSuchTrack(LookupError):
+    """The library has no track of this id."""
+
+
+def open_library(folder: Path) -> "Library":
+    """The library in the music folder. The folder, `library/` and the database are made if new."""
     (folder / "library").mkdir(parents=True, exist_ok=True)
-    return open_database(folder / "syntone.db")
+    return Library(folder, open_database(folder / "syntone.db"))
+
+
+class Library:
+    """One connection to the library. Each write is whole and short, and is there once it returns.
+
+    What does not fit the tables, such as an unknown category, raises sqlite3.IntegrityError.
+    """
+
+    def __init__(self, folder: Path, database: sqlite3.Connection) -> None:
+        self._folder = folder
+        self._database = database
+        self._database.row_factory = sqlite3.Row
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self._database.close()
+
+    def categories(self) -> list[Category]:
+        rows = self._database.execute("SELECT name, hue FROM categories ORDER BY position")
+        return [Category(*row) for row in rows]
+
+    def moods(self) -> list[str]:
+        """From calm to driving."""
+        return [
+            name for (name,) in self._database.execute("SELECT name FROM moods ORDER BY position")
+        ]
+
+    def tracks(self) -> list[Track]:
+        """Every track, also the ones that are not for me; the newest first."""
+        rows = self._database.execute(f"{_TRACKS} ORDER BY made_at DESC, id DESC")
+        return [_track(row) for row in rows]
+
+    def track(self, id: str) -> Track:
+        row = self._database.execute(f"{_TRACKS} WHERE id = ?", (id,)).fetchone()
+        if row is None:
+            raise NoSuchTrack(id)
+        return _track(row)
+
+    def audio(self, id: str) -> Path:
+        """Where the audio of a track is, or has to be put."""
+        return self._folder / "library" / f"{id}.flac"
+
+    def add(self, new: NewTrack, measured: Measurement | None = None) -> Track:
+        """Add a track. It gets a two-word name that no other track was given or has as its own."""
+        row = {field.name: getattr(new, field.name) for field in fields(NewTrack)}
+        row |= {"made_at": _written(new.made_at)} | _measured_columns(measured)
+        with writing(self._database):
+            taken = self._database.execute(
+                "SELECT name FROM tracks UNION SELECT own_name FROM verdicts"
+            )
+            row["name"] = name_for(new.seed, [name for (name,) in taken])
+            self._database.execute(
+                f"INSERT INTO tracks ({', '.join(row)}) VALUES ({', '.join(f':{c}' for c in row)})",
+                row,
+            )
+        return self.track(new.id)
+
+    def set_measured(self, id: str, measured: Measurement) -> None:
+        columns = _measured_columns(measured)
+        done = self._database.execute(
+            f"UPDATE tracks SET {', '.join(f'{c} = :{c}' for c in columns)} WHERE id = :id",
+            columns | {"id": id},
+        )
+        if not done.rowcount:
+            raise NoSuchTrack(id)
+
+    def set_liked(self, id: str, liked: bool) -> None:
+        self._judge(id, {"liked": True, "heard": True} if liked else {"liked": False})
+
+    def set_not_for_me(self, id: str, at: datetime | None) -> None:
+        """Mark the track as not for me since `at`, or with None bring it back. No file moves."""
+        self._judge(
+            id,
+            {"not_for_me_at": _written(at), "heard": True} if at else {"not_for_me_at": None},
+        )
+
+    def set_heard(self, id: str, heard: bool) -> None:
+        """Keep a track without a like, or make it new again. A like and a not for me do the first
+        by themselves."""
+        self._judge(id, {"heard": heard})
+
+    def set_own_name(self, id: str, name: str | None) -> None:
+        """Rename the track, or with None go back to the name it was given."""
+        self._judge(id, {"own_name": name})
+
+    def _judge(self, id: str, verdict: dict[str, object]) -> None:
+        """Write these columns of the track's verdicts, and leave the others as they are."""
+        changes = ", ".join(f"{column} = excluded.{column}" for column in verdict)
+        done = self._database.execute(
+            f"INSERT INTO verdicts (track, {', '.join(verdict)}) "
+            f"SELECT id, {', '.join(f':{c}' for c in verdict)} FROM tracks WHERE id = :track "
+            f"ON CONFLICT (track) DO UPDATE SET {changes}",
+            verdict | {"track": id},
+        )
+        if not done.rowcount:
+            raise NoSuchTrack(id)
+
+    def presets(self) -> list[Preset]:
+        rows = self._database.execute(
+            "SELECT name, prompt, category, mood, tempo, length FROM presets ORDER BY rowid"
+        )
+        return [Preset(*row) for row in rows]
+
+    def save_preset(self, preset: Preset) -> None:
+        """Save it under its name, in place of the one that had this name."""
+        self._database.execute(
+            "INSERT INTO presets (name, prompt, category, mood, tempo, length) "
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET prompt = excluded.prompt, "
+            "category = excluded.category, mood = excluded.mood, tempo = excluded.tempo, "
+            "length = excluded.length",
+            astuple(preset),
+        )
+
+    def player(self) -> Player:
+        """The last selection and pulse strength, of either app."""
+        favourites, category, mood, pulse = self._database.execute(
+            "SELECT favourites, category, mood, pulse FROM player"
+        ).fetchone()
+        return Player(Selection(bool(favourites), category, mood), Pulse(pulse))
+
+    def set_selection(self, selection: Selection) -> None:
+        self._database.execute(
+            "UPDATE player SET favourites = ?, category = ?, mood = ?", astuple(selection)
+        )
+
+    def set_pulse(self, pulse: Pulse) -> None:
+        self._database.execute("UPDATE player SET pulse = ?", (pulse,))
+
+
+# A track without a row in `verdicts` has had none.
+_TRACKS = """
+    SELECT tracks.*, own_name, not_for_me_at,
+        coalesce(liked, 0) AS liked, coalesce(heard, 0) AS heard
+    FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
+"""
+
+
+def _track(row: sqlite3.Row) -> Track:
+    asked: dict[str, Any] = {field.name: row[field.name] for field in fields(NewTrack)}
+    asked["made_at"] = datetime.fromisoformat(row["made_at"])
+    measured = None
+    if row["length"] is not None:
+        facts: dict[str, Any] = {field.name: row[field.name] for field in fields(Measurement)}
+        facts["beats"] = tuple(json.loads(row["beats"]))
+        measured = Measurement(**facts)
+    return Track(
+        **asked,
+        given_name=row["name"],
+        own_name=row["own_name"],
+        liked=bool(row["liked"]),
+        not_for_me_at=row["not_for_me_at"] and datetime.fromisoformat(row["not_for_me_at"]),
+        heard=bool(row["heard"]),
+        measured=measured,
+    )
+
+
+def _measured_columns(measured: Measurement | None) -> dict[str, object]:
+    if measured is None:
+        return {}
+    facts = {field.name: getattr(measured, field.name) for field in fields(Measurement)}
+    return facts | {"beats": json.dumps(measured.beats)}
+
+
+def _written(time: datetime) -> str:
+    """The one form of a time in the database: UTC, to the second."""
+    if time.tzinfo is None:
+        raise ValueError(f"{time} has no time zone")
+    return time.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
