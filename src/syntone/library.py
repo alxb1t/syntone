@@ -111,6 +111,10 @@ class Library:
     """One connection to the library. Each write is whole and short, and is there once it returns.
 
     What does not fit the tables, such as an unknown category, raises sqlite3.IntegrityError.
+
+    It may go from one thread to another, but serves one at a time: each request of the server opens
+    its own, and closes it. Opening is quick. Two threads that share one would write into each
+    other's transactions, and nothing stops them.
     """
 
     def __init__(self, folder: Path, database: sqlite3.Connection) -> None:

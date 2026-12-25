@@ -94,9 +94,10 @@ class DatabaseRefused(Exception):
 def open_database(path: Path, upgrades: Sequence[str] = UPGRADES) -> sqlite3.Connection:
     """The database at `path`, at the newest version: made when there is none, upgraded when old.
 
+    The connection may go from one thread to another, but serves one at a time.
     Raises DatabaseRefused for a newer database, and for a file of something else.
     """
-    database = sqlite3.connect(path, timeout=PATIENCE, autocommit=True)
+    database = sqlite3.connect(path, timeout=PATIENCE, autocommit=True, check_same_thread=False)
     try:
         if _version(database, path, len(upgrades)) < len(upgrades):
             _upgrade(database, path, upgrades)

@@ -3,12 +3,15 @@
 import sqlite3
 import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 
+from syntone.database import open_database
 from syntone.library import (
     Category,
     Library,
@@ -312,7 +315,30 @@ def test_the_pulse_strength_is_kept(library: Library, pulse: Pulse) -> None:
     assert library.player() == Player(Selection(mood="Calm"), pulse)
 
 
-# Two apps on one file
+def test_nothing_is_left_of_what_was_said_of_a_track_that_is_deleted(
+    library: Library, tmp_path: Path
+) -> None:
+    library.add(LANTERN)
+    library.set_liked(LANTERN.id, True)
+
+    with closing(open_database(tmp_path / "syntone.db")) as database:
+        database.execute("DELETE FROM tracks")
+
+        assert database.execute("SELECT count(*) FROM verdicts").fetchone() == (0,)
+
+
+# Two apps on one file, and the threads of one of them
+
+
+def test_a_library_can_be_opened_on_one_thread_and_used_and_closed_on_others(
+    tmp_path: Path,
+) -> None:
+    """As FastAPI does with one that a dependency opens for a request."""
+    with ThreadPoolExecutor(1) as one, ThreadPoolExecutor(1) as other:
+        library = one.submit(open_library, tmp_path).result()
+        other.submit(library.add, LANTERN).result()
+        assert [track.id for track in one.submit(library.tracks).result()] == [LANTERN.id]
+        other.submit(library.close).result()
 
 
 def test_one_app_writes_while_the_other_is_reading(library: Library, tmp_path: Path) -> None:
