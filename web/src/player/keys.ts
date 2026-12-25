@@ -11,6 +11,15 @@ const PRESSED_BY_SPACE = 'button, summary, input:not([type="range"])';
 /** The arrows move these. */
 const MOVED_BY_ARROWS = 'input';
 
+/** With one of these a key is the browser's or the system's. */
+export const hasModifier = ({
+  ctrlKey,
+  metaKey,
+  altKey,
+  shiftKey,
+}: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>) =>
+  ctrlKey || metaKey || altKey || shiftKey;
+
 /** The keys of the player, on every place that calls this: spec.md, sections 5.6 and 6.5. */
 export function useKeys() {
   const { player } = usePlayer();
@@ -45,8 +54,7 @@ function actionOf(
   player: Player,
   isReached: boolean,
 ): (() => void) | undefined {
-  if (event.defaultPrevented) return undefined;
-  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return undefined;
+  if (event.defaultPrevented || hasModifier(event)) return undefined;
   const isOn = (selector: string) =>
     event.target instanceof Element && event.target.matches(selector);
   if (isOn(TYPED_IN)) return undefined;

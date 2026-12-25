@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
+import type { Library } from '../src/player/library';
 import type { Selection } from '../src/player/selection';
 
 /**
@@ -53,6 +54,15 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
 }
 
 export const audioOf = ({ name }: Tone) => `/api/tracks/${name}/audio`;
+
+/** Gives the app its own library, but for these parts of it. */
+export async function alter(page: Page, changes: Partial<Library>) {
+  await page.route('/api/player', async (route) => {
+    const response = await route.fetch();
+    const library = (await response.json()) as Library;
+    await route.fulfill({ response, json: { ...library, ...changes } });
+  });
+}
 
 /** The chance in the page: it always takes the first track of those left, in the order they were given. */
 export async function noChance(page: Page) {
@@ -185,6 +195,13 @@ export function longestSilence(blocks: Block[]) {
   return Math.max(...heard.map(({ time }, i) => time - (heard[i - 1]?.time ?? time)));
 }
 
+/** How long the left one is still heard once the right one is, in seconds. */
+export function fadeOf(blocks: Block[]) {
+  const from = blocks.find(({ right }) => right > 0)?.time ?? NaN;
+  const to = blocks.findLast(({ left }) => left > 0.001)?.time ?? NaN;
+  return to - from;
+}
+
 export const largestStep = (blocks: Block[]) => Math.max(...blocks.map(({ step }) => step));
 
 /**
@@ -260,6 +277,11 @@ export const press = (page: Page, name: string) =>
 /** Its name on Listen. */
 export const track = (page: Page) => page.getByRole('heading', { level: 1 });
 
+/** The selection control on Listen. */
+export const control = (page: Page) => page.locator('button[aria-expanded]');
+/** The player under Library and Make. */
+export const bar = (page: Page) => page.getByRole('contentinfo', { name: 'Player' });
+
 /** Listen, with these tracks in this order. */
 export async function open(page: Page, tones: Tone[], selection?: Partial<Selection>) {
   await noChance(page);
@@ -269,12 +291,18 @@ export async function open(page: Page, tones: Tone[], selection?: Partial<Select
   await expect(track(page)).toHaveText(tones[0]?.name ?? '');
 }
 
-/** Holds the audio of a track back, once it was asked for, until it is let go. */
-export async function hold(page: Page, tone: Tone) {
+/** What waits for `free` waits until it is let go. */
+export function gate() {
   let letGo = () => {}; // eslint-disable-line @typescript-eslint/no-empty-function
   const free = new Promise<void>((resolve) => {
     letGo = resolve;
   });
+  return { free, letGo };
+}
+
+/** Holds the audio of a track back, once it was asked for, until it is let go. */
+export async function hold(page: Page, tone: Tone) {
+  const { free, letGo } = gate();
   await page.route(audioOf(tone), async (route) => {
     await free;
     await route.fallback().catch(() => undefined); // the app may have called it off

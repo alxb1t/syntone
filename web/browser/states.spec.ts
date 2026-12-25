@@ -6,9 +6,11 @@ import { useTestFonts } from './fonts';
 import { openFrame } from './frames';
 import { settle } from './motion';
 import {
+  bar,
   blocksOf,
   BOTH,
   CLICK,
+  control,
   give,
   hears,
   largestStep,
@@ -23,8 +25,6 @@ import {
   track,
 } from './music';
 
-const control = (page: Page) => page.locator('button[aria-expanded]');
-const bar = (page: Page) => page.getByRole('contentinfo', { name: 'Player' });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 /** The library of frame 04, as far as it is seen there. */

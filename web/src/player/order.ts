@@ -45,10 +45,10 @@ export class Order {
     return this.turnAt(this.ahead, cannot);
   }
 
-  /** False when there is none to go to: then none is current. */
-  forward(): boolean {
+  /** When there is none to go to, none is current. */
+  forward() {
     this.at = this.ahead;
-    return this.fillPlace(NONE);
+    this.fillPlace(NONE);
   }
 
   /** False when there is none to go to. */
@@ -60,9 +60,9 @@ export class Order {
   }
 
   /** The current one is among those that cannot be played: on to another, the way it was going. */
-  passOver(cannot: ReadonlySet<string>): boolean {
+  passOver(cannot: ReadonlySet<string>) {
     this.turns.splice(this.at, 1);
-    return (this.goingBack && this.back()) || this.fillPlace(cannot);
+    if (!this.goingBack || !this.back()) this.fillPlace(cannot);
   }
 
   /** The track is never played again, and going back passes it by. If it is the current one, the next one is now. */
@@ -80,9 +80,9 @@ export class Order {
   }
 
   /** The current turn is the one that has its place now. If there is none yet, it is chosen. */
-  private fillPlace(cannot: ReadonlySet<string>): boolean {
+  private fillPlace(cannot: ReadonlySet<string>) {
     this.goingBack = false;
-    return this.turnAt(this.at, cannot) !== undefined;
+    this.turnAt(this.at, cannot);
   }
 
   /** The turn at this place, chosen now when it is the first one that is not known. */

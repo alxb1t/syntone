@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { playOffline, rendered } from './music';
+import { alter, playOffline, rendered } from './music';
 
 test.use({ music: 'sample' });
 
@@ -15,14 +15,7 @@ type Track = (typeof TRACKS)[number];
 
 /** Opens Listen on the selection that the track is alone in, with this strength of the pulse. */
 async function openOn(page: Page, { category, mood }: Track, strength: string) {
-  await page.route('/api/player', async (route) => {
-    const response = await route.fetch();
-    const library = (await response.json()) as object;
-    await route.fulfill({
-      response,
-      json: { ...library, selection: { favourites: false, category, mood } },
-    });
-  });
+  await alter(page, { selection: { favourites: false, category, mood } });
   await page.goto('/listen');
   await page.getByRole('button', { name: strength }).click();
 }

@@ -42,9 +42,10 @@ class Modulator extends AudioWorkletProcessor {
 
   /** Called for each 128 samples. Once it gives false, the browser lets go of the processor. */
   process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
+    const length = output?.[0]?.length ?? 0;
     // The next track waits here for minutes, and nothing of it is to be heard yet.
-    if ((currentFrame + (output?.[0]?.length ?? 0)) / sampleRate <= this.start) return !this.over;
-    for (let i = 0; i < (output?.[0]?.length ?? 0); i++) {
+    if ((currentFrame + length) / sampleRate <= this.start) return !this.over;
+    for (let i = 0; i < length; i++) {
       const time = (currentFrame + i) / sampleRate - this.start;
       const gain = gainAt(this.beats, time, this.depth.next());
       // Before the track starts and after it ends, the input has no channel.

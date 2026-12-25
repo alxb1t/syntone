@@ -61,7 +61,7 @@ test('one track alone comes again and again, each time in its own turn', () => {
 
 test('without a track there is no turn', () => {
   const order = orderOf([]);
-  expect(order.forward()).toBe(false);
+  order.forward();
   expect(order.current).toBeUndefined();
 });
 
@@ -108,7 +108,7 @@ test('a current one that cannot be played is passed over the way it was going', 
   const [first, second, third] = go(order, 3);
 
   order.back();
-  expect(order.passOver(new Set([second ?? '']))).toBe(true);
+  order.passOver(new Set([second ?? '']));
   expect(order.current?.id).toBe(first);
   // The first one neither: back there is none left, so it is forward.
   order.passOver(new Set([first ?? '', second ?? '']));
@@ -126,11 +126,13 @@ test('when none can be played, none is current', () => {
   const order = orderOf(['a', 'b']);
   order.forward();
   const cannot = new Set([order.current?.id ?? '']);
-  expect(order.passOver(cannot)).toBe(true);
+  order.passOver(cannot);
+  expect(order.current).toBeDefined();
   cannot.add(order.current?.id ?? '');
-  expect(order.passOver(cannot)).toBe(false);
+  order.passOver(cannot);
   expect(order.current).toBeUndefined();
-  expect(order.forward()).toBe(true); // another try
+  order.forward(); // another try
+  expect(order.current).toBeDefined();
 });
 
 test('a next one that is no longer among the tracks gives its turn to another', () => {
@@ -146,7 +148,7 @@ test('a next one that is no longer among the tracks gives its turn to another', 
   order.tracks = [];
   expect(order.next()).toBeUndefined();
   expect(order.current).toBe(current);
-  expect(order.forward()).toBe(false);
+  order.forward();
   expect(order.current).toBeUndefined();
   order.back();
   expect(order.current).toBe(current);
@@ -205,7 +207,8 @@ test('after the last track is removed none is current, until there are tracks ag
   expect(order.current?.id).toBe(second);
   order.remove(second ?? '');
   expect(order.current).toBeUndefined();
-  expect(order.forward()).toBe(false);
+  order.forward();
+  expect(order.current).toBeUndefined();
 
   order.tracks = ['c'];
   expect(go(order, 1)).toEqual(['c']);

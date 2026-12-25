@@ -104,7 +104,7 @@ export class Player {
   readonly load = async () => {
     const saved = await fetchLibrary();
     const library = { ...saved, selection: thatExists(saved.selection, saved) };
-    this.order.tracks = chosen(library).map(({ id }) => id);
+    this.orderFrom(library);
     if (!this.order.current) this.order.forward();
     this.change({ library, pulse: library.pulse });
     this.show();
@@ -145,7 +145,7 @@ export class Player {
     const library = { ...this.state.library, selection };
     this.go(() => {
       this.change({ library });
-      this.order.tracks = chosen(library).map(({ id }) => id);
+      this.orderFrom(library);
       const isAlone = this.order.tracks.every((id) => id === this.order.current?.id);
       if (!isAlone) this.order.forward();
     });
@@ -209,14 +209,20 @@ export class Player {
   };
 
   private showLiked(id: string, liked: boolean) {
-    const { library } = this.state;
-    if (!library) return;
-    const tracks = library.tracks.map((track) => (track.id === id ? { ...track, liked } : track));
-    this.change({ library: { ...library, tracks } });
+    if (!this.state.library) return;
+    const tracks = this.state.library.tracks.map((track) =>
+      track.id === id ? { ...track, liked } : track,
+    );
+    const library = { ...this.state.library, tracks };
+    this.change({ library });
     this.go(() => {
-      // Under Favourites that is one more, or one less.
-      this.order.tracks = chosen({ ...library, tracks }).map(({ id }) => id);
+      this.orderFrom(library); // under Favourites that is one more, or one less
     });
+  }
+
+  /** The order chooses from the tracks of the selection. */
+  private orderFrom(library: Library) {
+    this.order.tracks = chosen(library).map(({ id }) => id);
   }
 
   /** Changes the order because of a press, and the sound with it. */

@@ -7,6 +7,7 @@ import {
   BOTH,
   CLICK,
   comesTo,
+  fadeOf,
   give,
   hears,
   hold,
@@ -113,10 +114,8 @@ test('Next and Previous fade to the other track in a second', async ({ page }) =
   await expect(track(page)).toHaveText('right');
   await hears(page, 0, 0.5);
   const blocks = await blocksOf(page);
-  const from = blocks.find(({ right }) => right > 0)?.time ?? NaN;
-  const to = blocks.findLast(({ left }) => left > 0.001)?.time ?? NaN;
-  expect(to - from).toBeGreaterThan(0.95);
-  expect(to - from).toBeLessThan(1.05);
+  expect(fadeOf(blocks)).toBeGreaterThan(0.95);
+  expect(fadeOf(blocks)).toBeLessThan(1.05);
 
   await press(page, 'Next');
   await hears(page, 0.3, 0.3);

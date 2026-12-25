@@ -3,6 +3,7 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import { HeartIcon, SelectionControl } from '../parts';
 import { classes } from '../parts/classes';
 import { Control } from '../parts/Control';
+import { hasModifier } from '../player/keys';
 import type { Library } from '../player/library';
 import { usePlayer } from '../player/PlayerProvider';
 import { countOf, isSame, labelOf, type Selection } from '../player/selection';
@@ -86,9 +87,8 @@ function Panel({ library, onChoose }: PanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const { selection, categories, moods } = library;
   const grid = gridOf(library);
-  const [start] = useState(() => startOf(grid, selection)?.selection);
   /** The one cell that Tab leads to. The arrows lead to the others. */
-  const [at, setAt] = useState(start);
+  const [at, setAt] = useState(() => startOf(grid, selection)?.selection);
   const isAt = (cell: Cell) => at !== undefined && isSame(cell.selection, at);
 
   /** The buttons stand in the order of the cells. */
@@ -99,14 +99,12 @@ function Panel({ library, onChoose }: PanelProps) {
   useLayoutEffect(() => {
     // With many categories in a low window its end would be out of sight.
     panel.current?.scrollIntoView({ block: 'nearest' });
-    focusOn(start);
+    focusOn(at);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   }, []);
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (!isArrow(event.key) || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
-      return;
-    }
+    if (!isArrow(event.key) || hasModifier(event)) return;
     event.preventDefault(); // so that the page does not scroll, and the player does not skip
     const from = grid.flat().find(isAt);
     if (!from) return;
@@ -165,13 +163,9 @@ function Panel({ library, onChoose }: PanelProps) {
               {category}
             </span>,
             ...cells.map((cell) => {
-              const { mood } = cell.selection;
+              const name = `${category}, ${cell.selection.mood ?? 'any mood'}`;
               return (
-                <Control
-                  key={`${category}, ${mood ?? 'any mood'}`}
-                  {...button(cell, `${category}, ${mood ?? 'any mood'}`)}
-                  className={styles.cell}
-                >
+                <Control key={name} {...button(cell, name)} className={styles.cell}>
                   {cell.count}
                 </Control>
               );

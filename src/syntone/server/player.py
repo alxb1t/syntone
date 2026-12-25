@@ -7,10 +7,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 
-from syntone.library import Category, Library, NoSuchTrack, Pulse, Selection, Track, open_library
+from syntone.library import Category, Library, NoSuchTrack, Pulse, Selection, open_library
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,10 @@ def add_player(app: FastAPI, folder: Path) -> None:
     def opened() -> Iterator[Library]:
         with open_library(folder) as library:
             yield library
+
+    @app.exception_handler(NoSuchTrack)
+    def not_found(_: Request, __: Exception) -> JSONResponse:
+        return JSONResponse({"detail": "Not Found"}, 404)
 
     type Opened = Annotated[Library, Depends(opened)]
 
@@ -81,7 +85,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
 
     @routes.get("/tracks/{id}/audio", response_class=FileResponse)
     def audio(library: Opened, id: str) -> FileResponse:
-        file = library.audio(known(library, id).id)
+        file = library.audio(library.track(id).id)
         if not file.is_file():
             raise HTTPException(404)
         return FileResponse(file, media_type="audio/flac")
@@ -89,24 +93,17 @@ def add_player(app: FastAPI, folder: Path) -> None:
     @routes.get("/tracks/{id}/beats")
     def beats(library: Opened, id: str) -> tuple[float, ...]:
         """Apart from the list of the tracks: a track has hundreds of them."""
-        measured = known(library, id).measured
+        measured = library.track(id).measured
         if not measured:
             raise HTTPException(404)
         return measured.beats
 
     @routes.put("/tracks/{id}/liked", status_code=204)
     def like(library: Opened, id: str, liked: Annotated[bool, Body(strict=True)]) -> None:
-        library.set_liked(known(library, id).id, liked)
+        library.set_liked(id, liked)
 
     @routes.put("/tracks/{id}/not-for-me", status_code=204)
     def not_for_me(library: Opened, id: str) -> None:
-        library.set_not_for_me(known(library, id).id, datetime.now(UTC))
+        library.set_not_for_me(id, datetime.now(UTC))
 
     app.include_router(routes)
-
-
-def known(library: Library, id: str) -> Track:
-    try:
-        return library.track(id)
-    except NoSuchTrack:
-        raise HTTPException(404) from None

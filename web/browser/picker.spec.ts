@@ -9,6 +9,9 @@ import {
   BOTH,
   CLICK,
   comesTo,
+  control,
+  fadeOf,
+  gate,
   give,
   hears,
   largestStep,
@@ -23,7 +26,6 @@ import {
   track,
 } from './music';
 
-const control = (page: Page) => page.locator('button[aria-expanded]');
 const picker = (page: Page) => page.getByRole('dialog', { name: 'Selection' });
 const cell = (page: Page, name: string) => picker(page).getByRole('button', { name, exact: true });
 const saved = (page: Page) => page.waitForRequest('/api/player/selection');
@@ -57,10 +59,8 @@ test('two clicks change the selection: it fades to another track in a second, an
   });
   await hears(page, 0, 0.5);
   const blocks = await blocksOf(page);
-  const from = blocks.find(({ right }) => right > 0)?.time ?? NaN;
-  const to = blocks.findLast(({ left }) => left > 0.001)?.time ?? NaN;
-  expect(to - from).toBeGreaterThan(0.95);
-  expect(to - from).toBeLessThan(1.05);
+  expect(fadeOf(blocks)).toBeGreaterThan(0.95);
+  expect(fadeOf(blocks)).toBeLessThan(1.05);
   expect(largestStep(blocks)).toBeLessThan(CLICK);
 
   // The history is the one of the sitting, not of the selection.
@@ -149,10 +149,7 @@ test('of two quick choices the last one is saved last, however slow the first is
 }) => {
   await open(page, [LEFT, STEADY, CINEMATIC]);
   const moods: unknown[] = [];
-  let letGo = () => {}; // eslint-disable-line @typescript-eslint/no-empty-function
-  const free = new Promise<void>((resolve) => {
-    letGo = resolve;
-  });
+  const { free, letGo } = gate();
   await page.route('/api/player/selection', async (route) => {
     if (moods.length === 0) {
       moods.push('sent');

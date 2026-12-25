@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { blocksOf, give, levelOf, longestSilence, record, stateOf, swingOf } from './music';
+import { alter, blocksOf, give, levelOf, longestSilence, record, stateOf, swingOf } from './music';
 
 test.use({ music: 'sample' });
 
@@ -53,11 +53,7 @@ test('the pulse strength is there again after a reload', async ({ page }) => {
 });
 
 test('an empty library has nothing to play', async ({ page }) => {
-  await page.route('/api/player', async (route) => {
-    const response = await route.fetch();
-    const library = (await response.json()) as object;
-    await route.fulfill({ response, json: { ...library, tracks: [] } });
-  });
+  await alter(page, { tracks: [] });
   await page.goto('/listen');
 
   await expect(page.getByRole('button', { name: 'Play' })).toBeDisabled();

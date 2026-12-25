@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './app';
 import { coloursAt } from './frames';
 import { settle } from './motion';
-import { give, LEFT, noChance, open, RIGHT } from './music';
+import { control, give, LEFT, noChance, open, RIGHT } from './music';
 
 const TOP = ['Listen', 'Library', 'Make', 'GPU idle nothing rented'];
 const PULSE = ['Off', 'Low', 'Medium', 'High'];
@@ -107,7 +107,7 @@ test('when nothing matches, and in an empty library, Tab leads to what there is 
 
 test('the arrows lead to every cell of the picker, and each shows the focus', async ({ page }) => {
   await open(page, [{ ...LEFT, liked: true }, RIGHT], { mood: 'Calm' });
-  await page.locator('button[aria-expanded]').press('Enter');
+  await control(page).press('Enter');
   const seen: string[] = [];
   for (const key of ['', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowRight']) {
     if (key) await page.keyboard.press(key);

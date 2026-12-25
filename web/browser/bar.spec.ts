@@ -4,6 +4,7 @@ import { test } from './app';
 import { useTestFonts } from './fonts';
 import { differences, openFrame } from './frames';
 import {
+  bar,
   blocksOf,
   CLICK,
   give,
@@ -25,7 +26,6 @@ const LANTERN: Tone = {
   liked: true,
 };
 
-const bar = (page: Page) => page.getByRole('contentinfo', { name: 'Player' });
 const boxOf = async (page: Page) => {
   const box = await bar(page).boundingBox();
   if (!box) throw new Error('there is no bar');

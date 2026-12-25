@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { test } from './app';
+import { control } from './music';
 
 test.use({ music: 'a sample to change' });
 
@@ -8,7 +9,6 @@ test('the selection, the pulse strength, the volume and the clock are there agai
   page,
   server,
 }) => {
-  const control = page.locator('button[aria-expanded]');
   const pulse = page.getByRole('group', { name: 'Pulse' }).getByRole('button', { pressed: true });
   const volume = page.getByRole('slider', { name: 'Volume' });
   await page.goto('/listen');
@@ -23,7 +23,7 @@ test('the selection, the pulse strength, the volume and the clock are there agai
     [/^Cinematic, any mood/, 'Cinematic', 'Low'],
     [/^Any, Calm/, 'Calm', 'High'],
   ] as const) {
-    await control.click();
+    await control(page).click();
     const saved = Promise.all([
       page.waitForResponse('/api/player/selection'),
       page.waitForResponse('/api/player/pulse'),
@@ -31,12 +31,12 @@ test('the selection, the pulse strength, the volume and the clock are there agai
     await page.getByRole('dialog').getByRole('button', { name: cell }).click();
     await page.getByRole('button', { name: strength, exact: true }).click();
     await saved;
-    await expect(control).toHaveText(new RegExp(`^${label} \\d`));
-    const shown = (await control.textContent()) ?? '';
+    await expect(control(page)).toHaveText(new RegExp(`^${label} \\d`));
+    const shown = (await control(page).textContent()) ?? '';
 
     await server.restart();
     await page.reload();
-    await expect(control).toHaveText(shown);
+    await expect(control(page)).toHaveText(shown);
     await expect(pulse).toHaveText(strength);
     await expect(volume).toHaveValue('62');
     await expect(page.getByRole('timer')).toHaveText('1:24:07');
