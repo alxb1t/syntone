@@ -103,6 +103,17 @@ test('the next one is not one of those that cannot be played', () => {
   expect(order.next(cannot)).toBeUndefined();
 });
 
+test('one that could not be played as the next one is tried again only in the next round', () => {
+  for (const seed of SEEDS) {
+    const order = orderOf(TRACKS, seed);
+    order.forward();
+    const first = order.current?.id;
+    const cannot = order.next()?.id ?? '';
+    order.next(new Set([cannot]));
+    expect([first, ...go(order, 3), cannot].sort()).toEqual(TRACKS);
+  }
+});
+
 test('a current one that cannot be played is passed over the way it was going', () => {
   const order = orderOf(TRACKS);
   const [first, second, third] = go(order, 3);
@@ -166,6 +177,29 @@ test('a track that played is not played again until all others of its tracks hav
     // Back to all: the one that was not among these has not been forgotten.
     order.tracks = TRACKS;
     expect(go(order, 2)).not.toContain(before[1]);
+  }
+});
+
+test('also when the next one is always known before its turn, as in the player', () => {
+  const all = [...TRACKS, 'f', 'g', 'h', 'i', 'j'];
+  const some = ['a', 'b', 'c'];
+  for (const seed of SEEDS) {
+    for (let before = 1; before <= 8; before++) {
+      const order = orderOf(all, seed);
+      const played: string[] = [];
+      const play = () => {
+        order.forward();
+        played.push(order.current?.id ?? '');
+        order.next();
+      };
+      while (played.length < before) play();
+      order.tracks = some;
+      const left = some.filter((id) => !played.includes(id)).length;
+      for (let i = 0; i < Math.min(left, 1 + (seed % 3)); i++) play();
+      order.tracks = all;
+      while (played.length < all.length) play();
+      expect(played.sort(), `seed ${String(seed)}, ${String(before)} before`).toEqual(all);
+    }
   }
 });
 

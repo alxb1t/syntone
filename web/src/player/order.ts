@@ -15,8 +15,10 @@ export class Order {
   private turns: Turn[] = [];
   /** The place of the current turn. It is empty at the start, and when there is no track left. */
   private at = 0;
-  /** Those chosen since the last reshuffle, also from other tracks than there are now. */
+  /** Those that had a turn since the last reshuffle, also from other tracks than there are now. */
   private readonly round = new Set<string>();
+  /** The last turn that was chosen, while it is still ahead. It is no part of the round before it has come. */
+  private chosen: Turn | undefined;
   private goingBack = false;
 
   constructor(private readonly random: () => number = Math.random) {}
@@ -29,7 +31,12 @@ export class Order {
   /** The current turn and the history stay as they are. What is ahead stays only when it is among these. */
   set tracks(tracks: readonly string[]) {
     this.from = tracks;
-    this.turns = this.turns.filter(({ id }, i) => i <= this.at || tracks.includes(id));
+    // One that was chosen to play again, since all had played, has to wait when there are others now that have not.
+    const hasOthers = tracks.some((id) => !this.round.has(id));
+    const isEarly = (turn: Turn) => turn === this.chosen && hasOthers && this.round.has(turn.id);
+    this.turns = this.turns.filter(
+      (turn, i) => i <= this.at || (tracks.includes(turn.id) && !isEarly(turn)),
+    );
   }
 
   get current(): Turn | undefined {
@@ -82,7 +89,12 @@ export class Order {
   /** The current turn is the one that has its place now. If there is none yet, it is chosen. */
   private fillPlace(cannot: ReadonlySet<string>) {
     this.goingBack = false;
-    this.turnAt(this.at, cannot);
+    const turn = this.turnAt(this.at, cannot);
+    if (!turn || turn !== this.chosen) return;
+    this.chosen = undefined;
+    // It is chosen a second time only when all have played: here begins the next round.
+    if (this.round.has(turn.id)) for (const id of this.from) this.round.delete(id);
+    this.round.add(turn.id);
   }
 
   /** The turn at this place, chosen now when it is the first one that is not known. */
@@ -91,12 +103,13 @@ export class Order {
       const known = this.turns[place];
       if (!known) break;
       if (!cannot.has(known.id)) return known;
+      this.round.add(known.id); // not again before the others
       this.turns.splice(place, 1);
     }
     const id = this.choose(cannot);
     if (id === undefined) return undefined;
-    this.round.add(id);
     const turn = { id };
+    this.chosen = turn;
     this.turns.push(turn);
     return turn;
   }
@@ -106,11 +119,8 @@ export class Order {
     const able = this.from.filter((id) => !cannot.has(id));
     const others = able.filter((id) => id !== this.turns.at(-1)?.id);
     const from = others.length > 0 ? others : able;
-    let left = from.filter((id) => !this.round.has(id));
-    if (left.length === 0) {
-      for (const id of this.from) this.round.delete(id);
-      left = from;
-    }
-    return left[Math.floor(this.random() * left.length)];
+    const left = from.filter((id) => !this.round.has(id));
+    const those = left.length > 0 ? left : from;
+    return those[Math.floor(this.random() * those.length)];
   }
 }
