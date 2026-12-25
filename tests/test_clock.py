@@ -1,6 +1,7 @@
 """The clock that a session goes by: practice runs on one that is quicker than the real one."""
 
 import time
+from datetime import UTC, datetime, timedelta
 from threading import Event
 
 from syntone.clock import Clock
@@ -21,3 +22,21 @@ def test_a_wait_ends_when_what_it_waits_for_is_there() -> None:
     there.set()
 
     assert Clock().wait(3600, until=there)
+
+
+def test_something_can_be_called_at_a_moment_and_taken_back() -> None:
+    clock, called, taken_back = Clock(speed=1000), Event(), Event()
+    now = clock.now()
+
+    clock.at(now + 50, taken_back.set)()
+    clock.at(now + 50, called.set)
+
+    assert called.wait(5)
+    assert clock.now() >= now + 50
+    assert not taken_back.is_set()
+
+
+def test_a_time_of_day_was_so_many_quick_seconds_ago() -> None:
+    minute = datetime.now(UTC) - timedelta(minutes=1)
+
+    assert 600 <= Clock(speed=10).since(minute) < 700

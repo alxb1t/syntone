@@ -10,8 +10,8 @@ import pytest
 
 from clocks import JumpingClock
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
-from syntone.gpu import NotReleased, NotRented, Rental, Step
-from syntone.gpu.pretend import PRACTICE, PretendGpu, Takes
+from syntone.gpu import GpuFailed, NoStock, NotReleased, NotRented, Rental, Step
+from syntone.gpu.pretend import PRACTICE, SCENARIOS, PretendGpu, Scenario, Takes
 from syntone.synth import SAMPLE_RATE
 
 
@@ -95,3 +95,76 @@ class TestPretendGpu(GpuContract):
             assert starting.wait(5)
             gpu.release()
             assert isinstance(renting.exception(5), NotRented)
+
+
+class TestTheScenariosOfPractice:
+    """What the pretend GPU plays is chosen while it is there. It plays that in each session."""
+
+    def test_there_is_one_for_each_way_a_session_can_go(self) -> None:
+        assert [scenario.name for scenario in SCENARIOS] == [
+            "A normal run",
+            "No stock, then a GPU",
+            "No stock, given up",
+            "A track fails",
+            "Stop now",
+            "The spend limit",
+            "Quit mid-batch",
+            "A release fails once",
+        ]
+        assert all(scenario.says for scenario in SCENARIOS)
+
+    def test_the_first_tries_can_find_no_stock(self) -> None:
+        gpu = PretendGpu()
+        gpu.play(Scenario(tries_without_stock=2))
+
+        for _ in range(2):  # sessions
+            for _ in range(2):  # tries
+                assert not gpu.offers()[0].in_stock
+                with pytest.raises(NoStock):
+                    rent(gpu)
+            assert gpu.offers()[0].in_stock
+            rent(gpu)
+            gpu.release()
+
+    def test_giving_up_begins_the_scenario_anew(self) -> None:
+        gpu = PretendGpu()
+        gpu.play(Scenario(tries_without_stock=1))
+        with pytest.raises(NoStock):
+            rent(gpu)
+        gpu.release()
+
+        with pytest.raises(NoStock):
+            rent(gpu)
+
+    def test_one_of_the_tracks_can_fail(self) -> None:
+        gpu = PretendGpu()
+        gpu.play(Scenario(fails_on=2))
+
+        for _ in range(2):
+            rent(gpu)
+            gpu.make(ORDER)
+            with pytest.raises(GpuFailed, match="out of memory"):
+                gpu.make(replace(ORDER, id="20260301-090100-electronic"))
+            gpu.release()
+
+    def test_one_of_the_tracks_can_take_until_the_limit(self) -> None:
+        clock = JumpingClock()
+        gpu = PretendGpu(clock=clock)
+        gpu.play(Scenario(stalls_on=1))
+        rental = rent(gpu)
+        ends = clock.time + rental.lasts
+
+        with pytest.raises(NotRented, match="limit"):
+            gpu.make(ORDER)
+        assert clock.time >= ends
+
+    def test_the_first_releases_can_fail(self) -> None:
+        gpu = PretendGpu()
+        gpu.play(Scenario(unconfirmed_releases=1))
+
+        for _ in range(2):
+            gpu.release()  # nothing is rented
+            rent(gpu)
+            with pytest.raises(NotReleased):
+                gpu.release()
+            gpu.release()
