@@ -90,6 +90,14 @@ def test_a_write_from_the_page_itself_reaches_the_routes(
     assert client.post("/", headers=headers).status_code == 405
 
 
+@pytest.mark.parametrize("address", ["/", "/make", "/assets/app.js", "/api/nothing"])
+def test_no_other_site_can_show_the_app_in_a_frame(client: TestClient, address: str) -> None:
+    """A click in a hidden frame would come from the page itself."""
+    answer = client.get(address)
+
+    assert answer.headers["content-security-policy"] == "frame-ancestors 'none'"
+
+
 def test_a_read_from_another_origin_gets_no_leave_to_be_read(client: TestClient) -> None:
     answer = client.get("/", headers={"Origin": "http://evil.example"})
 
