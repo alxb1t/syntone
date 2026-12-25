@@ -28,7 +28,7 @@ REACH = 0.02  # an attack is looked for this many seconds before and after a bea
 WINDOW = 0.004  # and is a jump in energy from one stretch of this many seconds to the next
 MIN_RISE = 4.0  # by this factor
 
-SOFT_ERROR = 0.035  # a beat without an attack is heard up to this many seconds off, 15 ms as a rule
+SOFT_ERROR = 0.03  # a beat without an attack is heard up to this many seconds off, as a rule 10 ms
 
 
 class Beats(NamedTuple):
@@ -97,9 +97,8 @@ def _beats(mono: np.ndarray, rate: int, asked: float) -> Beats:
 def _even_out(times: np.ndarray, sharp: np.ndarray, number: np.ndarray) -> np.ndarray:
     """Spread the soft beats between two sharp ones evenly, such as those added between the kicks.
 
-    They stay where they were heard when one of them would move further than a soft beat is heard
-    off: then the tempo bends among them, or there is a sound of their own. All of them or none, so
-    the beats keep rising.
+    When that moves one of them further than SOFT_ERROR, they stay where they were heard: the tempo
+    bends among them, or they have a sound of their own. All of them or none: so the beats rise.
     """
     spread = times.copy()
     for before, after in pairwise(np.flatnonzero(sharp)):
@@ -171,7 +170,7 @@ def _attacks(mono: np.ndarray, rate: int, times: np.ndarray) -> tuple[np.ndarray
     """Move each beat onto its attack, and say which have one.
 
     The attack is where the energy after most exceeds the energy before. A soft beat without one
-    keeps its time.
+    is moved by as much as the others as a rule, for all are heard a little late.
     """
     window, reach = int(WINDOW * rate), int(REACH * rate)
     energy = np.concatenate([[0.0], np.cumsum(mono.astype(np.float64) ** 2)])
@@ -191,4 +190,5 @@ def _attacks(mono: np.ndarray, rate: int, times: np.ndarray) -> tuple[np.ndarray
     # The jump must be a loud beat's, too: a long chord can double its energy within 4 ms by
     # itself, but only by a little.
     sharp = (rises >= MIN_RISE) & (jumps >= 0.25 * np.percentile(jumps, 90))
-    return np.where(sharp, found, times), sharp
+    late = np.median((times - found)[sharp]) if sharp.any() else 0.0
+    return np.where(sharp, found, np.maximum(0, times - late)), sharp

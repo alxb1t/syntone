@@ -125,7 +125,7 @@ def test_soft_beats_stay_where_they_were_heard_when_the_tempo_bends_among_them(
     found = np.array(measure(tmp_path / "track.flac", 120).beats)
 
     assert len(found) == pytest.approx(len(beats), abs=1)
-    assert near(beats, found, within=0.015)
+    assert near(beats, found, within=0.005)
 
 
 def test_silence_has_no_beat_and_no_loudness(tmp_path: Path) -> None:
