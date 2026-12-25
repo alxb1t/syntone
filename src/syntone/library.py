@@ -101,6 +101,10 @@ class NoSuchTrack(LookupError):
     """The library has no track of this id."""
 
 
+class PresetExists(Exception):
+    """There is a preset of this name."""
+
+
 def open_library(folder: Path) -> "Library":
     """The library in the music folder. The folder, `library/` and the database are made if new."""
     (folder / "library").mkdir(parents=True, exist_ok=True)
@@ -235,14 +239,18 @@ class Library:
         return [Preset(*row) for row in rows]
 
     def save_preset(self, preset: Preset) -> None:
-        """Save it under its name, in place of the one that had this name."""
-        self._database.execute(
+        """Save a new one. Raises PresetExists when another has its name: none is replaced."""
+        done = self._database.execute(
             "INSERT INTO presets (name, prompt, category, mood, tempo, length) "
-            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET prompt = excluded.prompt, "
-            "category = excluded.category, mood = excluded.mood, tempo = excluded.tempo, "
-            "length = excluded.length",
+            "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING",
             astuple(preset),
         )
+        if not done.rowcount:
+            raise PresetExists(preset.name)
+
+    def remove_preset(self, name: str) -> None:
+        """What was made from it stays. One that is not there is removed already."""
+        self._database.execute("DELETE FROM presets WHERE name = ?", (name,))
 
     def player(self) -> Player:
         """The last selection and pulse strength, of either app."""

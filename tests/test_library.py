@@ -20,6 +20,7 @@ from syntone.library import (
     NoSuchTrack,
     Player,
     Preset,
+    PresetExists,
     Pulse,
     Selection,
     open_library,
@@ -303,13 +304,25 @@ def test_a_track_that_is_not_there_is_said(library: Library) -> None:
 # Presets, selection and pulse
 
 
-def test_a_preset_is_saved_and_saved_again_under_its_name(library: Library) -> None:
+def test_a_preset_is_saved_and_removed(library: Library) -> None:
+    starters = library.presets()
     preset = Preset("Rain drive", "soft kick, warm pads", "Electronic", "Steady", 120, 300)
-    library.save_preset(preset)
-    changed = replace(preset, prompt="softer kick", length=240)
-    library.save_preset(changed)
 
-    assert [saved for saved in library.presets() if saved.name == preset.name] == [changed]
+    library.save_preset(preset)
+    assert library.presets() == [*starters, preset]
+
+    library.remove_preset(preset.name)
+    library.remove_preset(preset.name)  # it is gone already
+    assert library.presets() == starters
+
+
+def test_a_preset_never_replaces_the_one_that_has_its_name(library: Library) -> None:
+    starters = library.presets()
+
+    with pytest.raises(PresetExists, match="Glass grid"):
+        library.save_preset(replace(starters[0], name="Glass grid"))
+
+    assert library.presets() == starters
 
 
 @pytest.mark.parametrize(

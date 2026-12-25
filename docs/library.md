@@ -113,7 +113,7 @@ means the same as a row of zeros and empty columns.
 
 ### `presets`
 
-A new library has nine, one for each category and mood.
+A new library has nine, one for each category and mood. They are saved and removed on Make, never changed.
 
 | column | type | holds |
 |---|---|---|

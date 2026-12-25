@@ -7,12 +7,25 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
 from syntone.gpu import CannotRent
-from syntone.library import NoSuchTrack, Preset, open_library
+from syntone.library import NoSuchTrack, Preset, PresetExists, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
 from syntone.session import Asked, Batch, Session, SessionRunning, State, open_sessions
 
 type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-type Dollars = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+type Tempo = Annotated[float, Field(ge=40, le=180)]  # beats a minute
+# The page has the same bounds, in web/src/make/numbers.ts.
+type Dollars = Annotated[float, Field(ge=0.05, allow_inf_nan=False)]
+
+NO_SUCH_KIND = "There is no such category or mood."
+
+
+class NewPreset(BaseModel):
+    name: Text
+    prompt: Text
+    category: str
+    mood: str
+    tempo: Tempo
+    length: Annotated[float, Field(ge=60, le=600)]  # seconds
 
 
 class AskedTracks(BaseModel):
@@ -22,8 +35,8 @@ class AskedTracks(BaseModel):
     prompt: Text
     category: str
     mood: str
-    tempo: Annotated[float, Field(ge=20, le=300)]
-    length: Annotated[float, Field(ge=1, le=600)]  # seconds
+    tempo: Tempo
+    length: Annotated[float, Field(ge=1, le=600)]  # seconds; tests make short ones
     count: Annotated[int, Field(ge=1, le=5)]
 
 
@@ -49,6 +62,33 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
     def presets() -> list[Preset]:
         with open_library(runner.folder) as library:
             return library.presets()
+
+    @app.post("/api/presets", status_code=201)
+    def save_preset(new: NewPreset) -> list[Preset]:
+        with open_library(runner.folder) as library:
+            try:
+                library.save_preset(Preset(**new.model_dump()))
+            except PresetExists:
+                raise HTTPException(409, f"There is a preset named {new.name} already.") from None
+            except sqlite3.IntegrityError:
+                raise HTTPException(422, NO_SUCH_KIND) from None
+            return library.presets()
+
+    @app.delete("/api/presets")
+    def remove_preset(name: str) -> list[Preset]:
+        """A name can hold every sign, so it is not a part of the address."""
+        with open_library(runner.folder) as library:
+            library.remove_preset(name)
+            return library.presets()
+
+    @app.get("/api/kinds")
+    def kinds() -> dict[str, list[str]]:
+        """What a new prompt chooses its category and mood from."""
+        with open_library(runner.folder) as library:
+            return {
+                "categories": [category.name for category in library.categories()],
+                "moods": library.moods(),
+            }
 
     @app.get("/api/offers")
     def offers() -> dict[str, Any]:
@@ -87,7 +127,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
         except NotGivenBack as why:
             raise HTTPException(409, str(why)) from None
         except sqlite3.IntegrityError:
-            raise HTTPException(422, "There is no such category or mood.") from None
+            raise HTTPException(422, NO_SUCH_KIND) from None
         return news()
 
     @app.post("/api/session/{id}/stop")

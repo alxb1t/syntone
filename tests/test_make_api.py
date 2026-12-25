@@ -67,6 +67,67 @@ def test_the_presets_are_those_of_the_library(client: TestClient) -> None:
     assert set(presets[1]) == {"name", "prompt", "category", "mood", "tempo", "length"}
 
 
+def test_the_kinds_are_those_that_a_track_can_have(client: TestClient) -> None:
+    assert get(client, "/api/kinds") == {
+        "categories": ["Electronic", "Classical", "Cinematic"],
+        "moods": ["Calm", "Steady", "Driving"],
+    }
+
+
+PRESET = {
+    "name": " Rain / drive? ",
+    "prompt": "soft kick, warm pads",
+    "category": "Electronic",
+    "mood": "Steady",
+    "tempo": 120,
+    "length": 60,
+}
+
+
+def test_a_preset_is_saved_and_removed(client: TestClient) -> None:
+    starters = get(client, "/api/presets")
+
+    saved = client.post("/api/presets", json=PRESET)
+
+    assert saved.status_code == 201, saved.text
+    assert saved.json() == [*starters, PRESET | {"name": "Rain / drive?"}]
+    assert get(client, "/api/presets") == saved.json()
+
+    removed = client.delete("/api/presets", params={"name": "Rain / drive?"})
+
+    assert (removed.status_code, removed.json()) == (200, starters)
+    assert get(client, "/api/presets") == starters
+
+
+def test_a_preset_with_a_name_that_is_taken_is_refused_with_the_reason(client: TestClient) -> None:
+    starters = get(client, "/api/presets")
+
+    refused = client.post("/api/presets", json=PRESET | {"name": "Glass grid"})
+
+    assert refused.status_code == 409
+    assert refused.json() == {"detail": "There is a preset named Glass grid already."}
+    assert get(client, "/api/presets") == starters
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"name": " "},
+        {"prompt": " "},
+        {"tempo": 39},
+        {"tempo": 181},
+        {"length": 59},
+        {"length": 601},
+        {"category": "Polka"},
+        {"mood": "Sleepy"},
+    ],
+    ids=str,
+)
+def test_a_preset_that_cannot_be_made_is_refused(client: TestClient, wrong: dict) -> None:
+    assert client.post("/api/presets", json=PRESET | wrong).status_code == 422
+    assert len(get(client, "/api/presets")) == 9
+
+
 def test_the_offers_have_price_and_stock(client: TestClient) -> None:
     assert get(client, "/api/offers") == {
         "offers": [{"gpu": "Pretend GPU", "price": 0.25, "in_stock": True}],
@@ -168,10 +229,11 @@ def test_the_summary_of_a_session_that_runs_cannot_be_left(
     "wrong",
     [
         {"tracks": []},
-        {"limit": 0},
-        {"highest_price": -1},
+        {"limit": 0.04},
+        {"highest_price": 0.04},
         {"tracks": [TRACK | {"count": 6}]},
-        {"tracks": [TRACK | {"tempo": 0}]},
+        {"tracks": [TRACK | {"tempo": 39}]},
+        {"tracks": [TRACK | {"tempo": 181}]},
         {"tracks": [TRACK | {"length": 601}]},
         {"tracks": [TRACK | {"prompt": " "}]},
         {"tracks": [TRACK | {"category": "Polka"}]},

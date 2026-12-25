@@ -89,8 +89,8 @@ SCENARIOS = (
     ),
     Scenario(
         name="The spend limit",
-        says="The second track is never done, until the limit ends the session: after about 2 "
-        "minutes with a limit of $0.25, sooner with a lower one.",
+        says="The second track is never done, until the limit ends the session: after about 20 "
+        "seconds with a limit of $0.05, 2 minutes with $0.25.",
         takes=PRACTICE,
         stalls_on=2,
     ),
