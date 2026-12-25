@@ -133,7 +133,8 @@ test('they are there after a reload, and an empty name brings the given one back
   page,
 }) => {
   await page.goto('/library');
-  const given = (await names(page).first().textContent()) ?? '';
+  const name = names(page).first().locator('span').first(); // without its tag: it may be new
+  const given = (await name.textContent()) ?? '';
   await rename(page, given).click();
   await field(page, given).fill('  Harbor Rain ');
   await field(page, given).press('Enter');
@@ -142,14 +143,14 @@ test('they are there after a reload, and an empty name brings the given one back
   await choose(mood(page, 'Harbor Rain'), 'Driving');
   await saved;
   await page.reload();
-  await expect(names(page).first()).toHaveText('Harbor Rain');
+  await expect(name).toHaveText('Harbor Rain');
   await expect(category(page, 'Harbor Rain')).toHaveText('Classical');
   await expect(mood(page, 'Harbor Rain')).toHaveText('Driving');
 
   await rename(page, 'Harbor Rain').click();
   await field(page, 'Harbor Rain').fill(' ');
   await field(page, 'Harbor Rain').press('Enter');
-  await expect(names(page).first()).toHaveText(given);
+  await expect(name).toHaveText(given);
 });
 
 test('Return and Save save the name, Esc and Cancel leave it, and the focus goes back to Rename', async ({

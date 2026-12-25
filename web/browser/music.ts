@@ -16,6 +16,8 @@ export interface Tone {
   length: number;
   loudness?: number | null;
   liked?: boolean;
+  /** False: it is NEW. */
+  heard?: boolean;
   category?: string;
   mood?: string;
   tempo?: number | null;
@@ -44,6 +46,7 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
               length,
               loudness = null,
               liked = false,
+              heard = true,
               category = 'Electronic',
               mood = 'Calm',
               tempo = 72,
@@ -58,7 +61,7 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
               loudness,
               made_at,
               liked,
-              heard: true,
+              heard,
             }),
           ),
         not_for_me: tones

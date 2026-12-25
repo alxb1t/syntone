@@ -160,3 +160,16 @@ test('a read that began before the new name was saved does not take it back', as
   await server.answer('/api/player');
   expect(shown(player)?.name).toBe('Rain');
 });
+
+test('a like that is saved has judged the track, also once it is taken back', async () => {
+  const player = await server.loaded();
+  player.setLiked('a', true);
+  await server.answer('/api/tracks/a/liked', 500);
+  expect(shown(player)).toMatchObject({ liked: false, heard: false });
+
+  player.setLiked('a', true);
+  await server.answer('/api/tracks/a/liked');
+  player.setLiked('a', false);
+  await server.answer('/api/tracks/a/liked');
+  expect(shown(player)).toMatchObject({ liked: false, heard: true });
+});

@@ -131,6 +131,7 @@ export class Player {
   private readonly own: { [K in keyof Own]: ByTrack<Own[K]> } = {
     liked: this.saver('liked', async (id, liked) => {
       await saveLiked(id, liked);
+      if (liked) this.showChanged(id, { heard: true }); // and it stays so when the like is taken back
       this.savedVerdict();
     }),
     category: this.saver('category', saveCategory),

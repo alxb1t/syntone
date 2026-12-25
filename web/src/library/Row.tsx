@@ -1,6 +1,6 @@
 import { memo, useRef } from 'react';
 
-import { Button, Field, Like, NotForMe } from '../parts';
+import { Button, Field, Like, NewTag, NotForMe } from '../parts';
 import { PlayTrack } from '../player/Controls';
 import type { Track } from '../player/library';
 import { usePlayerPart, useThePlayer } from '../player/PlayerProvider';
@@ -22,7 +22,8 @@ export interface RowProps extends Track {
  * the player, so that a row is drawn again only when something of its own has changed.
  */
 export const Row = memo(function Row(track: RowProps) {
-  const { id, name, category, mood, tempo, length, made_at, liked, categories, moods } = track;
+  const { id, name, category, mood, tempo, length, made_at, liked, heard } = track;
+  const { categories, moods } = track;
   const player = useThePlayer();
   const isCurrent = usePlayerPart(({ track }) => track?.id === id);
   const isNotSaved = usePlayerPart(({ notSaved }) => notSaved.has(id));
@@ -44,6 +45,7 @@ export const Row = memo(function Row(track: RowProps) {
         {rename.typed === null ? (
           <div className={styles.named}>
             <span>{name}</span>
+            {!heard && !liked && <NewTag />}
             {word}
           </div>
         ) : (
