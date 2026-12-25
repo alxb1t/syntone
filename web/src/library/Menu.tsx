@@ -24,7 +24,8 @@ export function Menu({ label, choices, chosen, onChange }: MenuProps) {
         aria-label={label}
         aria-expanded="false"
         className={styles.menu}
-        onPointerEnter={() => {
+        // Not `onPointerEnter`: React misses that when the row comes back under a mouse that rests.
+        onPointerOver={() => {
           setReached('by mouse');
         }}
         onFocus={() => {

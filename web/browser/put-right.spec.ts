@@ -33,9 +33,14 @@ const rename = (page: Page, name: string) => page.getByRole('button', { name: `R
 const category = (page: Page, name: string) =>
   page.getByRole('combobox', { name: `Category of ${name}` });
 const mood = (page: Page, name: string) => page.getByRole('combobox', { name: `Mood of ${name}` });
-/** By mouse. */
-async function choose(menu: Locator, choice: string) {
+/** With the mouse on it, it becomes a select. */
+async function reach(menu: Locator) {
   await menu.hover();
+  await expect(menu).toHaveJSProperty('tagName', 'SELECT');
+}
+
+async function choose(menu: Locator, choice: string) {
+  await reach(menu);
   await menu.selectOption(choice);
 }
 const place = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).click();
@@ -308,6 +313,7 @@ test('a category that cannot be saved goes back, with a word, also under a filte
   await choose(category(page, 'left'), 'Cinematic'); // so the row leaves the table
   await expect(notSaved(page)).toHaveText('Not saved');
   await expect(names(page)).toHaveText(['leftNot saved', 'right']);
+  await reach(category(page, 'left'));
   await expect(category(page, 'left')).toHaveValue('Electronic');
 
   await choose(mood(page, 'left'), 'Steady');
