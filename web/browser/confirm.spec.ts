@@ -82,9 +82,9 @@ test('what is rented for is what was confirmed, and a refusal says why', async (
 test('the highest price decides which GPU it will be, and what it costs', async ({ page }) => {
   await review(page, {
     offers: [
-      { gpu: 'Dear GPU', price: 0.5, in_stock: true },
-      { gpu: 'Usual GPU', price: 0.28, in_stock: true },
-      { gpu: 'Cheap GPU', price: 0.19, in_stock: false },
+      { gpu: 'Dear GPU', price: 0.5, in_stock: true, beside: 0, kept: 0 },
+      { gpu: 'Usual GPU', price: 0.28, in_stock: true, beside: 0, kept: 0 },
+      { gpu: 'Cheap GPU', price: 0.19, in_stock: false, beside: 0, kept: 0 },
     ],
   });
   await expect(highest(page)).toHaveValue('0.30');
@@ -112,8 +112,8 @@ test('the highest price decides which GPU it will be, and what it costs', async 
 test('a dearer GPU whose estimate is over the limit is not rented', async ({ page }) => {
   await review(page, {
     offers: [
-      { gpu: 'Dear GPU', price: 1.5, in_stock: true },
-      { gpu: 'Usual GPU', price: 0.19, in_stock: true },
+      { gpu: 'Dear GPU', price: 1.5, in_stock: true, beside: 0, kept: 0 },
+      { gpu: 'Usual GPU', price: 0.19, in_stock: true, beside: 0, kept: 0 },
     ],
   });
   await highest(page).fill('2');

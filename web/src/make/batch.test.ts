@@ -84,7 +84,7 @@ test('a batch of nothing, and one with an empty prompt, cannot be made', () => {
   expect(wrongIn(partsOf(PRESETS, { ...NOTHING_CHOSEN, counts }))).toBeNull();
 });
 
-const offer = (price: number, in_stock = true) => ({ gpu: String(price), price, in_stock });
+const offer = (price: number, kept = 0) => ({ price, beside: 0, kept });
 
 test('a batch fits its limit when it is copied and the GPU released by then', () => {
   const batch = [{ length: 300, count: 6 }];
@@ -101,7 +101,7 @@ test('a batch fits its limit when it is copied and the GPU released by then', ()
 
 test('a batch fits its limit also on the dearest GPU that may be taken', () => {
   const batch = [{ length: 300, count: 6 }];
-  const others = [offer(0.19), offer(0.28, false)];
+  const others = [offer(0.19), offer(0.28)];
 
   expect(overLimit(batch, 0.07, offer(0.19), others)).toBeNull();
   expect(overLimit(batch, 0.05, offer(0.19), others)).toBe(
@@ -109,4 +109,16 @@ test('a batch fits its limit also on the dearest GPU that may be taken', () => {
       'With the copying and the release, this batch needs a limit of $0.07 there.',
   );
   expect(overLimit(batch, 0.05, offer(0.19))).toBeNull();
+});
+
+test('a batch that has to pay for a slow start, too, needs more, and it says so', () => {
+  const batch = [{ length: 300, count: 1 }];
+
+  expect(overLimit(batch, 0.05, offer(0.25, 653))).toBe(
+    'With a slow start, the copying and the release, at $0.25 an hour, this batch needs a limit of $0.08.',
+  );
+  expect(overLimit(batch, 0.08, offer(0.25, 653), [offer(0.3, 653)])).toBe(
+    'The highest price also lets in a GPU at $0.30 an hour. ' +
+      'With a slow start, the copying and the release, this batch needs a limit of $0.10 there.',
+  );
 });

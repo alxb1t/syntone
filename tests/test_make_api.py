@@ -138,7 +138,7 @@ def test_a_preset_that_cannot_be_made_is_refused(client: TestClient, wrong: dict
 
 def test_the_offers_have_price_and_stock(client: TestClient) -> None:
     assert get(client, "/api/offers") == {
-        "offers": [{"gpu": "Pretend GPU", "price": 0.25, "in_stock": True}],
+        "offers": [{"gpu": "Pretend GPU", "price": 0.25, "in_stock": True, "beside": 0, "kept": 0}],
         "why_none": None,
     }
 

@@ -78,7 +78,7 @@ export function fakeServer(changes: Partial<Said> = {}) {
     practice: false,
     release: { unconfirmed: false, asking: false },
     session: null,
-    offers: [{ gpu: 'RTX A4500', price: 0.19, in_stock: true }],
+    offers: [{ gpu: 'RTX A4500', price: 0.19, in_stock: true, beside: 0, kept: 0 }],
     why_none: null,
     presets: PRESETS,
     gone: false,

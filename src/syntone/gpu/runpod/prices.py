@@ -11,6 +11,7 @@ from typing import Any
 from urllib.parse import quote
 
 from syntone.gpu import CannotRent, Offer
+from syntone.gpu.runpod import money
 
 # Their names at RunPod, in the order they are tried. Each has the 20 GB that the model needs.
 GPUS = ("NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation")
@@ -55,7 +56,10 @@ def _offer(gpu: str, key: str, api: str) -> Offer | None:
     try:
         card = json.loads(said)
         price = float((card["price"] or {}).get("secure") or 0)
-        return Offer(gpu, price, _in_stock(card)) if price > 0 else None
+        if price <= 0:
+            return None
+        kept = money.STARTING + money.STOPPING
+        return Offer(gpu, price, _in_stock(card), beside=money.DISK_PRICE, kept=kept)
     except (AttributeError, KeyError, TypeError, ValueError) as wrong:
         came = said.decode(errors="replace").replace(key, "…")[:SHOWN]
         wrong.add_note(f"RunPod said of the {gpu}: {came}")
