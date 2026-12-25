@@ -76,7 +76,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
     def save_selection(library: Opened, selection: Selection) -> None:
         try:
             library.set_selection(selection)
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, UnicodeEncodeError):
             raise HTTPException(422) from None
 
     @routes.put("/player/pulse", status_code=204)

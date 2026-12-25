@@ -178,6 +178,15 @@ def test_a_selection_that_there_is_not_is_refused(
     assert library.player().selection == Selection(mood="Calm")
 
 
+def test_a_selection_with_half_a_letter_is_refused(client: TestClient) -> None:
+    selection = r'{"favourites": false, "category": "\ud800", "mood": null}'
+    as_json = {"Content-Type": "application/json"}
+
+    answer = client.put("/api/player/selection", content=selection, headers=as_json)
+
+    assert answer.status_code == 422
+
+
 def test_a_like_is_saved_and_taken_back(client: TestClient, library: Library) -> None:
     library.add(LANTERN, MEASURED)
 
