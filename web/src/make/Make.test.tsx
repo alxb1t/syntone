@@ -255,6 +255,18 @@ test('a session that runs is stopped with one press, until it has its ending', a
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Session' }));
 });
 
+test('a session that was begun elsewhere can be stopped, right after one that was stopped here', async () => {
+  const { said, asked } = fakeServer({ session: RUNNING });
+  open();
+  await userEvent.click(await screen.findByRole('button', { name: 'Stop now' }));
+
+  said.session = { ...RUNNING, id: 2, limit: 0.4 };
+  await screen.findByText('of $0.40', undefined, { timeout: 4000 });
+  await userEvent.click(screen.getByRole('button', { name: 'Stop now' }));
+
+  expect(asked).toEqual(['POST /api/session/1/stop', 'POST /api/session/2/stop']);
+});
+
 test('when the server does not take the stop, that is said and it can be pressed again', async () => {
   const { said } = fakeServer({ session: RUNNING });
   open();

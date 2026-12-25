@@ -18,7 +18,10 @@ export function Make() {
         </p>
       )}
       {news?.session ? (
-        <Running session={news.session}>{notReleased}</Running>
+        // By its id: what was pressed for one session is not pressed for the next.
+        <Running key={news.session.id} session={news.session}>
+          {notReleased}
+        </Running>
       ) : (
         <>
           {notReleased}
