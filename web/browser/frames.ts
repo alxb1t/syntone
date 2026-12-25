@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { useTestFonts } from './fonts';
 
@@ -29,6 +29,22 @@ export interface Place {
   y: number;
   width: number;
   height: number;
+}
+
+/** Leaves out what the frames do not draw: `hidden` leaves its place empty, so nothing else may have moved for it. */
+export const leaveOut = (part: Locator, how: 'hidden' | 'gone') =>
+  part.evaluateAll((all: HTMLElement[], how) => {
+    for (const { style } of all) {
+      if (how === 'gone') style.display = 'none';
+      else style.visibility = 'hidden';
+    }
+  }, how);
+
+/** Where this part of the page is. */
+export async function placeOf(name: string, part: Locator): Promise<Place> {
+  const box = await part.boundingBox();
+  if (!box) throw new Error(`${name} is not on the page`);
+  return { name, ...box };
 }
 
 /**

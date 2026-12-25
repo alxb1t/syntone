@@ -1,8 +1,8 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
-import { differences, openFrame, type Place } from './frames';
+import { differences, leaveOut, openFrame, placeOf } from './frames';
 import { answerMake, chooseAsDrawn } from './makeServer';
 import { give, LEFT } from './music';
 import { FAILED, NO_STOCK, RUNNING } from './sessions';
@@ -11,21 +11,6 @@ test.use({ viewport: { width: 1360, height: 1180 } }); // frames 09 and 10, and 
 
 const FOOT = 1108; // where the frames have the player bar: iteration 2 makes it, and compares it
 const TOP_BAR = { name: 'the top bar', x: 0, y: 0, width: 1360, height: 57 };
-
-/** Leaves out what the frames do not draw: `hidden` leaves its place empty, so nothing else may have moved for it. */
-const leaveOut = (part: Locator, how: 'hidden' | 'gone') =>
-  part.evaluateAll((all: HTMLElement[], how) => {
-    for (const { style } of all) {
-      if (how === 'gone') style.display = 'none';
-      else style.visibility = 'hidden';
-    }
-  }, how);
-
-async function placeOf(name: string, part: Locator): Promise<Place> {
-  const box = await part.boundingBox();
-  if (!box) throw new Error(`${name} is not on the page`);
-  return { name, ...box };
-}
 
 /** Frame 09 or 10, where nothing but the spec has the last word. */
 async function openMakeFrame(page: Page, name: string) {

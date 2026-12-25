@@ -68,7 +68,7 @@
 /* Its word is where that of the frame is, and its fill and its ring stay inside the head. */
 .heading {
   --edge-width: 0;
-  --ink: inherit;
+  --ink: var(--text-3);
   display: inline-flex;
   align-items: center;
   gap: 2px;
