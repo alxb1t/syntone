@@ -19,12 +19,16 @@ make start
 
 It builds the web app, makes the music folder `~/Music/syntone` with its database when there is none, and serves the app
 at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
-`SYNTONE_FOLDER=/tmp/syntone make start`. Ctrl-C stops it.
+`SYNTONE_FOLDER=/tmp/syntone make start`.
+
+Ctrl-C stops it. When a GPU is rented it is released first, which can take a few minutes if the provider does not answer; a
+second Ctrl-C does not wait for that. Each start asks for the release of an earlier GPU before anything else.
 
 `make practice` starts it with a pretend GPU: Make goes through a whole session, about 30 times as fast as a real one, and
 nothing costs money. Its tracks are synthesised and land in a music folder of their own beside the real one,
-`~/Music/syntone-practice`; the real one is not opened. The pill at the top right says `PRACTICE`. Outside practice nothing
-can be rented yet.
+`~/Music/syntone-practice`; the real one is not opened. The pill at the top right says `PRACTICE`. On Make you pick
+what will happen: a normal run, no stock, a track that fails, the spend limit, a release that fails, and so on. Outside
+practice nothing can be rented yet.
 
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.

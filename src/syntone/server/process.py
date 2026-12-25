@@ -1,8 +1,10 @@
 """The server as a process: it runs until it is quit, and does not leave a GPU rented."""
 
 import asyncio
+import os
 import signal
 import socket
+import sys
 from contextlib import suppress
 
 import uvicorn
@@ -16,7 +18,12 @@ def serve(app: FastAPI, runner: Runner, port: int) -> None:
     can take a few minutes when the provider does not answer; a second Ctrl-C does not wait."""
     # A page that is open asks every 2 seconds, and is not to hold it up.
     config = uvicorn.Config(
-        app, host="127.0.0.1", port=port, access_log=False, timeout_graceful_shutdown=2
+        app,
+        host="127.0.0.1",
+        port=port,
+        access_log=False,
+        lifespan="off",  # the app has none, and a second Ctrl-C would leave it with a traceback
+        timeout_graceful_shutdown=2,
     )
     server = _Server(config, runner)
     # uvicorn knows Ctrl-C and `kill`. This one comes when the terminal's window is closed.
@@ -24,6 +31,12 @@ def serve(app: FastAPI, runner: Runner, port: int) -> None:
         signal.signal(signal.SIGHUP, server.handle_exit)
     with suppress(KeyboardInterrupt):  # which uvicorn raises again at its end
         server.run()
+    # A track may still be being measured, which the next start does anew. Python's own end would
+    # take the ground from under that, and the process would crash.
+    with suppress(OSError):
+        sys.stdout.flush()
+        sys.stderr.flush()
+    os._exit(0)
 
 
 class _Server(uvicorn.Server):

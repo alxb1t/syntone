@@ -156,6 +156,7 @@ def test_quitting_mid_batch_releases_and_the_next_start_says_how_many_were_made(
 
     assert "Releasing the GPU" in said
     assert "Traceback" not in said
+    assert app.process.returncode in (0, -signal.SIGTERM)  # also while a track is measured
     session = stored(folder)
     assert (session.state, session.ending, session.steps[-1].name) == (
         "released",
@@ -233,6 +234,7 @@ def test_a_second_ctrl_c_does_not_wait_for_the_release(start: Start, folder: Pat
 
     said = app.ended(5)
     assert "It may still cost money." in said
+    assert "Traceback" not in said
     assert stored(folder).ended_at is None
 
 
