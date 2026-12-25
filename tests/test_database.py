@@ -1,0 +1,114 @@
+"""The library's database is made at the newest version, upgraded in order, or refused untouched."""
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+from syntone.database import UPGRADES, DatabaseRefused, open_database
+
+SONGS = "CREATE TABLE songs (title TEXT); INSERT INTO songs VALUES ('one');"
+STARS = "ALTER TABLE songs ADD COLUMN stars INTEGER; UPDATE songs SET stars = 5;"
+
+
+@pytest.fixture
+def path(tmp_path: Path) -> Path:
+    return tmp_path / "syntone.db"
+
+
+def make(path: Path, *upgrades: str) -> None:
+    open_database(path, (*UPGRADES, *upgrades)).close()
+
+
+def query(path: Path, sql: str) -> list[tuple]:
+    with closing(sqlite3.connect(path)) as database:
+        return database.execute(sql).fetchall()
+
+
+def version(path: Path) -> int:
+    return query(path, "SELECT schema_version FROM meta")[0][0]
+
+
+def test_a_new_database_is_at_the_newest_version(path: Path) -> None:
+    make(path)
+
+    assert version(path) == len(UPGRADES)
+
+
+def test_an_older_database_is_upgraded_in_order_and_keeps_what_it_holds(path: Path) -> None:
+    make(path, SONGS)
+    make(path, SONGS, STARS, "UPDATE songs SET stars = stars * 2")
+
+    assert query(path, "SELECT title, stars FROM songs") == [("one", 10)]
+    assert version(path) == len(UPGRADES) + 3
+
+
+def test_a_database_at_the_newest_version_is_left_as_it_is(path: Path) -> None:
+    make(path, SONGS)
+    before = path.read_bytes()
+    make(path, SONGS)
+
+    assert path.read_bytes() == before
+
+
+def test_an_upgrade_that_fails_halfway_changes_nothing(path: Path) -> None:
+    make(path, SONGS)
+    before = query(path, "SELECT sql FROM sqlite_schema")
+
+    with pytest.raises(sqlite3.OperationalError, match="nowhere"):
+        make(path, SONGS, STARS, "DELETE FROM songs; INSERT INTO nowhere VALUES (1);")
+
+    assert query(path, "SELECT * FROM songs") == [("one",)]
+    assert query(path, "SELECT sql FROM sqlite_schema") == before
+    assert version(path) == len(UPGRADES) + 1
+
+
+def test_a_first_upgrade_that_failed_can_be_tried_again(path: Path) -> None:
+    with pytest.raises(sqlite3.OperationalError):
+        make(path, "INSERT INTO nowhere VALUES (1)")
+    make(path)
+
+    assert version(path) == len(UPGRADES)
+
+
+def test_a_newer_database_is_refused_and_left_as_it_is(path: Path) -> None:
+    make(path, SONGS)
+    before = path.read_bytes()
+
+    with pytest.raises(DatabaseRefused, match=r"syntone\.db .*newer"):
+        make(path)
+
+    assert path.read_bytes() == before
+    assert list(path.parent.iterdir()) == [path]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "CREATE TABLE recipes (name TEXT)",
+        "CREATE TABLE meta (key TEXT, value TEXT)",
+        "CREATE TABLE meta (schema_version INTEGER)",
+        "CREATE TABLE meta (schema_version); INSERT INTO meta VALUES ('one')",
+        "CREATE TABLE meta (schema_version); INSERT INTO meta VALUES (0)",
+    ],
+)
+def test_a_database_of_something_else_is_refused_and_left_as_it_is(path: Path, sql: str) -> None:
+    with closing(sqlite3.connect(path)) as database:
+        database.executescript(sql)
+    before = path.read_bytes()
+
+    with pytest.raises(DatabaseRefused, match=r"syntone\.db is not a Syntone library"):
+        make(path)
+
+    assert path.read_bytes() == before
+
+
+def test_a_file_that_is_no_database_is_refused_and_left_as_it_is(path: Path) -> None:
+    path.write_text("a shopping list, long enough to hold a header\n" * 50)
+    before = path.read_bytes()
+
+    with pytest.raises(DatabaseRefused, match=r"syntone\.db is not a Syntone library"):
+        make(path)
+
+    assert path.read_bytes() == before
