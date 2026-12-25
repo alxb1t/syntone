@@ -252,6 +252,14 @@ export async function rendered(page: Page, { starts, only }: { starts: number; o
     starts.forEach(({ source }, i) => {
       if (only !== undefined && i !== only) source.disconnect();
     });
+    if (only !== undefined) {
+      // While this is rendered, the app sets the ones after them to start. They are heard only if it is quick enough.
+      const start = Reflect.get(AudioBufferSourceNode.prototype, 'start');
+      AudioBufferSourceNode.prototype.start = function (when) {
+        this.disconnect();
+        start.call(this, when);
+      };
+    }
     const audio = await (first.source.context as OfflineAudioContext).startRendering();
     const base64 = (samples: Float32Array<ArrayBuffer>) =>
       new Promise<string>((resolve) => {
