@@ -113,8 +113,12 @@ export async function record(page: Page) {
     const recorder = `registerProcessor('recorder', class extends AudioWorkletProcessor {
       last = [0, 0];
       blocks = [];
+      following = 0;
       process([input]) {
-        const block = { time: currentTime, left: 0, right: 0, leftLow: Infinity, step: 0 };
+        // The browser's count may stand still for some blocks, as in \`modulator.ts\`, though the sound goes on.
+        const from = Math.max(currentFrame, this.following);
+        this.following = from + 128;
+        const block = { time: from / sampleRate, left: 0, right: 0, leftLow: Infinity, step: 0 };
         ['left', 'right'].forEach((side, channel) => {
           for (const sample of input[channel] ?? input[0] ?? [0]) {
             block[side] = Math.max(block[side], Math.abs(sample));

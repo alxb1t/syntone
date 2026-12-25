@@ -27,6 +27,8 @@ class Modulator extends AudioWorkletProcessor {
   private readonly beats: readonly number[];
   private readonly start: number;
   private readonly depth: SmoothDepth;
+  /** The first sample of the next block. */
+  private following = 0;
   private over = false;
 
   constructor({ processorOptions }: { processorOptions: ModulatorOptions }) {
@@ -43,13 +45,16 @@ class Modulator extends AudioWorkletProcessor {
   /** Called for each 128 samples. Once it gives false, the browser lets go of the processor. */
   process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
     const length = output?.[0]?.length ?? 0;
+    // On a busy machine Chrome's `currentFrame` stands still for up to some 10 blocks, and is right again after them.
+    const from = Math.max(currentFrame, this.following);
+    this.following = from + length;
     // The next track waits here for minutes, and nothing of it is to be heard yet.
-    if ((currentFrame + length) / sampleRate <= this.start) {
+    if ((from + length) / sampleRate <= this.start) {
       this.depth.now = this.depth.target; // it starts at the depth that is set then
       return !this.over;
     }
     for (let i = 0; i < length; i++) {
-      const time = (currentFrame + i) / sampleRate - this.start;
+      const time = (from + i) / sampleRate - this.start;
       const gain = gainAt(this.beats, time, this.depth.next());
       // Before the track starts and after it ends, the input has no channel.
       output?.forEach((samples, channel) => {

@@ -52,3 +52,13 @@ test('a track that waits while the strength changes starts at the new one, with 
   const [first = NaN] = play(modulator, start + 12 * BLOCK);
   expect(first).toBeCloseTo(gainAt([], (12 * BLOCK) / RATE, 0.75), 2);
 });
+
+test('the pulse goes on when the browser’s count of the samples stands still for some blocks', () => {
+  const modulator = new make({ processorOptions: { beats: [], start: 0, depth: 0.75 } });
+  const counts = [0, 1, 1, 1, 4, 5].map((block) => block * BLOCK);
+  counts
+    .flatMap((count) => play(modulator, count))
+    .forEach((gain, i) => {
+      expect(gain).toBeCloseTo(gainAt([], i / RATE, 0.75), 6);
+    });
+});
