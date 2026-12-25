@@ -262,6 +262,7 @@ test('after a failed batch the track that was made is auditioned, and the missin
   await page.getByRole('navigation').getByRole('link', { name: 'Make' }).click();
   await expect(page.getByRole('complementary')).toContainText('Glass grid2 tracks');
   await page.getByRole('button', { name: 'Audition 1 track' }).click();
+  await expect(auditioned(page)).toContainText('0 of 1 heard');
   await page.keyboard.press('l');
   await expect(pill(page, /GPU idle/)).toBeVisible();
   await page.getByRole('button', { name: 'Make more' }).click();
