@@ -99,6 +99,7 @@ class RunPodGpu:
         self._clock = clock
         self._lock = Lock()  # held for a moment only, so that a release never waits for it
         self._session: _Session | None = None
+        self._half_is_old = True  # an earlier process may have been killed while it copied
         self._helper: Helper | None = None  # the one that was started last
 
     def offers(self) -> list[Offer]:
@@ -119,6 +120,7 @@ class RunPodGpu:
             if self._session or helping or self._in_use():
                 raise NotReleased(NOT_CONFIRMED)
             self._session = session
+            self._half_is_old = False
         try:
             rental = self._start(session, highest_price, limit, started + ANSWERING, end)
         except (NoStock, CannotRent, NotReleased):  # nothing was rented, and its helper ends
@@ -163,11 +165,9 @@ class RunPodGpu:
                 self._session.released.set()
                 self._session = None
             helper = self._helper
-            if not helper:  # an earlier process may have been killed while it copied
-                with suppress(OSError):
-                    self._half.unlink()
             if not helper or helper.over:
                 if not self._in_use():
+                    self._clear()
                     return
                 if not self._key:
                     raise NotReleased(f"A GPU may still cost money, and is not released. {NO_KEY}")
@@ -177,6 +177,13 @@ class RunPodGpu:
                     raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
         if not helper.release(RELEASING) or self._in_use():
             raise NotReleased("RunPod has not confirmed the release: the GPU may still cost money.")
+        self._clear()
+
+    def _clear(self) -> None:
+        """Nothing is rented, so no other process copies either."""
+        if self._half_is_old:
+            with suppress(OSError):
+                self._half.unlink()
 
     def _start(
         self, session: _Session, highest_price: float, limit: float, answer_by: float, end: float
@@ -231,7 +238,7 @@ class RunPodGpu:
             case "CannotRent":
                 raise CannotRent(f"No GPU can be rented: {why}")
             case "NotReleased":
-                raise NotReleased(NOT_CONFIRMED)
+                raise NotReleased(why[0].upper() + why[1:] if "why" in event else NOT_CONFIRMED)
             case "GpuFailed":
                 raise GpuFailed(f"The GPU failed: {why}")
         if not event:

@@ -94,7 +94,8 @@ class Helper:
                     continue
                 self._events.put(event)
                 self.finished = self.finished or "ended" in event
-        self._events.put({})
+        if not self.finished:  # else what it has said last stays the last
+            self._events.put({})
         with self._changed:
             self.finished = self._silent = True
             self._changed.notify_all()

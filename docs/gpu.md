@@ -61,8 +61,9 @@ The prices were $0.25 to $0.28 an hour on 2026-12-25; Make shows those of now. T
 
 **The spend limit** becomes the time after which the GPU stops itself. The slowest start and the stop are taken off first, so
 that not even a rental where everything is slow passes the limit. It also means that a rental ends well before the limit is
-spent. Syntone itself ends the session about a minute before the GPU would, and copies nothing after that. For the dearest
-GPU of $0.28 an hour:
+spent. Syntone ends it earlier still, and copies nothing after that: a minute before the time in the second column is over,
+counted from *starting* on. The GPU counts only from the moment when our image runs, so its own time ends later by the whole
+start. For the dearest GPU of $0.28 an hour:
 
 | limit | the GPU stops itself after | and at the latest, from the moment it is asked for |
 |---|---|---|
@@ -112,11 +113,12 @@ If it has not stopped after those 21 minutes, delete it on the phone, and go on 
 Syntone's own word is not enough. Ask RunPod, in one of two ways:
 
 - **In the console**, <https://console.runpod.io/pods>: no pod named `gpunit-syntone`.
-- **In the project's folder.** This prints the name of every pod of the account, also of the stopped ones; `[]` is none. An
-  error means that it is not known.
+- **In the project's folder.** This prints each pod with that name and our image, also a stopped one; `[]` is none. An error
+  means that it is not known.
 
   ```sh
-  uv run --env-file .env python -c 'from gpunit.runpod import RunPod; print(RunPod().pod_ids())'
+  uv run --env-file .env python -c \
+    'from gpunit.runpod import RunPod; print(RunPod().list("syntone", "ghcr.io/alxb1t/syntone"))'
   ```
 
 ## When it is not
@@ -124,7 +126,11 @@ Syntone's own word is not enough. Ask RunPod, in one of two ways:
 In this order, until the list is empty:
 
 1. **Release again**, the button in Make. When Syntone does not run, `make start`: it asks for the release before anything
-   else. The key has to be in `.env` for that; the switch may be off.
+   else. The key has to be in `.env` for that; the switch may be off. Syntone asks RunPod only when the music folder says that
+   something may be rented. If it does not, start a session with one track: Syntone looks for pods with our name before it
+   rents. When there is one, Make says that a GPU is still rented that the music folder does not know; nothing is rented,
+   and all of these pods are deleted. That would also take the GPU of a second Syntone with another music folder: never let
+   two of them rent at the same time.
 2. **Look at the log**, `~/Music/syntone/.gpunit/log`. It says what RunPod answered. A helper whose Syntone is gone goes on
    by itself, with pauses of up to 5 minutes, until RunPod confirms the release or the GPU has stopped itself for sure. It
    keeps the Mac awake meanwhile. Let it work; `the helper is process …` in the log is its number, and
@@ -147,7 +153,8 @@ In this order, until the list is empty:
    ```
 
    It deletes what the music folder says is rented, and every other pod of ours. Of the file only the first two lines count;
-   gpunit wants the others there.
+   gpunit wants the others there. If it ends with `JSONDecodeError`, a power cut has damaged the file with the name of the
+   pod. Syntone goes on without it, gpunit does not: `rm ~/Music/syntone/.gpunit/pod`, and the same commands again.
 4. **In the console**, terminate the pod. *Stop* is not enough: a stopped one stays in the list. Then start Syntone once
    more, so that it sees that nothing is rented.
 

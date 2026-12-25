@@ -6,6 +6,9 @@ import os
 import time
 from pathlib import Path
 
+from gpunit import log
+from gpunit.state import Record, State
+
 ASKING = 0.05  # seconds from one try to the next
 DAY = 24 * 3600
 
@@ -14,6 +17,19 @@ def may_be_rented(folder: Path) -> bool:
     """Whether a GPU was rented and its release is not confirmed, by whatever process. gpunit writes
     `pending` before it asks for a pod and `pod` once it has one, and removes them after the end."""
     return any((folder / ".gpunit" / name).exists() for name in ("pending", "pod"))
+
+
+class Files(State):
+    """gpunit's own files there. A power cut can leave the one with the name of the pod so that it
+    cannot be read. The name is not known then: gpunit releases every pod of ours that RunPod lists,
+    and only then removes the file."""
+
+    def read(self) -> Record | None:
+        try:
+            return super().read()
+        except (OSError, ValueError, TypeError) as wrong:
+            log.say(f"{self.pod} cannot be read: {wrong}")
+            return None
 
 
 def at_work(folder: Path) -> bool:

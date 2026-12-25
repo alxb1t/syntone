@@ -56,6 +56,14 @@ def late(runpod: FakeRunPod) -> None:
     runpod.listed.wait(30)
 
 
+def comes_late(runpod: FakeRunPod, folder: Path, *, began: float) -> None:
+    """The same, and the call for it is under way for so many seconds already."""
+    pending = folder / ".gpunit/pending"
+    marked = pending.stat().st_mtime - began
+    os.utime(pending, (marked, marked))
+    late(runpod)
+
+
 def start_a_long_track(server: OtherServer, runpod: FakeRunPod) -> None:
     server.start("make", LONG)
     wait_until(lambda: runpod.busy)
@@ -322,11 +330,12 @@ def test_a_helper_that_is_ended_ends_the_action_and_the_gpu_can_be_released(
 
 
 @pytest.mark.parametrize("next_process", [False, True])
+@pytest.mark.parametrize("began", [0, 55])
 def test_a_helper_killed_while_it_asks_for_a_gpu_leaves_none(
-    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, next_process: bool
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, next_process: bool, began: float
 ) -> None:
     """RunPod goes on with what it was asked for."""
-    runpod.at_a_create = lambda: late(runpod)
+    runpod.at_a_create = lambda: comes_late(runpod, folder, began=began)
     with ThreadPoolExecutor() as threads:
         renting = threads.submit(rent, gpu)
         assert runpod.creating.wait(30)
@@ -337,6 +346,48 @@ def test_a_helper_killed_while_it_asks_for_a_gpu_leaves_none(
 
     assert len(runpod.created) == 1
     assert not runpod.pods
+
+
+@pytest.mark.parametrize("releasing_since", ["the rental", "a new process"])
+def test_a_helper_killed_before_runpod_has_listed_what_is_rented_has_not_confirmed_the_release(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, releasing_since: str
+) -> None:
+    if releasing_since == "the rental":
+        rent(gpu)
+    else:
+        runpod.leave_behind(folder, IMAGE)
+    runpod.faults.slow_reads = 2
+    runpod.listing.clear()
+    with ThreadPoolExecutor() as threads:
+        releasing = threads.submit(gpu.release)
+        assert runpod.listing.wait(30)
+        os.kill(helper_of(folder), signal.SIGKILL)
+        assert isinstance(releasing.exception(30), NotReleased)
+    runpod.faults.slow_reads = 0
+    gpu.release()
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="this system has no full disk to give")
+def test_a_helper_that_cannot_write_its_log_goes_on_releasing(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    """The tracks can fill the disk that the log is on."""
+    runpod.leave_behind(folder, IMAGE)
+    runpod.faults.unconfirmed_releases = 2
+    runpod.faults.unread_lists = 1
+    known = {"folder": str(folder), "key": KEY, "api": runpod.url, "image": IMAGE}
+    timings = {"settling": 30, "pause": 0.1, "keep_awake": False}
+    with Path("/dev/full").open("w") as full:
+        subprocess.run(
+            [sys.executable, "-m", "syntone.gpu.runpod"],
+            input=json.dumps(known | timings) + "\n",
+            stdout=subprocess.DEVNULL,
+            stderr=full,
+            text=True,
+            timeout=30,
+        )
+    assert not runpod.pods
+    assert not may_be_rented(folder)
 
 
 def test_a_gpu_that_never_comes_is_not_waited_for_without_end(
@@ -389,6 +440,44 @@ def test_a_gpu_that_broke_is_noticed_also_while_its_release_is_not_confirmed(
     assert runpod.pods
     gpu.release()
     assert not runpod.pods
+
+
+def test_a_gpu_that_broke_is_lost_for_the_same_reason_again_and_again(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.LOOKING", 0.2)
+    rent(gpu)
+    runpod.created[0].process.kill()
+    wait_until(lambda: gpu._helper and gpu._helper.over)
+    for _ in range(3):
+        with pytest.raises(GpuFailed, match="the program on it has ended"):
+            gpu.make(BATCH[0])
+        with pytest.raises(GpuFailed, match="the program on it has ended"):
+            gpu.copy(BATCH[0].id, folder / "track.flac")
+
+
+def test_a_program_on_the_gpu_that_was_killed_says_so(
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The number is all there is to see of a GPU that ran out of memory."""
+    monkeypatch.setattr("syntone.gpu.runpod.LOOKING", 0.2)
+    rent(gpu)
+    runpod.created[0].process.kill()
+    with pytest.raises(GpuFailed) as lost:
+        gpu.make(BATCH[0])
+    assert str(lost.value) == "The GPU failed: the program on it has ended: the command exited 137."
+
+
+def test_a_helper_that_is_ended_and_cannot_release_the_gpu_says_who_ended_it(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    rent(gpu)
+    runpod.faults.unconfirmed_releases = 1
+    with ThreadPoolExecutor() as threads:
+        making = threads.submit(gpu.make, LONG)
+        wait_until(lambda: runpod.busy)
+        os.kill(helper_of(folder), signal.SIGTERM)
+        assert "somebody has ended the program that holds it" in str(making.exception(10))
 
 
 def test_a_mac_stays_awake_from_before_the_gpu_until_the_release_is_confirmed(

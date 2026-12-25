@@ -1,16 +1,18 @@
 """RunPod as gpunit asks it, in the helper: gpunit's own way there, and what Syntone adds to it."""
 
+import os
 import signal
 import threading
 import time
 from collections.abc import Callable
+from http.client import HTTPException
 from types import FrameType
 from typing import Any
 from urllib.request import Request
 
 from gpunit import log, runpod
 from gpunit.library import SIGNALS
-from gpunit.provider import Lost, NoImage, PodInfo, Unplaceable
+from gpunit.provider import Deleted, Lost, PodInfo, Unplaceable, pod_name
 from gpunit.spec import Spec
 from gpunit.state import State
 
@@ -18,6 +20,7 @@ from syntone.gpu.runpod import money
 from syntone.gpu.runpod.turn import Turn
 
 LOOKING = 1  # seconds from one look at the list of pods to the next
+LONGEST = 2 * runpod.TIMEOUT_S  # that one call takes: until it is connected, then for its answer
 
 
 class RunPod(runpod.RunPod):
@@ -25,7 +28,10 @@ class RunPod(runpod.RunPod):
     - It asks for RunPod's own stop time, which gpunit does not know.
     - No signal ends the helper between the moment when a GPU is asked for and the one when gpunit
       has written down its name.
-    - A GPU that was asked for without an answer can still appear for `settling` seconds."""
+    - A GPU that was asked for without an answer can still appear for `settling` seconds.
+    - An answer that is cut anywhere is none, and never an error that gpunit does not expect.
+    - Every pod with our name is ours, whatever else is known of it: Syntone has one user.
+    - As long as a release is not confirmed to its end, a file in the music folder says so."""
 
     def __init__(
         self, key: str, state: State, turn: Turn, tell: Callable[[str], None], settling: float
@@ -38,6 +44,7 @@ class RunPod(runpod.RunPod):
         self.creating = threading.Lock()  # held while it is decided whether a GPU is asked for
         self.created = False  # one was asked for, whatever came of it
         self.may_be_rented = False
+        self.found_another = False  # there is a pod of ours, and none was asked for yet
         self.rented = ""  # the name of the one that was rented
         self.too_late = False  # to ask for another, or to say that there is none
         self._stop_at = ""
@@ -51,7 +58,8 @@ class RunPod(runpod.RunPod):
             self.created = self.may_be_rented = True
         self._hold_signals()
         try:
-            self._state.pending.touch()  # `settle` counts from it
+            # `settle` counts from it: the last moment at which this call can still be under way.
+            self._mark(time.time() + LONGEST)
             self._stop_at = log.utc(money.STARTING + ceiling_s)
             self._turn.stops = time.time() + money.STARTING + ceiling_s + money.STOPPING
             self.rented = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
@@ -60,6 +68,7 @@ class RunPod(runpod.RunPod):
             self._let_signals()
             raise
         except Exception:
+            self._mark(time.time())  # however long it took
             self.settle(spec)
             self._let_signals()
             raise
@@ -83,9 +92,50 @@ class RunPod(runpod.RunPod):
             try:
                 if self.list(spec.project, spec.image):
                     return
-            except (Lost, NoImage) as wrong:
+            except Lost as wrong:
                 log.say(str(wrong))
             time.sleep(LOOKING)
+
+    def delete(self, pod_id: str) -> Deleted:
+        """gpunit forgets this pod once it is deleted, and only then asks which others there are.
+        What is marked here it removes at the very end."""
+        self.remember()
+        return super().delete(pod_id)
+
+    def remember(self) -> None:
+        """Mark that something may be rented. Nothing was asked for that can still appear."""
+        if not self._state.pending.exists():
+            try:
+                self._mark(0)
+            except OSError as wrong:  # the disk is full: what is to be done now matters more
+                log.say(f"the release is not marked as unconfirmed: {wrong}")
+
+    def log(self, pod_id: str, *, tail: int, since: str | None = None) -> list[str]:
+        try:
+            return super().log(pod_id, tail=tail, since=since)
+        except HTTPException:
+            return []
+
+    def list(self, project: str, image: str) -> list[tuple[str, str]]:
+        def ours(pod: dict[str, Any]) -> tuple[str, str] | None:
+            if pod["name"] != pod_name(project) or pod["status"] == "TERMINATED":
+                return None
+            return str(pod["id"]), str(pod["status"])
+
+        found = self._walk("/pods", "pods", "pod listing", ours)
+        with self.creating:
+            self.found_another = self.found_another or bool(found and not self.created)
+        return found
+
+    def _call(self, method: str, path: str, body: object = None) -> runpod._Answer:
+        try:
+            return super()._call(method, path, body)
+        except (OSError, ValueError, HTTPException):
+            return runpod._Answer(status=0, body=b"")
+
+    def _mark(self, asked: float) -> None:
+        self._state.pending.touch()
+        os.utime(self._state.pending, (asked, asked))
 
     def _request(self, method: str, path: str, body: object = None) -> Request:
         if (method, path) == ("POST", "/pods") and isinstance(body, dict):

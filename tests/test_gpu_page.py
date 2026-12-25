@@ -12,6 +12,7 @@ import pytest
 
 from copies import PROJECT
 from fake_runpod import KEY, FakeRunPod
+from gpu_contract import rent
 from syntone.gpu.runpod import IMAGE, RunPodGpu, money
 from syntone.gpu.runpod.turn import may_be_rented
 from syntone.settings import Settings, read_env_file
@@ -95,12 +96,20 @@ def test_the_rentals_have_a_limit_of_the_page_and_stay_below_what_it_promises() 
 
 
 def test_its_way_to_see_what_is_rented_works(
-    runpod: FakeRunPod, project: Path, folder: Path
+    runpod: FakeRunPod, project: Path, folder: Path, tmp_path: Path
 ) -> None:
-    asks = block("pod_ids()")
+    asks = block("import RunPod")
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.pods["pod-1"].asked["name"] = "gpunit-another"  # of another project: it is not ours
     assert run(asks, project) == "[]"
     runpod.leave_behind(folder, IMAGE)
-    assert run(asks, project) == "['pod-1']"
+    assert run(asks, project) == "[('pod-2', 'RUNNING')]"
+
+
+def test_its_way_to_the_bill_works(runpod: FakeRunPod, gpu: RunPodGpu, project: Path) -> None:
+    rent(gpu)
+    gpu.release()
+    assert re.search(r"syntone +1 pod +\$0\.05", run(block("gpunit spend"), project))
 
 
 def test_its_way_to_release_without_syntone_works_on_the_music_folder(
@@ -118,6 +127,27 @@ def test_its_way_to_release_without_syntone_works_on_the_music_folder(
     assert not runpod.pods
     assert not may_be_rented(music)
     RunPodGpu("", music, api=runpod.url).release()  # Syntone sees it, too
+
+
+def test_what_it_says_of_a_damaged_file_is_so(
+    runpod: FakeRunPod, project: Path, tmp_path: Path
+) -> None:
+    music = Path.home() / "Music/syntone"
+    music.mkdir(parents=True)
+    runpod.leave_behind(music, IMAGE)
+    (music / ".gpunit/pod").write_text("")
+    commands = block("gpunit down").replace("/tmp/syntone.toml", str(tmp_path / "syntone.toml"))
+    failed = subprocess.run(
+        ["sh", "-e"], input=commands, cwd=project, capture_output=True, text=True
+    )
+    (error,) = re.findall(r"If it ends with `(\w+)`", PAGE)
+    assert error in failed.stderr
+
+    (damaged,) = re.findall(r"`rm ~/Music/syntone/(.+?)`", PAGE)
+    (music / damaged).unlink()
+    run(commands, project)
+    assert not runpod.pods
+    assert not may_be_rented(music)
 
 
 def test_the_files_it_names_are_there() -> None:

@@ -11,7 +11,8 @@ import shlex
 import subprocess
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -36,6 +37,7 @@ class Card:
     price: float
     memory: int
     in_stock: bool = True
+    priced: bool = True  # else it is in the catalogue without a price in the secure cloud
 
 
 @dataclass
@@ -62,6 +64,7 @@ class Pod:
             *(self.folder / "log").read_text().splitlines(),
         )
         if (code := self.process.poll()) is not None:  # boot.py stops the pod a minute later
+            code = 128 - code if code < 0 else code  # after a signal, as a shell counts
             lines += (f"2026-03-01T09:00:02Z the command exited {code}",)
         return "".join(f"data: {json.dumps({'line': line})}\n" for line in lines)
 
@@ -79,6 +82,7 @@ class Faults:
     unanswered: bool = False  # the call that creates a pod gets no answer, and yet makes one
     unreachable: bool = False  # no pod has an address
     slow_reads: float = 0  # seconds that the answer to every other question takes
+    cut: str = ""  # an answer to a call that has this in it ends in the middle of a chunk
 
 
 class FakeRunPod:
@@ -108,7 +112,7 @@ class FakeRunPod:
             "NVIDIA RTX 4000 Ada Generation": Card(0.28, 20),
             "NVIDIA GeForce RTX 4090": Card(0.89, 24),
         }
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self._answer))
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self._answer, self._cuts))
         self._server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self._server.server_port}/v2"
 
@@ -127,6 +131,9 @@ class FakeRunPod:
         for pod in self.created:
             pod.process.kill()
             pod.process.communicate()
+
+    def _cuts(self, call: str) -> bool:
+        return bool(self.faults.cut) and self.faults.cut in call
 
     def _answer(self, method: str, url: str, key: str, body: dict[str, Any]) -> Answer:
         self.heard.append(f"{method} {url} {json.dumps(body)}")
@@ -160,11 +167,21 @@ class FakeRunPod:
                 return 200, self.pods[id].log()
             case "DELETE", "pods", id if id in self.pods:
                 return self._delete(id)
+            case "GET", "billing", "pods":
+                day, cost = f"{time.strftime('%Y-%m-%d', time.gmtime())}T00:00:00Z", 0.05
+                billed = [{"podId": pod.id, "startTime": day} for pod in self.created]
+                return 200, {"records": [one | {"totalAmount": cost} for one in billed]}
+            case "GET", "billing", "network-volumes":
+                return 200, {"records": []}
         return _problem(404, "Not Found", f"{method} {url}")
 
     def _card(self, name: str, *, stock: bool) -> dict[str, Any]:
         card = self.cards[name]
-        entry = {"id": name, "memory": card.memory, "price": {"secure": card.price}}
+        entry = {
+            "id": name,
+            "memory": card.memory,
+            "price": {"secure": card.price if card.priced else None},
+        }
         if not stock:
             return entry
         if not card.in_stock:  # RunPod then leaves out the data centres
@@ -183,6 +200,16 @@ class FakeRunPod:
     def stall_the_tunnel(self) -> None:
         """What a pod sends stops on its way, after a little of it."""
         (self.tools / "stall").touch()
+
+    def let_the_tunnel_go_on(self) -> None:
+        (self.tools / "stall").unlink()
+
+    @contextmanager
+    def breaking_tunnel(self) -> Generator[None]:
+        """Meanwhile it ends each time that a pod has sent a little of a track."""
+        (self.tools / "break").touch()
+        yield
+        (self.tools / "break").unlink()
 
     @property
     def stalled(self) -> bool:
@@ -277,7 +304,7 @@ def _problem(status: int, title: str, detail: str) -> Answer:
 
 
 def _handler(
-    answer: Callable[[str, str, str, dict[str, Any]], Answer],
+    answer: Callable[[str, str, str, dict[str, Any]], Answer], cuts: Callable[[str], bool]
 ) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def _any(self) -> None:
@@ -292,6 +319,12 @@ def _handler(
                 body = json.dumps(body)
             content = (body or "").encode()
             self.send_response(status)
+            if content and cuts(f"{self.command} {self.path}"):
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                self.wfile.write(b"%x\r\n" % len(content) + content[: len(content) // 2])
+                self.close_connection = True
+                return
             self.send_header("Content-Length", str(len(content)))
             self.end_headers()
             self.wfile.write(content)

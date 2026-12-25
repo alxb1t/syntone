@@ -2,8 +2,9 @@
 `fake_ssh.py <port> <folder> <tool> …`.
 
 They reach the pods of the fake RunPod, where the port of the SSH is the runner's own. `<port>` is
-the one where the runner is on a real GPU, and the only one that a tunnel may lead to. A file
-`stall` in `<folder>` stops what comes from a pod, and is answered with a file `stalled`.
+the one where the runner is on a real GPU, and the only one that a tunnel may lead to. As long as
+there is a file `stall` in `<folder>`, what comes from a pod stops, which is answered with a file
+`stalled`; with a file `break` there the tunnel ends instead.
 """
 
 import asyncio
@@ -58,9 +59,11 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
             writer.write(data)
             await writer.drain()
             sent += len(data)
-            if sent > STALLS_AFTER and (folder / "stall").exists():
+            if sent > STALLS_AFTER and (folder / "break").exists():
+                os._exit(255)
+            while sent > STALLS_AFTER and (folder / "stall").exists():
                 (folder / "stalled").touch()
-                await asyncio.Event().wait()
+                await asyncio.sleep(0.02)
         writer.write_eof()
     except OSError:
         writer.close()

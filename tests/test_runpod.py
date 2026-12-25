@@ -1,7 +1,10 @@
 """The real GPU, against a RunPod that is only faked. gpunit between them is the real one."""
 
+import os
+import signal
 import time
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
 
@@ -9,6 +12,7 @@ import pytest
 
 from fake_runpod import KEY, Card, FakeRunPod
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
+from other_process import helper_of, wait_until
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Offer
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 
@@ -147,6 +151,60 @@ def test_a_track_that_was_damaged_on_its_way_is_not_kept(
     on_the_gpu.write_bytes(whole)
     gpu.copy(ORDER.id, tmp_path / "track.flac")
     assert (tmp_path / "track.flac").read_bytes() == whole
+
+
+def test_a_copy_on_a_connection_that_breaks_says_so_and_can_be_tried_again(
+    runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path
+) -> None:
+    rent(gpu)
+    gpu.make(ORDER)
+    with (
+        runpod.breaking_tunnel(),
+        pytest.raises(GpuFailed, match=r"The connection broke while the track .* was copied"),
+    ):
+        gpu.copy(ORDER.id, tmp_path / "track.flac")
+    assert not list(tmp_path.iterdir())
+
+    def copied() -> bool:  # gpunit opens the tunnel again
+        with suppress(GpuFailed):
+            gpu.copy(ORDER.id, tmp_path / "track.flac")
+        return (tmp_path / "track.flac").exists()
+
+    wait_until(copied)
+
+
+def test_a_release_ends_the_copy_that_is_running(
+    runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path
+) -> None:
+    rent(gpu)
+    gpu.make(ORDER)
+    runpod.stall_the_tunnel()
+    with ThreadPoolExecutor() as threads:
+        copying = threads.submit(gpu.copy, ORDER.id, tmp_path / "track.flac")
+        wait_until(lambda: runpod.stalled)
+        gpu.release()
+        assert isinstance(copying.exception(10), NotRented)
+    assert not list(tmp_path.iterdir())
+
+
+def test_a_release_of_another_process_leaves_the_copy_that_is_running_alone(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, tmp_path: Path
+) -> None:
+    rent(gpu)
+    gpu.make(ORDER)
+    ours = helper_of(folder)
+    runpod.stall_the_tunnel()
+    with ThreadPoolExecutor() as threads:
+        copying = threads.submit(gpu.copy, ORDER.id, tmp_path / "track.flac")
+        wait_until(lambda: runpod.stalled)
+        another = RunPodGpu(KEY, folder, may_rent=True, api=runpod.url)
+        releasing = threads.submit(another.release)
+        wait_until(lambda: helper_of(folder) != ours)  # it waits for its turn
+        os.kill(helper_of(folder), signal.SIGKILL)
+        assert isinstance(releasing.exception(10), NotReleased)
+        runpod.let_the_tunnel_go_on()
+        assert copying.exception(30) is None
+    assert (tmp_path / "track.flac").exists()
 
 
 def test_a_track_that_the_model_cannot_make_says_why(gpu: RunPodGpu) -> None:

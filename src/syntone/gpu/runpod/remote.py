@@ -42,6 +42,8 @@ class Remote:
             while data := answer.read(1 << 16):
                 came.update(data)
                 yield data
+            if answer.length:  # so many bytes are missing: `read` does not mind
+                raise Unreachable
             if came.hexdigest() != answer.headers["Sha256"]:
                 raise GpuFailed(f"The track {id} was damaged on its way from the GPU.")
 

@@ -19,7 +19,8 @@ LONGEST = 9.0  # seconds that all answers together may take
 
 
 def offers(key: str, api: str) -> list[Offer]:
-    """The three, less those that RunPod has no more. Ends with CannotRent."""
+    """The three, less those that RunPod has no more or names no price for: such a one could be
+    rented without end for any limit. Ends with CannotRent, also when none is left."""
     end = time.monotonic() + LONGEST
     threads = ThreadPoolExecutor(len(GPUS))
     try:
@@ -29,7 +30,9 @@ def offers(key: str, api: str) -> list[Offer]:
         raise CannotRent("RunPod is not reached: try again later.") from wrong
     finally:
         threads.shutdown(wait=False, cancel_futures=True)
-    return [offer for offer in found if offer]
+    if offers := [offer for offer in found if offer]:
+        return offers
+    raise CannotRent("RunPod offers none of the GPUs that Syntone can use.")
 
 
 def _offer(gpu: str, key: str, api: str) -> Offer | None:
@@ -42,15 +45,16 @@ def _offer(gpu: str, key: str, api: str) -> Offer | None:
         # Made anew each time: it takes the proxy that the environment names now.
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=LONGEST) as answer:
             card = json.load(answer)
-        return Offer(gpu, float(card["price"]["secure"]), _in_stock(card))
+        price = float(card["price"]["secure"])
+        return Offer(gpu, price, _in_stock(card)) if price > 0 else None
     except urllib.error.HTTPError as refused:
         if refused.code == 404:
             return None
         if refused.code in (401, 403):
             raise CannotRent("RunPod does not accept the key.") from refused
         raise CannotRent(f"RunPod gives no prices now: it answered {refused.code}.") from refused
-    except (KeyError, TypeError, ValueError) as wrong:
-        raise CannotRent(f"RunPod names no price for the {gpu}.") from wrong
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def _in_stock(card: dict[str, Any]) -> bool:

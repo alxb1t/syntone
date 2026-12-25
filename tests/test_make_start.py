@@ -118,16 +118,25 @@ def test_it_takes_settings_from_the_env_file_beside_it_and_the_environment_goes_
     assert "Traceback" not in run.stderr
 
 
-def test_only_make_start_opens_the_env_file(copy: Path) -> None:
+@pytest.mark.parametrize(
+    ("command", "comes_to"),
+    [
+        (["start"], "the web app is not built"),
+        (["sample", "."], "has a library already"),
+        (["import", "no-such-folder"], "there is no folder no-such-folder"),
+    ],
+)
+def test_only_make_start_opens_the_env_file(copy: Path, command: list[str], comes_to: str) -> None:
     """So nothing else, a test least of all, has the key and the switch that are in it."""
     (copy / ".env").write_text("SYNTONE_PORT=many\n")
+    (copy / "syntone.db").touch()
 
     run = subprocess.run(
-        [sys.executable, "-m", "syntone", "start"],
+        [sys.executable, "-m", "syntone", *command],
         cwd=copy,
         env=clean_environment() | {"PYTHONPATH": str(copy / "src")},
         capture_output=True,
         text=True,
     )
 
-    assert "the web app is not built" in run.stderr  # it came past the settings
+    assert comes_to in run.stderr  # it came past the settings
