@@ -3,8 +3,9 @@ what the provider has confirmed, and the session comes to its end."""
 
 import sqlite3
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Thread, current_thread
 from types import SimpleNamespace
 
 import pytest
@@ -13,11 +14,11 @@ from batches import BATCH
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, states, stored, until
 from syntone import runner as runner_module
-from syntone.gpu import CannotRent, GpuFailed, Order, Rental, Step
+from syntone.gpu import CannotRent, GpuFailed, NoStock, Order, Rental, Step
 from syntone.gpu.pretend import PRACTICE, PretendGpu
 from syntone.library import Library, NewTrack, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
-from syntone.session import Ending, Sessions, StepName, TrackState, open_sessions
+from syntone.session import Ending, Session, Sessions, StepName, TrackState, open_sessions
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
 
@@ -236,14 +237,95 @@ def test_a_gpu_that_cannot_be_rented_ends_it_with_the_reason(folder: Path) -> No
         "There is no key.",
     )
     assert states(session) == ["not made"] * 3
-    assert session.cost() == 0
+    assert (session.cost(), session.maybe_rented) == (0, False)
+
+
+@pytest.mark.parametrize(
+    "after", [NoStock("None is free."), CannotRent("There is no key.")], ids=str
+)
+def test_from_when_a_gpu_is_asked_for_until_it_is_said_that_none_was_rented_one_may_be(
+    folder: Path, after: Exception
+) -> None:
+    """The process may end at any time in between, and the next one has to know."""
+    seen: list[bool] = []
+
+    class Tells(PretendGpu):
+        def rent(
+            self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+        ) -> Rental:
+            seen.append(stored(folder).maybe_rented)
+            raise after
+
+    runner = Runner(folder, Tells(), JumpingClock(lambda: runner.stop(1) or True))
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    assert seen == [True]
+    assert not stored(folder).maybe_rented
+
+
+def test_a_rental_that_breaks_before_it_is_known_is_not_said_to_be_none(folder: Path) -> None:
+    class Lost(PretendGpu):
+        def rent(
+            self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+        ) -> Rental:
+            raise GpuFailed("The provider's answer was lost.")
+
+    assert begin(folder, Lost()).wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending, session.gpu) == ("released", "failed", None)
+    assert session.maybe_rented
+
+
+def test_after_a_crash_while_a_gpu_was_asked_for_one_may_have_been_rented(folder: Path) -> None:
+    with open_sessions(folder) as sessions:
+        sessions.set_maybe_rented(sessions.begin(BATCH).id, True)
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending, session.maybe_rented) == ("released", "quit", True)
+
+
+def test_once_it_waited_for_stock_a_try_that_goes_wrong_is_one_more_try(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The network is away for a moment, or the database busy."""
+    none, away = NoStock("None is free."), CannotRent("The provider was not reached.")
+    answers: list[Exception] = [none, away, none, away]
+    really, busy = Sessions.add_try, [FULL]
+
+    class Away(PretendGpu):
+        def rent(
+            self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+        ) -> Rental:
+            if answers:
+                raise answers.pop(0)
+            return super().rent(highest_price, limit, report)
+
+    def add_try(self: Sessions, id: int) -> None:
+        if len(answers) == 1 and busy:  # the third
+            raise busy.pop()
+        really(self, id)
+
+    monkeypatch.setattr(Sessions, "add_try", add_try)
+    assert begin(folder, Away()).wait(60)
+
+    assert not busy
+    session = stored(folder)
+    assert (session.ending, session.why, session.tries) == ("done", None, 4)
+    assert (session.steps[0].ended, states(session)) == (4 * 30, ["made"] * 3)
 
 
 FULL = sqlite3.OperationalError("database or disk is full")
 
 
 @pytest.mark.parametrize(
-    "write", ["set_rented", "next_step", "set_track", "set_ending", "set_released", "set_over"]
+    "write",
+    ["set_rented", "next_step", "set_track", "set_ending", "set_released", "set_over"]
+    + ["set_maybe_rented"],
 )
 @pytest.mark.parametrize("wrong", [FULL, RuntimeError("a fault of ours")], ids=["full", "fault"])
 def test_the_database_cannot_be_written_for_a_while(
@@ -328,6 +410,49 @@ def test_a_release_that_breaks_is_not_confirmed(folder: Path) -> None:
     assert nothing_is_rented(gpu)
 
 
+@pytest.mark.parametrize("crash", [False, True])
+def test_the_release_is_when_it_was_confirmed_however_late_that_is_written(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, crash: bool
+) -> None:
+    really, there_is_room, asked = Sessions.set_released, Event(), []
+
+    def full(self: Sessions, id: int, at: float, on: datetime) -> None:
+        asked.append((at, on))
+        if not there_is_room.is_set():
+            raise FULL
+        really(self, id, at, on)
+
+    monkeypatch.setattr(Sessions, "set_released", full)
+    clock = JumpingClock()
+    clock.away = 1000
+    if crash:
+        crashed(folder)
+        runner = Runner(folder, PretendGpu(rented_before=True), clock)
+        runner.recover()
+    else:
+        runner = begin(folder, PretendGpu(), clock)
+    until(lambda: len(asked) > 1 and stored(folder).ending)
+    released = runner.clock(stored(folder))
+
+    clock.time += 2400
+    clock.away += 2400
+    count = len(asked)
+    until(lambda: len(asked) > count + 1)
+
+    # It is known all the same.
+    written = stored(folder)
+    assert written.state == "running"
+    known = runner.known(written)
+    assert (known.state, known.clock()) == ("released", released)
+    there_is_room.set()
+    assert runner.wait(60)
+    session = stored(folder)
+    assert (session.state, session.clock()) == ("released", released)
+    assert len(set(asked)) == 1
+    assert known.released_at
+    assert session.released_at == known.released_at.replace(microsecond=0)
+
+
 # The next start
 
 
@@ -392,6 +517,61 @@ def test_a_session_that_cannot_be_read_at_the_start_is_ended_later(
     assert not left
     assert (stored(folder).state, stored(folder).ending) == ("released", "quit")
     assert states(stored(folder)) == ["made"] * 3
+
+
+def test_nothing_begins_until_an_earlier_session_was_looked_for(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The first look failed. The second one would find the new session, and end it."""
+    really, looks = Sessions.newest, []
+    looking, go_on = Event(), Event()
+
+    def newest(self: Sessions) -> Session | None:
+        looks.append(True)
+        if len(looks) == 1:
+            raise FULL
+        if len(looks) == 2:
+            looking.set()
+            assert go_on.wait(20)
+        return really(self)
+
+    monkeypatch.setattr(Sessions, "newest", newest)
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    runner.recover()
+    assert looking.wait(20)
+    with pytest.raises(NotGivenBack, match="could not be read yet"):
+        runner.start(BATCH)
+
+    go_on.set()
+    assert runner.wait(60)
+    runner.start(BATCH)
+    assert runner.wait(60)
+    assert stored(folder).ending == Ending.DONE
+
+
+def test_a_session_that_begins_right_after_the_release_is_its_own(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Nobody looks for an earlier one any more, which would end it."""
+    really, looks, begun = Sessions.newest, [], Event()
+
+    def newest(self: Sessions) -> Session | None:
+        if current_thread().name == "keeper":
+            looks.append(True)
+            if len(looks) == 2:
+                assert begun.wait(20)
+        return really(self)
+
+    monkeypatch.setattr(Sessions, "newest", newest)
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    runner.recover()
+    until(lambda: looks and not runner.releasing)
+    runner.start(BATCH)
+    begun.set()
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
 
 
 def test_each_start_releases_first_and_nothing_is_rented_until_that_is_confirmed(

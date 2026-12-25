@@ -115,7 +115,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
         earlier GPU, of any session, may still be rented. The page reads it every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
-        shown = newest if newest and _has_something_to_say(newest) else None
+        shown = runner.known(newest) if newest and _has_something_to_say(newest) else None
         return {
             "practice": practice,
             "release": {
@@ -172,8 +172,8 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
 
 
 def _has_something_to_say(session: Session) -> bool:
-    """Not once its summary was left. One that was given up before anything was rented has none."""
-    given_up = session.ending == Ending.GIVEN_UP and session.gpu is None and session.ended_at
+    """Not once its summary was left. One that was given up has none, when nothing was rented."""
+    given_up = session.ending == Ending.GIVEN_UP and not session.maybe_rented and session.ended_at
     return not session.seen and not given_up
 
 
@@ -205,6 +205,7 @@ def _shown(session: Session, runner: Runner) -> dict[str, Any]:
         "started_at": session.started_at,
         "state": session.state,
         "tries": session.tries,
+        "maybe_rented": session.maybe_rented,
         "gpu": session.gpu,
         "price": session.price,
         "ending": session.ending,

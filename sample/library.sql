@@ -77,6 +77,7 @@ CREATE TABLE sessions (
         state TEXT NOT NULL DEFAULT 'waiting'
             CHECK (state IN ('waiting', 'running', 'unconfirmed', 'released')),
         tries INTEGER NOT NULL DEFAULT 0,
+        maybe_rented INTEGER NOT NULL DEFAULT 0 CHECK (maybe_rented IN (0, 1)),
         gpu TEXT,
         price REAL,
         model TEXT,

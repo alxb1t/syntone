@@ -100,7 +100,8 @@ class Session:
     highest_price: float
     started_at: datetime
     state: State
-    tries: int  # how often no GPU was free
+    tries: int  # in vain: no GPU was free, as a rule
+    maybe_rented: bool  # one was asked for, and it was not said that none was rented
     gpu: str | None  # None when none was rented, as the next three
     price: float | None  # dollars an hour
     model: str | None  # what makes the tracks on it
@@ -208,9 +209,16 @@ class Sessions:
                 raise SessionEnding
             self._next_step(id, name, at, track)
 
+    def set_maybe_rented(self, id: int, maybe: bool) -> None:
+        """Whether a GPU may have been rented. To be said before one is asked for, as the process
+        may end before there is an answer."""
+        self._change(id, maybe_rented=maybe)
+
     def add_try(self, id: int) -> None:
-        """No GPU was free."""
-        self._database.execute("UPDATE sessions SET tries = tries + 1 WHERE id = ?", (id,))
+        """No GPU was free, or it was said in another way that none was rented."""
+        self._database.execute(
+            "UPDATE sessions SET tries = tries + 1, maybe_rented = 0 WHERE id = ?", (id,)
+        )
 
     def set_rented(self, id: int, gpu: str, price: float, model: str, at: float) -> None:
         """It costs money from now on, whatever else is known of it. Said again, it changes
@@ -238,8 +246,9 @@ class Sessions:
             "UPDATE sessions SET state = 'unconfirmed' WHERE id = ? AND state <> 'released'", (id,)
         )
 
-    def set_released(self, id: int, at: float) -> None:
-        """The provider has confirmed it. The last step ends, and with it the clock and the cost."""
+    def set_released(self, id: int, at: float, on: datetime) -> None:
+        """The provider has confirmed it, `at` this time and `on` this day. The last step ends, and
+        with it the clock and the cost."""
         with writing(self._database):
             if self._read(id, "state") != State.RELEASED:
                 self._database.execute(
@@ -247,7 +256,7 @@ class Sessions:
                     "number = (SELECT max(number) FROM session_steps WHERE session = :id)",
                     {"id": id, "at": at},
                 )
-                self._change(id, state=State.RELEASED, released_at=_now())
+                self._change(id, state=State.RELEASED, released_at=written(on))
 
     def add_failure(self, id: int, why: str) -> None:
         """Something failed that does not end the session. The first one is kept."""
@@ -311,6 +320,7 @@ def _session(
         started_at=datetime.fromisoformat(row["started_at"]),
         state=State(row["state"]),
         tries=row["tries"],
+        maybe_rented=bool(row["maybe_rented"]),
         gpu=row["gpu"],
         price=row["price"],
         model=row["model"],

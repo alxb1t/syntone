@@ -1,7 +1,10 @@
 """What the page Make asks of the server: the presets, the price, and the session that runs."""
 
+import sqlite3
+from collections.abc import Callable
 from math import inf
 from pathlib import Path
+from threading import Event
 from typing import Any
 
 import pytest
@@ -9,12 +12,14 @@ from fastapi.testclient import TestClient
 
 from clocks import JumpingClock
 from session_scenarios import until
-from syntone.gpu import Gpu
+from syntone import runner as runner_module
+from syntone.gpu import Gpu, NotRented, Rental, Step
 from syntone.gpu.nothing import NoGpu
 from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
 from syntone.library import open_library
 from syntone.runner import Runner
 from syntone.server import create_app
+from syntone.session import Sessions
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
 
@@ -290,6 +295,80 @@ def test_once_waiting_was_given_up_there_is_nothing_to_sum_up(
     gpu.play(SCENARIOS[0])
     assert client.post("/api/session", json=BATCH).status_code == 201
     assert runner.wait(60)
+
+
+class TestWithAGpuThatIsBeingRented:
+    @pytest.fixture
+    def gpu(self) -> Gpu:
+        class Asks(PretendGpu):
+            """The provider was asked for one, and has not answered when the release comes."""
+
+            def rent(
+                self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+            ) -> Rental:
+                assert self.asked_back.wait(20)
+                raise NotRented("No GPU is rented.")
+
+            def release(self) -> None:
+                super().release()
+                self.asked_back.set()
+
+            asked_back = Event()
+
+        return Asks()
+
+    def test_given_up_it_has_a_summary_as_one_may_have_been(
+        self, client: TestClient, runner: Runner
+    ) -> None:
+        client.post("/api/session", json=BATCH)
+        until(lambda: get(client, "/api/session")["session"]["maybe_rented"])
+
+        client.post("/api/session/1/stop")
+
+        assert runner.wait(60)
+        session = get(client, "/api/session")["session"]
+        assert (session["ending"], session["over"]) == ("given up", True)
+        assert (session["price"], session["maybe_rented"]) == (None, True)
+
+
+def test_each_try_is_for_the_highest_price_and_the_limit_that_were_confirmed(
+    client: TestClient, gpu: Gpu, runner: Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert isinstance(gpu, PretendGpu)
+    gpu.play(Scenario(tries_without_stock=2))
+    asked, really = [], gpu.rent
+
+    def rent(highest_price: float, limit: float, report: Any) -> Rental:
+        asked.append((highest_price, limit))
+        return really(highest_price, limit, report)
+
+    monkeypatch.setattr(gpu, "rent", rent)
+    client.post("/api/session", json=BATCH | {"highest_price": 0.37, "limit": 0.21})
+    assert runner.wait(60)
+
+    assert asked == [(0.37, 0.21)] * 3
+
+
+def test_a_release_that_cannot_be_written_yet_is_told(
+    client: TestClient, runner: Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    really, there_is_room = Sessions.set_released, Event()
+
+    def full(self: Sessions, *asked: Any) -> None:
+        if not there_is_room.is_set():
+            raise sqlite3.OperationalError("database or disk is full")
+        really(self, *asked)
+
+    monkeypatch.setattr(Sessions, "set_released", full)
+    monkeypatch.setattr(runner_module, "NEXT_WRITE", 0.01)
+    client.post("/api/session", json=BATCH)
+
+    until(lambda: get(client, "/api/session")["session"]["state"] == "released")
+    session = get(client, "/api/session")["session"]
+    assert (session["clock"], session["over"], bool(session["released_at"])) == (319, False, True)
+    there_is_room.set()
+    assert runner.wait(60)
+    assert get(client, "/api/session")["session"]["clock"] == 319
 
 
 def test_only_the_newest_session_can_be_stopped(client: TestClient) -> None:

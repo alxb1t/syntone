@@ -1,6 +1,7 @@
 """A session runs by itself on the pretend GPU, and the database has each step of it."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ import pytest
 from batches import BATCH, GLASS, LANTERN
 from clocks import JumpingClock
 from session_scenarios import NewGpu, SessionScenarios, stored
-from syntone.gpu import Gpu, GpuFailed, NotRented, Order
+from syntone.gpu import Gpu, GpuFailed, NotRented, Order, pretend
 from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
 from syntone.library import open_library
 from syntone.runner import Runner
@@ -182,3 +183,23 @@ def test_a_track_that_cannot_be_measured_has_failed_and_the_others_are_made(tmp_
     assert [track.state for track in session.tracks] == ["made", "failed", "made"]
     with open_library(tmp_path) as library:
         assert len(library.tracks()) == 2
+
+
+@pytest.mark.usefixtures("measured_at_once")
+@pytest.mark.parametrize(("limit", "ending"), [(0.06, "done"), (0.05, "limit")])
+def test_the_limit_that_the_page_wants_is_enough_and_a_cent_less_is_not(
+    new_runner: NewRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    limit: float,
+    ending: str,
+) -> None:
+    """The page counts what the runner needs, in web/src/make/estimate.ts. Its test has this
+    batch."""
+    monkeypatch.setattr(pretend, "_synthesised", lambda order: b"")  # that takes seconds
+    runner = new_runner(JumpingClock())
+    long = replace(GLASS, length=300)
+    runner.start(replace(BATCH, limit=limit, tracks=(long,) * 6))
+    assert runner.wait(60)
+
+    assert stored(tmp_path).ending == ending

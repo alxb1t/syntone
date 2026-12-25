@@ -151,7 +151,8 @@ the Mac app needs none of them.
 | `highest_price` | real | what its GPU may cost at most, in dollars an hour |
 | `started_at` | text | when it was confirmed |
 | `state` | text | what the provider last confirmed: `waiting` for a GPU, `running`, `released`, or `unconfirmed`: a release was asked for and may not have happened |
-| `tries` | integer | how often it was told that no GPU is free |
+| `tries` | integer | how often it tried in vain to rent a GPU, as none was free as a rule |
+| `maybe_rented` | integer | 1: a GPU was asked for, and it was not said that none was rented. With an empty `gpu` it is not known whether one was |
 | `gpu` | text? | the GPU that was rented; empty, as are the next three, when none was |
 | `price` | real? | what it costs, in dollars an hour |
 | `model` | text? | what makes the tracks on it |

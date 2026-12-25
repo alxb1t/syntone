@@ -254,6 +254,22 @@ class SessionScenarios:
         assert states(session) == ["made"] * 3
         assert nothing_is_rented(gpu)
 
+    def test_a_release_that_is_confirmed_hours_later_costs_no_more_than_the_limit(
+        self, new_gpu: NewGpu, folder: Path, clock: JumpingClock
+    ) -> None:
+        """The GPU has stopped itself by then."""
+        runner = Runner(folder, new_gpu(clock, unconfirmed_releases=1), clock)
+        runner.start(BATCH)
+        until(lambda: runner.unconfirmed and not runner.releasing)
+
+        clock.time += 5 * 3600
+
+        session = stored(folder)
+        assert session.cost(runner.clock(session)) == pytest.approx(session.limit)
+        runner.release_again()
+        assert runner.wait(60)
+        assert stored(folder).cost() == pytest.approx(session.limit)
+
     def test_a_release_that_is_not_confirmed_stays_so_over_a_restart(
         self, new_gpu: NewGpu, folder: Path, clock: JumpingClock
     ) -> None:
