@@ -1,7 +1,8 @@
 """What the player of the web app reads and saves."""
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,6 +51,15 @@ class PlayerLibrary:
     pulse: Pulse
 
 
+@contextmanager
+def refusing_what_does_not_fit() -> Generator[None]:
+    """A category that there is not, or a text with half a letter in it."""
+    try:
+        yield
+    except (sqlite3.IntegrityError, UnicodeEncodeError):
+        raise HTTPException(422) from None
+
+
 def add_player(app: FastAPI, folder: Path) -> None:
     """Add the routes of the player, on the library in the music folder."""
     routes = APIRouter(prefix="/api")
@@ -63,6 +73,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
         return JSONResponse({"detail": "Not Found"}, 404)
 
     type Opened = Annotated[Library, Depends(opened)]
+    type Text = Annotated[str, Body()]
 
     @routes.get("/player")
     def player(library: Opened) -> PlayerLibrary:
@@ -104,10 +115,8 @@ def add_player(app: FastAPI, folder: Path) -> None:
 
     @routes.put("/player/selection", status_code=204)
     def save_selection(library: Opened, selection: Selection) -> None:
-        try:
+        with refusing_what_does_not_fit():
             library.set_selection(selection)
-        except (sqlite3.IntegrityError, UnicodeEncodeError):
-            raise HTTPException(422) from None
 
     @routes.put("/player/pulse", status_code=204)
     def save_pulse(library: Opened, pulse: Annotated[Pulse, Body()]) -> None:
@@ -127,6 +136,23 @@ def add_player(app: FastAPI, folder: Path) -> None:
         if not measured:
             raise HTTPException(404)
         return measured.beats
+
+    @routes.put("/tracks/{id}/name")
+    def rename(library: Opened, id: str, name: Text) -> str:
+        """Answers with the name on screen: without one of its own a track has the given one."""
+        with refusing_what_does_not_fit():
+            library.set_own_name(id, name.strip() or None)
+        return library.track(id).name
+
+    @routes.put("/tracks/{id}/category", status_code=204)
+    def set_category(library: Opened, id: str, category: Text) -> None:
+        with refusing_what_does_not_fit():
+            library.set_category(id, category)
+
+    @routes.put("/tracks/{id}/mood", status_code=204)
+    def set_mood(library: Opened, id: str, mood: Text) -> None:
+        with refusing_what_does_not_fit():
+            library.set_mood(id, mood)
 
     @routes.put("/tracks/{id}/liked", status_code=204)
     def like(library: Opened, id: str, liked: Annotated[bool, Body(strict=True)]) -> None:

@@ -74,8 +74,9 @@ One row.
 
 ### `tracks`
 
-What was asked for and what was measured in the audio, also for the tracks of the prototype; nothing the listener said.
-The columns from `length` on are the measured ones.
+What was asked for and what was measured in the audio, also for the tracks of the prototype. The columns from `length` on
+are the measured ones. Of the others only `category` and `mood` change: the web app's Library can put them right, and
+measuring a track again leaves them alone.
 
 | column | type | holds |
 |---|---|---|

@@ -197,10 +197,19 @@ class Library:
         return self.track(new.id)
 
     def set_measured(self, id: str, measured: Measurement) -> None:
-        columns = _measured_columns(measured)
+        self._update(id, _measured_columns(measured))
+
+    def set_category(self, id: str, category: str) -> None:
+        self._update(id, {"category": category})
+
+    def set_mood(self, id: str, mood: str) -> None:
+        self._update(id, {"mood": mood})
+
+    def _update(self, id: str, facts: dict[str, object]) -> None:
+        """Write these columns of the track, and leave the others as they are."""
         done = self._database.execute(
-            f"UPDATE tracks SET {', '.join(f'{c} = :{c}' for c in columns)} WHERE id = :id",
-            columns | {"id": id},
+            f"UPDATE tracks SET {', '.join(f'{c} = :{c}' for c in facts)} WHERE id = :id",
+            facts | {"id": id},
         )
         if not done.rowcount:
             raise NoSuchTrack(id)

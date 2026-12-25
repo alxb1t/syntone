@@ -284,6 +284,69 @@ def test_a_track_is_brought_back_as_it_was(
     assert (track["name"], track["liked"], track["heard"]) == ("Rain on the roof", True, heard)
 
 
+def test_a_track_is_renamed_and_the_answer_is_the_name_it_has_now(
+    client: TestClient, library: Library
+) -> None:
+    given = library.add(LANTERN, MEASURED).name
+    address = f"/api/tracks/{LANTERN.id}/name"
+
+    def shown() -> str:
+        return client.get("/api/player").json()["tracks"][0]["name"]
+
+    answer = client.put(address, json="  Rain on\u00a0the roof ")
+    assert (answer.status_code, answer.json()) == (200, "Rain on\u00a0the roof")
+    assert shown() == "Rain on\u00a0the roof"
+    assert not library.track(LANTERN.id).heard
+
+    # Without a name of its own it has the given one again.
+    answer = client.put(address, json=" ")
+    assert (answer.status_code, answer.json()) == (200, given)
+    assert shown() == given
+
+
+@pytest.mark.parametrize("name", ["null", "7", '["a"]', r'"\ud800"', ""])
+def test_a_name_that_is_no_text_is_refused(client: TestClient, library: Library, name: str) -> None:
+    before = library.add(LANTERN, MEASURED)
+    as_json = {"Content-Type": "application/json"}
+
+    answer = client.put(f"/api/tracks/{LANTERN.id}/name", content=name, headers=as_json)
+
+    assert answer.status_code == 422
+    assert library.track(LANTERN.id) == before
+
+
+def test_a_track_gets_another_category_and_another_mood(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, MEASURED)
+
+    assert client.put(f"/api/tracks/{LANTERN.id}/category", json="Cinematic").status_code == 204
+    assert client.put(f"/api/tracks/{LANTERN.id}/mood", json="Calm").status_code == 204
+
+    (track,) = client.get("/api/player").json()["tracks"]
+    assert (track["category"], track["mood"]) == ("Cinematic", "Calm")
+
+
+@pytest.mark.parametrize("what", ["category", "mood"])
+@pytest.mark.parametrize("value", ['"Polka"', '""', "null", "1", r'"\ud800"'])
+def test_a_category_or_a_mood_that_there_is_not_is_refused(
+    client: TestClient, library: Library, what: str, value: str
+) -> None:
+    before = library.add(LANTERN, MEASURED)
+    as_json = {"Content-Type": "application/json"}
+
+    answer = client.put(f"/api/tracks/{LANTERN.id}/{what}", content=value, headers=as_json)
+
+    assert answer.status_code == 422
+    assert library.track(LANTERN.id) == before
+
+
+def test_a_change_of_a_track_that_is_gone_is_not_found(client: TestClient) -> None:
+    assert client.put(f"/api/tracks/{LANTERN.id}/name", json="Mine").status_code == 404
+    assert client.put(f"/api/tracks/{LANTERN.id}/category", json="Cinematic").status_code == 404
+    assert client.put(f"/api/tracks/{LANTERN.id}/mood", json="Calm").status_code == 404
+
+
 def test_a_verdict_on_a_track_that_is_gone_is_not_found(client: TestClient) -> None:
     assert client.put(f"/api/tracks/{LANTERN.id}/liked", json=True).status_code == 404
     assert client.put(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 404

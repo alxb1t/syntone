@@ -220,8 +220,10 @@ def test_a_silent_track_is_measured_too(library: Library) -> None:
     assert library.add(LANTERN, silence).measured == silence
 
 
-def test_measuring_leaves_the_verdicts_alone(library: Library) -> None:
+def test_measuring_changes_nothing_that_was_put_right_by_hand(library: Library) -> None:
     library.add(LANTERN)
+    library.set_category(LANTERN.id, "Cinematic")
+    library.set_mood(LANTERN.id, "Calm")
     library.set_liked(LANTERN.id, True)
     library.set_not_for_me(LANTERN.id, NOON)
     library.set_own_name(LANTERN.id, "Mine")
@@ -302,10 +304,35 @@ def test_an_empty_own_name_is_refused(library: Library) -> None:
         library.set_own_name(LANTERN.id, "  ")
 
 
+def test_a_category_and_a_mood_are_changed_and_nothing_else_is(library: Library) -> None:
+    before = library.add(LANTERN, MEASURED, liked=True)
+    other = library.add(another(1), MEASURED)
+
+    library.set_category(LANTERN.id, "Cinematic")
+    assert library.track(LANTERN.id) == replace(before, category="Cinematic")
+
+    library.set_mood(LANTERN.id, "Calm")
+    assert library.track(LANTERN.id) == replace(before, category="Cinematic", mood="Calm")
+    assert library.track(other.id) == other
+
+
+def test_a_category_or_a_mood_that_there_is_not_is_refused(library: Library) -> None:
+    before = library.add(LANTERN)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        library.set_category(LANTERN.id, "Polka")
+    with pytest.raises(sqlite3.IntegrityError):
+        library.set_mood(LANTERN.id, "Frantic")
+
+    assert library.track(LANTERN.id) == before
+
+
 def test_a_track_that_is_not_there_is_said(library: Library) -> None:
     for ask in (
         lambda: library.track("20260301-090000-none"),
         lambda: library.set_measured("20260301-090000-none", MEASURED),
+        lambda: library.set_category("20260301-090000-none", "Cinematic"),
+        lambda: library.set_mood("20260301-090000-none", "Calm"),
         lambda: library.set_liked("20260301-090000-none", True),
         lambda: library.set_not_for_me("20260301-090000-none", None),
     ):
