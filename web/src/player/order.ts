@@ -30,13 +30,17 @@ export class Order {
 
   /** The current turn and the history stay as they are. What is ahead stays only when it is among these. */
   set tracks(tracks: readonly string[]) {
-    this.from = tracks;
+    this.renew(tracks);
     // One that was chosen to play again, since all had played, has to wait when there are others now that have not.
     const hasOthers = tracks.some((id) => !this.round.has(id));
     const isEarly = (turn: Turn) => turn === this.chosen && hasOthers && this.round.has(turn.id);
-    this.turns = this.turns.filter(
-      (turn, i) => i <= this.at || (tracks.includes(turn.id) && !isEarly(turn)),
-    );
+    this.turns = this.turns.filter((turn, i) => i <= this.at || !isEarly(turn));
+  }
+
+  /** As with `tracks`, but nobody asked for a change: the next turn stays also when it plays a track again. */
+  renew(tracks: readonly string[]) {
+    this.from = tracks;
+    this.turns = this.turns.filter((turn, i) => i <= this.at || tracks.includes(turn.id));
   }
 
   get current(): Turn | undefined {

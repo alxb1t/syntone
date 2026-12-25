@@ -11,6 +11,11 @@ export class Likes {
     private readonly refused: (id: string, liked: boolean) => void,
   ) {}
 
+  /** What is on screen while the server may not have it yet. Undefined when nothing of it is being saved. */
+  unsaved(id: string): boolean | undefined {
+    return this.saves.get(id)?.wanted;
+  }
+
   async save(id: string, liked: boolean, before: boolean) {
     const going = this.saves.get(id);
     if (going) {

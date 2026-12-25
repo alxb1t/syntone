@@ -5,6 +5,7 @@ import { Listen } from './listen/Listen';
 import { ChoiceProvider } from './make/ChoiceProvider';
 import { Make } from './make/Make';
 import { useKeys } from './player/keys';
+import { NewTracks } from './player/NewTracks';
 import { PlayerBar } from './player/PlayerBar';
 import { PlayerProvider } from './player/PlayerProvider';
 import { Sample } from './sample/Sample';
@@ -36,6 +37,7 @@ function Shell() {
   const isListen = useMatch('/listen');
   return (
     <SessionProvider>
+      <NewTracks />
       <ChoiceProvider>
         <TopBar />
         <Outlet />

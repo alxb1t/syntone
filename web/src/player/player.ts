@@ -92,11 +92,23 @@ export class Player {
   private sitting = goOn(kept('sitting', isSitting) ?? { played: 0, last: 0 }, Date.now());
   /** The time of the audio context up to which the sitting is counted. */
   private counted = 0;
-  private readonly likes = new Likes(saveLiked, (id, liked) => {
-    this.showLiked(id, liked);
-  });
+  private readonly likes = new Likes(
+    async (id, liked) => {
+      await saveLiked(id, liked);
+      this.changes++;
+    },
+    (id, liked) => {
+      this.showLiked(id, liked);
+    },
+  );
   private readonly selections = new InTurn('The selection', saveSelection);
   private readonly pulses = new InTurn('The pulse', savePulse);
+  /** The library is being read. */
+  private isReading = false;
+  /** Counts what may have changed it there. The answer to a read that began before the last of them is old. */
+  private changes = 0;
+  /** Those that another page or app took out of the library, while they may be playing here, or be gone back to. */
+  private readonly gone = new Map<string, Track>();
 
   readonly getState = () => this.state;
 
@@ -113,20 +125,39 @@ export class Player {
   /** Goes on until the library is there. */
   readonly load = async () => {
     let saved: Library | undefined;
+    this.isReading = true;
     for (let time = RETRY; !saved; time = Math.min(2 * time, LONGEST_RETRY)) {
       try {
-        saved = await fetchLibrary();
+        saved = await this.read();
       } catch (error) {
         console.error('The library cannot be read', error);
         this.change({ isAway: true });
         await soon(time);
       }
     }
+    this.isReading = false;
     const library = { ...saved, selection: thatExists(saved.selection, saved) };
     this.orderFrom(library);
     if (!this.order.current) this.order.forward();
     this.change({ library, isAway: false, pulse: library.pulse });
     this.show();
+  };
+
+  /**
+   * For whoever knows that the library has changed: takes over its tracks. The sound goes on, and the selection and the
+   * pulse stay as they are on this page. When it cannot be read everything stays, until the next call.
+   */
+  readonly readAgain = async () => {
+    this.changes++;
+    if (this.isReading) return; // that read goes on until it has this too
+    this.isReading = true;
+    try {
+      this.takeOver(await this.read());
+    } catch (error) {
+      console.error('The library cannot be read again', error);
+    } finally {
+      this.isReading = false;
+    }
   };
 
   readonly play = () => {
@@ -197,6 +228,7 @@ export class Player {
   readonly notForMe = async (id: string) => {
     try {
       await saveNotForMe(id);
+      this.changes++;
     } catch (error) {
       console.error('The track was not removed', error);
       return;
@@ -233,6 +265,34 @@ export class Player {
     if (sounded > 0) keep('sitting', sitting);
     this.tell();
   };
+
+  /** What the server has, with all that was saved before the answer came. */
+  private async read(): Promise<Library> {
+    let changes: number;
+    let saved: Library;
+    do {
+      ({ changes } = this);
+      saved = await fetchLibrary();
+    } while (changes !== this.changes);
+    return saved;
+  }
+
+  private takeOver(saved: Library) {
+    const { library: before } = this.state;
+    if (!before) return;
+    const tracks = saved.tracks.map((track) => ({
+      ...track,
+      liked: this.likes.unsaved(track.id) ?? track.liked,
+    }));
+    const library = { ...saved, tracks, selection: before.selection };
+    for (const track of before.tracks) this.gone.set(track.id, track);
+    for (const { id } of tracks) this.gone.delete(id);
+    this.change({ library });
+    this.go(() => {
+      this.order.renew(chosen(library).map(({ id }) => id));
+      if (!this.order.current) this.order.forward(); // nothing matched until now
+    });
+  }
 
   private showLiked(id: string, liked: boolean) {
     if (!this.state.library) return;
@@ -400,7 +460,7 @@ export class Player {
   }
 
   private track(id: string): Track | undefined {
-    return this.state.library?.tracks.find((track) => track.id === id);
+    return this.state.library?.tracks.find((track) => track.id === id) ?? this.gone.get(id);
   }
 
   /** `fade` is the one with which the current track comes. It counts only when that is another one than before. */

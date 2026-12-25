@@ -261,3 +261,32 @@ test('after the last track is removed none is current, until there are tracks ag
   order.tracks = ['c'];
   expect(go(order, 1)).toEqual(['c']);
 });
+
+test('tracks that come while it plays join the round, and the next one stays, also one that plays again', () => {
+  for (const seed of SEEDS) {
+    for (let before = 1; before <= 5; before++) {
+      const order = orderOf(['a', 'b', 'c'], seed);
+      const played = go(order, before);
+      const { current } = order;
+      const next = order.next();
+      order.renew(TRACKS);
+      expect(order.current).toBe(current);
+      expect(order.next()).toBe(next);
+      // No round is over before the new ones have played.
+      const inRound = played.length % 3 || 3;
+      const isLast = inRound === 3;
+      const round = isLast ? [] : played.slice(-inRound);
+      expect([...round, ...go(order, TRACKS.length - round.length)].sort()).toEqual(TRACKS);
+    }
+  }
+});
+
+test('a next one that is gone when the tracks are read again gives its turn to another', () => {
+  const order = orderOf(['a', 'b', 'c']);
+  order.forward();
+  const { current } = order;
+  const next = order.next()?.id;
+  order.renew(['a', 'b', 'c'].filter((id) => id !== next));
+  expect(order.next()?.id).not.toBe(next);
+  expect(order.current).toBe(current);
+});
