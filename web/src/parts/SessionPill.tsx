@@ -14,13 +14,17 @@ const STATES = {
   unconfirmed: { sign: <CrossIcon size={14} />, words: 'Release not confirmed' },
 };
 
-type SessionPillProps =
+type SessionPillProps = {
+  /** The GPU is a pretend one. */
+  practice?: boolean;
+} & (
   | { state: 'idle' | 'waiting' | 'unconfirmed'; detail?: string }
   /** `6:14 · $0.02 of $0.25`, `$0.04 spent` */
-  | { state: 'running' | 'released'; detail: string };
+  | { state: 'running' | 'released'; detail: string }
+);
 
 /** What the server last confirmed about the GPU, seen from every place. It leads to Make. */
-export function SessionPill({ state, detail }: SessionPillProps) {
+export function SessionPill({ state, detail, practice = false }: SessionPillProps) {
   const { sign, words } = STATES[state];
   const role = state === 'unconfirmed' ? 'alert' : 'status';
   const said = detail ?? (state === 'unconfirmed' ? undefined : 'nothing rented');
@@ -28,6 +32,7 @@ export function SessionPill({ state, detail }: SessionPillProps) {
     // An alert is a new element: a screen reader reads those out as they appear.
     <div key={role} role={role}>
       <Link to="/make" className={classes(control.control, styles.pill, styles[state])}>
+        {practice && <span className={styles.practice}>PRACTICE</span>}{' '}
         <span aria-hidden="true" className={styles.sign}>
           {sign}
         </span>{' '}

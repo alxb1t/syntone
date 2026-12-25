@@ -15,6 +15,14 @@
     font-weight: 500;
   }
 
+  .practice {
+    padding-right: var(--s-2);
+    border-right: 1px solid var(--line-2);
+    color: var(--text-2);
+    font: var(--t-caption);
+    letter-spacing: 0.06em;
+  }
+
   .sign {
     display: flex;
   }
