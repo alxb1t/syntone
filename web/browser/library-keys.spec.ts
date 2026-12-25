@@ -69,7 +69,7 @@ test('all that can be done in Library is done by keyboard', async ({ page }) => 
 
   // the mood, the category, the like, the name
   await tabTo(page, 'Mood of right');
-  await keys(page, 'ArrowDown');
+  await keys(page, 'ArrowDown', 'ArrowDown', 'Enter');
   await expect(inRow('right')).toContainText('Steady');
   await tabTo(page, 'Like right');
   await keys(page, 'Space');
@@ -83,7 +83,7 @@ test('all that can be done in Library is done by keyboard', async ({ page }) => 
   await keys(page, 'Enter');
   await isAt(page, 'Rename Zinc');
   await tabTo(page, 'Category of Zinc', 'Shift+Tab');
-  await keys(page, 'ArrowUp');
+  await keys(page, 'Space', 'ArrowUp', 'Enter');
   await expect(names(page)).toHaveText(['both']);
   await tabTo(page, 'Any category', 'Shift+Tab');
   await keys(page, 'Enter');
@@ -157,13 +157,78 @@ test('beside a row that gets another name Up and Down lead to Save and Cancel', 
   await isAt(page, 'Rename c');
 });
 
-test('in a menu and in a field that is typed in Up and Down stay', async ({ page }) => {
+test('Up and Down open the list of a menu, and only what is chosen there changes the track', async ({
+  page,
+}) => {
   await openLibrary(page, FOUR);
+  const sent: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/mood')) sent.push(request.postDataJSON());
+  });
   await page.getByRole('button', { name: 'Play b' }).focus();
   await tabTo(page, 'Mood of b');
-  await keys(page, 'ArrowDown');
+  const menu = page.getByRole('combobox', { name: 'Mood of b' });
+  const isOpen = () => menu.evaluate((menu) => menu.matches(':open'));
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    await keys(page, key);
+    expect(await isOpen(), key).toBe(true);
+    await keys(page, 'Escape');
+    expect(await isOpen(), key).toBe(false);
+  }
+  // Closed, it takes no other key: some systems would choose by these.
+  await keys(page, 'End', 'PageDown', 'Home', 'PageUp', 'd', 'Shift+S');
   await isAt(page, 'Mood of b');
-  await expect(page.getByRole('combobox', { name: 'Mood of b' })).toHaveValue('Steady');
+  await expect(menu).toHaveValue('Calm');
+  expect(sent).toEqual([]);
+
+  await keys(page, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
+  await expect(menu).toHaveValue('Driving');
+  await isAt(page, 'Mood of b');
+  expect(sent).toEqual(['Driving']);
+});
+
+test('under a filter of its own kind each category can be chosen, and no other track changes', async ({
+  page,
+}) => {
+  await openLibrary(page, FOUR);
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/category')) sent.push(String(request.postDataJSON()));
+  });
+  await press(page, 'Electronic');
+  await page.getByRole('button', { name: 'Play b' }).focus();
+  await keys(page, 'Tab', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter');
+  await expect(names(page)).toHaveText(['a', 'c', 'd']);
+  await isAt(page, 'Category of c');
+  await keys(page, 'ArrowDown', 'Escape');
+  await expect(names(page)).toHaveText(['a', 'c', 'd']);
+  expect(sent).toEqual(['Cinematic']);
+});
+
+test('on a menu that was used the other keys are the player’s', async ({ page }) => {
+  await openLibrary(page, [LEFT, RIGHT, BOTH]);
+  const menu = page.getByRole('combobox', { name: 'Category of left' });
+  await menu.hover();
+  await menu.click();
+  await keys(page, 'ArrowDown', 'Enter');
+  await expect(menu).toHaveValue('Classical');
+  await expect(menu).toBeFocused();
+  await keys(page, 'ArrowRight');
+  await expect(bar(page)).toContainText('right');
+  await keys(page, 'ArrowLeft');
+  await expect(bar(page)).toContainText('left');
+  await keys(page, 'l');
+  await expect(bar(page).getByRole('button', { name: 'Like' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await keys(page, 'Space'); // it was not reached by keyboard
+  await expect(bar(page).getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(menu).toHaveValue('Classical');
+});
+
+test('in a field that is typed in Up and Down stay', async ({ page }) => {
+  await openLibrary(page, FOUR);
   await press(page, 'Rename b');
   await keys(page, 'ArrowDown', 'ArrowUp');
   await expect(field(page, 'b')).toBeFocused();
@@ -195,7 +260,7 @@ test('the page scrolls with Up and Down so that all of the row is seen, above th
   // Also when the order of the table takes it elsewhere.
   await press(page, 'Mood');
   await page.getByRole('button', { name: 'Play t0' }).focus();
-  await keys(page, 'Tab', 'Tab', 'ArrowDown');
+  await keys(page, 'Tab', 'Tab', 'ArrowDown', 'ArrowDown', 'Enter');
   await expect(names(page).last()).toHaveText('t0');
   await isAt(page, 'Mood of t0');
   await expect(names(page).last()).toBeInViewport();
@@ -221,7 +286,7 @@ test('when a row leaves by keyboard the focus is on the same control of the one 
   await press(page, 'Favourites');
   await press(page, 'Electronic');
   await page.getByRole('button', { name: 'Play b' }).focus();
-  await keys(page, 'Tab', 'ArrowDown');
+  await keys(page, 'Tab', 'ArrowDown', 'ArrowDown', 'Enter');
   await expect(names(page)).toHaveText(['a', 'c', 'd']);
   await isAt(page, 'Category of c');
 
@@ -235,6 +300,7 @@ test('when a row leaves by keyboard the focus is on the same control of the one 
   await page.getByRole('button', { name: 'Delete file x' }).focus();
   await keys(page, 'Enter', 'Enter');
   await isAt(page, 'Delete file y');
+  await give(page, [...FOUR, tone('y'), tone('z', { removed_at: '2026-12-09T12:00:00Z' })]);
   await keys(page, 'Tab', 'Enter');
   await isAt(page, 'Bring back z');
 });
@@ -283,10 +349,13 @@ test('Enter that is held down changes one row, and not each one that takes its p
   await press(page, 'Electronic');
   await page.getByRole('button', { name: 'Play b' }).focus();
   await keys(page, 'Tab');
-  for (let i = 0; i < 4; i++) await page.keyboard.down('ArrowDown');
-  await page.keyboard.up('ArrowDown');
+  await keys(page, 'ArrowDown', 'ArrowDown');
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   await isAt(page, 'Category of c');
   await expect(names(page)).toHaveText(['c', 'd']);
+  const menu = page.getByRole('combobox', { name: 'Category of c' });
+  expect(await menu.evaluate((menu) => menu.matches(':open'))).toBe(false);
 });
 
 test('a name that is typed stays in its row, also where a filter would take that away', async ({

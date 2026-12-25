@@ -4,10 +4,11 @@ import { PULSE_STRENGTHS } from '../parts';
 import type { Player } from './player';
 import { usePlayer } from './PlayerProvider';
 
+/** A select chooses by keys too, but for one that opens with Up, Down and Space alone and says so. */
 const TYPED_IN =
-  'textarea, select, [contenteditable], input:not([type="range"], [type="checkbox"], [type="radio"])';
+  'textarea, select:not([data-opens-only]), [contenteditable], input:not([type="range"], [type="checkbox"], [type="radio"])';
 /** Space does something to these by itself. */
-const PRESSED_BY_SPACE = 'button, summary, input:not([type="range"])';
+const PRESSED_BY_SPACE = 'button, select, summary, input:not([type="range"])';
 /** The arrows move these. */
 const MOVED_BY_ARROWS = 'input';
 
@@ -26,11 +27,12 @@ export function useKeys() {
   useEffect(() => {
     /**
      * What got the focus by keyboard, and not by a click. It has to be asked then: at the next key the browser shows
-     * the focus also where a click has left it.
+     * the focus also where a click has left it. On a select it shows it at the click itself, when that is active.
      */
     let reached: EventTarget | null = null;
     const onFocus = ({ target }: FocusEvent) => {
-      reached = target instanceof Element && target.matches(':focus-visible') ? target : null;
+      reached =
+        target instanceof Element && target.matches(':focus-visible:not(:active)') ? target : null;
     };
     const onKey = (event: KeyboardEvent) => {
       const action = actionOf(event, player, event.target === reached);

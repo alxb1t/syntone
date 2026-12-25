@@ -62,14 +62,13 @@ export function useRowFocus() {
 
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, repeat, target } = event;
-    const isMenu = target instanceof HTMLSelectElement;
-    if (repeat && (key === 'Enter' || (isMenu && key !== 'Tab'))) {
+    if (repeat && key === 'Enter') {
       // By now the focus may be in another row. A key that is held down is not for that one too.
       event.preventDefault();
       return;
     }
     if ((key !== 'ArrowUp' && key !== 'ArrowDown') || hasModifier(event)) return;
-    if (isMenu || target instanceof HTMLInputElement) return; // they have a use for these
+    if (target instanceof HTMLSelectElement || target instanceof HTMLInputElement) return; // they have a use for these
     const at = placeOf(target as Element);
     const to = at?.body.rows[at.index + (key === 'ArrowUp' ? -1 : 1)];
     if (!at || !to) return;
