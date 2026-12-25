@@ -6,11 +6,13 @@ from fastapi import FastAPI
 
 from syntone.server.guard import guard
 from syntone.server.pages import add_pages
+from syntone.server.player import add_player
 
 
-def create_app(built: Path) -> FastAPI:
-    """The server on the web app in `built`, the folder `npm run build` writes."""
+def create_app(built: Path, folder: Path) -> FastAPI:
+    """The server on the web app in `built`, which `npm run build` writes, and the music folder."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     guard(app)
+    add_player(app, folder)
     add_pages(app, built)  # last: it answers every address that no other route has
     return app

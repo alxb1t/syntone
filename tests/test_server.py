@@ -19,7 +19,7 @@ def client(tmp_path: Path) -> TestClient:
     (built / "index.html").write_text(PAGE)
     (built / "assets/app.js").write_text("let app")
     (tmp_path / "secret.txt").write_text("secret")
-    return TestClient(create_app(built), base_url=HERE)
+    return TestClient(create_app(built, tmp_path / "music"), base_url=HERE)
 
 
 @pytest.mark.parametrize("address", ["/", "/listen", "/library", "/make", "/make/"])
@@ -86,7 +86,7 @@ def test_a_write_from_another_origin_is_refused(
 def test_a_write_from_the_page_itself_reaches_the_routes(
     client: TestClient, headers: dict[str, str]
 ) -> None:
-    # No route takes a write yet: "method not allowed" is the routes' own answer.
+    # No route takes a write at this address: "method not allowed" is the routes' own answer.
     assert client.post("/", headers=headers).status_code == 405
 
 

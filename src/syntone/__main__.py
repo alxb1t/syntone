@@ -40,7 +40,8 @@ def start(settings: Settings, _: argparse.Namespace) -> None:
     if not (BUILT / "index.html").is_file():
         sys.exit("syntone: the web app is not built. `make start` builds it and starts the app.")
     open_library(settings.folder).close()
-    uvicorn.run(create_app(BUILT), host="127.0.0.1", port=settings.port, access_log=False)
+    app = create_app(BUILT, settings.folder)
+    uvicorn.run(app, host="127.0.0.1", port=settings.port, access_log=False)
 
 
 def sample(_: Settings, arguments: argparse.Namespace) -> None:

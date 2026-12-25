@@ -1,0 +1,151 @@
+"""What the web app's player asks the server for, and what it saves there."""
+
+from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from syntone.library import Library, Pulse, Selection, open_library
+from syntone.server import create_app
+from tracks import LANTERN, MEASURED, NOON, another
+
+HERE = "http://127.0.0.1:8787"
+
+
+@pytest.fixture
+def library(tmp_path: Path) -> Iterator[Library]:
+    with open_library(tmp_path / "music") as library:
+        yield library
+
+
+@pytest.fixture
+def client(library: Library, tmp_path: Path) -> TestClient:
+    """The server on the folder of `library`."""
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    return TestClient(create_app(tmp_path / "dist", tmp_path / "music"), base_url=HERE)
+
+
+def test_the_player_gets_all_it_needs_to_choose_from_at_once(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, MEASURED, liked=True)
+    library.set_own_name(LANTERN.id, "Rain on the roof")
+    library.set_selection(Selection(category="Electronic", mood="Calm"))
+    library.set_pulse(Pulse.LOW)
+
+    answer = client.get("/api/player")
+
+    assert answer.status_code == 200
+    assert answer.json() == {
+        "categories": [
+            {"name": "Electronic", "hue": 200},
+            {"name": "Classical", "hue": 25},
+            {"name": "Cinematic", "hue": 285},
+        ],
+        "moods": ["Calm", "Steady", "Driving"],
+        "tracks": [
+            {
+                "id": LANTERN.id,
+                "name": "Rain on the roof",
+                "category": "Electronic",
+                "mood": "Steady",
+                "length": 300.0,
+                "loudness": -14.99,
+                "liked": True,
+            }
+        ],
+        "selection": {"favourites": False, "category": "Electronic", "mood": "Calm"},
+        "pulse": "Low",
+    }
+
+
+def test_only_tracks_that_can_be_played_are_there_the_newest_first(
+    client: TestClient, library: Library
+) -> None:
+    library.add(another(1), MEASURED)
+    library.add(another(2), MEASURED)
+    library.add(another(3, made_at=NOON), MEASURED)
+    library.add(another(4))  # not measured yet
+    library.add(another(5), MEASURED, not_for_me_at=NOON)
+
+    tracks = client.get("/api/player").json()["tracks"]
+
+    assert [track["id"] for track in tracks] == [another(n).id for n in (3, 2, 1)]
+
+
+def test_what_the_other_app_writes_is_in_the_next_answer(
+    client: TestClient, library: Library
+) -> None:
+    assert client.get("/api/player").json()["pulse"] == "Medium"
+
+    library.set_pulse(Pulse.HIGH)
+
+    assert client.get("/api/player").json()["pulse"] == "High"
+
+
+def test_the_beats_come_one_track_at_a_time(client: TestClient, library: Library) -> None:
+    library.add(another(1), MEASURED)
+    library.add(another(2), replace(MEASURED, beats=()))
+
+    assert client.get(f"/api/tracks/{another(1).id}/beats").json() == [0.2064, 0.8785, 1.3782]
+    assert client.get(f"/api/tracks/{another(2).id}/beats").json() == []
+
+
+def test_the_audio_of_a_track_is_handed_out(client: TestClient, library: Library) -> None:
+    library.add(LANTERN, MEASURED)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+
+    answer = client.get(f"/api/tracks/{LANTERN.id}/audio")
+
+    assert answer.content == b"fLaC and so on"
+    assert answer.headers["content-type"] == "audio/flac"
+
+
+@pytest.mark.parametrize("what", ["audio", "beats"])
+def test_a_track_that_is_not_there_is_not_found(
+    client: TestClient, library: Library, what: str
+) -> None:
+    library.audio("20260301-090000-stray").write_bytes(b"a file that no track names")
+
+    assert client.get(f"/api/tracks/20260301-090000-stray/{what}").status_code == 404
+
+
+def test_a_track_whose_file_is_gone_or_that_is_not_measured_is_not_found(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN)
+
+    assert client.get(f"/api/tracks/{LANTERN.id}/audio").status_code == 404
+    assert client.get(f"/api/tracks/{LANTERN.id}/beats").status_code == 404
+
+
+@pytest.mark.parametrize("strength", ["Off", "Low", "Medium", "High"])
+def test_the_pulse_strength_is_saved(client: TestClient, library: Library, strength: str) -> None:
+    answer = client.put("/api/player/pulse", json=strength)
+
+    assert answer.status_code == 204
+    assert library.player().pulse == strength
+
+
+@pytest.mark.parametrize("strength", ["Loud", "", None, 3])
+def test_a_strength_that_there_is_not_is_refused(
+    client: TestClient, library: Library, strength: object
+) -> None:
+    assert client.put("/api/player/pulse", json=strength).status_code == 422
+    assert library.player().pulse == Pulse.MEDIUM
+
+
+def test_another_site_cannot_save_a_pulse(client: TestClient, library: Library) -> None:
+    elsewhere = {"Origin": "http://evil.example"}
+
+    answer = client.put("/api/player/pulse", json="High", headers=elsewhere)
+
+    assert answer.status_code == 403
+    assert library.player().pulse == Pulse.MEDIUM
+
+
+def test_the_page_itself_can(client: TestClient, library: Library) -> None:
+    assert client.put("/api/player/pulse", json="High", headers={"Origin": HERE}).is_success
+    assert library.player().pulse == Pulse.HIGH
