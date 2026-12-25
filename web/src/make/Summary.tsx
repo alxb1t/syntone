@@ -109,7 +109,10 @@ function titleOf(session: Session, missing: number): string {
     : `Failed on track ${String(broken.track)} of ${String(session.tracks.length)}`;
 }
 
-function gpuFact({ price, cost, released_at }: Session): string {
-  if (price === null) return 'None was rented. Nothing was charged.';
-  return `Released at ${timeOfDay(released_at)}. Final cost ${dollars(cost)}.`;
+function gpuFact({ price, cost, released_at, maybe_rented }: Session): string {
+  if (!maybe_rented) return 'None was rented. Nothing was charged.';
+  const released = `Released at ${timeOfDay(released_at)}.`;
+  return price === null
+    ? `${released} It is not known whether one was rented before, and charged.`
+    : `${released} Final cost ${dollars(cost)}.`;
 }

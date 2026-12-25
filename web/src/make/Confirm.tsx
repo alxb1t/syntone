@@ -17,13 +17,13 @@ interface ConfirmProps {
   batch: Batch['tracks'];
   limit: number;
   offers: Offer[];
-  /** Why nothing is rented now: an earlier GPU may still be. */
-  notReleased: string | null;
+  /** Why nothing can be rented now, whatever is asked for. */
+  noGpu: string | null;
   onClose: () => void;
 }
 
 /** The one place of the app where a GPU is rented. */
-export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmProps) {
+export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) {
   const { tell } = useSession();
   const { choice, change } = useChoice();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -47,7 +47,10 @@ export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmP
   const highestPrice = amount(choice.highestPrice);
   const offer = highestPrice === null ? undefined : offerFor(offers, highestPrice);
   const about = estimate(batch, offer?.price ?? 0);
-  const wrong = notReleased ?? wrongPrice(highestPrice, offers) ?? overLimit(about, limit);
+  const wrong =
+    noGpu ?? wrongPrice(highestPrice, offers) ?? overLimit(batch, limit, offers, highestPrice ?? 0);
+  const [opened] = useState(offers);
+  const before = highestPrice === null ? undefined : offerFor(opened, highestPrice);
 
   const rent = async () => {
     if (highestPrice === null) return;
@@ -108,6 +111,7 @@ export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmP
         />
         <Fact name="Released" value="when the batch is done, when you stop it, or at the limit" />
       </dl>
+      {offer && before && <Changed before={before} now={offer} />}
       {wrong && <p role="status">{wrong}</p>}
       {refusal && <p role="alert">The session was not started. {refusal}</p>}
       <div className={styles.buttons}>
@@ -119,6 +123,17 @@ export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmP
         </Button>
       </div>
     </dialog>
+  );
+}
+
+/** The offers are read again while the confirmation is open: what it says is not to change unseen. */
+function Changed({ before, now }: { before: Offer; now: Offer }) {
+  if (before.gpu === now.gpu && before.price === now.price) return null;
+  return (
+    <p role="alert">
+      {before.gpu === now.gpu ? 'The price has changed. ' : 'It is another GPU now. '}
+      {`When this was opened, it was the ${before.gpu} at ${dollars(before.price)} an hour.`}
+    </p>
   );
 }
 

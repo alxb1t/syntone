@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -9,6 +9,7 @@ import { fakeServer, PRESETS } from './fakeServer';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function open() {
@@ -69,8 +70,13 @@ test('the limit is edited, and an estimate above it cannot be reviewed', async (
   await more('Glass grid', 4);
   await tick('Lantern hours');
   await more('Lantern hours', 4);
-  await fill(limit(), '0.05');
+  await fill(limit(), '0.06');
   expect(review().disabled).toBe(false);
+  await fill(limit(), '0.05');
+  expect(summary().textContent).toContain(
+    'With the copying and the release, at $0.19 an hour, this batch needs a limit of $0.06.',
+  );
+  expect(review().disabled).toBe(true);
   await fill(screen.getByLabelText('New prompt'), 'rain');
   await press('Add to the batch');
   expect(summary().textContent).toContain('The estimate, $0.06, is over the limit of $0.05.');
@@ -275,4 +281,120 @@ test('a GPU above the highest price is told, and the price can be raised in the 
   expect(summary().textContent).toContain(why);
   expect(summary().textContent).toContain('GPURTX 4090Price$0.40 an hour');
   expect(review().disabled).toBe(false);
+});
+
+/** Real time goes on, and this much passes at once. */
+const later = (seconds: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(seconds * 1000);
+  });
+const quickTime = () => vi.useFakeTimers({ shouldAdvanceTime: true });
+
+test('price and stock are read again while the page is open', async () => {
+  quickTime();
+  const { said } = fakeServer();
+  await open();
+  await tick('Glass grid');
+
+  said.offers = [{ gpu: 'RTX A4500', price: 0.25, in_stock: true }];
+  await later(61);
+
+  expect(summary().textContent).toContain('Price$0.25 an hour');
+  expect(review().disabled).toBe(false);
+});
+
+test('a price that could not be read is read again soon', async () => {
+  quickTime();
+  const { said } = fakeServer();
+  await open();
+  await tick('Glass grid');
+
+  said.gone = true;
+  await later(61);
+  expect(summary().textContent).toContain('The price of a GPU could not be read.');
+  expect(review().disabled).toBe(true);
+
+  said.gone = false;
+  await later(6);
+  expect(summary().textContent).toContain('Nothing is rented yet.');
+  expect(review().disabled).toBe(false);
+});
+
+test('presets that could not be read are read again', async () => {
+  quickTime();
+  const { said } = fakeServer({ gone: true });
+  render(
+    <MemoryRouter initialEntries={['/make']}>
+      <App />
+    </MemoryRouter>,
+  );
+  said.gone = false;
+  said.broken = '/api/presets';
+  expect(await screen.findByText('The presets could not be read.', {}, WAIT)).toBeDefined();
+
+  said.broken = null;
+  await later(6);
+
+  expect(screen.queryByText('The presets could not be read.')).toBeNull();
+  expect(screen.getByRole('checkbox', { name: 'Glass grid' })).toBeDefined();
+});
+
+const WAIT = { timeout: 4000 };
+
+/** The confirmation for one track of Glass grid. */
+async function confirm() {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true; // jsdom has none
+  };
+  await open();
+  await tick('Glass grid');
+  await userEvent.click(review());
+  return screen.getByRole('dialog', { name: 'Rent a GPU and make 1 track' });
+}
+const rent = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Rent now/ });
+
+test('a price that changes while the confirmation is open is told there', async () => {
+  quickTime();
+  const { said } = fakeServer();
+  const dialog = await confirm();
+  await later(61);
+  expect(within(dialog).queryByRole('alert')).toBeNull();
+
+  said.offers = [{ gpu: 'RTX A4500', price: 0.28, in_stock: true }];
+  await later(61);
+
+  expect(dialog.textContent).toContain('Price$0.28 an hour');
+  expect(within(dialog).getByRole('alert').textContent).toBe(
+    'The price has changed. When this was opened, it was the RTX A4500 at $0.19 an hour.',
+  );
+  expect(rent().disabled).toBe(false);
+});
+
+test('a GPU that is gone while the confirmation is open is told there too', async () => {
+  quickTime();
+  const { said } = fakeServer();
+  const dialog = await confirm();
+
+  said.offers = [
+    { gpu: 'RTX A4500', price: 0.19, in_stock: false },
+    { gpu: 'RTX 4090', price: 0.19, in_stock: true },
+  ];
+  await later(61);
+
+  expect(within(dialog).getByRole('alert').textContent).toBe(
+    'It is another GPU now. When this was opened, it was the RTX A4500 at $0.19 an hour.',
+  );
+});
+
+test('nothing is rented while the price cannot be read', async () => {
+  quickTime();
+  const { said } = fakeServer();
+  const dialog = await confirm();
+
+  said.offers = [];
+  said.why_none = 'The provider was not reached.';
+  await later(61);
+
+  expect(within(dialog).getByRole('status').textContent).toBe('The provider was not reached.');
+  expect(rent().disabled).toBe(true);
 });

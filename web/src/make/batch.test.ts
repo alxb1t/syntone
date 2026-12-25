@@ -2,7 +2,6 @@ import { expect, test } from 'vitest';
 
 import { overLimit, partsOf, wrongIn } from './batch';
 import { NOTHING_CHOSEN } from './choice';
-import { estimate } from './estimate';
 import { PRESETS } from './fakeServer';
 
 const OWN = {
@@ -85,10 +84,30 @@ test('a batch of nothing, and one with an empty prompt, cannot be made', () => {
   expect(wrongIn(partsOf(PRESETS, { ...NOTHING_CHOSEN, counts }))).toBeNull();
 });
 
-test('an estimate up to the limit is within it, and one above it is not', () => {
-  const about = estimate([{ length: 300, count: 6 }], 0.19);
-  expect(about.cost).toBe(0.04);
+const offer = (price: number, in_stock = true) => ({ gpu: String(price), price, in_stock });
 
-  expect(overLimit(about, 0.04)).toBeNull();
-  expect(overLimit(about, 0.03)).toBe('The estimate, $0.04, is over the limit of $0.03.');
+test('a batch fits its limit when it is copied and the GPU released by then', () => {
+  const batch = [{ length: 300, count: 6 }];
+  const offers = [offer(0.19), offer(0.9)];
+
+  expect(overLimit(batch, 0.05, offers, 0.3)).toBeNull();
+  expect(overLimit(batch, 0.04, offers, 0.3)).toBe(
+    'With the copying and the release, at $0.19 an hour, this batch needs a limit of $0.05.',
+  );
+  expect(overLimit(batch, 0.03, offers, 0.3)).toBe(
+    'The estimate, $0.04, is over the limit of $0.03.',
+  );
+});
+
+test('a batch fits its limit also on the dearest GPU that may be taken', () => {
+  const batch = [{ length: 300, count: 6 }];
+  const offers = [offer(0.19), offer(0.28, false), offer(0.9)];
+
+  expect(overLimit(batch, 0.07, offers, 0.3)).toBeNull();
+  expect(overLimit(batch, 0.05, offers, 0.3)).toBe(
+    'With the copying and the release, at $0.28 an hour, this batch needs a limit of $0.07.',
+  );
+  expect(overLimit(batch, 0.05, offers, 0.2)).toBeNull();
+  // With none up to the highest price it is the cheapest: that is the one of the estimate.
+  expect(overLimit(batch, 0.05, offers, 0.1)).toBeNull();
 });

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { estimate, limitMinutes, making, offerFor } from './estimate';
+import { estimate, limitMinutes, making, needed, offerFor } from './estimate';
 
 test('six 5-minute tracks at $0.19 an hour take about 11 minutes and cost $0.04', () => {
   const batch = [
@@ -9,6 +9,13 @@ test('six 5-minute tracks at $0.19 an hour take about 11 minutes and cost $0.04'
   ];
 
   expect(estimate(batch, 0.19)).toEqual({ tracks: 6, minutes: 11, cost: 0.04 });
+});
+
+test('a session needs more than its estimate: time to copy each track and to release the GPU', () => {
+  // The runner's test on the pretend GPU has the same batch: with a cent less it does not come to its end.
+  expect(needed([{ length: 300, count: 6 }], 0.25)).toBe(0.06);
+  expect(estimate([{ length: 300, count: 6 }], 0.25).cost).toBe(0.05);
+  expect(needed([{ length: 300, count: 20 }], 0.25)).toBe(0.13); // 25 min, 3:20 to copy, 1:10 to release
 });
 
 test('a longer track takes longer to make', () => {

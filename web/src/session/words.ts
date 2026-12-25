@@ -19,6 +19,9 @@ export function dollars(cost: number): string {
   return `$${toCent(cost).toFixed(2)}`;
 }
 
+/** Of a session that may have rented a GPU, and does not know which. */
+export const COST_NOT_KNOWN = 'cost not known';
+
 /** `14:21`, of a time that the server gave; nothing when it gave none. */
 export function timeOfDay(time: string | null): string {
   if (time === null) return '';

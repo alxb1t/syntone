@@ -158,6 +158,17 @@ test('without stock it can be given up, nothing was rented, and the batch is the
   await expect(page.getByLabel('Spend limit', { exact: true })).toHaveValue('0.40');
 });
 
+test('given up after a reload, the batch is there again too', async ({ page, folder }) => {
+  await rent(page, folder, 'No stock, given up', { count: 3 });
+  await expect(page.getByRole('heading', { name: 'No GPU in stock' })).toBeVisible();
+  await page.reload();
+
+  await page.getByRole('button', { name: 'Give up' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Presets' })).toBeFocused();
+  await expect(page.getByRole('complementary')).toContainText('Glass grid3 tracks');
+});
+
 test('once there is stock again it goes on by itself', async ({ page, folder }) => {
   await rent(page, folder, 'No stock, then a GPU');
 

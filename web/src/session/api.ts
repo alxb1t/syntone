@@ -55,8 +55,10 @@ export interface Session {
   started_at: string;
   /** What the provider last confirmed. */
   state: 'waiting' | 'running' | 'unconfirmed' | 'released';
-  /** How often no GPU was free. */
+  /** In vain: no GPU was free, as a rule. */
   tries: number;
+  /** One was asked for, and it was not said that none was rented. With no `gpu` it is not known whether one was. */
+  maybe_rented: boolean;
   gpu: string | null;
   price: number | null;
   ending: 'done' | 'stopped' | 'limit' | 'failed' | 'quit' | 'given up' | null;

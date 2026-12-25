@@ -1,16 +1,20 @@
 import { SessionPill } from '../parts';
 import { useSession } from './useSession';
-import { clock, dollars } from './words';
+import { clock, COST_NOT_KNOWN, dollars } from './words';
 
-/** The session pill, as the server last confirmed. */
+/** The session pill, as the server last confirmed. When it does not answer, what it said of a GPU may be long over. */
 export function CurrentPill() {
-  const { news } = useSession();
+  const { news, lost } = useSession();
   const practice = news?.practice;
   const session = news?.session;
 
   if (news?.release.unconfirmed) return <SessionPill state="unconfirmed" practice={practice} />;
+  if (!news || lost) {
+    const detail = lost ? 'Syntone does not answer' : 'no answer yet';
+    return <SessionPill state="unknown" detail={detail} practice={practice} />;
+  }
   // When none was rented, there is none to have been released.
-  if (!session || (session.state === 'released' && session.price === null)) {
+  if (!session || (session.state === 'released' && !session.maybe_rented)) {
     return <SessionPill state="idle" practice={practice} />;
   }
   switch (session.state) {
@@ -23,7 +27,7 @@ export function CurrentPill() {
       return (
         <SessionPill
           state="released"
-          detail={`${dollars(session.cost)} spent`}
+          detail={session.price === null ? COST_NOT_KNOWN : `${dollars(session.cost)} spent`}
           practice={practice}
         />
       );

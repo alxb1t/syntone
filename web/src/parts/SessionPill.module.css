@@ -52,6 +52,19 @@
     color: var(--text-3);
   }
 
+  .unknown {
+    --ink: var(--text-2);
+    font-weight: 500;
+  }
+
+  .unknown .ring {
+    border-style: dotted;
+  }
+
+  .unknown :is(.ring, .detail) {
+    color: var(--text-3);
+  }
+
   .waiting,
   .running {
     --edge: var(--accent);

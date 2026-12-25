@@ -31,6 +31,7 @@ export const session = (changes: Partial<Session> = {}): Session => ({
   started_at: '2026-12-25T14:02:00Z',
   state: 'waiting',
   tries: 0,
+  maybe_rented: false,
   gpu: null,
   price: null,
   ending: null,
@@ -61,6 +62,8 @@ interface Said extends News, Offers {
   presets: Preset[];
   /** It is quit. */
   gone: boolean;
+  /** What it answers with an error. */
+  broken: string | null;
   /** Why it refuses to save or remove a preset, or to leave a summary. */
   refusal: string | null;
 }
@@ -78,6 +81,7 @@ export function fakeServer(changes: Partial<Said> = {}) {
     why_none: null,
     presets: PRESETS,
     gone: false,
+    broken: null,
     refusal: null,
     ...changes,
   };
@@ -101,6 +105,7 @@ export function fakeServer(changes: Partial<Said> = {}) {
   };
   vi.stubGlobal('fetch', (address: string, options?: RequestInit) => {
     if (said.gone) return Promise.reject(new TypeError('Failed to fetch'));
+    if (said.broken === address) return Promise.resolve(new Response(null, { status: 500 }));
     const question = `${options?.method ?? 'GET'} ${address}`;
     if (options?.method) asked.push(question);
     const answer = answers[question];

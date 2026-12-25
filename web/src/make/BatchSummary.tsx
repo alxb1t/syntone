@@ -14,11 +14,13 @@ import styles from './Make.module.css';
 import { amount, HIGHEST_PRICE, LEAST_AMOUNT } from './numbers';
 import { useAnswer } from './useAnswer';
 
+const OFFERS_EVERY = 60; // seconds
+
 /** What the batch will take and cost, up to which limit, and the way to the confirmation. */
 export function BatchSummary({ parts }: { parts: Part[] }) {
   const { news } = useSession();
   const { choice, change } = useChoice();
-  const asked = useAnswer(getOffers);
+  const asked = useAnswer(getOffers, OFFERS_EVERY);
   const [reviewing, setReviewing] = useState(false);
 
   const batch = parts.map((part) => part.asked);
@@ -30,14 +32,13 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
   const about = estimate(batch, offer?.price ?? 0);
   const limit = amount(choice.limit);
 
-  const notReleased = whyNotNow(news);
+  const noGpu = whyNotNow(news) ?? whyNoGpu(asked);
   const whyNot =
-    notReleased ??
-    whyNoGpu(asked) ??
+    noGpu ??
     wrongIn(parts) ??
     (limit === null
       ? `The spend limit is at least ${dollars(LEAST_AMOUNT)}.`
-      : overLimit(about, limit));
+      : overLimit(batch, limit, offers, highestPrice));
   const note = fitting
     ? 'Nothing is rented yet.'
     : `No GPU costs ${dollars(highestPrice)} an hour or less. ` +
@@ -101,7 +102,7 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
           batch={batch}
           limit={limit}
           offers={offers}
-          notReleased={notReleased}
+          noGpu={noGpu}
           onClose={() => {
             setReviewing(false);
           }}

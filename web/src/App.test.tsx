@@ -1,13 +1,17 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
 import { App } from './App';
+import { fakeServer } from './make/fakeServer';
 
 const PLACES = ['Listen', 'Library', 'Make'];
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 function open(address: string) {
   render(
@@ -55,10 +59,11 @@ test.each(['/', '/nowhere', '/listen/nowhere'])('%s leads to Listen', (address) 
 });
 
 test.each(PLACES)('the session pill is in the top bar of %s and leads to Make', async (place) => {
+  fakeServer();
   open(`/${place.toLowerCase()}`);
 
   const bar = within(screen.getByRole('banner'));
-  await userEvent.click(bar.getByRole('link', { name: 'GPU idle nothing rented' }));
+  await userEvent.click(await bar.findByRole('link', { name: 'GPU idle nothing rented' }));
 
   expect(shown().page).toBe('Make');
 });

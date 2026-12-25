@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 
 import { CrossIcon, TickIcon } from '../parts';
-import { type Session, stopSession } from '../session/api';
+import { getPresets, type Session, stopSession } from '../session/api';
 import { usePress } from '../session/usePress';
-import { clock, dollars, timeOfDay } from '../session/words';
+import { clock, COST_NOT_KNOWN, dollars, timeOfDay } from '../session/words';
 import { Ask } from './Ask';
 import { Bar } from './Bar';
+import { useChoice } from './choice';
 import styles from './Make.module.css';
+import { missingFrom } from './missing';
 import { stepsShown } from './steps';
 import { Summary } from './Summary';
 import { Tracks } from './Tracks';
@@ -68,8 +70,7 @@ const CLOCKS = {
 };
 
 function Figures({ session }: { session: Session }) {
-  const { state, cost, limit, price } = session;
-  const charged = state === 'released' ? 'final' : `so far, at ${dollars(price ?? 0)} an hour`;
+  const { state, cost, limit } = session;
   return (
     <>
       <div className={styles.measure}>
@@ -82,10 +83,17 @@ function Figures({ session }: { session: Session }) {
           <span className={styles.of}>{`of ${dollars(limit)}`}</span>
         </div>
         <Bar share={cost / limit} label={`${dollars(cost)} of the ${dollars(limit)} limit`} />
-        <div className={styles.under}>{price === null ? 'nothing charged' : charged}</div>
+        <div className={styles.under}>{charged(session)}</div>
       </div>
     </>
   );
+}
+
+/** What the cost is. While a GPU is waited for, each try is an open question for a moment. */
+function charged({ state, price, maybe_rented }: Session): string {
+  if (price !== null)
+    return state === 'released' ? 'final' : `so far, at ${dollars(price)} an hour`;
+  return maybe_rented && state !== 'waiting' ? COST_NOT_KNOWN : 'nothing charged';
 }
 
 /** At the right of the figures: the way to stop it, and then what it still does. */
@@ -116,7 +124,15 @@ function stillDoes({ state, ending, gpu }: Session): string | null {
 
 function NoStock({ session }: { session: Session }) {
   const { started_at, tries, ending } = session;
-  const { state, press } = usePress(() => stopSession(session));
+  const { change } = useChoice();
+  const { state, press } = usePress(async () => {
+    // Its batch is chosen again, of which the page knows nothing after a reload. The stop is asked for at once.
+    const presets = getPresets().catch(() => null);
+    const news = await stopSession(session);
+    const known = await presets;
+    if (known) change(() => missingFrom(session, known));
+    return news;
+  });
   const waits = state === 'asking' || state === 'asked' || ending !== null;
   const count = `${String(tries)} ${tries === 1 ? 'try' : 'tries'}`;
   return (

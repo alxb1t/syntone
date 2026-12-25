@@ -32,6 +32,7 @@ const news = (session: Partial<Session>): News => ({
     started_at: today(14, 2),
     state: 'waiting',
     tries: 0,
+    maybe_rented: false,
     gpu: null,
     price: null,
     ending: null,
@@ -49,6 +50,7 @@ const news = (session: Partial<Session>): News => ({
 export const RUNNING = news({
   state: 'running',
   gpu: 'RTX A4000 · 16 GB',
+  maybe_rented: true,
   price: 0.19,
   clock: 374,
   cost: 0.02,
@@ -72,6 +74,7 @@ export const NO_STOCK = news({
 export const FAILED = news({
   state: 'released',
   gpu: 'RTX A4000 · 16 GB',
+  maybe_rented: true,
   price: 0.19,
   ending: 'failed',
   why: 'The model ran out of memory while making the second Glass grid track.',

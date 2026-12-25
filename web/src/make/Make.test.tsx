@@ -1,4 +1,11 @@
-import { cleanup, render, screen, waitForElementToBeRemoved, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitForElementToBeRemoved,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -10,6 +17,7 @@ import { fakeServer, session, track } from './fakeServer';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function open(address = '/make') {
@@ -48,6 +56,7 @@ test('when no GPU can be rented the summary says why, and there is nothing to re
 const RUNNING = session({
   state: 'running',
   gpu: 'Pretend GPU',
+  maybe_rented: true,
   price: 0.25,
   clock: 374,
   cost: 0.0231,
@@ -171,6 +180,41 @@ test('given up, it is back at choosing, with the batch as it was', async () => {
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Presets' }));
 });
 
+test('given up after a reload, the batch is chosen as it was asked for', async () => {
+  const { said, asked } = fakeServer({
+    session: session({
+      tries: 1,
+      tracks: [
+        track(1, { prompt: 'brighter' }),
+        track(2, { prompt: 'brighter' }),
+        track(3, { preset: null, prompt: 'rain on a roof' }),
+      ],
+    }),
+  });
+  open();
+  const giveUp = await screen.findByRole('button', { name: 'Give up' });
+
+  said.session = null;
+  await userEvent.click(giveUp);
+
+  expect(asked).toEqual(['POST /api/session/1/stop']);
+  expect(await glassCount()).toBe('2');
+  expect(screen.getByDisplayValue('brighter')).toBeDefined();
+  expect(screen.getByRole('article', { name: 'New prompt 1' }).textContent).toContain('rain on a');
+});
+
+test('it is given up also when the presets cannot be read', async () => {
+  const { said, asked } = fakeServer({ session: session({ tries: 1 }), broken: '/api/presets' });
+  open();
+  const giveUp = await screen.findByRole('button', { name: 'Give up' });
+
+  said.session = null;
+  await userEvent.click(giveUp);
+
+  expect(asked).toEqual(['POST /api/session/1/stop']);
+  expect(await stateOf('GPU idle nothing rented')).toBeDefined();
+});
+
 test('a session that runs is stopped with one press, until it has its ending', async () => {
   const { said, asked } = fakeServer({ session: RUNNING });
   open();
@@ -275,6 +319,7 @@ test.each<[Partial<Session>, 'alert' | 'status', string[]]>([
       why: 'The key is wrong.',
       price: null,
       gpu: null,
+      maybe_rented: false,
       steps: [{ name: 'waiting', track: null, started: 0, ended: 1 }],
       tracks: [track(1, { state: 'not made' })],
     },
@@ -286,6 +331,24 @@ test.each<[Partial<Session>, 'alert' | 'status', string[]]>([
       'Make the missing 1',
     ]),
   ],
+  [
+    {
+      ending: 'failed',
+      why: 'The answer was lost.',
+      price: null,
+      gpu: null,
+      maybe_rented: true,
+      steps: [{ name: 'waiting', track: null, started: 0, ended: 1 }],
+      tracks: [track(1, { state: 'not made' })],
+    },
+    'alert',
+    ['Failed while waiting for a GPU', 'What failed', 'The answer was lost.', 'Kept'].concat([
+      'No track was finished.',
+      'GPU',
+      'Released at 14:21. It is not known whether one was rented before, and charged.',
+      'Make the missing 1',
+    ]),
+  ],
 ])('the summary says how it ended, and what is left to do: %o', async (changes, role, words) => {
   fakeServer({ session: { ...ENDED, ...changes } });
   open();
@@ -293,6 +356,19 @@ test.each<[Partial<Session>, 'alert' | 'status', string[]]>([
   const summary = await screen.findByRole('region', { name: words[0] });
   expect(lines(summary)).toEqual(words);
   expect(within(summary).getByRole(role).textContent).toContain(words[0]);
+});
+
+test('a cost that is not known is nowhere said to be none', async () => {
+  const unknown = { price: null, gpu: null, cost: 0, maybe_rented: true };
+  const { said } = fakeServer({ session: { ...ENDED, ending: 'quit', ...unknown } });
+  open();
+
+  expect(await stateOf('GPU released cost not known')).toBeDefined();
+  expect(screen.getAllByText('cost not known')).toHaveLength(2); // in the pill and under the figure
+  expect(screen.queryByText(/nothing|Nothing/)).toBeNull();
+
+  said.session = session({ maybe_rented: true, tries: 2 }); // it is being asked for one
+  expect(await screen.findByText('nothing charged', {}, { timeout: 4000 })).toBeDefined();
 });
 
 test('Open Listen leaves the summary: the pill is idle, and the focus on the place', async () => {
@@ -409,8 +485,52 @@ test('when Syntone is quit the page says that it shows what was last known', asy
 
   const words = 'Syntone does not answer. This is what it said last.';
   expect(await screen.findByText(words, {}, { timeout: 4000 })).toBeDefined();
+  expect(await stateOf('GPU unknown Syntone does not answer')).toBeDefined();
   said.gone = false;
   await waitForElementToBeRemoved(() => screen.queryByText(words), { timeout: 4000 });
+  expect(await stateOf('GPU running 6:14 · $0.03 of $0.25')).toBeDefined();
+});
+
+test('before the first answer the pill does not say what the GPU does', async () => {
+  fakeServer();
+  open('/listen');
+
+  expect(screen.getByRole('link', { name: 'GPU unknown no answer yet' })).toBeDefined();
+  expect(await stateOf('GPU idle nothing rented')).toBeDefined();
+});
+
+test('a release that was not confirmed stays in sight when Syntone does not answer', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said } = fakeServer({ release: { unconfirmed: true, asking: false } });
+  open();
+  await stateOf('Release not confirmed');
+
+  said.gone = true;
+  await pass(2000);
+
+  expect(screen.getByText(/^Syntone does not answer/)).toBeDefined();
+  expect(await stateOf('Release not confirmed')).toBeDefined();
+});
+
+const pass = (milliseconds: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+
+test('the session is read every 2 seconds, on every page', async () => {
+  vi.useFakeTimers();
+  fakeServer();
+  const read = vi.spyOn(globalThis, 'fetch');
+  open('/listen');
+  await pass(0);
+  expect(read.mock.calls).toEqual([['/api/session', { method: undefined }]]);
+
+  await pass(1999);
+  expect(read).toHaveBeenCalledTimes(1);
+  await pass(1);
+  expect(read).toHaveBeenCalledTimes(2);
+  await pass(10_000);
+  expect(read).toHaveBeenCalledTimes(7);
 });
 
 test('in practice mode a scenario is chosen, and it says what will happen', async () => {

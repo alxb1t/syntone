@@ -39,7 +39,9 @@ STEPS = {Step.STARTING: StepName.STARTING, Step.LOADING: StepName.LOADING}
 
 # Seconds on the clock of the session.
 NEXT_TRY = 30  # for a GPU, while there is none
-RELEASE_TAKES = 70  # a minute at most, as `Gpu` says, and some to come to it
+# A minute at most, as `Gpu` says, and some to come to it. The page counts it too, in
+# web/src/make/estimate.ts.
+RELEASE_TAKES = 70
 NEXT_RELEASE = 5  # when quitting, after one that was not confirmed
 
 RELEASES_WHEN_QUITTING = 3  # so many are tried; the next start goes on

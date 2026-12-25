@@ -1,7 +1,7 @@
-import type { Batch, Preset } from '../session/api';
+import type { Batch, Offer, Preset } from '../session/api';
 import { dollars } from '../session/words';
 import type { Choice, OwnPrompt } from './choice';
-import type { estimate } from './estimate';
+import { cheapest, estimate, needed, offerFor } from './estimate';
 
 /** The tracks of one preset, or of one own prompt. */
 export interface Part {
@@ -39,8 +39,25 @@ export function wrongIn(parts: Part[]): string | null {
   return empty ? `The prompt of ${empty.name} is empty.` : null;
 }
 
-/** That the session would not come to its end. */
-export function overLimit({ cost }: ReturnType<typeof estimate>, limit: number): string | null {
-  if (cost <= limit) return null;
-  return `The estimate, ${dollars(cost)}, is over the limit of ${dollars(limit)}.`;
+/** That the session would not come to its end within the limit, on whichever GPU up to the highest price. */
+export function overLimit(
+  batch: { length: number; count: number }[],
+  limit: number,
+  offers: Offer[],
+  highestPrice: number,
+): string | null {
+  const offer = offerFor(offers, highestPrice) ?? cheapest(offers);
+  if (!offer) return null;
+  const { cost } = estimate(batch, offer.price);
+  if (cost > limit) {
+    return `The estimate, ${dollars(cost)}, is over the limit of ${dollars(limit)}.`;
+  }
+  const fitting = offers.map(({ price }) => price).filter((price) => price <= highestPrice);
+  const dearest = Math.max(offer.price, ...fitting);
+  const least = needed(batch, dearest);
+  if (least <= limit) return null;
+  return (
+    `With the copying and the release, at ${dollars(dearest)} an hour, ` +
+    `this batch needs a limit of ${dollars(least)}.`
+  );
 }
