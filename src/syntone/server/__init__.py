@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from syntone.gpu.pretend import PretendGpu
 from syntone.runner import Runner
+from syntone.server.audition import add_audition
 from syntone.server.guard import guard
 from syntone.server.make import add_make
 from syntone.server.pages import add_pages
@@ -20,6 +21,7 @@ def create_app(built: Path, runner: Runner, practice: PretendGpu | None = None) 
     guard(app)
     add_player(app, runner.folder)
     add_make(app, runner, practice=practice is not None)
+    add_audition(app, runner.folder)
     if practice:
         add_practice(app, practice)
     add_pages(app, built)  # last: it answers every address that no other route has
