@@ -71,11 +71,14 @@ export async function saveName(id: string, name: string): Promise<string> {
   return (await (await send(`tracks/${id}/name`, name)).json()) as string;
 }
 
-/** The track leaves the library. Its file stays. */
+/** The track leaves the library. Its file stays, until it is deleted. */
 export const saveNotForMe = (id: string) => save(`tracks/${id}/not-for-me`);
 
 /** The track is in the library again, as it was. */
 export const saveBroughtBack = (id: string) => save(`tracks/${id}/not-for-me`, undefined, 'DELETE');
+
+/** For good, with its file. The server does it only to a track that is not for me. */
+export const saveDeleted = (id: string) => save(`tracks/${id}`, undefined, 'DELETE');
 
 async function save(address: string, value?: unknown, method?: string): Promise<void> {
   await send(address, value, method);

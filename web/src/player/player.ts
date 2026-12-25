@@ -5,8 +5,10 @@ import {
   fetchBeats,
   fetchLibrary,
   type Library,
+  type RemovedTrack,
   saveBroughtBack,
   saveCategory,
+  saveDeleted,
   saveLiked,
   saveMood,
   saveName,
@@ -70,6 +72,12 @@ const isSitting = (value: unknown): value is Sitting => {
   const { played, last } = (value ?? {}) as Partial<Sitting>;
   return Number.isFinite(played) && Number.isFinite(last);
 };
+
+const without = <T extends { id: string }>(id: string, tracks: T[]) =>
+  tracks.filter((track) => track.id !== id);
+
+/** What the list of those that are not for me shows of a track. */
+const listed = ({ id, name, category, mood }: Track) => ({ id, name, category, mood });
 
 /** Plays the library without an end. There is one for the whole app, above its places. */
 export class Player {
@@ -275,23 +283,21 @@ export class Player {
     this.markNotSaved(id, false);
   };
 
-  /** The track leaves the library for good, so only once the server has saved it. */
+  /** The track leaves the library for the list of those that are not for me, once the server has saved it. */
   readonly notForMe = async (id: string) => {
+    this.markNotSaved(id, false);
     try {
       await saveNotForMe(id);
       this.changes++;
     } catch (error) {
       console.error('The track was not removed', error);
+      this.markNotSaved(id, true);
       return;
     }
-    const { library } = this.state;
-    if (!library) return;
-    this.go(() => {
-      this.order.remove(id);
-      this.change({
-        library: { ...library, tracks: library.tracks.filter((track) => track.id !== id) },
-      });
-    });
+    const track = this.track(id);
+    if (!track) return; // it was pressed twice, and has left already
+    // Until the library is read again the time is the one of this page.
+    this.takeOut(id, { ...listed(track), removed_at: new Date().toISOString() });
   };
 
   /**
@@ -305,7 +311,24 @@ export class Player {
       console.error('The track was not brought back', error);
       return false;
     }
+    this.changeLibrary(({ not_for_me }) => ({ not_for_me: without(id, not_for_me) }));
     await this.readAgain();
+    return true;
+  };
+
+  /**
+   * The track that is not for me is deleted for good, with its audio. False when the server could not do that: nothing
+   * has changed then.
+   */
+  readonly deleteTrack = async (id: string): Promise<boolean> => {
+    try {
+      await saveDeleted(id);
+      this.changes++;
+    } catch (error) {
+      console.error('The track was not deleted', error);
+      return false;
+    }
+    this.takeOut(id);
     return true;
   };
 
@@ -346,13 +369,17 @@ export class Player {
   private takeOver(saved: Library) {
     const { library: before } = this.state;
     if (!before) return;
-    const tracks = saved.tracks.map((track) => ({
+    const withUnsaved = <T extends RemovedTrack | Track>(track: T): T => ({
       ...track,
-      liked: this.own.liked.unsaved(track.id) ?? track.liked,
       category: this.own.category.unsaved(track.id) ?? track.category,
       mood: this.own.mood.unsaved(track.id) ?? track.mood,
+    });
+    const tracks = saved.tracks.map((track) => ({
+      ...withUnsaved(track),
+      liked: this.own.liked.unsaved(track.id) ?? track.liked,
     }));
-    const library = { ...saved, tracks, selection: before.selection };
+    const not_for_me = saved.not_for_me.map(withUnsaved);
+    const library = { ...saved, tracks, not_for_me, selection: before.selection };
     for (const track of before.tracks) this.gone.set(track.id, track);
     for (const { id } of tracks) this.gone.delete(id);
     this.showLibrary(library);
@@ -396,10 +423,33 @@ export class Player {
     if (!this.state.library) return;
     const gone = this.gone.get(id);
     if (gone) this.gone.set(id, { ...gone, ...changes });
-    const tracks = this.state.library.tracks.map((track) =>
-      track.id === id ? { ...track, ...changes } : track,
-    );
-    this.showLibrary({ ...this.state.library, tracks });
+    const { tracks, not_for_me } = this.state.library;
+    const changed = <T extends RemovedTrack | Track>(track: T): T =>
+      track.id === id ? { ...track, ...changes } : track;
+    this.showLibrary({
+      ...this.state.library,
+      tracks: tracks.map(changed),
+      not_for_me: not_for_me.map(changed),
+    });
+  }
+
+  /**
+   * The track is no longer in the library, but in the list of those that are not for me, or `removed` is not given and
+   * it is in neither. It is not played again, and when it is the current one, the next one is now.
+   */
+  private takeOut(id: string, removed?: RemovedTrack) {
+    this.go(() => {
+      this.order.remove(id);
+      this.changeLibrary(({ tracks, not_for_me }) => ({
+        tracks: without(id, tracks),
+        not_for_me: [...(removed ? [removed] : []), ...without(id, not_for_me)],
+      }));
+    });
+  }
+
+  private changeLibrary(changes: (library: Library) => Partial<Library>) {
+    const { library } = this.state;
+    if (library) this.change({ library: { ...library, ...changes(library) } });
   }
 
   /** The sound goes on, also when the selection has one more now, or one less. */

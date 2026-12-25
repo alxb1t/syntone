@@ -55,6 +55,7 @@ const library = () => ({
     loudness: null,
     liked: false,
   })),
+  not_for_me: [],
   selection: { favourites: false, category: null, mood: null },
   pulse: 'Off',
 });
