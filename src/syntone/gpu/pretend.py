@@ -1,6 +1,5 @@
 """A GPU that is only pretended: it costs nothing, and its tracks are synthesised."""
 
-import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -8,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from threading import Lock
 
+from syntone.files import whole_file
 from syntone.gpu import (
     CannotRent,
     GpuFailed,
@@ -78,14 +78,11 @@ class PretendGpu:
         session = self._still(self._session)
         if id not in session.made:
             raise GpuFailed(f"The track {id} was not made on this GPU.")
-        part = to.with_name(f".{to.name}.part")
         try:
-            part.write_bytes(session.made[id])
-            os.replace(part, to)
+            with whole_file(to) as part:
+                part.write_bytes(session.made[id])
         except OSError as wrong:
             raise GpuFailed(f"The track {id} cannot be written: {wrong.strerror}.") from wrong
-        finally:
-            part.unlink(missing_ok=True)
 
     def release(self) -> None:
         with self._lock:

@@ -75,20 +75,14 @@ def test_a_track_is_still_there_when_the_library_is_opened_again(tmp_path: Path)
 
 
 def test_no_track_gets_a_name_that_another_was_given_or_has_as_its_own(library: Library) -> None:
-    first, second, third = (name_for(LANTERN.seed, taken) for taken in _first_names(3))
+    first = name_for(LANTERN.seed, [])
+    second = name_for(LANTERN.seed, [first])
+    third = name_for(LANTERN.seed, [first, second])
     given = library.add(another(1, seed=LANTERN.seed))
     library.set_own_name(given.id, second)
 
     assert given.name == first
     assert library.add(LANTERN).name == third
-
-
-def _first_names(count: int) -> Iterator[list[str]]:
-    """What is taken when the first, second, … track of LANTERN's seed comes."""
-    taken: list[str] = []
-    for _ in range(count):
-        yield taken
-        taken.append(name_for(LANTERN.seed, taken))
 
 
 def test_two_that_add_at_the_same_time_give_different_names(tmp_path: Path) -> None:

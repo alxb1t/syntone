@@ -67,7 +67,7 @@ export function NotForMeButton({
       aria-label={armed ? undefined : 'Not for me'}
       style={sized(size)}
       className={classes(
-        ...(armed ? [styles.armed] : [styles.round, styles[look(size)]]),
+        armed ? styles.armed : classes(styles.round, styles[look(size)]),
         className,
       )}
     >

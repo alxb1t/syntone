@@ -15,10 +15,9 @@ const STATES = {
 };
 
 type SessionPillProps =
-  | { state: 'idle' | 'waiting'; detail?: string }
+  | { state: 'idle' | 'waiting' | 'unconfirmed'; detail?: string }
   /** `6:14 · $0.02 of $0.25`, `$0.04 spent` */
-  | { state: 'running' | 'released'; detail: string }
-  | { state: 'unconfirmed'; detail?: string };
+  | { state: 'running' | 'released'; detail: string };
 
 /** What the server last confirmed about the GPU, seen from every place. It leads to Make. */
 export function SessionPill({ state, detail }: SessionPillProps) {

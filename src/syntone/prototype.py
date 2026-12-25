@@ -6,7 +6,6 @@ moved the two into `rejected/` when the track was not for its listener. Those fi
 
 import filecmp
 import json
-import os
 import shutil
 import sqlite3
 from collections.abc import Iterator
@@ -14,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from syntone.files import whole_file
 from syntone.library import Library, Measurement, NewTrack, NoSuchTrack, Track
 
 MOODS = {"Electronic": "Steady", "Classical": "Calm", "Cinematic": "Calm"}
@@ -113,10 +113,6 @@ def _bring(audio: Path, place: Path) -> bool:
         if not filecmp.cmp(audio, place, shallow=False):
             raise CannotImport(f"{place} is there already and is other audio")
         return False
-    part = place.with_name(f".{place.name}.part")
-    try:
+    with whole_file(place) as part:
         shutil.copyfile(audio, part)
-        os.replace(part, place)
-    finally:
-        part.unlink(missing_ok=True)
     return True

@@ -5,7 +5,7 @@ docs/library.md says what each table and column means, for whoever reads it with
 
 import json
 import sqlite3
-from dataclasses import astuple, dataclass, fields
+from dataclasses import asdict, astuple, dataclass, fields
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -286,8 +286,7 @@ def _track(row: sqlite3.Row) -> Track:
 def _measured_columns(measured: Measurement | None) -> dict[str, object]:
     if measured is None:
         return {}
-    facts = {field.name: getattr(measured, field.name) for field in fields(Measurement)}
-    return facts | {"beats": json.dumps(measured.beats)}
+    return asdict(measured) | {"beats": json.dumps(measured.beats)}
 
 
 def _written(time: datetime) -> str:

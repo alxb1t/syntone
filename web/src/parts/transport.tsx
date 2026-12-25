@@ -33,30 +33,23 @@ export function Play({
 
 type SkipProps = Press & { size?: keyof typeof SKIP_ICON };
 
-export function Previous({ size = 48, className, ...rest }: SkipProps) {
-  return (
-    <RoundButton
-      aria-label="Previous"
-      {...rest}
-      size={size}
-      look="bare"
-      className={classes(styles.transport, className)}
-    >
-      <PreviousIcon size={SKIP_ICON[size]} />
-    </RoundButton>
-  );
+export function Previous(props: SkipProps) {
+  return <Skip aria-label="Previous" {...props} Icon={PreviousIcon} />;
 }
 
-export function Next({ size = 48, className, ...rest }: SkipProps) {
+export function Next(props: SkipProps) {
+  return <Skip aria-label="Next" {...props} Icon={NextIcon} />;
+}
+
+function Skip({
+  Icon,
+  size = 48,
+  className,
+  ...rest
+}: SkipProps & { 'aria-label': string; Icon: typeof NextIcon }) {
   return (
-    <RoundButton
-      aria-label="Next"
-      {...rest}
-      size={size}
-      look="bare"
-      className={classes(styles.transport, className)}
-    >
-      <NextIcon size={SKIP_ICON[size]} />
+    <RoundButton {...rest} size={size} look="bare" className={classes(styles.transport, className)}>
+      <Icon size={SKIP_ICON[size]} />
     </RoundButton>
   );
 }

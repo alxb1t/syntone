@@ -94,13 +94,13 @@ def _add(library: Library, number: int, sample: Sample) -> None:
         made_at=made_at,
     )
     write_flac(library.audio(track.id), synthesise(sample.beats, sample.length, sample.loudness))
-    library.add(track, _facts(sample))
-    if sample.kept:
-        library.set_heard(track.id, True)
-    if sample.liked:
-        library.set_liked(track.id, True)
-    if sample.not_for_me:
-        library.set_not_for_me(track.id, JUDGED)
+    library.add(
+        track,
+        _facts(sample),
+        heard=sample.kept,
+        liked=sample.liked,
+        not_for_me_at=JUDGED if sample.not_for_me else None,
+    )
     if sample.own_name:
         library.set_own_name(track.id, sample.own_name)
 

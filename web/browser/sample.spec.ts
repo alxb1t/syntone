@@ -98,14 +98,10 @@ async function openSample(page: Page) {
 
 /** All that the browser computed for how it looks. */
 const look = (part: Locator) =>
-  part.evaluate((element) =>
-    Object.fromEntries(
-      [...getComputedStyle(element)].map((name) => [
-        name,
-        getComputedStyle(element).getPropertyValue(name),
-      ]),
-    ),
-  );
+  part.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return Object.fromEntries([...style].map((name) => [name, style.getPropertyValue(name)]));
+  });
 
 const PRESSED = [
   'Chip, filter',
