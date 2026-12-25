@@ -1,5 +1,8 @@
 """Two-word names for tracks, such as "Slow Lantern"."""
 
+from collections.abc import Iterable, Iterator
+from itertools import count
+
 # Quiet, concrete words, in British spelling. Some of the first list are nouns: "Glass Harbour".
 ADJECTIVES = (
     "Alpine", "Amber", "Ancient", "Arctic", "Ashen", "Autumn", "Balmy", "Birch", "Blue", "Brass",
@@ -44,7 +47,16 @@ COMBINATIONS = len(ADJECTIVES) * len(NOUNS)
 STEP = 80 * len(NOUNS) + 55
 
 
-def name_for(seed: int, taken: tuple[()]) -> str:
-    """The name of the track made from `seed`."""
-    adjective, noun = divmod(seed * STEP % COMBINATIONS, len(NOUNS))
-    return f"{ADJECTIVES[adjective]} {NOUNS[noun]}"
+def name_for(seed: int, taken: Iterable[str]) -> str:
+    """The name of the track made from `seed`: the first in the fixed order that is not taken."""
+    taken = frozenset(taken)
+    return next(name for name in _in_order(seed) if name not in taken)
+
+
+def _in_order(seed: int) -> Iterator[str]:
+    """The fixed order from where `seed` starts: every name, then every name with a 2, a 3, …"""
+    for tries in count():
+        adjective, noun = divmod((seed + tries) * STEP % COMBINATIONS, len(NOUNS))
+        name = f"{ADJECTIVES[adjective]} {NOUNS[noun]}"
+        number = tries // COMBINATIONS + 1
+        yield name if number == 1 else f"{name} {number}"
