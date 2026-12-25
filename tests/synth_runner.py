@@ -20,6 +20,7 @@ def load() -> runner.Make:
         if order["prompt"] == "cannot be made":
             raise RuntimeError("the model ran out of memory")
         if order["prompt"] == "takes a minute":
+            print("this one takes a minute", file=sys.stderr, flush=True)
             time.sleep(60)
         beat = 60 / order["tempo"]
         beats = [number * beat for number in range(int(order["length"] / beat))]

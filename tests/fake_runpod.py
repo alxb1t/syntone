@@ -26,7 +26,7 @@ from fake_ssh import FINGERPRINT
 KEY = "rpa_THE0KEY0OF0THE0TESTS"
 TESTS = Path(__file__).parent
 
-Answer = tuple[int, dict[str, Any] | str | None]
+Answer = tuple[int, dict[str, Any] | str | None] | None  # none: the connection ends without one
 
 
 @dataclass
@@ -76,7 +76,10 @@ class Faults:
     program_ends: str = ""  # the last words of the next pod's program, which ends at its start
     program_late: float = 0  # seconds until the program of the next pod answers
     slow: float = 0  # seconds from the call that creates a pod to its answer
-    slow_reads: float = 0  # seconds that every other answer takes
+    unanswered: bool = False  # the call that creates a pod gets no answer, and yet makes one
+    unreachable: bool = False  # no pod has an address
+    slow_reads: float = 0  # seconds that every other answer takes, but for a delete
+    slow_deletes: float = 0  # seconds that deleting a pod takes
 
 
 class FakeRunPod:
@@ -91,6 +94,10 @@ class FakeRunPod:
         self.pods: dict[str, Pod] = {}
         self.created: list[Pod] = []
         self.creating = Event()  # the first pod was asked for
+        self.listing = Event()  # the pods were asked for
+        self.waited_for = Event()  # somebody looks whether a pod can be reached
+        self.deleting = Event()  # a pod is to be deleted
+        self.deletes = 0  # how often that was asked for
         self._lock = Lock()
         self.cards = {
             "NVIDIA RTX A4500": Card(0.25, 20),
@@ -121,22 +128,28 @@ class FakeRunPod:
     def _answer(self, method: str, url: str, key: str, body: dict[str, Any]) -> Answer:
         if key != KEY:
             return _problem(401, "Unauthorized", "The API key is not valid")
-        if method != "POST":
-            time.sleep(self.faults.slow_reads)
-        parts = urlsplit(url)
+        faults, parts = self.faults, urlsplit(url)
+        if method == "GET":
+            if parts.path.endswith("/pods"):
+                self.listing.set()
+            time.sleep(faults.slow_reads)
         match (method, *map(unquote, parts.path.split("/")[2:])):
             case "GET", "catalog", "gpus", name if name in self.cards:
                 return 200, self._card(name, stock="include" in parse_qs(parts.query))
-            case "GET", "pods" if self.faults.unread_lists:
-                self.faults.unread_lists -= 1
+            case "GET", "pods" if faults.unread_lists:
+                faults.unread_lists -= 1
                 return _problem(500, "Internal Server Error", "Try again later")
             case "GET", "pods":
                 last = {"nextCursor": None, "hasNextPage": False}
                 return 200, {"pods": [pod.shown() for pod in self._now()], "pagination": last}
             case "POST", "pods":
+                if faults.unanswered:
+                    Thread(target=self._create, args=(body,), daemon=True).start()
+                    return None
                 return self._create(body)
             case "GET", "pods", id if id in self.pods:
-                return 200, self.pods[id].shown()
+                self.waited_for.set()
+                return 200, self.pods[id].shown() | ({"ssh": None} if faults.unreachable else {})
             case "GET", "pods", id, "logs" if id in self.pods:
                 return 200, self.pods[id].log()
             case "DELETE", "pods", id if id in self.pods:
@@ -155,6 +168,14 @@ class FakeRunPod:
             {"id": "EU-RO-1", "availability": "LOW"},
         ]
         return entry | {"availability": "LOW", "dataCenters": centres}
+
+    def stall_the_tunnel(self) -> None:
+        """What a pod sends stops on its way, after a little of it."""
+        (self.tools / "stall").touch()
+
+    @property
+    def stalled(self) -> bool:
+        return (self.tools / "stalled").exists()
 
     def leave_behind(self, folder: Path, image: str) -> None:
         """A pod that an earlier process rented and did not release, as gpunit has it in its files
@@ -203,7 +224,10 @@ class FakeRunPod:
         return Pod(id, asked, disk, process, port=int(process.stdout.readline().split()[-1]))
 
     def _delete(self, id: str) -> Answer:
+        self.deleting.set()
+        time.sleep(self.faults.slow_deletes)
         with self._lock:
+            self.deletes += 1
             if self.faults.unconfirmed_releases:
                 self.faults.unconfirmed_releases -= 1
                 return _problem(500, "Internal Server Error", "Try again later")
@@ -214,8 +238,8 @@ class FakeRunPod:
 def _tools(folder: Path) -> Path:
     folder.mkdir()
     for name in ("ssh", "ssh-keygen", "ssh-keyscan"):
-        script = [sys.executable, "-I", str(TESTS / "fake_ssh.py"), str(runner.PORT), name]
-        (folder / name).write_text(f'#!/bin/sh\nexec {shlex.join(script)} "$@"\n')
+        script = [sys.executable, "-I", str(TESTS / "fake_ssh.py"), str(runner.PORT), str(folder)]
+        (folder / name).write_text(f'#!/bin/sh\nexec {shlex.join([*script, name])} "$@"\n')
         (folder / name).chmod(0o755)
     return folder
 
@@ -231,7 +255,11 @@ def _handler(
         def _any(self) -> None:
             sent = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             key = self.headers.get("Authorization", "").removeprefix("Bearer ")
-            status, body = answer(self.command, self.path, key, json.loads(sent or "{}"))
+            said = answer(self.command, self.path, key, json.loads(sent or "{}"))
+            if said is None:
+                self.close_connection = True
+                return
+            status, body = said
             if isinstance(body, dict):
                 body = json.dumps(body)
             content = (body or "").encode()

@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pytest
 
@@ -40,3 +41,23 @@ def test_when_writing_fails_the_file_that_was_there_stays(tmp_path: Path) -> Non
         raise OSError("the disk is full")
 
     assert [file.read_text() for file in tmp_path.iterdir()] == ["an older one"]
+
+
+def test_half_a_file_is_kept_elsewhere_until_it_is_whole(tmp_path: Path) -> None:
+    (tmp_path / "tracks").mkdir()
+    with whole_file(tmp_path / "tracks/track.flac", tmp_path / "copying") as part:
+        part.write_text("music")
+        assert not list((tmp_path / "tracks").iterdir())
+
+    assert (tmp_path / "tracks/track.flac").read_text() == "music"
+    assert not (tmp_path / "copying").exists()
+
+
+def test_a_file_can_be_on_another_disk_than_its_half(tmp_path: Path) -> None:
+    other = Path("/dev/shm")
+    if not other.exists() or other.stat().st_dev == tmp_path.stat().st_dev:
+        pytest.skip("this machine has no second disk")
+    with TemporaryDirectory(dir=other) as folder:
+        with whole_file(Path(folder) / "track.flac", tmp_path / "copying") as part:
+            part.write_text("music")
+        assert (Path(folder) / "track.flac").read_text() == "music"

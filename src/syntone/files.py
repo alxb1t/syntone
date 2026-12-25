@@ -7,11 +7,15 @@ from pathlib import Path
 
 
 @contextmanager
-def whole_file(to: Path) -> Generator[Path]:
+def whole_file(to: Path, part: Path | None = None) -> Generator[Path]:
     """Gives the path to write to. The file appears at `to`, or replaces the one there, once all
     that is written inside is on the disk, and stays there when the power goes; when it fails,
-    nothing is left of it."""
-    part = to.with_name(f".{to.name}.part")
+    nothing is left of it.
+
+    Only a process that is killed meanwhile leaves the half of it: at `part`, for the next one to
+    remove, or else, and when that is on another disk, beside `to`."""
+    if not part or part.parent.stat().st_dev != to.parent.stat().st_dev:
+        part = to.with_name(f".{to.name}.part")
     try:
         yield part
         _flush(part)

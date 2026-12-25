@@ -1,15 +1,19 @@
-"""Stand-ins for the tools of OpenSSH, as far as gpunit calls them: `fake_ssh.py <port> <tool> …`.
+"""Stand-ins for the tools of OpenSSH, as far as gpunit calls them:
+`fake_ssh.py <port> <folder> <tool> …`.
 
 They reach the pods of the fake RunPod, where the port of the SSH is the runner's own. `<port>` is
-the one where the runner is on a real GPU, and the only one that a tunnel may lead to.
+the one where the runner is on a real GPU, and the only one that a tunnel may lead to. A file
+`stall` in `<folder>` stops what comes from a pod, and is answered with a file `stalled`.
 """
 
 import asyncio
+import os
 import sys
 from base64 import b64decode, b64encode
 from hashlib import sha256
 from pathlib import Path
 
+STALLS_AFTER = 100_000  # bytes, more than any answer but a track
 HOST_KEY = b64encode(b"the host key of every fake pod").decode()
 
 
@@ -21,7 +25,8 @@ FINGERPRINT = fingerprint(HOST_KEY)
 
 
 def ssh(args: list[str]) -> None:
-    """The tunnel, for each `-L<address>:<port>:localhost:<the pod's port>`, until it is killed."""
+    """The tunnel, for each `-L<address>:<port>:localhost:<the pod's port>`, until it is killed, or
+    left alone: no test is to leave it behind. (The real one ends when the pod does.)"""
     pod = int(args[args.index("-p") + 1])
     asyncio.run(_forward([arg[2:].rsplit(":", 3) for arg in args if arg.startswith("-L")], pod))
 
@@ -41,14 +46,21 @@ async def _forward(forwards: list[list[str]], pod: int) -> None:
         if remote != sys.argv[1]:
             sys.exit(f"nothing listens on port {remote} of the pod")
         await asyncio.start_server(connected, address.strip("[]"), int(port))
-    await asyncio.Event().wait()
+    parent = os.getppid()
+    while os.getppid() == parent:
+        await asyncio.sleep(0.1)
 
 
 async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    sent, folder = 0, Path(sys.argv[2])
     try:
         while data := await reader.read(1 << 16):
             writer.write(data)
             await writer.drain()
+            sent += len(data)
+            if sent > STALLS_AFTER and (folder / "stall").exists():
+                (folder / "stalled").touch()
+                await asyncio.Event().wait()
         writer.write_eof()
     except OSError:
         writer.close()
@@ -70,4 +82,4 @@ def ssh_keygen(args: list[str]) -> None:
 
 if __name__ == "__main__":
     tools = {"ssh": ssh, "ssh-keygen": ssh_keygen, "ssh-keyscan": ssh_keyscan}
-    tools[sys.argv[2]](sys.argv[3:])
+    tools[sys.argv[3]](sys.argv[4:])

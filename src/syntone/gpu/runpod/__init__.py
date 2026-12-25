@@ -8,6 +8,7 @@ The helper releases the GPU when it is told to, and when this process is gone.
 
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event, Lock
@@ -68,6 +69,7 @@ class RunPodGpu:
     ) -> None:
         self._key = key
         self._folder = folder
+        self._half = folder / ".gpunit/copying"  # the track that is being copied
         self._api = api
         self._clock = clock
         self._lock = Lock()  # held for a moment only, so that a release never waits for it
@@ -112,7 +114,7 @@ class RunPodGpu:
         session, remote = self._ready()
         end = time.monotonic() + COPYING
         try:
-            with whole_file(to) as part, part.open("wb") as file:
+            with whole_file(to, self._half) as part, part.open("wb") as file:
                 for data in remote.audio(id):
                     file.write(data)
                     if time.monotonic() > end:
@@ -129,6 +131,9 @@ class RunPodGpu:
                 self._session.released.set()
                 self._session = None
             helper = self._helper
+            if not helper:  # an earlier process may have been killed while it copied
+                with suppress(OSError):
+                    self._half.unlink()
             if not helper or helper.over:
                 if not may_be_rented(self._folder):
                     return
