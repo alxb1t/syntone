@@ -112,3 +112,24 @@ test('at 1024 a long name gives way to its tag, and to the word that it was not 
     expect(box.x + box.width).toBeLessThanOrEqual(right);
   }
 });
+
+test('what the audition has saved of a track is no longer said to be not saved', async ({
+  page,
+}) => {
+  const [name = ''] = await open(page, 1);
+  await page.route('/api/tracks/*/liked', (route) => route.fulfill({ status: 500 }));
+  await press(page, `Like ${name}`);
+  await expect(row(page, name)).toContainText('Not saved');
+
+  await page.getByRole('banner').getByRole('link', { name: 'Make' }).click();
+  await press(page, 'Audition 1 track');
+  await expect(cards(page)).toHaveCount(1);
+  await page.keyboard.press('l');
+  await expect.poll(async () => (await toJudge(page)).length).toBe(0);
+  await goTo(page, 'Library');
+  await expect(page.getByRole('button', { name: `Like ${name}` })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(row(page, name)).toHaveText(name);
+});

@@ -92,8 +92,8 @@ export class Judging {
 
   constructor(
     private readonly server: Server,
-    /** The server has saved a verdict, or may have. */
-    private readonly onSaved: () => void,
+    /** The server has saved the verdict on this track. Without one it answered with an error, or not at all: it may have. */
+    private readonly onSaved: (id?: string) => void,
     private readonly sound: Sound,
   ) {
     this.order = new AuditionOrder({
@@ -289,17 +289,19 @@ export class Judging {
   private async send() {
     for (let save = this.saves[0]; save; save = this.saves[0]) {
       const { track, verdict } = save;
+      let saved: string | undefined;
       try {
         await this.server.save(track.id, verdict);
         this.saves.shift();
         this.saved.set(track.id, verdict);
         if (!this.troubled || this.troubled === track.id) this.change({ trouble: undefined });
+        saved = track.id;
       } catch (error) {
         console.error('The verdict was not saved', error);
         this.saves.shift();
         this.refused(save, error);
       }
-      this.onSaved();
+      this.onSaved(saved);
       this.readAgain();
     }
   }

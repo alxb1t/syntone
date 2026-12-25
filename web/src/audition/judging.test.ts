@@ -292,8 +292,12 @@ test('a verdict is on screen at once, and the player hears of it once it is save
   expect(onSaved).not.toHaveBeenCalled();
 
   await ends[0]?.();
-  expect(onSaved).toHaveBeenCalledOnce();
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith('a');
   expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'b']);
+
+  judging.judge('kept');
+  await ends[1]?.(false);
+  expect(onSaved).toHaveBeenLastCalledWith(undefined); // it may have been
 });
 
 test('saves go one after another, in the order of the presses', async () => {
