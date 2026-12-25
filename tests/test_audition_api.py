@@ -9,7 +9,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from batches import BATCH, GLASS
+from batches import BATCH
+from batches import LANTERN as LANTERN_HOURS
 from clocks import JumpingClock
 from syntone.gpu.pretend import SCENARIOS, PretendGpu
 from syntone.library import Library, Verdict, open_library
@@ -116,7 +117,8 @@ def test_tracks_that_the_page_shows_stay_with_the_verdict_they_have_now(
 def test_all_tracks_of_the_newest_session_are_there_in_the_order_of_the_batch(
     client: TestClient, library: Library, runner: Runner
 ) -> None:
-    runner.start(Batch(limit=0.25, highest_price=0.3, tracks=(GLASS,)))
+    # Of another category than the first of the batch: both may be made within one second.
+    runner.start(Batch(limit=0.25, highest_price=0.3, tracks=(LANTERN_HOURS,)))
     assert runner.wait(60)
     (earlier,) = library.tracks()
     library.set_liked(earlier.id, True)
