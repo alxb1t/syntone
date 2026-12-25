@@ -4,6 +4,7 @@ import { test } from './app';
 import { useTestFonts } from './fonts';
 import { differences, openFrame, type Place } from './frames';
 import { answerMake, chooseAsDrawn } from './makeServer';
+import { give, LEFT } from './music';
 import { FAILED, NO_STOCK, RUNNING } from './sessions';
 
 test.use({ viewport: { width: 1360, height: 1180 } }); // frames 09 and 10, and high enough for the others
@@ -116,8 +117,6 @@ for (const { name, frame, news, foot } of [
         :is([role=status] > span, .btn)[style*="background: var(--accent)"] { border: 0 !important }
       `,
     });
-    // Playing a track that landed needs the player of iteration 2. Its place is kept.
-    await leaveOut(page.getByRole('main').getByRole('button', { name: 'Play' }), 'hidden');
     // Until iteration 6 there is no audition: plan 03, D13.
     await page.getByRole('link', { name: 'Audition 3 tracks' }).evaluateAll((all) => {
       for (const one of all) one.textContent = 'Open Listen';
@@ -133,9 +132,16 @@ for (const { name, frame, news, foot } of [
     );
     const drawn = await page.screenshot({ path: info.outputPath('drawn.png') });
 
+    const landed = news.session?.tracks.flatMap(({ name }) => name ?? []) ?? [];
+    await give(
+      page,
+      ['Another', ...landed].map((name) => ({ ...LEFT, name })),
+    );
     await answerMake(page, { news });
     await page.goto('/make');
-    await expect(page.getByRole('list', { name: 'Tracks' })).toBeVisible();
+    const rows = page.getByRole('list', { name: 'Tracks' });
+    await expect(rows).toBeVisible();
+    await expect(rows.getByRole('button')).toHaveCount(landed.length);
     await useTestFonts(page);
     const built = await page.screenshot({ path: info.outputPath('built.png') });
 

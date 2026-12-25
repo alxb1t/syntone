@@ -1,3 +1,5 @@
+import { PlayTrack } from '../player/Controls';
+import { usePlayer } from '../player/PlayerProvider';
 import type { Session, SessionTrack } from '../session/api';
 import { Bar } from './Bar';
 import styles from './Make.module.css';
@@ -44,6 +46,9 @@ interface RowProps {
 
 function Row({ track, place, share }: RowProps) {
   const preset = track.preset ?? 'New prompt';
+  // Once the player has it, and no more when it has left the library.
+  const { library } = usePlayer();
+  const landed = library?.tracks.find(({ id }) => id === track.track);
   const cell = `${track.category} · ${track.mood}`;
   return (
     <li data-state={track.state}>
@@ -60,6 +65,7 @@ function Row({ track, place, share }: RowProps) {
         />
       )}
       <span className={styles.state}>{track.state === 'made' ? 'new' : track.state}</span>
+      {landed && <PlayTrack id={landed.id} name={landed.name} />}
     </li>
   );
 }
