@@ -1,0 +1,75 @@
+/* It stays in view over a long page, and at the end of the page it stands below it. */
+.bar {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px var(--s-5);
+  align-items: center;
+  min-height: 72px;
+  padding: 8px var(--s-5);
+  border-top: 1px solid var(--line);
+  background: var(--bg-1);
+}
+
+/*
+ * What gets the focus by keyboard does not end up behind the bar. No `scroll-padding` of the page: with that Tab would
+ * bring the bar's own controls out from behind it, and the page would jump to its end.
+ */
+main:has(~ .bar) * {
+  scroll-margin-bottom: 72px;
+}
+
+.transport {
+  display: flex;
+  gap: var(--s-2);
+  align-items: center;
+}
+
+/* Narrow enough that at 1024 the bar is one line, also while *not for me* is armed. */
+.track {
+  flex: 1 1 100px;
+  min-width: 0;
+}
+
+.name,
+.kind {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  margin-bottom: 2px;
+  font: var(--t-control);
+}
+
+.kind {
+  color: var(--text-2);
+  font: var(--t-label);
+}
+
+.verdicts {
+  display: flex;
+  gap: var(--s-1);
+  align-items: center;
+}
+
+.pulse {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--text-2);
+  font: var(--t-label);
+}
+
+.pulse > :last-child {
+  width: 248px;
+}
+
+.volume {
+  width: 160px;
+}

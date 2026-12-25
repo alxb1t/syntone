@@ -6,8 +6,9 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The web app** plays the library, and makes new tracks: pick presets, see the price, confirm, listen, judge.
 - **The Mac app** only plays: one small window and a menu-bar item.
 
-Work in progress: the web app starts, and Make runs on a pretend GPU; Listen and Library are still empty. The
-[iterations](.factory/iterations/) say what comes, the [design](docs/design/) what it will look like.
+Work in progress: in the web app Listen plays the library with its [pulse](docs/pulse.md), and Make runs on a pretend GPU;
+Library is still empty. The [iterations](.factory/iterations/) say what comes, the [design](docs/design/) what it will look
+like.
 
 ## Starting it
 

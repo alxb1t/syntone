@@ -1,49 +1,96 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 import { test as base } from '@playwright/test';
 
+const PROJECT = join(import.meta.dirname, '../..');
+const run = promisify(execFile);
+
+interface App {
+  /**
+   * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
+   * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need.
+   */
+  music: 'empty' | 'sample' | 'a sample to change';
+  server: Server;
+}
+
+interface Server {
+  url: string;
+  /** Stops it and starts it again, on the same music folder and at the same address. `between` is while it is away. */
+  restart: (between?: () => Promise<void>) => Promise<void>;
+}
+
 /**
  * `test` with the real app behind it: the built web app on its own server, on a free port and a new
- * music folder. The tests of one worker share it. `page.goto('/make')` is an address of the app.
+ * music folder. The tests of one worker share it, and what they save there. `page.goto('/make')` is an
+ * address of the app.
  */
-export const test = base.extend<object, { app: string }>({
-  app: [
-    // eslint-disable-next-line no-empty-pattern -- Playwright reads the names a fixture needs here
-    async ({}, use) => {
+export const test = base.extend<object, App>({
+  music: ['empty', { option: true, scope: 'worker' }],
+  server: [
+    async ({ music }, use) => {
       const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
+      if (music !== 'empty') {
+        await run('uv', ['run', '--locked', 'syntone', 'sample', folder], { cwd: PROJECT });
+      }
       await serve(folder, use);
       await rm(folder, { recursive: true });
     },
     { scope: 'worker' },
   ],
-  baseURL: async ({ app }, use) => {
-    await use(app);
+  baseURL: async ({ server }, use) => {
+    await use(server.url);
   },
 });
 
 /** The app on a server of its own, with this music folder, for as long as `use` takes. */
 export async function serve(
   folder: string,
-  use: (address: string) => Promise<void>,
+  use: (server: Server) => Promise<void>,
   settings: Record<string, string> = {},
 ) {
-  const server = spawn('uv', ['run', '--locked', 'syntone', 'start'], {
-    cwd: join(import.meta.dirname, '../..'),
-    env: { ...process.env, SYNTONE_FOLDER: folder, SYNTONE_PORT: '0', ...settings },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  const ended = once(server, 'exit');
+  const start = async (port: string) => {
+    const process = spawnServer({ SYNTONE_FOLDER: folder, SYNTONE_PORT: port, ...settings });
+    const ended = once(process, 'exit');
+    const stop = async () => {
+      process.kill();
+      await ended;
+    };
+    try {
+      return { url: await address(process), stop };
+    } catch (error) {
+      await stop();
+      throw error;
+    }
+  };
+  let running = await start('0');
+  const { url } = running;
+  const restart: Server['restart'] = async (between) => {
+    await running.stop();
+    try {
+      await between?.();
+    } finally {
+      running = await start(new URL(url).port);
+    }
+  };
   try {
-    await use(await address(server));
+    await use({ url, restart });
   } finally {
-    server.kill();
-    await ended;
+    await running.stop();
   }
 }
+
+const spawnServer = (settings: Record<string, string>) =>
+  spawn('uv', ['run', '--locked', 'syntone', 'start'], {
+    cwd: PROJECT,
+    env: { ...process.env, ...settings },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 
 /** Where the server says it is, once it is there. */
 function address(server: ChildProcess): Promise<string> {

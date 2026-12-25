@@ -31,10 +31,19 @@ export interface Place {
   height: number;
 }
 
-/** The places at which two pictures of the page are not the same, each with the number of values that differ. */
-export function differences(page: Page, drawn: Buffer, built: Buffer, places: Place[]) {
+/**
+ * The places at which two pictures of the page are not the same, each with the number of values that differ by more
+ * than the tolerance. A value is one of the colours of a pixel, 0 to 255.
+ */
+export function differences(
+  page: Page,
+  drawn: Buffer,
+  built: Buffer,
+  places: Place[],
+  tolerance = 2,
+) {
   return page.evaluate(
-    async ({ drawn, built, places }) => {
+    async ({ drawn, built, places, tolerance }) => {
       const pixels = async (png: string) => {
         const image = new Image();
         image.src = `data:image/png;base64,${png}`;
@@ -49,10 +58,29 @@ export function differences(page: Page, drawn: Buffer, built: Buffer, places: Pl
       const [one, other] = await Promise.all([pixels(drawn), pixels(built)]);
       return places.flatMap((place) => {
         const [a, b] = [one(place), other(place)];
-        const count = a.filter((value, index) => Math.abs(value - (b[index] ?? 0)) > 2).length;
+        const isOther = (value: number, index: number) =>
+          Math.abs(value - (b[index] ?? 0)) > tolerance;
+        const count = a.filter(isOther).length;
         return count ? [`${place.name}: ${String(count)}`] : [];
       });
     },
-    { drawn: drawn.toString('base64'), built: built.toString('base64'), places },
+    { drawn: drawn.toString('base64'), built: built.toString('base64'), places, tolerance },
+  );
+}
+
+/** The colour of the page at each of these spots, as red, green and blue. */
+export async function coloursAt(page: Page, spots: { x: number; y: number }[]) {
+  const shot = await page.screenshot();
+  return page.evaluate(
+    async ({ shot, spots }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${shot}`;
+      await image.decode();
+      const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+      if (!context) throw new Error('no canvas');
+      context.drawImage(image, 0, 0);
+      return spots.map(({ x, y }) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+    },
+    { shot: shot.toString('base64'), spots },
   );
 }

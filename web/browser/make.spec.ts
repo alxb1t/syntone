@@ -18,7 +18,7 @@ const test = base.extend<object, { folder: string }>({
     },
     { scope: 'worker' },
   ],
-  app: [
+  server: [
     async ({ folder }, use) => {
       const settings = { SYNTONE_PRACTICE: '1', SYNTONE_PRACTICE_SPEED: '200' };
       await serve(join(folder, 'music'), use, settings);
@@ -62,14 +62,15 @@ test('a batch is ticked, reviewed, confirmed and made, and the GPU is released',
   await expect(pill).toHaveText(/GPU released.*spent/);
   const made = database.prepare('SELECT name FROM tracks ORDER BY id').all();
   expect(made).toHaveLength(3);
-  for (const { name } of made) await expect(page.getByText(String(name))).toBeVisible();
+  const rows = page.getByRole('list', { name: 'Tracks' });
+  for (const { name } of made) await expect(rows).toContainText(String(name));
   database.close();
   expect(await readdir(folder)).toEqual(['music-practice']);
 
   await page.getByRole('button', { name: 'Open Listen' }).click();
   await expect(page).toHaveURL(/listen$/);
   await expect(pill).toHaveText(/GPU idle/);
-  await page.getByRole('link', { name: 'Make', exact: true }).click();
+  await page.getByRole('navigation').getByRole('link', { name: 'Make' }).click();
   await expect(page.getByRole('checkbox', { name: 'Glass grid' })).not.toBeChecked();
 });
 
@@ -218,6 +219,24 @@ test('a release that fails is said on every page until Release again works', asy
 
   await expect(pill(page, /GPU released/)).toBeVisible();
   await expect(end(page, 'Done')).toContainText('Kept1 track,', { timeout: 30_000 });
+  await leave(page);
+});
+
+test('a track that was made is counted on Listen, without a reload', async ({ page, folder }) => {
+  await page.goto('/listen');
+  const control = page.getByRole('button', { name: /^Everything \d+ tracks?$/ });
+  const count = async () => Number(/\d+/.exec(await control.innerText())?.[0]);
+  await expect(control).toBeVisible();
+  const before = await count();
+  await rent(page, folder, 'A normal run', { count: 2 });
+  await page.evaluate(() => Object.assign(window, { isSame: true }));
+  await page.getByRole('link', { name: 'Listen' }).click();
+
+  await expect.poll(count, { timeout: 30_000 }).toBe(before + 2);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => 'isSame' in window)).toBe(true);
+  await page.getByRole('link', { name: 'Make', exact: true }).click();
+  await expect(end(page, 'Done')).toContainText('Kept2 tracks');
   await leave(page);
 });
 

@@ -102,6 +102,7 @@ def small_copy(copy: Path) -> Path:
         shutil.rmtree(copy / folder)
         (copy / folder).mkdir()
     (copy / "web/src/main.tsx").write_text("document.title = 'syntone';\n")
+    (copy / "web/src/browser-stubs.ts").write_text("export {};\n")  # `vite.config.ts` names it
     for name, test in PASSING_TESTS.items():
         (copy / name).write_text(test)
     return copy

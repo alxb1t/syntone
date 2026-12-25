@@ -133,8 +133,11 @@ test('count fades the step that has come to its end', async ({ page }) => {
   await expect(more).toHaveCSS('opacity', '1');
   await more.press('Enter');
   await more.press('Enter');
-  await expect(more).toHaveCSS('opacity', '0.4');
   await expect(more).toBeFocused();
+  await expect(more.getByText('+')).toHaveCSS('opacity', '0.4');
+  await expect(more).toHaveCSS('opacity', '1'); // the ring is not faded
+  await page.keyboard.press('Shift+Tab');
+  await expect(more).toHaveCSS('opacity', '0.4');
 });
 
 test('the parts have the sizes of their places', async ({ page }) => {

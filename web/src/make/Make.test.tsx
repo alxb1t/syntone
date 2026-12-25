@@ -576,17 +576,18 @@ const pass = (milliseconds: number) =>
 test('the session is read every 2 seconds, on every page', async () => {
   vi.useFakeTimers();
   fakeServer();
-  const read = vi.spyOn(globalThis, 'fetch');
+  const fetched = vi.spyOn(globalThis, 'fetch');
+  const reads = () => fetched.mock.calls.filter(([address]) => address === '/api/session');
   open('/listen');
   await pass(0);
-  expect(read.mock.calls).toEqual([['/api/session', { method: undefined }]]);
+  expect(reads()).toEqual([['/api/session', { method: undefined }]]);
 
   await pass(1999);
-  expect(read).toHaveBeenCalledTimes(1);
+  expect(reads()).toHaveLength(1);
   await pass(1);
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(reads()).toHaveLength(2);
   await pass(10_000);
-  expect(read).toHaveBeenCalledTimes(7);
+  expect(reads()).toHaveLength(7);
 });
 
 test('in practice mode a scenario is chosen, and it says what will happen', async () => {

@@ -1,0 +1,121 @@
+.page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.away {
+  margin: auto;
+  color: var(--text-2);
+  font: var(--t-body);
+}
+
+.player {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 40px;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--s-7) var(--s-7) 40px;
+}
+
+.columns {
+  display: flex;
+  flex: 1;
+  gap: var(--s-8);
+  align-items: center;
+}
+
+.sitting {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 40px;
+  align-items: flex-start;
+  min-width: 0;
+}
+
+/* All but the picker steps back while it is open. A click there only closes it. */
+.clock,
+.track,
+.controls {
+  transition: opacity var(--fade-state);
+}
+
+.picking :is(.clock, .track, .controls) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.clock > [role='timer'] {
+  color: var(--text-1);
+  font: 200 clamp(88px, 11vw, 152px) / 1 var(--font);
+  letter-spacing: -0.02em;
+  transition: color var(--fade-state);
+}
+
+.paused > [role='timer'] {
+  color: var(--text-2);
+}
+
+.caption {
+  margin-top: var(--s-2);
+  padding-left: 6px;
+  color: var(--text-2);
+  font: var(--t-label);
+  line-height: normal;
+  letter-spacing: 0.04em;
+}
+
+.track {
+  flex: 0 0 360px;
+  min-width: 0;
+}
+
+.pulse {
+  display: flex;
+  gap: var(--s-3);
+  align-items: center;
+  margin-top: 18px;
+  color: var(--text-2);
+  font: var(--t-label);
+  line-height: normal;
+}
+
+.pulse > :first-child {
+  width: 40px;
+}
+
+.pulse > :last-child {
+  flex: 1;
+}
+
+.verdicts {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 34px;
+}
+
+/* The transport stays in the middle, however wide the volume is. */
+.controls {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--s-5);
+  align-items: center;
+}
+
+.transport {
+  display: flex;
+  grid-column: 2;
+  gap: 28px;
+  align-items: center;
+}
+
+.volume {
+  justify-self: end;
+  width: 220px;
+}

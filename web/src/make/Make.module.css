@@ -246,6 +246,19 @@
   max-width: 420px;
 }
 
+/*
+ * Beside the presets it stays in view, all of it: what is too high for the window scrolls by itself, above the player's
+ * bar of 72. In a narrow window it stands below the presets.
+ */
+@media (min-width: 960px) {
+  .beside {
+    max-height: calc(100vh - 72px - 2 * var(--s-5));
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+  }
+}
+
 .batch {
   gap: var(--s-4);
   padding: 20px;

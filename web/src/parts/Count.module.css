@@ -18,6 +18,15 @@
     font: 400 15px/normal var(--font);
   }
 
+  /* The sign is dimmed then, so that the focus shows as it does everywhere. */
+  .step[aria-disabled='true']:focus-visible {
+    opacity: 1;
+
+    > * {
+      opacity: 0.4;
+    }
+  }
+
   .number {
     width: 22px;
     font: 600 13px/20px var(--font);

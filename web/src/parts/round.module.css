@@ -11,6 +11,15 @@
     border-radius: 50%;
   }
 
+  /* Dimmed inside then, so that the focus shows as it does everywhere. */
+  .round[aria-disabled='true']:focus-visible {
+    opacity: 1;
+
+    > * {
+      opacity: 0.4;
+    }
+  }
+
   .edged {
     --fill: var(--control-fill);
 

@@ -13,8 +13,11 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `docs/design/` | the design; `README.md` there says how to read it and what wins |
 | `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it |
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
+| `docs/pulse.md` | the pulse rule, for both apps, and beside it the numbers that test it |
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
+| `web/src/player/` | the web app's one player, above its places; `usePlayer()` gives it to a page |
+| `web/src/background/` | the drawn background: the rule as numbers, and the picture on Listen |
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
 | `mac/` | the Mac app, once its iteration has made it |
 

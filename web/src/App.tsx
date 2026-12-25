@@ -1,34 +1,47 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useMatch } from 'react-router';
 
 import { Library } from './library/Library';
 import { Listen } from './listen/Listen';
 import { ChoiceProvider } from './make/ChoiceProvider';
 import { Make } from './make/Make';
+import { useKeys } from './player/keys';
+import { NewTracks } from './player/NewTracks';
+import { PlayerBar } from './player/PlayerBar';
+import { PlayerProvider } from './player/PlayerProvider';
 import { Sample } from './sample/Sample';
 import { SessionProvider } from './session/SessionProvider';
 import { TopBar } from './shell/TopBar';
 
-/** The three places behind one top bar, which stays when the place changes; and the sample page, without it. */
+/**
+ * The three places behind one top bar, which stays when the place changes, as the player does; and the sample page,
+ * without it. The player has a bar where the page is not the player itself.
+ */
 export function App() {
   return (
-    <Routes>
-      <Route element={<Shell />}>
-        <Route path="/listen" element={<Listen />} />
-        <Route path="/library" element={<Library />} />
-        <Route path="/make" element={<Make />} />
-      </Route>
-      <Route path="/sample" element={<Sample />} />
-      <Route path="*" element={<Navigate to="/listen" replace />} />
-    </Routes>
+    <PlayerProvider>
+      <Routes>
+        <Route element={<Shell />}>
+          <Route path="/listen" element={<Listen />} />
+          <Route path="/library" element={<Library />} />
+          <Route path="/make" element={<Make />} />
+        </Route>
+        <Route path="/sample" element={<Sample />} />
+        <Route path="*" element={<Navigate to="/listen" replace />} />
+      </Routes>
+    </PlayerProvider>
   );
 }
 
 function Shell() {
+  useKeys();
+  const isListen = useMatch('/listen');
   return (
     <SessionProvider>
+      <NewTracks />
       <ChoiceProvider>
         <TopBar />
         <Outlet />
+        {!isListen && <PlayerBar />}
       </ChoiceProvider>
     </SessionProvider>
   );
