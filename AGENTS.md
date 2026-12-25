@@ -15,6 +15,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
+| `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
 | `mac/` | the Mac app, once its iteration has made it |
 
 ## Rules

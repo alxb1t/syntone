@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test } from 'vitest';
@@ -52,4 +52,23 @@ test.each(['/', '/nowhere', '/listen/nowhere'])('%s leads to Listen', (address) 
   open(address);
 
   expect(shown()).toEqual({ page: 'Listen', marked: ['Listen'] });
+});
+
+test.each(PLACES)('the session pill is in the top bar of %s and leads to Make', async (place) => {
+  open(`/${place.toLowerCase()}`);
+
+  const bar = within(screen.getByRole('banner'));
+  await userEvent.click(bar.getByRole('link', { name: 'GPU idle nothing rented' }));
+
+  expect(shown().page).toBe('Make');
+});
+
+test('the sample page has its own address and no place in the top bar', () => {
+  open('/sample');
+  expect(screen.getByRole('main').getAttribute('aria-label')).toBe('The shared parts');
+
+  cleanup();
+  open('/listen');
+  const leadsTo = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
+  expect(leadsTo).not.toContain('/sample');
 });

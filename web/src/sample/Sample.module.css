@@ -1,0 +1,127 @@
+/* The page is laid out as frame 16, whose window is 1360 × 1100. What the frame does not draw follows below. */
+
+.page {
+  box-sizing: border-box;
+  width: 1360px;
+  padding: 0 48px;
+}
+
+.frame {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 1100px;
+  padding: 40px 0;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: 170px repeat(6, minmax(0, 1fr));
+}
+
+.head {
+  padding-bottom: 10px;
+}
+
+.head h1,
+.head h2 {
+  margin: 0;
+  color: var(--text-3);
+  font: 500 11px/normal var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.head h2 {
+  text-align: center;
+}
+
+.row {
+  align-items: center;
+  min-height: 68px;
+  border-top: 1px solid var(--line);
+}
+
+.tall {
+  min-height: 92px;
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  padding: 10px 6px;
+}
+
+.name {
+  font: 600 13px/normal var(--font);
+}
+
+.note {
+  color: var(--text-2);
+  font: 400 12px/16px var(--font);
+}
+
+.list {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  row-gap: 20px;
+  align-items: center;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.frame .list {
+  margin-top: auto;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+}
+
+.pills {
+  column-gap: 16px;
+}
+
+.noted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.noted.volume {
+  gap: 10px;
+}
+
+.twoSteps {
+  width: 150px;
+}
+
+.fourSteps {
+  width: 248px;
+}
+
+/* Narrower than on any page, so the frame moves its parts closer together. */
+.selection {
+  gap: 6px;
+  width: 164px;
+  padding: 0 10px 0 14px;
+}
+
+.field {
+  width: 96px;
+}
+
+.beyond {
+  padding-bottom: 40px;
+}
+
+/* A stand-in for the drawn background, which iteration 2 makes. */
+.glass {
+  padding: 16px;
+  border-radius: var(--r-4);
+  background: linear-gradient(100deg, #26242f, #10233c 60%, #1b3043);
+}
