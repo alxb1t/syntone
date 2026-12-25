@@ -196,6 +196,10 @@ export const swingOf = (page: Page) => async () => {
 export const stateOf = (page: Page) => () =>
   page.evaluate(() => (window as unknown as Recorded).recorded?.context.state);
 
+/** The time of the audio context now, in seconds. It stands still in a pause. */
+export const clockOf = (page: Page) =>
+  page.evaluate(() => (window as unknown as Recorded).recorded?.context.currentTime ?? 0);
+
 /** What the browser does to the sound by itself, and not the app. Says at which time of the audio context. */
 export const fromOutside = (page: Page, what: 'suspend' | 'resume') =>
   page.evaluate(async (what) => {
