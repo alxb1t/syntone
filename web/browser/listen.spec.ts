@@ -1,9 +1,13 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { blocksOf, give, levelOf, longestSilence, record, stateOf, swingOf } from './music';
 
 test.use({ music: 'sample' });
+
+/** The step of the pulse that is on. */
+const strengthOf = (page: Page) =>
+  page.getByRole('group', { name: 'Pulse' }).getByRole('button', { pressed: true });
 
 test('Listen opens paused, on a track of the saved selection', async ({ page }) => {
   await record(page);
@@ -11,7 +15,7 @@ test('Listen opens paused, on a track of the saved selection', async ({ page }) 
 
   await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
   await expect(page.getByRole('heading')).toHaveText(/^\w+ \w+$/);
-  await expect(page.getByRole('button', { pressed: true })).toHaveCount(1);
+  await expect(strengthOf(page)).toHaveCount(1);
   expect(await page.evaluate(() => 'recorded' in window)).toBe(false);
 });
 
@@ -44,7 +48,7 @@ test('the pulse strength is there again after a reload', async ({ page }) => {
     await page.getByRole('button', { name: strength }).click();
     await saved;
     await page.reload();
-    await expect(page.getByRole('button', { pressed: true })).toHaveText(strength);
+    await expect(strengthOf(page)).toHaveText(strength);
   }
 });
 
