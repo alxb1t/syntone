@@ -33,13 +33,9 @@ def copy(tmp_path: Path) -> Path:
             continue
         (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(source, tmp_path / name)
-    write(tmp_path / "tests/test_passes.py", "def test_passes() -> None:\n    pass\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_passes.py").write_text("def test_passes() -> None:\n    pass\n")
     return tmp_path
-
-
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
 
 
 def make_check(copy: Path) -> tuple[int, str | None, str]:
@@ -74,7 +70,7 @@ def test_a_clean_copy_is_green(copy: Path) -> None:
     ],
 )
 def test_one_fault_is_red_at_its_step(copy: Path, step: str, file: str, fault: str) -> None:
-    write(copy / file, fault)
+    (copy / file).write_text(fault)
 
     code, stopped_at, output = make_check(copy)
 

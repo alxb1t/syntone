@@ -33,7 +33,7 @@ def test_a_list_has_at_least_100_single_capitalised_words_and_none_twice(
 
 
 def test_no_name_is_longer_than_24_characters_without_its_number() -> None:
-    assert len(f"{max(ADJECTIVES, key=len)} {max(NOUNS, key=len)}") <= 24
+    assert [name for name in EVERY_NAME if len(name) > 24] == []
 
 
 def test_no_word_is_in_both_lists_so_no_name_says_it_twice() -> None:
@@ -42,18 +42,12 @@ def test_no_word_is_in_both_lists_so_no_name_says_it_twice() -> None:
 
 @pytest.mark.parametrize("name", ["Slow Lantern", "Glass Harbour", "Night Freight", "Iron Tide"])
 def test_the_names_in_the_design_can_be_given(name: str) -> None:
-    adjective, noun = name.split()
-
-    assert adjective in ADJECTIVES
-    assert noun in NOUNS
+    assert name in EVERY_NAME
 
 
 @pytest.mark.parametrize("seed", [0, 2**31 - 1])
 def test_the_ends_of_the_seed_range_give_a_name(seed: int) -> None:
-    adjective, noun = name_for(seed, ()).split()
-
-    assert adjective in ADJECTIVES
-    assert noun in NOUNS
+    assert name_for(seed, ()) in EVERY_NAME
 
 
 def test_neighbouring_seeds_share_no_word() -> None:
