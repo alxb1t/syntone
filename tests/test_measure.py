@@ -1,5 +1,9 @@
 """A track's length, loudness, tempo and beats are found in its audio, and only they are written."""
 
+import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -161,3 +165,31 @@ def test_a_like_set_while_a_track_is_measured_is_still_there_afterwards(
         track = server.track(LANTERN.id)
         assert track.liked
         assert track.measured is not None and track.measured.length == 1
+
+
+def test_two_processes_that_measure_for_the_first_time_at_once_both_end_well(
+    kicks: Path, tmp_path: Path
+) -> None:
+    """numba compiles librosa's functions at their first use; here into an empty cache."""
+    measuring = (
+        "import sys, pathlib, syntone.measure as m; m.measure(pathlib.Path(sys.argv[1]), 100)"
+    )
+    cache = tmp_path / "numba"
+
+    def start() -> subprocess.Popen[bytes]:
+        return subprocess.Popen(
+            [sys.executable, "-c", measuring, str(kicks)],
+            # Not optimised, it compiles in two thirds of the time.
+            env=os.environ | {"NUMBA_CACHE_DIR": str(cache), "NUMBA_OPT": "0"},
+        )
+
+    with start() as first:
+        # The second finds some functions in the cache and not yet the others: without a lock, that
+        # ended in a crash every time.
+        while first.poll() is None and not list(cache.rglob("*.nbc")):
+            time.sleep(0.01)
+        assert first.poll() is None, "it ended before it had put anything into the cache"
+        with start() as second:
+            pass
+
+    assert (first.returncode, second.returncode) == (0, 0)

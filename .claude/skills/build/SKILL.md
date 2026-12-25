@@ -49,7 +49,7 @@ seen or called at its end that could not before. Two to six are usual; the first
 plan too small to have layers starts with what the rest stands on.
 
 For each phase: its goal in a line, the rows of *What is made* and the points of *Done when* it covers, the first tests to
-write, and the files or folders it touches.
+write, and the files or folders it touches. A row too big for one phase is split into named parts, each in one phase.
 
 **Keep** the file in an empty commit on the branch, and push it. Do it again when the file changes; the newest counts:
 
@@ -57,8 +57,8 @@ write, and the files or folders it touches.
 { printf '<NN>: phases\n\n'; cat <run folder>/phases.md; printf '\n<attribution>\n'; } | git commit --allow-empty -F -
 ```
 
-**Done when** every row and every point of the plan is in exactly one phase, and the commit is pushed. Points marked *By
-the operator* go in a list of their own, for the report.
+**Done when** every row, or every part of a split row, and every point of the plan is in exactly one phase, and the commit
+is pushed. Points marked *By the operator* go in a list of their own, for the report.
 
 ## 3. Build, once per phase
 
@@ -74,12 +74,14 @@ Start a **builder** with this brief:
 > Build only this phase. Send back: what now works, which *Done when* points a named test proves, which only a GitHub run
 > can prove, anything the next phase must know, and anything you could not do.
 
-A point that only GitHub can prove is proven by its run on the commit you pushed.
+After each phase wait for GitHub's run on the commit you pushed, as step 3 of [Merge](#7-merge) says: it can be red where
+`make check` is green here. That run also proves the points that only GitHub can prove.
 
-Not green, or points unproven: start a new builder with the failing output and what is missing. After the second try on
-the same phase: stuck. Write what the next phase must know under that phase in `phases.md`, and [keep](#2-phases) it.
+Not green, here or on GitHub, or points unproven: start a new builder with the failing output and what is missing. After
+the second try on the same phase: stuck. Write what the next phase must know under that phase in `phases.md`, and
+[keep](#2-phases) it.
 
-**Done when** every phase is green and pushed.
+**Done when** every phase is pushed, and green here and on GitHub.
 
 ## 4. Simplify
 
@@ -116,7 +118,17 @@ With findings or unproven points, start a **fixer**:
 
 Keep `review.md` again.
 
-**Done when** every finding is fixed or refused with a reason, and every point is proven or on the operator's list.
+The fixer's commits are new code that no one has reviewed. Start a new **reviewer** on them alone:
+
+> On branch `<branch>`, run the `/code-review` skill as `/code-review high <the commit the fixer started from>..HEAD`,
+> without `--fix`. Change no code. Add each finding to `<run folder>/review.md` under "Second review", with its file and
+> line, what goes wrong and when, and how sure you are. Send back the number of findings.
+
+With findings, start one more fixer on that part, and keep `review.md`. Its commits, and those of any fixer in
+[Merge](#7-merge), get no reviewer: read them yourself.
+
+**Done when** every finding is fixed or refused with a reason, every point is proven or on the operator's list, and every
+fixer's commits have been read by someone else.
 
 ## 7. Merge
 
@@ -127,7 +139,7 @@ Other iterations may reach `main` while you work.
 2. `make check` green, then push the branch.
 3. When the repo has a GitHub workflow, wait for its run on this commit, in the background: poll
    `gh api "repos/{owner}/{repo}/commits/<sha>/check-runs"` until a finished run appears. An empty list means wait. Red:
-   read its log and fix the cause through a new fixer.
+   read its log, fix the cause through a new fixer, and go on from step 2. Still red after the second fixer: stuck.
 4. Merge and push:
    ```
    git switch main && git pull --ff-only
@@ -135,7 +147,9 @@ Other iterations may reach `main` while you work.
    git push origin main
    ```
    The push is refused because `main` moved: `git reset --hard origin/main` on `main`, and start this step again.
-5. Wait for the run on the merge commit in the same way.
+5. Wait for the run on the merge commit in the same way. Red: `main` is broken for every iteration, so fix it now.
+   Switch to the branch and do step 1, start a new fixer with the log, and go on from step 2. The merge message is now
+   `iteration <NN>: fix, <what now works>`. Never force push `main`. Still red after the second fixer: stuck.
 
 **Done when** `origin/main` holds the merge commit and its GitHub check is green.
 
@@ -151,7 +165,7 @@ One screen, for a person who did not watch:
 ## Stuck
 
 Stop only for what the operator must decide or do: a decision that cannot hold, a missing iteration, two failed tries at
-one phase, access you lack. Then:
+one phase or at one red run, access you lack. Then:
 
 1. commit what is sound, and push the branch; `main` stays as it is;
 2. report what is done, where it stopped, what you tried with the output, and the one question to answer.
