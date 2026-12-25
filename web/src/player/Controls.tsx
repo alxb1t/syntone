@@ -13,7 +13,13 @@ export function Transport({ small }: Size) {
   const skip = small ? 40 : 48;
   return (
     <>
-      <Previous size={skip} disabled={!track || !hasPrevious} onClick={player.previous} />
+      <Previous
+        size={skip}
+        disabled={!track}
+        // Not `disabled`, which would lose the focus when a press has led to the first track.
+        aria-disabled={!hasPrevious}
+        onClick={player.previous}
+      />
       <Play
         size={small ? 48 : 72}
         playing={playing}

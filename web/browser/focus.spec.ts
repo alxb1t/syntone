@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './app';
 import { coloursAt } from './frames';
 import { settle } from './motion';
-import { control, give, LEFT, noChance, open, RIGHT } from './music';
+import { control, give, LEFT, noChance, open, RIGHT, track } from './music';
 
 const TOP = ['Listen', 'Library', 'Make', 'GPU idle nothing rented'];
 const PULSE = ['Off', 'Low', 'Medium', 'High'];
@@ -61,6 +61,27 @@ test('Tab leads to every control of Listen, and each shows the focus', async ({ 
     'Next',
     'Volume',
   ]);
+});
+
+test('the focus stays on Previous when it has led to the first track', async ({ page }) => {
+  await open(page, [LEFT, RIGHT]);
+  const previous = page.getByRole('button', { name: 'Previous' });
+  await page.keyboard.press('ArrowRight');
+  await settle(page);
+  // By keyboard: one that was clicked shows no focus.
+  await page.getByRole('button', { name: 'Not for me' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(previous).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(track(page)).toHaveText('left');
+  await expect(previous).toBeDisabled();
+  await settle(page);
+  const at = await focused(page);
+  if (!at) throw new Error('the focus is lost');
+  await seesRing(page, at);
+
+  await page.keyboard.press('Enter');
+  await expect(track(page)).toHaveText('left');
 });
 
 for (const place of ['Library', 'Make']) {
