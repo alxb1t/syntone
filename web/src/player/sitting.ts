@@ -9,11 +9,14 @@ export interface Sitting {
 /** So long without a sound ends a sitting. */
 const BREAK = 30 * 60_000;
 
+/** Whether another sitting starts at the time `now`, after `more` seconds of sound that end now. */
+export const isOver = ({ last }: Sitting, now: number, more = 0) =>
+  now - more * 1000 - last >= BREAK;
+
 /** The sitting at the time `now`, after `more` seconds of sound that end now. It may be another one. */
 export function goOn(sitting: Sitting, now: number, more = 0): Sitting {
-  const { played, last } = sitting;
-  if (now - more * 1000 - last >= BREAK) return { played: more, last: now };
-  return more > 0 ? { played: played + more, last: now } : sitting;
+  if (isOver(sitting, now, more)) return { played: more, last: now };
+  return more > 0 ? { played: sitting.played + more, last: now } : sitting;
 }
 
 /** `1:24:07` */

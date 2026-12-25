@@ -165,6 +165,20 @@ test('a next one that is no longer among the tracks gives its turn to another', 
   expect(order.current).toBe(current);
 });
 
+test('forgets what played before the current one, and only that', () => {
+  const order = orderOf(TRACKS);
+  const played = go(order, 3);
+  const { current } = order;
+  const next = order.next();
+  order.forget();
+  expect(order.hasPrevious).toBe(false);
+  expect(order.back()).toBe(false);
+  expect(order.current).toBe(current);
+  expect(order.next()).toBe(next);
+  // The shuffle goes on: the others of this round come first.
+  expect([...played, ...go(order, 2)].sort()).toEqual(TRACKS);
+});
+
 test('a track that played is not played again until all others of its tracks have, whichever were chosen between', () => {
   for (const seed of SEEDS) {
     const order = orderOf(TRACKS, seed);

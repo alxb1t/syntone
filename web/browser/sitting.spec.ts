@@ -1,7 +1,19 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { blocksOf, comesTo, hold, LEFT, open, press, RIGHT, stateOf } from './music';
+import {
+  blocksOf,
+  BOTH,
+  comesTo,
+  hears,
+  hold,
+  LEFT,
+  open,
+  press,
+  RIGHT,
+  stateOf,
+  track,
+} from './music';
 
 const clock = (page: Page) => page.getByRole('timer', { name: 'Session clock' });
 
@@ -64,4 +76,30 @@ test('a sitting goes on after a reload, and ends after 30 minutes paused, the pa
   await page.clock.fastForward('31:00');
   await page.goto('/listen');
   await expect(clock(page)).toHaveText('0:00:00');
+});
+
+test('a new sitting has a new history, and its first track is the one that was there', async ({
+  page,
+}) => {
+  const previous = page.getByRole('button', { name: 'Previous' });
+  await page.clock.install();
+  await open(page, [LEFT, RIGHT, BOTH]);
+  await press(page, 'Play');
+  await press(page, 'Next');
+  await hears(page, 0, 0.5);
+  await press(page, 'Pause');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await page.clock.runFor(1000); // the last of the sound is counted
+
+  await page.clock.fastForward('29:00');
+  await expect(previous).toBeEnabled();
+  await page.clock.fastForward('01:01');
+  await expect(clock(page)).toHaveText('0:00:00');
+  await expect(previous).toBeDisabled();
+  await page.keyboard.press('ArrowLeft');
+  await expect(track(page)).toHaveText('right');
+  await press(page, 'Play');
+  await hears(page, 0, 0.5);
+  await press(page, 'Next');
+  await expect(previous).toBeEnabled();
 });

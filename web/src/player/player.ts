@@ -19,7 +19,7 @@ import { Output } from './output';
 import { DEPTHS } from './pulse';
 import { chosen, isSame, type Selection, thatExists } from './selection';
 import { Shelf } from './shelf';
-import { goOn, type Sitting } from './sitting';
+import { goOn, isOver, type Sitting } from './sitting';
 import { type Loaded, Voice, type VoiceOptions } from './voice';
 
 /** What the pages show. */
@@ -204,7 +204,12 @@ export class Player {
     const from = Math.max(this.counted, Math.min(...[...this.voices].map(({ at }) => at)));
     this.counted = now;
     const sounded = Math.max(0, now - from);
-    const sitting = goOn(this.sitting, Date.now(), sounded);
+    const time = Date.now();
+    if (isOver(this.sitting, time, sounded)) {
+      this.order.forget();
+      this.show();
+    }
+    const sitting = goOn(this.sitting, time, sounded);
     if (sitting === this.sitting) return;
     this.sitting = sitting;
     // Another page of the app may be the one that sounds: this one keeps nothing then.

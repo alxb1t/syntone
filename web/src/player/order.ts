@@ -66,6 +66,12 @@ export class Order {
     return true;
   }
 
+  /** A new history begins, with the current turn as its first. */
+  forget() {
+    this.turns.splice(0, this.at);
+    this.at = 0;
+  }
+
   /** The current one is among those that cannot be played: on to another, the way it was going. */
   passOver(cannot: ReadonlySet<string>) {
     this.turns.splice(this.at, 1);

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { clockFace, goOn } from './sitting';
+import { clockFace, goOn, isOver } from './sitting';
 
 const NOON = Date.UTC(2026, 2, 1, 12);
 const MINUTE = 60_000;
@@ -23,6 +23,12 @@ test('after 30 minutes without a sound another one starts at 0', () => {
   expect(goOn(sitting, NOON + 30 * MINUTE - 1).played).toBe(100);
   expect(goOn(sitting, NOON + 30 * MINUTE).played).toBe(0);
   expect(goOn(sitting, NOON + 8 * 60 * MINUTE, 0.25).played).toBe(0.25);
+});
+
+test('says when another one starts', () => {
+  expect(isOver(sitting, NOON + 30 * MINUTE - 1)).toBe(false);
+  expect(isOver(sitting, NOON + 30 * MINUTE)).toBe(true);
+  expect(isOver(sitting, NOON + 60 * MINUTE, 3600)).toBe(false); // it sounded all the time
 });
 
 test('a page that was not asked for an hour while it played has gone on', () => {
