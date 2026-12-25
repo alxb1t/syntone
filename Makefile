@@ -1,5 +1,6 @@
 # `make start` builds the web app and starts Syntone. SYNTONE_FOLDER is another music folder than
-# ~/Music/syntone, SYNTONE_PORT another port than 8787.
+# ~/Music/syntone, SYNTONE_PORT another port than 8787. It alone reads `.env`, which has what is
+# needed to rent a GPU: docs/gpu.md.
 #
 # `make check` is the one answer to "is it done". Its steps run in this order, stop at the first red
 # one, and change no file in git. A new check is a new target here, added to CHECKS: the quick ones
@@ -13,7 +14,7 @@ NPM := npm --prefix web
 .NOTPARALLEL:
 
 start: web-packages web-build
-	uv run --locked syntone start
+	uv run --locked syntone start --env-file .env
 
 # The sample library, for tests: `sample/library.sql` is in git, the rest is made where it is needed.
 sample:
@@ -42,6 +43,10 @@ image-files:
 	@cd image && cat Dockerfile runner.py ace_step.py | shasum -a 256 | cut -c -64
 
 check: $(CHECKS)
+
+# No check can rent, whatever is set where it is run.
+$(CHECKS): export SYNTONE_RENT := 0
+$(CHECKS): export RUNPOD_API_KEY :=
 
 lock:
 	uv lock --check

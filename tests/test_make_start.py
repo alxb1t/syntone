@@ -6,6 +6,7 @@ import signal
 import socket
 import sqlite3
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
@@ -100,3 +101,33 @@ def test_a_wrong_setting_is_named_and_nothing_is_made(start: Start, tmp_path: Pa
     assert "SYNTONE_PORT is 'many'" in said
     assert "Traceback" not in said
     assert not (tmp_path / "music").exists()
+
+
+def test_it_takes_settings_from_the_env_file_beside_it_and_the_environment_goes_first(
+    copy: Path, tmp_path: Path
+) -> None:
+    (copy / ".env").write_text("SYNTONE_RENT=yes, please\nSYNTONE_PORT=many\n")
+    environment = clean_environment() | {"SYNTONE_FOLDER": str(tmp_path), "SYNTONE_PORT": "0"}
+    del environment["SYNTONE_RENT"]
+
+    run = subprocess.run(
+        ["make", "start"], cwd=copy, env=environment, capture_output=True, text=True, timeout=60
+    )
+
+    assert "SYNTONE_RENT is 'yes, please'" in run.stderr
+    assert "Traceback" not in run.stderr
+
+
+def test_only_make_start_opens_the_env_file(copy: Path) -> None:
+    """So nothing else, a test least of all, has the key and the switch that are in it."""
+    (copy / ".env").write_text("SYNTONE_PORT=many\n")
+
+    run = subprocess.run(
+        [sys.executable, "-m", "syntone", "start"],
+        cwd=copy,
+        env=clean_environment() | {"PYTHONPATH": str(copy / "src")},
+        capture_output=True,
+        text=True,
+    )
+
+    assert "the web app is not built" in run.stderr  # it came past the settings

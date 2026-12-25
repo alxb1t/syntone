@@ -10,7 +10,7 @@ import uvicorn
 from syntone.database import DatabaseRefused
 from syntone.library import open_library
 from syntone.server import create_app
-from syntone.settings import Settings
+from syntone.settings import Settings, read_env_file
 
 BUILT = Path(__file__).parents[2] / "web/dist"
 
@@ -18,16 +18,20 @@ BUILT = Path(__file__).parents[2] / "web/dist"
 def main() -> None:
     parser = argparse.ArgumentParser(prog="syntone", description="One person's focus-music player")
     commands = parser.add_subparsers(required=True)
-    commands.add_parser("start", help="serve the app on this machine").set_defaults(run=start)
+    starting = commands.add_parser("start", help="serve the app on this machine")
+    starting.add_argument("--env-file", type=Path, help="more settings, a line NAME=value for each")
+    starting.set_defaults(run=start)
     sampling = commands.add_parser("sample", help="make the sample library in a new folder")
     sampling.add_argument("folder", type=Path)
     sampling.set_defaults(run=sample)
     importing = commands.add_parser("import", help="move the prototype's tracks into the library")
     importing.add_argument("folder", type=Path, help="where its .flac and .json files are")
     importing.set_defaults(run=import_tracks)
+    parser.set_defaults(env_file=None)
     arguments = parser.parse_args()
     try:
-        settings = Settings.read(os.environ)
+        filed = read_env_file(arguments.env_file) if arguments.env_file else {}
+        settings = Settings.read(filed | os.environ)
     except ValueError as wrong:
         sys.exit(f"syntone: {wrong}")
     try:
