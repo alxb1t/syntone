@@ -2,7 +2,7 @@
 
 import { Like, Next, NotForMe, Play, Previous, PulseControl, Volume } from '../parts';
 import type { Track } from './library';
-import { usePlayer } from './PlayerProvider';
+import { usePlayer, usePlayerPart, useThePlayer } from './PlayerProvider';
 
 interface Size {
   /** As in the bar. */
@@ -34,9 +34,9 @@ export function Transport({ small }: Size) {
 
 /** For a row of a list of tracks: plays the track of this row, or when it is the current one, pauses and goes on. */
 export function PlayTrack({ id, name }: Pick<Track, 'id' | 'name'>) {
-  const { player, track, playing } = usePlayer();
-  const isCurrent = track?.id === id;
-  const isPlaying = isCurrent && playing;
+  const player = useThePlayer();
+  const isCurrent = usePlayerPart(({ track }) => track?.id === id);
+  const isPlaying = usePlayerPart(({ track, playing }) => playing && track?.id === id);
   return (
     <Play
       size={32}

@@ -7,6 +7,12 @@ import { control, give, LEFT, noChance, open, RIGHT, track } from './music';
 
 const TOP = ['Listen', 'Library', 'Make', 'GPU idle nothing rented'];
 const PULSE = ['Off', 'Low', 'Medium', 'High'];
+const FILTERS = [
+  ...['Any category', 'Electronic', 'Classical', 'Cinematic'],
+  ...['Any mood', 'Calm', 'Steady', 'Driving'],
+  'Favourites',
+];
+const HEADINGS = ['NAME', 'CATEGORY', 'MOOD', 'TEMPO', 'LENGTH', 'MADE', 'LIKED'];
 const ACCENT = [240, 167, 60];
 
 /** Goes on with Tab from the start of the page to its end. Says the name of each control on the way. */
@@ -97,7 +103,7 @@ for (const place of ['Library', 'Make']) {
     expect(names.slice(0, TOP.length)).toEqual(TOP);
     expect(names.slice(-bar.length)).toEqual(bar);
     const between = names.slice(TOP.length, -bar.length);
-    if (place === 'Library') expect(between).toEqual(rows);
+    if (place === 'Library') expect(between).toEqual([...FILTERS, ...HEADINGS, ...rows]);
     else expect(between).not.toEqual([]);
   });
 }

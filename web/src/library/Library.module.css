@@ -6,6 +6,27 @@
   padding: var(--s-5) var(--s-5) var(--s-6);
 }
 
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+  margin-bottom: var(--s-4);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--text-2);
+  font: var(--t-body-s);
+  line-height: normal;
+}
+
 /* Narrower than its columns can be, the table scrolls by itself, and not the page. */
 .wide {
   overflow-x: auto;
@@ -40,38 +61,67 @@
   text-transform: uppercase;
 }
 
+/* Its word is where that of the frame is, and its fill and its ring stay inside the head. */
+.heading {
+  --edge-width: 0;
+  --ink: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--h-small);
+  margin: 0 calc(-1 * var(--s-2));
+  padding: 0 var(--s-2);
+  border-radius: var(--r-1);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.tracks [aria-sort] .heading {
+  --ink: var(--text-1);
+}
+
+.tracks [aria-sort='ascending'] .heading svg {
+  rotate: 180deg;
+}
+
 /*
  * What the widths of frame 08 come to in the browser: its last column is a little wider than it says, for Save and
  * Cancel. It gets what is left, and here they are the same whether a row has these or not.
  */
-.tracks thead :nth-child(1) {
+.tracks thead tr > :nth-child(1) {
   width: 4.999%; /* play */
 }
-.tracks thead :nth-child(2) {
+.tracks thead tr > :nth-child(2) {
   width: 26.844%; /* name */
 }
-.tracks thead :nth-child(3) {
+.tracks thead tr > :nth-child(3) {
   width: 11.965%; /* category */
 }
-.tracks thead :nth-child(4) {
+.tracks thead tr > :nth-child(4) {
   width: 10.959%; /* mood */
 }
-.tracks thead :nth-child(5) {
+.tracks thead tr > :nth-child(5) {
   width: 8.974%; /* tempo */
 }
-.tracks thead :nth-child(6) {
+.tracks thead tr > :nth-child(6) {
   width: 7.985%; /* length */
 }
-.tracks thead :nth-child(7) {
+.tracks thead tr > :nth-child(7) {
   width: 9.96%; /* made */
 }
-.tracks thead :nth-child(8) {
+.tracks thead tr > :nth-child(8) {
   width: 5.992%; /* liked */
 }
 
 /* The numbers. */
 .tracks tr > :is(:nth-child(5), :nth-child(6)) {
   text-align: right;
+}
+
+/* So that the arrow does not move its word. */
+.tracks tr > :is(:nth-child(5), :nth-child(6)) .heading {
+  flex-direction: row-reverse;
 }
 
 .tracks tbody th {

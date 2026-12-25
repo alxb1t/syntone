@@ -1,16 +1,28 @@
-import { Like } from '../parts';
+import { memo } from 'react';
+
+import { ChevronIcon, Like } from '../parts';
+import { Control } from '../parts/Control';
 import { PlayTrack } from '../player/Controls';
 import type { Track } from '../player/library';
-import { usePlayer } from '../player/PlayerProvider';
+import { usePlayerPart, useThePlayer } from '../player/PlayerProvider';
 import { clock, day } from '../session/words';
+import { Filters } from './Filters';
 import styles from './Library.module.css';
+import { type Column, shown, sortedBy, useView } from './view';
 
-/** Every track, the newest first. The player has them, so that a change shows here and there at once. */
+/** Every track, to be found by filters and by sorting. The player has them, so that a change shows here and there at once. */
 export function Library() {
-  const { library } = usePlayer();
+  const library = usePlayerPart(({ library }) => library);
+  const { view } = useView();
+  const tracks = library && shown(library, view);
   return (
     <main aria-label="Library" className={styles.page}>
-      {library && <Tracks tracks={library.tracks} />}
+      {library && tracks && (
+        <>
+          <Filters categories={library.categories} moods={library.moods} count={tracks.length} />
+          <Tracks tracks={tracks} />
+        </>
+      )}
     </main>
   );
 }
@@ -22,19 +34,19 @@ function Tracks({ tracks }: { tracks: Track[] }) {
         <thead>
           <tr>
             <td />
-            <th scope="col">Name</th>
-            <th scope="col">Category</th>
-            <th scope="col">Mood</th>
-            <th scope="col">Tempo</th>
-            <th scope="col">Length</th>
-            <th scope="col">Made</th>
-            <th scope="col">Liked</th>
+            <Heading column="name">Name</Heading>
+            <Heading column="category">Category</Heading>
+            <Heading column="mood">Mood</Heading>
+            <Heading column="tempo">Tempo</Heading>
+            <Heading column="length">Length</Heading>
+            <Heading column="made_at">Made</Heading>
+            <Heading column="liked">Liked</Heading>
             <td />
           </tr>
         </thead>
         <tbody>
           {tracks.map((track) => (
-            <Row key={track.id} track={track} />
+            <Row key={track.id} {...track} />
           ))}
         </tbody>
       </table>
@@ -42,11 +54,34 @@ function Tracks({ tracks }: { tracks: Track[] }) {
   );
 }
 
-function Row({ track }: { track: Track }) {
-  const { player, track: current } = usePlayer();
-  const { id, name, category, mood, tempo, length, made_at, liked } = track;
+/** A click sorts by this column, a second one turns the order. */
+function Heading({ column, children }: { column: Column; children: string }) {
+  const { view, change } = useView();
+  const order = view.by === column ? view.order : undefined;
   return (
-    <tr aria-current={id === current?.id || undefined}>
+    <th scope="col" aria-sort={order}>
+      <Control
+        className={styles.heading}
+        onClick={() => {
+          change((view) => sortedBy(view, column));
+        }}
+      >
+        {children}
+        {order && <ChevronIcon size={10} />}
+      </Control>
+    </th>
+  );
+}
+
+/**
+ * There are hundreds of these. The parts of a track are given one by one, and only what a row itself needs is read of
+ * the player, so that a row is drawn again only when something of its own has changed.
+ */
+const Row = memo(function Row({ id, name, category, mood, tempo, length, made_at, liked }: Track) {
+  const player = useThePlayer();
+  const isCurrent = usePlayerPart(({ track }) => track?.id === id);
+  return (
+    <tr aria-current={isCurrent || undefined}>
       <td>
         <PlayTrack id={id} name={name} />
       </td>
@@ -69,4 +104,4 @@ function Row({ track }: { track: Track }) {
       <td />
     </tr>
   );
-}
+});

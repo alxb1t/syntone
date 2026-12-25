@@ -33,13 +33,23 @@ export function usePlayer(): PlayerState & { player: Player } {
   return { ...useSyncExternalStore(player.subscribe, player.getState), player };
 }
 
+/**
+ * One part of what is to be shown of the player. Whoever uses it is drawn again only when this part is another one: for
+ * a row of a list, and all else that there are hundreds of.
+ */
+export function usePlayerPart<T>(part: (state: PlayerState) => T): T {
+  const player = useThePlayer();
+  return useSyncExternalStore(player.subscribe, () => part(player.getState()));
+}
+
 /** How many seconds sound has played in this sitting. */
 export function usePlayed(): number {
   const player = useThePlayer();
   return useSyncExternalStore(player.subscribe, player.getPlayed);
 }
 
-function useThePlayer(): Player {
+/** The player alone, which is always the same one. */
+export function useThePlayer(): Player {
   const player = useContext(PlayerContext);
   if (!player) throw new Error('There is no PlayerProvider above');
   return player;
