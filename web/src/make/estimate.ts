@@ -21,11 +21,15 @@ export function estimate(batch: { length: number; count: number }[], price: numb
   };
 }
 
+/** What a GPU costs, and how long a limit lets it run. */
+export type Cost = Pick<Offer, 'price' | 'beside' | 'kept'>;
+
 /** The lowest limit, in dollars, with which each track is made and copied before the session is ended. */
-export function needed(batch: { length: number; count: number }[], price: number): number {
+export function needed(batch: { length: number; count: number }[], gpu: Cost): number {
   const copying = batch.reduce((sum, asked) => sum + asked.length * asked.count, 0);
-  const minutes = estimate(batch, price).minutes + copying / COPIED_IN_A_MINUTE + RELEASE_MINUTES;
-  return toCent((minutes / 60) * price);
+  const { minutes } = estimate(batch, gpu.price);
+  const paid = gpu.kept / 60 + minutes + copying / COPIED_IN_A_MINUTE + RELEASE_MINUTES;
+  return toCent((paid / 60) * (gpu.price + gpu.beside));
 }
 
 /** `6 × about 1 min`: how long the making takes, without the set-up. */
@@ -39,9 +43,9 @@ export function making(batch: { length: number; count: number }[]): string {
   return `${String(tracks)} × about ${inMinutes(each)}`;
 }
 
-/** After how many minutes a session has spent its limit. */
-export function limitMinutes(limit: number, price: number): number {
-  return Math.round((limit / price) * 60);
+/** After how many minutes the limit ends a session, as `Offer` in src/syntone/gpu/__init__.py has it. */
+export function limitMinutes(limit: number, { price, beside, kept }: Cost): number {
+  return Math.round((limit / (price + beside)) * 60 - kept / 60);
 }
 
 /** The GPU that will most likely be rented; `offers` are in the order in which they are tried. */
@@ -53,6 +57,10 @@ export function offerFor(offers: Offer[], highestPrice: number): Offer | undefin
 /** Those of which any may be rented. */
 export const upTo = (offers: Offer[], highestPrice: number) =>
   offers.filter(({ price }) => price <= highestPrice);
+
+/** The one that says how long a limit lasts: it has to hold for whichever is rented. */
+export const dearest = <Gpu extends Cost>(gpu: Gpu, others: Gpu[]): Gpu =>
+  others.reduce((most, other) => (other.price > most.price ? other : most), gpu);
 
 export function cheapest(offers: Offer[]): Offer | undefined {
   return offers.toSorted((one, other) => one.price - other.price)[0];

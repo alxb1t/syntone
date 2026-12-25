@@ -1,6 +1,7 @@
 """`make check` answers green or red. It is run on copies of the project, never on the project."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -137,3 +138,21 @@ def test_packages_that_are_not_the_ones_of_the_lock_file_are_fetched_again(copy:
 
     assert stopped_at == "web-format", output
     assert (packages / "react/index.js").is_file()
+
+
+def test_no_step_can_rent_whatever_the_operator_has_set(copy: Path, tmp_path: Path) -> None:
+    """Each step starts its programs without the switch and without the key."""
+    tools, seen = tmp_path / "tools", tmp_path / "seen"
+    tools.mkdir()
+    for name in ("uv", "npm", "cmp"):
+        (tools / name).write_text(f'#!/bin/sh\necho "$SYNTONE_RENT,$RUNPOD_API_KEY" >> {seen}\n')
+        (tools / name).chmod(0o755)
+    renting = {"SYNTONE_RENT": "1", "RUNPOD_API_KEY": "a-key"}
+    (copy / ".env").write_text("SYNTONE_RENT=1\nRUNPOD_API_KEY=a-key\n")
+    path = f"{tools}{os.pathsep}{os.environ['PATH']}"
+
+    subprocess.run(
+        ["make", "check"], cwd=copy, env=clean_environment() | renting | {"PATH": path}, check=True
+    )
+
+    assert seen.read_text().splitlines() == ["0,"] * len(FAULTS | {"web-packages": ""})

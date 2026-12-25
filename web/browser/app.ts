@@ -85,10 +85,13 @@ export async function serve(
   }
 }
 
+/** Nothing can be rented, whatever is set where the tests are run. A test may set one of the two again, never both. */
+const RENTS_NOTHING = { SYNTONE_RENT: '0', RUNPOD_API_KEY: '' };
+
 const spawnServer = (settings: Record<string, string>) =>
   spawn('uv', ['run', '--locked', 'syntone', 'start'], {
     cwd: PROJECT,
-    env: { ...process.env, ...settings },
+    env: { ...process.env, ...RENTS_NOTHING, ...settings },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 

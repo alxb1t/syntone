@@ -21,6 +21,10 @@ export interface Offer {
   /** Dollars an hour. */
   price: number;
   in_stock: boolean;
+  /** Dollars an hour that are billed beside the price. */
+  beside: number;
+  /** So many seconds of what the limit pays for are kept for a slow start and the stop. */
+  kept: number;
 }
 
 export interface Offers {

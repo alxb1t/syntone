@@ -6,9 +6,9 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The web app** plays the library, and makes new tracks: pick presets, see the price, confirm, listen, judge.
 - **The Mac app** only plays: one small window and a menu-bar item.
 
-Work in progress: in the web app Listen plays the library with its [pulse](docs/pulse.md), and Make runs on a pretend GPU;
-Library is still empty. The [iterations](.factory/iterations/) say what comes, the [design](docs/design/) what it will look
-like.
+Work in progress: in the web app Listen plays the library with its [pulse](docs/pulse.md), and Make makes tracks, on a pretend
+GPU or a rented one; Library is still empty. No real GPU has been rented yet. The [iterations](.factory/iterations/) say what
+comes, the [design](docs/design/) what it will look like.
 
 ## Starting it
 
@@ -29,8 +29,11 @@ runs per music folder: a second one says so and ends.
 `make practice` starts it with a pretend GPU: Make goes through a whole session, about 30 times as fast as a real one, and
 nothing costs money. Its tracks are synthesised and land in a music folder of their own beside the real one,
 `~/Music/syntone-practice`; the real one is not opened. The pill at the top right says `PRACTICE`. On Make you pick
-what will happen: a normal run, no stock, a track that fails, the spend limit, a release that fails, and so on. Outside
-practice nothing can be rented yet.
+what will happen: a normal run, no stock, a track that fails, the spend limit, a release that fails, and so on.
+
+**Renting a real GPU costs money, and is off** until two lines are in the file `.env` in the project's folder, which git
+ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. How to prepare it, what
+it costs and how to see that a GPU is gone: [docs/gpu.md](docs/gpu.md).
 
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.

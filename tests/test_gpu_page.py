@@ -1,0 +1,174 @@
+"""`docs/gpu.md`, which the operator follows with a real GPU, says what the code does."""
+
+import math
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from textwrap import dedent
+
+import pytest
+
+from copies import PROJECT
+from fake_runpod import KEY, FakeRunPod
+from gpu_contract import rent
+from syntone.gpu import CannotRent
+from syntone.gpu.runpod import IMAGE, RunPodGpu, money
+from syntone.gpu.runpod.turn import may_be_rented
+from syntone.runner import RELEASE_TAKES
+from syntone.settings import Settings, read_env_file
+
+PAGE = (PROJECT / "docs/gpu.md").read_text()
+DEAREST = 0.28  # dollars an hour, on the page
+
+# In the place of uv: it runs the program of this environment, and leads it to the fake RunPod.
+UV = """#!{python}
+import os, sys
+from gpunit import cli, runpod
+runpod.API = {api!r}
+said = sys.argv[1:]
+assert os.path.samefile(said[said.index("--env-file") + 1], {env_file!r})
+os.environ["RUNPOD_API_KEY"] = {key!r}
+if "gpunit" in said:
+    cli.main(said[said.index("gpunit") + 1:])
+exec(said[said.index("-c") + 1])
+"""
+
+
+def block(having: str) -> str:
+    """The commands on the page that have this in them."""
+    (found,) = (
+        one for one in re.findall(r"^( *```sh\n.*?)```", PAGE, re.M | re.S) if having in one
+    )
+    return dedent(found).removeprefix("```sh\n")
+
+
+@pytest.fixture
+def project(runpod: FakeRunPod, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A folder like the project's, for the page's commands: `uv` there asks the fake RunPod."""
+    project, tools = tmp_path / "project", tmp_path / "tools"
+    pin = Path("src/syntone/gpu/runpod/image.txt")
+    (project / pin).parent.mkdir(parents=True)
+    shutil.copy(PROJECT / pin, project / pin)
+    (project / ".env").touch()
+    tools.mkdir()
+    env_file = str(project / ".env")
+    uv = UV.format(python=sys.executable, api=runpod.url, env_file=env_file, key=KEY)
+    (tools / "uv").write_text(uv)
+    (tools / "uv").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    return project
+
+
+def run(commands: str, project: Path) -> str:
+    done = subprocess.run(
+        ["sh", "-e"], input=commands, cwd=project, capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout.strip()
+
+
+def test_the_two_lines_switch_renting_on(tmp_path: Path) -> None:
+    (tmp_path / ".env").write_text(block("SYNTONE_RENT=1"))
+
+    settings = Settings.read(read_env_file(tmp_path / ".env"))
+
+    assert settings.may_rent
+    assert settings.runpod_key == "rpa_..."
+
+
+def test_the_limits_give_the_times_of_the_page() -> None:
+    rows = re.findall(r"^\| \$(\d\.\d\d) \| (\d+) min \| (\d+) min \|$", PAGE, re.M)
+    assert len(rows) == 3
+    for limit, stops, latest in rows:
+        stop_time = money.stop_time(float(limit), DEAREST)
+        assert int(stops) == round(stop_time / 60)
+        assert int(latest) == round((money.STARTING + stop_time + money.STOPPING) / 60)
+
+
+def test_the_rentals_have_a_limit_of_the_page_and_stay_below_what_it_promises() -> None:
+    rentals = re.findall(r"^\| [1-5] \| (\w+) .+? \| \$(\S+) \| \$(\d\.\d\d) \|", PAGE, re.M)
+    assert len(rentals) == 5
+    for tracks, about, _ in rentals:  # as docs/design/spec.md counts it, 6.4
+        minutes = 5 + {"one": 1, "three": 3, "nine": 9}[tracks]
+        assert float(about) == math.ceil(minutes / 60 * 0.25 * 100) / 100
+    limits = [limit for *_, limit in rentals]
+    for limit in limits:
+        assert f"\n| ${limit} | " in PAGE
+    assert f"by their limits at most ${sum(map(float, limits)):.2f}" in PAGE
+    assert f"not reached within {money.WAITING // 60} minutes" in PAGE
+    assert f"not there after {money.WAITING // 60} minutes" in PAGE
+
+
+def test_a_batch_needs_the_limits_of_the_page() -> None:
+    (needs,) = re.findall(
+        r"\$(\S+) for one track of 5\s+minutes, \$(\S+) for three, \$(\S+) for nine", PAGE
+    )
+    for tracks, need in zip((1, 3, 9), needs, strict=True):
+        takes = (5 + tracks) * 60 + tracks * 10 + RELEASE_TAKES  # 10 seconds to copy each
+        assert money.stop_time(float(need), DEAREST) >= takes
+        with pytest.raises((CannotRent, AssertionError)):
+            assert money.stop_time(float(need) - 0.01, DEAREST) >= takes
+    assert f"{RELEASE_TAKES} seconds before" in PAGE
+
+
+def test_its_way_to_see_what_is_rented_works(
+    runpod: FakeRunPod, project: Path, folder: Path, tmp_path: Path
+) -> None:
+    asks = block("import RunPod")
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.pods["pod-1"].asked["name"] = "gpunit-another"  # of another project: it is not ours
+    assert run(asks, project) == "[]"
+    runpod.leave_behind(folder, IMAGE)
+    assert run(asks, project) == "[('pod-2', 'RUNNING')]"
+
+
+def test_its_way_to_the_bill_works(runpod: FakeRunPod, gpu: RunPodGpu, project: Path) -> None:
+    rent(gpu)
+    gpu.release()
+    assert re.search(r"syntone +1 pod +\$0\.05", run(block("gpunit spend"), project))
+
+
+def test_its_way_to_release_without_syntone_works_on_the_music_folder(
+    runpod: FakeRunPod, project: Path
+) -> None:
+    music = Path.home() / "Music/syntone"
+    music.mkdir(parents=True)
+    runpod.leave_behind(music, IMAGE)
+    another = f"{IMAGE.split('@')[0]}@sha256:{'0' * 64}"  # an older image, that nobody noted down
+    runpod.leave_behind(project, another)
+
+    spec = project / "syntone.toml"
+    run(block("gpunit down").replace("/tmp/syntone.toml", str(spec)), project)
+
+    assert not runpod.pods
+    assert not may_be_rented(music)
+    RunPodGpu("", music, api=runpod.url).release()  # Syntone sees it, too
+
+
+def test_what_it_says_of_a_damaged_file_is_so(
+    runpod: FakeRunPod, project: Path, tmp_path: Path
+) -> None:
+    music = Path.home() / "Music/syntone"
+    music.mkdir(parents=True)
+    runpod.leave_behind(music, IMAGE)
+    (music / ".gpunit/pod").write_text("")
+    commands = block("gpunit down").replace("/tmp/syntone.toml", str(tmp_path / "syntone.toml"))
+    failed = subprocess.run(
+        ["sh", "-e"], input=commands, cwd=project, capture_output=True, text=True
+    )
+    (error,) = re.findall(r"If it ends with `(\w+)`", PAGE)
+    assert error in failed.stderr
+
+    (damaged,) = re.findall(r"`rm ~/Music/syntone/(.+?)`", PAGE)
+    (music / damaged).unlink()
+    run(commands, project)
+    assert not runpod.pods
+    assert not may_be_rented(music)
+
+
+def test_the_files_it_names_are_there() -> None:
+    for name in re.findall(r"`((?:src|tests)/[\w/.]+)`", PAGE):
+        assert (PROJECT / name).is_file(), name

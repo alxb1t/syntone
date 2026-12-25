@@ -1,7 +1,7 @@
-import type { Batch, Offer, Preset } from '../session/api';
+import type { Batch, Preset } from '../session/api';
 import { dollars } from '../session/words';
 import type { Choice, OwnPrompt } from './choice';
-import { estimate, needed } from './estimate';
+import { type Cost, dearest, estimate, needed } from './estimate';
 
 /** The tracks of one preset, or of one own prompt. */
 export interface Part {
@@ -44,26 +44,30 @@ export function wrongIn(parts: Part[]): string | null {
 export function overLimit(
   batch: { length: number; count: number }[],
   limit: number,
-  offer: Offer | undefined,
-  others: Offer[] = [],
+  offer: Cost | undefined,
+  others: Cost[] = [],
 ): string | null {
   if (!offer) return null;
   const { cost } = estimate(batch, offer.price);
   if (cost > limit) {
     return `The estimate, ${dollars(cost)}, is over the limit of ${dollars(limit)}.`;
   }
-  const least = needed(batch, offer.price);
+  const least = needed(batch, offer);
   if (least > limit) {
     return (
-      `With the copying and the release, at ${dollars(offer.price)} an hour, ` +
+      `${withAll(offer)}, at ${dollars(offer.price)} an hour, ` +
       `this batch needs a limit of ${dollars(least)}.`
     );
   }
-  const dearest = Math.max(offer.price, ...others.map(({ price }) => price));
-  const most = needed(batch, dearest);
+  const dear = dearest(offer, others);
+  const most = needed(batch, dear);
   if (most <= limit) return null;
   return (
-    `The highest price also lets in a GPU at ${dollars(dearest)} an hour. ` +
-    `With the copying and the release, this batch needs a limit of ${dollars(most)} there.`
+    `The highest price also lets in a GPU at ${dollars(dear.price)} an hour. ` +
+    `${withAll(dear)}, this batch needs a limit of ${dollars(most)} there.`
   );
 }
+
+/** What the limit has to pay for beside the estimate. */
+const withAll = ({ kept }: Cost) =>
+  `With ${kept ? 'a slow start, ' : ''}the copying and the release`;

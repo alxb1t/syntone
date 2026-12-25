@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from syntone.clock import Clock
-from syntone.gpu.nothing import NoGpu
+from syntone.gpu.pretend import PretendGpu
 from syntone.runner import Runner
 from syntone.server import create_app
 
@@ -22,7 +22,7 @@ def client(tmp_path: Path) -> TestClient:
     (built / "index.html").write_text(PAGE)
     (built / "assets/app.js").write_text("let app")
     (tmp_path / "secret.txt").write_text("secret")
-    runner = Runner(tmp_path / "music", NoGpu("No GPU."), Clock())
+    runner = Runner(tmp_path / "music", PretendGpu(), Clock())
     return TestClient(create_app(built, runner), base_url=HERE)
 
 

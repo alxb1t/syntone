@@ -326,6 +326,11 @@ wheels = [
 ]
 
 [[package]]
+name = "gpunit"
+version = "0.12.4"
+source = { git = "https://github.com/alxb1t/gpunit?tag=v0.12.4#50ce8887668150155f42ec1e75e11f3f694b7972" }
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1160,6 +1165,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
+    { name = "gpunit" },
     { name = "librosa", version = "1.0.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
     { name = "librosa", version = "1.1.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "numpy" },
@@ -1180,6 +1186,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.168.4" },
+    { name = "gpunit", git = "https://github.com/alxb1t/gpunit?tag=v0.12.4" },
     { name = "librosa", specifier = ">=1.0.1" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "pyloudnorm", specifier = ">=0.2.0" },

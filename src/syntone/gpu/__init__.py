@@ -29,11 +29,18 @@ from typing import Protocol
 
 @dataclass(frozen=True)
 class Offer:
-    """A kind of GPU that can be rented, and what it costs now."""
+    """A kind of GPU that can be rented, and what it costs now.
+
+    A limit pays for more than the time that a rental lasts, and nobody is to find that out only
+    after renting. So `Rental.lasts` is `limit / (price + beside) * 3600 - kept`, but for a second,
+    with the figures of the dearest GPU up to the highest price, whichever is rented.
+    """
 
     gpu: str  # its name at the provider
     price: float  # dollars an hour
     in_stock: bool
+    beside: float = 0  # dollars an hour that are billed beside the price, as for its disk
+    kept: float = 0  # seconds that the limit pays for in case the start and the stop are slow
 
 
 @dataclass(frozen=True)

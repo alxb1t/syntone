@@ -83,6 +83,28 @@ test('the limit is edited, and an estimate above it cannot be reviewed', async (
   expect(review().disabled).toBe(true);
 });
 
+test('the limit is what the dearest GPU that may be taken leaves of it, before anything is rented', async () => {
+  const real = { in_stock: true, beside: 0.0045, kept: 653 };
+  fakeServer({
+    offers: [
+      { gpu: 'RTX A4500', price: 0.25, ...real },
+      { gpu: 'RTX 4000 Ada', price: 0.28, ...real },
+      { gpu: 'Too dear', price: 0.5, ...real },
+    ],
+  });
+  await open();
+  await tick('Glass grid');
+  expect(summary().textContent).toContain(
+    'At up to $0.28 an hour the GPU is released after 42 min at the latest',
+  );
+  expect(review().disabled).toBe(false);
+
+  await fill(limit(), '0.05');
+  expect(summary().textContent).toContain('With a slow start, the copying and the release');
+  expect(summary().textContent).not.toContain('at the latest');
+  expect(review().disabled).toBe(true);
+});
+
 test('without a limit nothing can be reviewed', async () => {
   fakeServer();
   await open();
@@ -272,7 +294,7 @@ test('all that is chosen is there again after another place was shown', async ()
 });
 
 test('a GPU above the highest price is told, and the price can be raised in the next step', async () => {
-  fakeServer({ offers: [{ gpu: 'RTX 4090', price: 0.4, in_stock: true }] });
+  fakeServer({ offers: [{ gpu: 'RTX 4090', price: 0.4, in_stock: true, beside: 0, kept: 0 }] });
   await open();
   await tick('Glass grid');
 
@@ -296,7 +318,7 @@ test('price and stock are read again while the page is open', async () => {
   await open();
   await tick('Glass grid');
 
-  said.offers = [{ gpu: 'RTX A4500', price: 0.25, in_stock: true }];
+  said.offers = [{ gpu: 'RTX A4500', price: 0.25, in_stock: true, beside: 0, kept: 0 }];
   await later(61);
 
   expect(summary().textContent).toContain('Price$0.25 an hour');
@@ -371,8 +393,8 @@ const rent = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Rent 
 test('a highest price that lets in a GPU too dear for the limit is lowered again where it is', async () => {
   fakeServer({
     offers: [
-      { gpu: 'Usual GPU', price: 0.25, in_stock: true },
-      { gpu: 'Dear GPU', price: 0.89, in_stock: true },
+      { gpu: 'Usual GPU', price: 0.25, in_stock: true, beside: 0, kept: 0 },
+      { gpu: 'Dear GPU', price: 0.89, in_stock: true, beside: 0, kept: 0 },
     ],
   });
   HTMLDialogElement.prototype.close = function () {
@@ -409,7 +431,7 @@ test('a price that changes while the confirmation is open is told there', async 
   await later(61);
   expect(within(dialog).queryByRole('alert')).toBeNull();
 
-  said.offers = [{ gpu: 'RTX A4500', price: 0.28, in_stock: true }];
+  said.offers = [{ gpu: 'RTX A4500', price: 0.28, in_stock: true, beside: 0, kept: 0 }];
   await later(61);
 
   expect(dialog.textContent).toContain('Price$0.28 an hour');
@@ -425,8 +447,8 @@ test('a GPU that is gone while the confirmation is open is told there too', asyn
   const dialog = await confirm();
 
   said.offers = [
-    { gpu: 'RTX A4500', price: 0.19, in_stock: false },
-    { gpu: 'RTX 4090', price: 0.19, in_stock: true },
+    { gpu: 'RTX A4500', price: 0.19, in_stock: false, beside: 0, kept: 0 },
+    { gpu: 'RTX 4090', price: 0.19, in_stock: true, beside: 0, kept: 0 },
   ];
   await later(61);
 

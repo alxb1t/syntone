@@ -1,28 +1,69 @@
-"""Which GPU the app gets: a pretend one in practice, and else one that says why there is none."""
+"""Which GPU the app gets from its settings: a pretend one in practice, and else the real one, which
+rents only when all is there."""
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 
 import pytest
 
+from fake_runpod import KEY, FakeRunPod
 from syntone.clock import Clock
-from syntone.gpu import CannotRent, NotRented
+from syntone.gpu import CannotRent
 from syntone.gpu.choose import choose_gpu
+from syntone.gpu.pretend import PretendGpu
 from syntone.settings import Settings
 
 
-def test_in_practice_there_is_one_to_rent() -> None:
-    gpu = choose_gpu(Settings.read({"SYNTONE_PRACTICE": "1"}), Clock())
+@pytest.mark.parametrize(
+    ("renting", "why"),
+    [
+        ({"RUNPOD_API_KEY": "a-key"}, "SYNTONE_RENT=1"),
+        ({"SYNTONE_RENT": "1"}, "RUNPOD_API_KEY"),
+        ({"SYNTONE_RENT": "1", "RUNPOD_API_KEY": "a-key"}, "not reached"),  # a test cannot
+    ],
+)
+def test_it_rents_only_with_the_switch_and_the_key(
+    runpod: FakeRunPod, folder: Path, renting: dict[str, str], why: str
+) -> None:
+    gpu = choose_gpu(Settings.read(renting | {"SYNTONE_FOLDER": str(folder)}), Clock())
 
+    with pytest.raises(CannotRent, match=why):
+        gpu.offers()
+    with pytest.raises(CannotRent, match=why):
+        gpu.rent(1, 1, lambda *_: None)
+    gpu.release()
+
+
+def test_in_practice_it_is_a_pretend_one_whatever_else_is_set(
+    runpod: FakeRunPod, folder: Path
+) -> None:
+    renting = {"SYNTONE_RENT": "1", "RUNPOD_API_KEY": KEY, "SYNTONE_FOLDER": str(folder)}
+
+    gpu = choose_gpu(Settings.read(renting | {"SYNTONE_PRACTICE": "1"}), Clock())
+
+    assert isinstance(gpu, PretendGpu)
     assert [offer.gpu for offer in gpu.offers()] == ["Pretend GPU"]
 
 
-def test_outside_practice_nothing_can_be_rented_and_it_says_why(tmp_path: Path) -> None:
-    gpu = choose_gpu(Settings.read({}), Clock())
+def test_the_app_asks_the_real_runpod_and_a_test_that_has_a_proxy_never_gets_there(
+    runpod: FakeRunPod, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked = set()
 
-    with pytest.raises(CannotRent, match="make practice"):
-        gpu.offers()
-    with pytest.raises(CannotRent, match="make practice"):
-        gpu.rent(1, 1, lambda *_: None)
-    with pytest.raises(NotRented):
-        gpu.copy("20260301-090000-electronic", tmp_path / "track.flac")
-    gpu.release()
+    class Refuses(BaseHTTPRequestHandler):
+        def do_CONNECT(self) -> None:
+            asked.add(self.path)
+            self.send_error(403)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Refuses) as proxy:
+        Thread(target=proxy.serve_forever, args=(0.01,)).start()
+        for name in ("HTTPS_PROXY", "https_proxy"):
+            monkeypatch.setenv(name, f"http://127.0.0.1:{proxy.server_port}")
+        with pytest.raises(CannotRent, match="not reached"):
+            choose_gpu(Settings(folder, 0, may_rent=True, runpod_key="a-key"), Clock()).offers()
+        proxy.shutdown()
+    assert asked == {"api.runpod.io:443"}

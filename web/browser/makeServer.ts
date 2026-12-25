@@ -69,7 +69,7 @@ interface Said extends Offers {
  */
 export async function answerMake(page: Page, changes: Partial<Said> = {}) {
   const said: Said = {
-    offers: [{ gpu: 'RTX A4000 · 16 GB', price: 0.19, in_stock: true }],
+    offers: [{ gpu: 'RTX A4000 · 16 GB', price: 0.19, in_stock: true, beside: 0, kept: 0 }],
     why_none: null,
     presets: PRESETS,
     news: NEWS,

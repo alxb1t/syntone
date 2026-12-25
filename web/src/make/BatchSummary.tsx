@@ -1,14 +1,24 @@
 import { useState } from 'react';
 
 import { Button } from '../parts';
-import { getOffers, type News, type Offer, type Offers } from '../session/api';
+import { getOffers, type News, type Offers } from '../session/api';
 import { useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
 import { overLimit, type Part, wrongIn } from './batch';
 import { useChoice } from './choice';
 import { Confirm } from './Confirm';
-import { cheapest, estimate, limitMinutes, making, offerFor, SETUP_MINUTES } from './estimate';
+import {
+  cheapest,
+  type Cost,
+  dearest,
+  estimate,
+  limitMinutes,
+  making,
+  offerFor,
+  SETUP_MINUTES,
+  upTo,
+} from './estimate';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
 import { amount, HIGHEST_PRICE, LEAST_AMOUNT } from './numbers';
@@ -86,7 +96,9 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
           }}
         />
       </div>
-      <p className={styles.means}>{limitMeans(limit, offer)}</p>
+      <p className={styles.means}>
+        {limitMeans(limit, offer && dearest(offer, upTo(offers, highestPrice)))}
+      </p>
       <Button
         kind="primary"
         disabled={whyNot !== null}
@@ -114,14 +126,19 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
   );
 }
 
-function limitMeans(limit: number | null, offer: Offer | undefined): string {
+function limitMeans(limit: number | null, gpu: Cost | undefined): string {
   const always = 'The session cannot pass it.';
-  if (limit === null || !offer) return always;
-  const minutes = String(limitMinutes(limit, offer.price));
-  return (
-    `${always} At ${dollars(offer.price)} an hour it is reached after ${minutes} min, ` +
-    'and the GPU is released.'
-  );
+  if (limit === null || !gpu) return always;
+  const minutes = limitMinutes(limit, gpu);
+  if (minutes < 1) return always; // why it is too low is said under the button
+  const price = dollars(gpu.price);
+  if (gpu.kept) {
+    return (
+      `${always} At up to ${price} an hour the GPU is released after ${String(minutes)} min at the latest: ` +
+      'the limit has to pay for a slow start and the stop, too.'
+    );
+  }
+  return `${always} At ${price} an hour it is reached after ${String(minutes)} min, and the GPU is released.`;
 }
 
 /** Why nothing is rented before an earlier GPU is known to be released. */

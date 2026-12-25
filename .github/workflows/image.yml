@@ -1,0 +1,170 @@
+# Builds the image that a rented GPU runs, tries it here without a GPU, and publishes it. What it
+# made is on the line `pin: ` of the log and the summary; `make pin` writes that into the code.
+name: image
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/alxb1t/syntone:${{ github.run_number }}-${{ github.run_attempt }}
+    outputs:
+      published: ${{ steps.pin.outputs.published }}
+      pin: ${{ steps.pin.outputs.pin }}
+    steps:
+      # The image outgrows the disk of the runner; nothing here needs these.
+      - name: Free the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # By Docker itself, so that the image is on the disk once. No secret is there while it builds.
+      - name: Build
+        id: build
+        run: |
+          docker build --provenance=false --tag "$IMAGE" image
+          docker image ls
+          df -h /
+
+      # Each check runs even when another one is red, so that one run tells all there is to repair.
+      # Publishing needs every one of them green.
+      - name: Without a GPU it says so
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ssh-keygen -q -t ed25519 -N '' -f key
+          docker network create --internal nowhere
+          docker run --detach --name gpu --network nowhere \
+            --env RUNPOD_API_KEY=invented --env RUNPOD_POD_ID=invented \
+            --env GPUNIT_CEILING=3600 --env GPUNIT_NONCE=a-nonce \
+            --env PUBLIC_KEY="$(cat key.pub)" "$IMAGE"
+          for _ in $(seq 180); do
+            docker logs gpu > log 2>&1
+            if grep -q 'the command exited' log; then break; fi
+            sleep 1
+          done
+          cat log
+          grep -q 'There is no GPU here that PyTorch can use' log
+          grep -q 'the command exited 1$' log
+
+      - name: Its SSH lets in the one key, and shows the host key that was printed
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          fingerprint=$(docker logs gpu 2>&1 | sed -n 's/^gpunit host key a-nonce: //p')
+          test -n "$fingerprint"
+          address=$(docker inspect --format '{{ .NetworkSettings.Networks.nowhere.IPAddress }}' gpu)
+          login() {
+            ssh -i key -p "$1" -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=known \
+              -o StrictHostKeyChecking=accept-new "root@$address" cat /etc/os-release
+          }
+          if ! login 22; then
+            # Its sshd has no log, so a second one with the same settings says why.
+            docker exec gpu sh -c 'timeout 20 "$(command -v sshd)" -ddd -e -p 2222 \
+              -f /tmp/*/sshd_config' > why 2>&1 &
+            sleep 3
+            login 2222 || true
+            sleep 1
+            cat why
+            docker exec gpu sh -c 'grep ^root: /etc/passwd; ls -ld / /root /root/.ssh /root/.ssh/*'
+            echo "::error::SSH does not let root in: $(grep -m 1 'not allowed' why || echo 'see the log')"
+            exit 1
+          fi
+          ssh-keygen -lf known | grep -F "$fingerprint"
+
+      - name: Everything that makes a track can be imported
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          docker run --rm --network none --entrypoint /opt/venv/bin/python "$IMAGE" -c '
+          import flash_attn, nanovllm, soundfile, triton
+          from acestep.handler import AceStepHandler
+          from acestep.inference import GenerationConfig, GenerationParams, generate_music
+          from acestep.llm_inference import LLMHandler
+          from acestep.model_downloader import check_main_model_exists
+          from acestep.models.turbo import modeling_acestep_v15_turbo
+          '
+          docker run --rm --network none --entrypoint hf "$IMAGE" version
+
+      - name: The GPU can stop itself, because its python3 trusts the certificates of the web
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          docker run --rm --entrypoint python3 "$IMAGE" -c '
+          import sys, urllib.request
+          print(sys.version, urllib.request.urlopen("https://github.com", timeout=30).status)
+          '
+
+      - name: No secret and no key is in it
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          secret='\b(rpa_[A-Z0-9]{30,}|gh[opsu]_\w{36,}|github_pat_\w{50,}|hf_[A-Za-z]{34})\b'
+          docker image inspect "$IMAGE" > about
+          docker history --no-trunc "$IMAGE" >> about
+          found=$(
+            if grep -qE "$secret" about; then echo "its settings, or how it was built"; fi
+            docker run --rm --network none --env secret="$secret" --entrypoint sh "$IMAGE" -c '
+              find / -xdev \( -name "ssh_host_*" -o -name "id_*" -path "*/.ssh/*" \
+                -o -name authorized_keys -o -name .env -o -name .netrc \)
+              grep -rlE -e "$secret" /etc /home /opt /root /srv /usr /var
+              grep -rlE -e "^-----BEGIN [A-Z ]*PRIVATE KEY-----" /etc /home /opt /root /srv /var
+              true
+            '
+          )
+          if [ -n "$found" ]; then
+            echo "::error::a secret or a key is in the image"
+            echo "$found"
+            exit 1
+          fi
+
+      - name: Publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          docker logout ghcr.io
+
+      - name: The pin
+        id: pin
+        run: |
+          published=$(docker image inspect --format '{{ index .RepoDigests 0 }}' "$IMAGE")
+          echo "$published" | grep -E '^ghcr\.io/alxb1t/syntone@sha256:[0-9a-f]{64}$'
+          pin="pin: $published $(make --silent image-files)"
+          echo "$pin" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
+
+  # RunPod gets it without an account. GitHub may keep a new package private, and only its owner can
+  # change that, by hand; then this job alone can be run again.
+  public:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          PIN: ${{ needs.build.outputs.pin }}
+          PUBLISHED: ${{ needs.build.outputs.published }}
+        run: |
+          name=${PUBLISHED%@*}
+          name=${name#ghcr.io/}
+          token=$(curl -sS "https://ghcr.io/token?scope=repository:$name:pull" | jq -r '.token // empty')
+          if ! curl -fsS --output manifest --header "Authorization: Bearer $token" \
+            --header 'Accept: application/vnd.oci.image.manifest.v1+json' \
+            --header 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/$name/manifests/${PUBLISHED#*@}"; then
+            echo "::error::the package is private: make it public in its settings on GitHub, at" \
+              "github.com/users/alxb1t/packages/container/syntone/settings, then run this job again"
+            exit 1
+          fi
+          echo "::notice::$PIN"

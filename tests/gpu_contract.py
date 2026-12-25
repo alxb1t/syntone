@@ -36,6 +36,13 @@ class NewGpu(Protocol):
         ...
 
 
+def will_last(gpu: Gpu, limit: float, highest_price: float) -> float:
+    """The seconds that `offers` lets a rental last."""
+    fitting = [offer for offer in gpu.offers() if offer.price <= highest_price]
+    dearest = max(fitting, key=lambda offer: offer.price)
+    return limit / (dearest.price + dearest.beside) * 3600 - dearest.kept
+
+
 def rent(gpu: Gpu, limit: float = LIMIT) -> Rental:
     return gpu.rent(gpu.offers()[0].price, limit, lambda *_: None)
 
@@ -66,6 +73,13 @@ class GpuContract:
         assert measured.sample_rate == 48_000
         assert measured.length == pytest.approx(ORDER.length, abs=1)
         assert measured.tempo == pytest.approx(ORDER.tempo, rel=0.01)
+
+    def test_how_long_a_rental_lasts_is_known_before_it(self, new_gpu: NewGpu) -> None:
+        gpu = new_gpu()
+        for limit, highest_price in ((LIMIT, 100), (1, 100), (1, gpu.offers()[0].price)):
+            rental = gpu.rent(highest_price, limit, lambda *_: None)
+            gpu.release()
+            assert rental.lasts == pytest.approx(will_last(gpu, limit, highest_price), abs=1)
 
     def test_no_stock_is_an_answer_and_nothing_is_rented(self, new_gpu: NewGpu) -> None:
         gpu = new_gpu(in_stock=False)

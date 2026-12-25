@@ -14,8 +14,8 @@ from clocks import JumpingClock
 from session_scenarios import until
 from syntone import runner as runner_module
 from syntone.gpu import CannotRent, Gpu, NoStock, NotRented, Rental, Step
-from syntone.gpu.nothing import NoGpu
 from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
+from syntone.gpu.runpod import NO_KEY, RunPodGpu
 from syntone.library import open_library
 from syntone.runner import Runner
 from syntone.server import create_app
@@ -138,7 +138,7 @@ def test_a_preset_that_cannot_be_made_is_refused(client: TestClient, wrong: dict
 
 def test_the_offers_have_price_and_stock(client: TestClient) -> None:
     assert get(client, "/api/offers") == {
-        "offers": [{"gpu": "Pretend GPU", "price": 0.25, "in_stock": True}],
+        "offers": [{"gpu": "Pretend GPU", "price": 0.25, "in_stock": True, "beside": 0, "kept": 0}],
         "why_none": None,
     }
 
@@ -477,11 +477,11 @@ def test_in_practice_a_scenario_is_chosen(client: TestClient, gpu: Gpu) -> None:
 
 class TestWithoutAGpu:
     @pytest.fixture
-    def gpu(self) -> Gpu:
-        return NoGpu("There is no key.")
+    def gpu(self, tmp_path: Path) -> Gpu:
+        return RunPodGpu("", tmp_path, may_rent=True)
 
     def test_there_are_no_offers_and_the_page_can_say_why(self, client: TestClient) -> None:
-        assert get(client, "/api/offers") == {"offers": [], "why_none": "There is no key."}
+        assert get(client, "/api/offers") == {"offers": [], "why_none": NO_KEY}
 
     def test_there_is_no_practice(self, client: TestClient) -> None:
         assert get(client, "/api/session")["practice"] is False

@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from syntone.clock import Clock
-from syntone.gpu.nothing import NoGpu
+from syntone.gpu.pretend import PretendGpu
 from syntone.library import Library, Pulse, Selection, open_library
 from syntone.runner import Runner
 from syntone.server import create_app
@@ -28,7 +28,7 @@ def library(tmp_path: Path) -> Iterator[Library]:
 def client(library: Library, tmp_path: Path) -> TestClient:
     """The server on the folder of `library`."""
     (tmp_path / "dist/assets").mkdir(parents=True)
-    runner = Runner(tmp_path / "music", NoGpu("No GPU."), Clock())
+    runner = Runner(tmp_path / "music", PretendGpu(), Clock())
     return TestClient(create_app(tmp_path / "dist", runner), base_url=HERE)
 
 
