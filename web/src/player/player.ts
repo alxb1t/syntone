@@ -205,29 +205,6 @@ export class Player {
     this.output?.pause();
   };
 
-  // Without a track there is nothing to skip, though there may be a history: spec.md, section 5.3.
-  readonly next = () => {
-    if (!this.state.track) return;
-    if (this.guest) {
-      this.guest.toNext();
-      return;
-    }
-    this.go(() => {
-      this.music.forward();
-    });
-  };
-
-  readonly previous = () => {
-    if (!this.state.track) return;
-    if (this.guest) {
-      this.guest.toPrevious();
-      return;
-    }
-    this.go(() => {
-      this.music.back();
-    });
-  };
-
   /** The guest plays, in the place of the music, which waits where it is. `change` is what a press does to it. */
   readonly audition = (guest: Guest, change: () => void) => {
     this.follow(() => {
@@ -254,6 +231,29 @@ export class Player {
       for (const id of removed) this.music.remove(id);
     });
     if (this.goesOn) this.play();
+  };
+
+  // Without a track there is nothing to skip, though there may be a history: spec.md, section 5.3.
+  readonly next = () => {
+    if (!this.state.track) return;
+    if (this.guest) {
+      this.guest.toNext();
+      return;
+    }
+    this.go(() => {
+      this.music.forward();
+    });
+  };
+
+  readonly previous = () => {
+    if (!this.state.track) return;
+    if (this.guest) {
+      this.guest.toPrevious();
+      return;
+    }
+    this.go(() => {
+      this.music.back();
+    });
   };
 
   /** It goes on with another track of the new selection, unless the one that plays is the only one there. */
