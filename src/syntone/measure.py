@@ -3,10 +3,12 @@
 The pulse is locked to the beats, and at 16 cycles a second one millisecond is 6° of a cycle, so a
 tracker's own times are not enough. librosa finds the beats; its tempo is held against the one that
 was asked for, as a tracker often hears half or twice the tempo; each beat is moved onto its attack
-at the full sample rate; and a straight grid is fitted through them all.
+at the full sample rate; and a straight grid is fitted through them all, for the tempo. A beat
+without a clear attack follows its neighbours that have one, not the grid: a tempo drifts.
 """
 
 import math
+from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
 
@@ -25,6 +27,8 @@ OCTAVE_TOLERANCE = 0.08  # half or twice the tempo wins when it is this close to
 REACH = 0.02  # an attack is looked for this many seconds before and after a beat
 WINDOW = 0.004  # and is a jump in energy from one stretch of this many seconds to the next
 MIN_RISE = 4.0  # by this factor
+
+SOFT_ERROR = 0.035  # a beat without an attack is heard up to this many seconds off, 15 ms as a rule
 
 
 class Beats(NamedTuple):
@@ -77,19 +81,33 @@ def _beats(mono: np.ndarray, rate: int, asked: float) -> Beats:
     # Number the beats, so that a skipped one keeps its place. Gap by gap: counted from the first
     # beat at once, the error in the tracker's tempo (about 0.2 %) is a whole beat after 5 minutes.
     number = np.concatenate([[0], np.cumsum(np.maximum(1, np.round(np.diff(times) / period)))])
-    # The grid goes through the beats with a clear attack, when there are enough of them. The others
-    # lie about 15 ms off, such as those added between the kicks, and are put on the grid.
+    # The grid goes through the beats with a clear attack, when there are enough of them.
     enough = sharp.sum() >= max(4, 0.25 * len(times))
     used = sharp if enough else np.ones_like(sharp)
     gap, start = np.polyfit(number[used], times[used], 1)
-    grid = start + gap * number
-    off = (times - grid)[used]
+    off = (times - (start + gap * number))[used]
     return Beats(
         tempo=round(60 / float(gap), 3),
         first_beat=round(float(start), 4),
-        beats=_rounded(np.where(used, times, grid)),
+        beats=_rounded(_even_out(times, sharp, number)),
         beat_fit=round(1000 * float(np.sqrt(np.mean(off**2))), 2),
     )
+
+
+def _even_out(times: np.ndarray, sharp: np.ndarray, number: np.ndarray) -> np.ndarray:
+    """Spread the soft beats between two sharp ones evenly, such as those added between the kicks.
+
+    They stay where they were heard when one of them would move further than a soft beat is heard
+    off: then the tempo bends among them, or there is a sound of their own. All of them or none, so
+    the beats keep rising.
+    """
+    spread = times.copy()
+    for before, after in pairwise(np.flatnonzero(sharp)):
+        between, ends = slice(before + 1, after), [before, after]
+        even = np.interp(number[between], number[ends], times[ends])
+        if np.all(np.abs(even - times[between]) <= SOFT_ERROR):
+            spread[between] = even
+    return spread
 
 
 def _rounded(times: np.ndarray) -> tuple[float, ...]:

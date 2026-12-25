@@ -89,6 +89,45 @@ def test_the_grid_holds_over_a_whole_track(tmp_path: Path) -> None:
     assert found.beat_fit is not None and found.beat_fit < 5
 
 
+# A tempo that changes: no straight grid fits these
+
+
+def bending(periods: np.ndarray) -> np.ndarray:
+    """Beats this many seconds apart."""
+    return 0.3 + np.concatenate([[0], np.cumsum(periods)])
+
+
+@pytest.mark.parametrize(("first", "last"), [(0.49, 0.51), (0.54, 0.46)])
+def test_a_beat_that_cannot_be_heard_lies_between_its_neighbours_whatever_the_tempo_does(
+    tmp_path: Path, first: float, last: float
+) -> None:
+    beats = bending(np.linspace(first, last, 119))
+    kicks = np.delete(beats, np.s_[5::6])
+    write_flac(tmp_path / "track.flac", synthesise(kicks.tolist(), 61, -16))
+
+    found = np.array(measure(tmp_path / "track.flac", 120).beats)
+
+    assert len(found) == pytest.approx(len(beats), abs=1)
+    assert near(beats, found, within=0.005)
+    assert np.diff(found).min() > 0.4
+
+
+def test_soft_beats_stay_where_they_were_heard_when_the_tempo_bends_among_them(
+    tmp_path: Path,
+) -> None:
+    """Of every 32 beats 16 are soft, and the tempo swings by 3 % up and down meanwhile: a straight
+    line from the clear beat before them to the one after lies up to 51 ms off."""
+    beats = bending(0.5 * (1 + 0.03 * np.sin(2 * np.pi * np.arange(111) / 60)))
+    loud = beats[np.arange(len(beats)) % 32 < 16]
+    audio = synthesise(loud.tolist(), 57, -16) + 0.2 * synthesise(beats.tolist(), 57, -16)
+    write_flac(tmp_path / "track.flac", audio)
+
+    found = np.array(measure(tmp_path / "track.flac", 120).beats)
+
+    assert len(found) == pytest.approx(len(beats), abs=1)
+    assert near(beats, found, within=0.015)
+
+
 def test_silence_has_no_beat_and_no_loudness(tmp_path: Path) -> None:
     write_flac(tmp_path / "track.flac", np.zeros((10 * 48_000, 2)))
 
