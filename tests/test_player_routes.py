@@ -1,7 +1,7 @@
 """What the web app's player asks the server for, and what it saves there."""
 
 from collections.abc import Iterator
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -136,6 +136,46 @@ def test_a_strength_that_there_is_not_is_refused(
 ) -> None:
     assert client.put("/api/player/pulse", json=strength).status_code == 422
     assert library.player().pulse == Pulse.MEDIUM
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        Selection(favourites=True),
+        Selection(category="Cinematic"),
+        Selection(category="Cinematic", mood="Calm"),
+        Selection(),
+    ],
+    ids=str,
+)
+def test_the_selection_is_saved_and_is_in_the_next_answer(
+    client: TestClient, library: Library, selection: Selection
+) -> None:
+    library.set_selection(Selection(category="Classical", mood="Driving"))
+
+    assert client.put("/api/player/selection", json=asdict(selection)).status_code == 204
+
+    assert library.player().selection == selection
+    assert client.get("/api/player").json()["selection"] == asdict(selection)
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        {"favourites": False, "category": "Polka", "mood": None},
+        {"favourites": False, "category": None, "mood": "Angry"},
+        {"favourites": True, "category": "Cinematic", "mood": None},
+        "Cinematic",
+    ],
+    ids=str,
+)
+def test_a_selection_that_there_is_not_is_refused(
+    client: TestClient, library: Library, selection: object
+) -> None:
+    library.set_selection(Selection(mood="Calm"))
+
+    assert client.put("/api/player/selection", json=selection).status_code == 422
+    assert library.player().selection == Selection(mood="Calm")
 
 
 def test_a_like_is_saved_and_taken_back(client: TestClient, library: Library) -> None:

@@ -1,5 +1,6 @@
 """What the player of the web app reads and saves."""
 
+import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -66,6 +67,13 @@ def add_player(app: FastAPI, folder: Path) -> None:
             selection=saved.selection,
             pulse=saved.pulse,
         )
+
+    @routes.put("/player/selection", status_code=204)
+    def save_selection(library: Opened, selection: Selection) -> None:
+        try:
+            library.set_selection(selection)
+        except sqlite3.IntegrityError:
+            raise HTTPException(422) from None
 
     @routes.put("/player/pulse", status_code=204)
     def save_pulse(library: Opened, pulse: Annotated[Pulse, Body()]) -> None:
