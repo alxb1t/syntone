@@ -191,6 +191,49 @@ test('a quick series of Next piles up no pictures, and ends with the one of the 
   }).toPass();
 });
 
+test('another category changes the hue of the picture that is there, and nothing else', async ({
+  page,
+}) => {
+  await openListen(page, [GLASS]);
+  await press(page, 'Play');
+  /** The five fields: where they are, in which shape and how far on their way, and their hues. */
+  const fields = () =>
+    page.evaluate(() => {
+      const those = [...document.querySelectorAll<HTMLElement>('main div')].filter(({ style }) =>
+        style.background.includes('radial-gradient'),
+      );
+      const hues = those.map(({ style }) =>
+        Number(/oklch\(\S+ \S+ (\S+)/.exec(style.background)?.[1]),
+      );
+      const rest = those.map(({ style, parentElement }) => [
+        style.background.replace(/(oklch\(\S+ \S+) \S+/g, '$1'),
+        style.transform,
+        parentElement?.getAttribute('style'),
+        parentElement?.getAnimations().map(({ currentTime }) => Number(currentTime)),
+      ]);
+      return { hues, rest };
+    });
+  for (const kind of ['Cinematic', 'Classical'] as const) {
+    await page.evaluate(() => {
+      for (const animation of document.getAnimations()) {
+        animation.pause();
+        animation.currentTime = 7000;
+      }
+    });
+    const before = await fields();
+    expect(before.hues).toHaveLength(5);
+    await give(page, [{ ...GLASS, category: kind }]);
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // it reads again
+    await expect(page.getByRole('main')).toContainText(kind);
+    const after = await fields();
+    expect(after.rest).toEqual(before.rest);
+    const turned = kind === 'Cinematic' ? 285 - 200 : 25 - 285 + 360;
+    for (const [i, hue] of after.hues.entries()) {
+      expect((hue - (before.hues[i] ?? NaN) + 360) % 360).toBeCloseTo(turned, 1);
+    }
+  }
+});
+
 test('with Reduce Motion nothing sways, and one state cuts to the next', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openListen(page, [GLASS, EMBER]);
