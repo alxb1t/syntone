@@ -7,7 +7,7 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The Mac app** only plays: one small window and a menu-bar item.
 
 Work in progress: the web app starts, its three pages are still empty. The [iterations](.factory/iterations/) say what comes, the
-[design](docs/design/) what it will look like.
+[design](docs/design/) what it will look like. The code that rents a real GPU is there, and has not rented one yet.
 
 ## Starting it
 
@@ -20,6 +20,10 @@ make start
 It builds the web app, makes the music folder `~/Music/syntone` with its database when there is none, and serves the app
 at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
 `SYNTONE_FOLDER=/tmp/syntone make start`. Ctrl-C stops it.
+
+**Renting a real GPU costs money, and is off** until two lines are in the file `.env` in the project's folder, which git
+ignores and only `make start` reads: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. How to prepare it, what
+it costs and how to see that a GPU is gone: [docs/gpu.md](docs/gpu.md).
 
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.
