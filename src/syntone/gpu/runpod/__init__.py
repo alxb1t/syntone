@@ -29,6 +29,10 @@ from syntone.gpu.runpod import prices
 from syntone.gpu.runpod.helper import Helper, may_be_rented
 from syntone.gpu.runpod.remote import PATIENCE, Remote, Unreachable
 
+# What the GPU runs, by its digest, and the checksum of the files in `image/` it was built from.
+# `make pin` writes both, once GitHub has built the image.
+IMAGE, BUILT_FROM = Path(__file__).with_name("image.txt").read_text().split()
+
 API = "https://api.runpod.io/v2"
 MODEL = "ACE-Step 1.5 acestep-v15-turbo + acestep-5Hz-lm-1.7B"
 
@@ -54,13 +58,11 @@ class _Session:
 
 
 class RunPodGpu:
-    """`key` is the RunPod key. `folder` is the music folder, where the state of the rental is kept,
-    and `image` what the GPU runs, by its digest."""
+    """`key` is the RunPod key. `folder` is the music folder, where the state of a rental is."""
 
-    def __init__(self, key: str, folder: Path, *, image: str, api: str = API) -> None:
+    def __init__(self, key: str, folder: Path, *, api: str = API) -> None:
         self._key = key
         self._folder = folder
-        self._image = image
         self._api = api
         self._lock = Lock()  # held for a moment only, so that a release never waits for it
         self._session: _Session | None = None
@@ -166,7 +168,7 @@ class RunPodGpu:
         return Rental(gpu, cards[gpu], lasts, MODEL)
 
     def _new_helper(self, rent: dict[str, Any] | None) -> Helper:
-        task = {"key": self._key, "api": self._api, "image": self._image, "rent": rent}
+        task = {"key": self._key, "api": self._api, "image": IMAGE, "rent": rent}
         return Helper(self._folder, task)
 
     def _told(self, session: _Session, end: float) -> dict[str, Any]:

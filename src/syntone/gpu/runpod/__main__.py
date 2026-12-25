@@ -45,8 +45,15 @@ def main() -> None:
     runpod.API = task["api"]
     provider = _RunPod(task["key"], events)
     state = State(Path(task["folder"]))
-    disk = 30  # GB, beside the image: the models are 10
-    spec = Spec("syntone", task["image"], gpus=(), vram_gb=20, ceiling_s=0, disk_gb=disk)
+    spec = Spec(
+        "syntone",
+        task["image"],
+        gpus=(),
+        vram_gb=20,
+        ceiling_s=0,
+        disk_gb=30,  # beside the image: the models are 10
+        cuda="12.8",  # the one that the image's PyTorch is built for
+    )
     if rental := task["rent"]:
         port = Port(remote=remote.PORT, local=_free_port())
         spec = replace(spec, **rental, ports=(port,))

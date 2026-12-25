@@ -11,9 +11,8 @@ import pytest
 from fake_runpod import KEY, Card, FakeRunPod
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Offer
-from syntone.gpu.runpod import CONNECTING, RunPodGpu
+from syntone.gpu.runpod import CONNECTING, IMAGE, RunPodGpu
 
-IMAGE = "ghcr.io/alxb1t/syntone-gpu@sha256:" + 64 * "0"
 A4500, A5000, ADA = "NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation"
 
 
@@ -39,7 +38,7 @@ def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def gpu(runpod: FakeRunPod, folder: Path) -> Iterator[RunPodGpu]:
-    gpu = RunPodGpu(KEY, folder, image=IMAGE, api=runpod.url)
+    gpu = RunPodGpu(KEY, folder, api=runpod.url)
     yield gpu
     runpod.faults.unconfirmed_releases = 0
     gpu.release()
@@ -68,11 +67,11 @@ def test_without_an_answer_with_prices_nothing_can_be_rented(
     runpod: FakeRunPod, tmp_path: Path
 ) -> None:
     with pytest.raises(CannotRent, match="does not accept the key") as refused:
-        RunPodGpu("another-key", tmp_path, image=IMAGE, api=runpod.url).offers()
+        RunPodGpu("another-key", tmp_path, api=runpod.url).offers()
     assert "another-key" not in str(refused.value)
 
     with pytest.raises(CannotRent, match="RunPod is not reached"):
-        RunPodGpu(KEY, tmp_path, image=IMAGE, api="http://127.0.0.1:9/v2").offers()
+        RunPodGpu(KEY, tmp_path, api="http://127.0.0.1:9/v2").offers()
 
 
 class TestRunPodGpu(GpuContract):
@@ -115,6 +114,16 @@ def test_the_gpu_stops_itself_before_the_dearest_that_may_be_taken_costs_more_th
     assert rental.gpu == A4500  # the cheapest
     assert rental.lasts == stops_after
     assert (CONNECTING + stops_after) / 3600 * 0.28 < LIMIT
+
+
+def test_the_gpu_runs_the_pinned_image_where_the_driver_is_new_enough_for_it(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    rent(gpu)
+
+    asked = runpod.created[0].asked
+    assert asked["image"] == IMAGE
+    assert asked["gpu"]["minCudaVersion"] == "12.8"
 
 
 def test_a_track_that_was_damaged_on_its_way_is_not_kept(
@@ -173,7 +182,7 @@ def test_what_goes_wrong_before_a_gpu_is_rented_is_said_and_can_be_tried_again(
 
     (tmp_path / "a file").touch()
     with pytest.raises(CannotRent, match="The music folder cannot be used"):
-        rent(RunPodGpu(KEY, tmp_path / "a file", image=IMAGE, api=runpod.url))
+        rent(RunPodGpu(KEY, tmp_path / "a file", api=runpod.url))
 
 
 def test_a_release_is_not_confirmed_until_runpod_has_listed_what_is_rented(
@@ -183,7 +192,7 @@ def test_a_release_is_not_confirmed_until_runpod_has_listed_what_is_rented(
     runpod.faults.unread_lists = 1
     with pytest.raises(NotReleased):
         gpu.release()
-    next_process = RunPodGpu(KEY, folder, image=IMAGE, api=runpod.url)
+    next_process = RunPodGpu(KEY, folder, api=runpod.url)
     with pytest.raises(NotReleased):
         rent(next_process)
     next_process.release()

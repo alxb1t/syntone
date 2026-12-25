@@ -9,7 +9,7 @@ CHECKS := lock web-lock format lint types \
 
 NPM := npm --prefix web
 
-.PHONY: start sample check $(CHECKS)
+.PHONY: start sample check image image-files pin $(CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -19,6 +19,27 @@ start: web-packages web-build
 sample:
 	rm -rf sample/library sample/syntone.db*
 	uv run --locked syntone sample sample
+
+# The image that a rented GPU runs. GitHub builds it from this branch, as it is pushed. Once that run
+# is green, `make pin` writes what it has built into the server's code.
+GITHUB := repos/alxb1t/syntone
+
+image:
+	gh api -X POST $(GITHUB)/actions/workflows/image.yml/dispatches \
+		-f ref="$$(git branch --show-current)"
+
+pin:
+	run=$$(gh api '$(GITHUB)/actions/workflows/image.yml/runs?status=success&per_page=1' \
+		--jq '.workflow_runs[0].id') && \
+	job=$$(gh api $(GITHUB)/actions/runs/$$run/jobs \
+		--jq '.jobs[] | select(.name == "build") | .id') && \
+	pin=$$(gh api $(GITHUB)/check-runs/$$job/annotations \
+		--jq '.[].message | select(startswith("pin: ")) | ltrimstr("pin: ")') && \
+	test -n "$$pin" && echo "$$pin" > src/syntone/gpu/runpod/image.txt
+
+# A checksum of the files that the image is built from. The pin has it beside the digest.
+image-files:
+	@cd image && cat Dockerfile runner.py ace_step.py | shasum -a 256 | cut -c -64
 
 check: $(CHECKS)
 
