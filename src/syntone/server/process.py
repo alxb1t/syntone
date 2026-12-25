@@ -46,7 +46,7 @@ class _Server(uvicorn.Server):
 
     async def startup(self, sockets: list[socket.socket] | None = None) -> None:
         await super().startup(sockets)
-        # Not before: when the port is taken, another Syntone runs, and the GPU may be its own.
+        # Not before: when the port is taken, another Syntone may run, and the GPU be its own.
         self._runner.recover()
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:

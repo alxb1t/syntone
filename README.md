@@ -22,7 +22,8 @@ at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another mu
 `SYNTONE_FOLDER=/tmp/syntone make start`.
 
 Ctrl-C stops it. When a GPU is rented it is released first, which can take a few minutes if the provider does not answer; a
-second Ctrl-C does not wait for that. Each start asks for the release of an earlier GPU before anything else.
+second Ctrl-C does not wait for that. Each start asks for the release of an earlier GPU before anything else. One Syntone
+runs per music folder: a second one says so and ends.
 
 `make practice` starts it with a pretend GPU: Make goes through a whole session, about 30 times as fast as a real one, and
 nothing costs money. Its tracks are synthesised and land in a music folder of their own beside the real one,

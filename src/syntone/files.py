@@ -1,5 +1,6 @@
-"""Files that are never seen half written."""
+"""Files that are never seen half written, and a folder that one process holds."""
 
+import fcntl
 import os
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -19,6 +20,18 @@ def whole_file(to: Path) -> Generator[Path]:
         _flush(to.parent)  # the new name
     finally:
         part.unlink(missing_ok=True)
+
+
+def hold(folder: Path) -> bool:
+    """Hold the folder until this process ends, however it does. Says whether that is so: not while
+    another process holds it. It adds no file, and keeps nobody from using what is inside."""
+    lock = os.open(folder, os.O_RDONLY)  # the system drops it with the process, so it stays open
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(lock)
+        return False
+    return True
 
 
 def _flush(path: Path) -> None:

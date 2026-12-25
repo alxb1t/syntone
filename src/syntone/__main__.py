@@ -7,6 +7,7 @@ from pathlib import Path
 
 from syntone.clock import Clock
 from syntone.database import DatabaseRefused
+from syntone.files import hold
 from syntone.gpu.choose import choose_gpu
 from syntone.gpu.pretend import PretendGpu
 from syntone.library import open_library
@@ -42,6 +43,11 @@ def main() -> None:
 def start(settings: Settings, _: argparse.Namespace) -> None:
     if not (BUILT / "index.html").is_file():
         sys.exit("syntone: the web app is not built. `make start` builds it and starts the app.")
+    settings.folder.mkdir(parents=True, exist_ok=True)
+    if not hold(settings.folder):  # it may have a GPU, which this one would release
+        sys.exit(
+            f"syntone: another Syntone runs with the music folder {settings.folder}. Quit it first."
+        )
     open_library(settings.folder).close()
     clock = Clock(settings.practice_speed if settings.practice else 1)
     gpu = choose_gpu(settings, clock)

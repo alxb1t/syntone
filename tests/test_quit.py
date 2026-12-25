@@ -193,13 +193,19 @@ def test_after_a_crash_the_next_start_releases_and_says_how_many_were_made(
     assert states(stored(folder)) == ["made", "not made", "not made"]
 
 
-def test_another_start_while_it_runs_leaves_its_gpu_alone(start: Start, folder: Path) -> None:
+@pytest.mark.parametrize("port", ["another", "the same"])
+def test_another_start_while_it_runs_says_so_and_leaves_its_gpu_alone(
+    start: Start, folder: Path, port: str
+) -> None:
     app = start()
     until_the_second_track_is_made(app)
 
-    with pytest.raises(pytest.fail.Exception, match="address already in use"):
-        start(port=app.address.rsplit(":", 1)[1])
+    with pytest.raises(pytest.fail.Exception) as ended:
+        start(port="0" if port == "another" else app.address.rsplit(":", 1)[1])
 
+    said = str(ended.value)
+    assert f"syntone: another Syntone runs with the music folder {folder}. Quit it first." in said
+    assert "Traceback" not in said
     assert (stored(folder).state, stored(folder).ending) == ("running", None)
 
 
