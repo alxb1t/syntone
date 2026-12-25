@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { matches } from './selection';
+import { labelOf, matches } from './selection';
 
 const track = { category: 'Cinematic', mood: 'Calm', liked: false };
 const everything = { favourites: false, category: null, mood: null };
@@ -21,4 +21,14 @@ test.each([
 
 test('a liked track is one of the Favourites', () => {
   expect(matches({ ...track, liked: true }, { ...everything, favourites: true })).toBe(true);
+});
+
+test.each([
+  [{}, 'Everything'],
+  [{ category: 'Cinematic' }, 'Cinematic'],
+  [{ mood: 'Calm' }, 'Calm'],
+  [{ category: 'Cinematic', mood: 'Calm' }, 'Cinematic · Calm'],
+  [{ favourites: true }, 'Favourites'],
+])('the selection %o is called %s', (selection, label) => {
+  expect(labelOf({ ...everything, ...selection })).toBe(label);
 });
