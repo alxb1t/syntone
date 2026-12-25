@@ -11,6 +11,7 @@ import pytest
 
 from batches import BATCH
 from clocks import JumpingClock
+from gpu_contract import will_last
 from syntone.gpu import Gpu, NotRented, Order
 from syntone.library import open_library
 from syntone.runner import RELEASE_TAKES, Runner
@@ -197,7 +198,7 @@ class SessionScenarios:
         assert (session.state, session.ending, session.why) == ("released", "limit", None)
         assert states(session) == ["made", "not made", "not made"]
         assert session.price and session.rented_at is not None
-        lasts = session.limit / session.price * 3600
+        lasts = will_last(gpu, session.limit, session.highest_price)
         releasing = session.steps[-1].started - session.rented_at
         assert lasts - RELEASE_TAKES - 5 <= releasing <= lasts - 60
         assert session.cost() <= session.limit
