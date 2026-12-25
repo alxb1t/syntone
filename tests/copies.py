@@ -13,6 +13,9 @@ INHERITED = {
     "MAKELEVEL",
     "MFLAGS",
     "PYTEST_ADDOPTS",
+    "PYTEST_XDIST_TESTRUNUID",
+    "PYTEST_XDIST_WORKER",
+    "PYTEST_XDIST_WORKER_COUNT",
     "UV_PROJECT_ENVIRONMENT",
     "VIRTUAL_ENV",
 }
@@ -61,6 +64,9 @@ def copy_project(target: Path) -> None:
 
 
 def clean_environment() -> dict[str, str]:
-    """For a command in a copy: its output is plain English, to be read by a test."""
+    """For a command in a copy: its output is plain English, to be read by a test.
+
+    pytest starts no workers there: a copy has one test, and is itself run by a worker.
+    """
     kept = {name: value for name, value in os.environ.items() if name not in INHERITED}
-    return kept | {"LC_ALL": "C", "NO_COLOR": "1"}
+    return kept | {"LC_ALL": "C", "NO_COLOR": "1", "PYTEST_XDIST_AUTO_NUM_WORKERS": "0"}

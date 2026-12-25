@@ -87,26 +87,18 @@ def test_a_clean_copy_is_green(copy: Path) -> None:
         assert re.search(ran, output), output
 
 
-def test_each_fault_is_red_at_its_own_step_and_the_steps_stop_in_their_order(copy: Path) -> None:
-    """Every fault at once, then one repaired after the other: the next step finds its own."""
-    sound: dict[Path, str | None] = {}
-    for step in FAULTS:
-        name, content = fault(step)
-        file = copy / name
-        sound[file] = file.read_text() if file.exists() else None
-        file.write_text(content)
+@pytest.mark.parametrize("step", FAULTS)
+def test_a_fault_is_red_at_its_own_step_before_the_later_steps_run(copy: Path, step: str) -> None:
+    """With a fault for every later step too: it stops at the first of them."""
+    steps = list(FAULTS)
+    for faulty in steps[steps.index(step) :]:
+        name, content = fault(faulty)
+        (copy / name).write_text(content)
 
-    for step, (file, before) in zip(FAULTS, sound.items(), strict=True):
-        code, stopped_at, output = make_check(copy)
-        assert code != 0, output
-        assert stopped_at == step, output
-        if before is None:
-            file.unlink()
-        else:
-            file.write_text(before)
+    code, stopped_at, output = make_check(copy)
 
-    code, _, output = make_check(copy)
-    assert code == 0, output
+    assert code != 0, output
+    assert stopped_at == step, output
 
 
 def test_packages_that_are_not_the_ones_of_the_lock_file_are_fetched_again(copy: Path) -> None:

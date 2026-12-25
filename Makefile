@@ -55,5 +55,6 @@ web-build:
 web-browser:
 	$(NPM) run browser
 
+# On every core. `worksteal`: a few tests take seconds, and no worker may end up with all of them.
 tests:
-	uv run --locked pytest
+	uv run --locked pytest -n auto --dist worksteal
