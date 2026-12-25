@@ -1,0 +1,29 @@
+[project]
+name = "syntone"
+version = "0.1.0"
+description = "One person's focus-music player"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9.2.0", "ruff>=0.17.8", "ty>=1.5.0"]
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12"]
+build-backend = "uv_build"
+
+# .factory/ holds the prototype's code, kept as it was: reference, not part of the project.
+
+[tool.ruff]
+line-length = 100
+extend-exclude = [".factory"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+
+[tool.ty.src]
+exclude = [".factory"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
