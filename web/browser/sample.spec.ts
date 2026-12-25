@@ -4,16 +4,18 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { useTestFonts } from './fonts';
 
 const DESIGN = join(import.meta.dirname, '../../docs/design/html');
 const STATES = ['rest', 'hover', 'pressed', 'focused', 'disabled', 'on'];
 
 test.use({ viewport: { width: 1360, height: 1100 } }); // frame 16
 
-/** A frame of the design, with the same fonts as the app: those of this machine. */
+/** A frame of the design, in the fonts of the tests. Its own come from the network, so they are not fetched. */
 async function openFrame(page: Page, name: string) {
-  await page.route('https://**', (route) => route.abort());
+  await page.route(/^https:/, (route) => route.abort());
   await page.goto(pathToFileURL(join(DESIGN, name)).href);
+  await useTestFonts(page);
   // Where spec.md, section 3, overrules the frame: all numbers use tabular figures, and the count in
   // the selection control is a label, of weight 500, as frame 07 has it.
   await page.addStyleTag({
@@ -52,8 +54,7 @@ test('each part looks in each state as frame 16 draws it, to the pixel', async (
   expect(places).toHaveLength(1 + 11 * 7 + 4 + 5);
   const drawn = (await page.screenshot()).toString('base64');
 
-  await page.goto('/sample');
-  await expect(page.getByRole('main')).toBeVisible();
+  await openSample(page);
   const built = (await page.screenshot()).toString('base64');
 
   const different = await page.evaluate(
@@ -81,10 +82,11 @@ test('each part looks in each state as frame 16 draws it, to the pixel', async (
   expect(different).toEqual([]);
 });
 
-/** The first control in each column of each row, by the row's name. */
+/** The sample page. Gives the first control in each column of each row, by the row's name. */
 async function openSample(page: Page) {
   await page.goto('/sample');
   await expect(page.getByRole('main')).toBeVisible();
+  await useTestFonts(page);
   return (name: string, state: string) =>
     page
       .getByRole('region', { name, exact: true })
