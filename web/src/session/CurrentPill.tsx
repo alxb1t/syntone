@@ -13,9 +13,12 @@ export function CurrentPill() {
     const detail = lost ? 'Syntone does not answer' : 'no answer yet';
     return <SessionPill state="unknown" detail={detail} practice={practice} />;
   }
-  // When none was rented, there is none to have been released.
-  if (!session || (session.state === 'released' && !session.maybe_rented)) {
+  // When none was rented, there is none to be released.
+  if (!session || (session.ending && !session.maybe_rented)) {
     return <SessionPill state="idle" practice={practice} />;
+  }
+  if (session.state === 'waiting' && session.ending) {
+    return <SessionPill state="unknown" detail="asking the provider" practice={practice} />;
   }
   switch (session.state) {
     case 'running': {

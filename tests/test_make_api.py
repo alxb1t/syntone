@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from clocks import JumpingClock
 from session_scenarios import until
 from syntone import runner as runner_module
-from syntone.gpu import Gpu, NotRented, Rental, Step
+from syntone.gpu import CannotRent, Gpu, NoStock, NotRented, Rental, Step
 from syntone.gpu.nothing import NoGpu
 from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
 from syntone.library import open_library
@@ -295,6 +295,36 @@ def test_once_waiting_was_given_up_there_is_nothing_to_sum_up(
     gpu.play(SCENARIOS[0])
     assert client.post("/api/session", json=BATCH).status_code == 201
     assert runner.wait(60)
+
+
+def test_why_the_last_try_failed_is_told_when_it_was_not_for_lack_of_stock(
+    client: TestClient,
+    gpu: Gpu,
+    clock: JumpingClock,
+    runner: Runner,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    none, refused = NoStock("None is free."), CannotRent("The provider refuses the key.")
+    full = sqlite3.OperationalError("database or disk is full")
+    answers, really = [none, refused, refused, full, none], gpu.rent
+    told: list[str | None] = []
+
+    def rent(*asked: Any) -> Rental:
+        if answers:
+            raise answers.pop(0)
+        return really(*asked)
+
+    monkeypatch.setattr(gpu, "rent", rent)
+    clock.at_wait = lambda: told.append(get(client, "/api/session")["session"]["why_none"])
+    client.post("/api/session", json=BATCH)
+    assert runner.wait(60)
+
+    fault = "Something went wrong in Syntone: database or disk is full."
+    assert told[:5] == [None, str(refused), str(refused), fault, None]
+    assert set(told[5:]) == {None}
+    said = [record.getMessage() for record in caplog.records if record.name == "syntone.runner"]
+    assert said == [f"no GPU could be rented: {why}" for why in (refused, fault)]  # each once
 
 
 class TestWithAGpuThatIsBeingRented:

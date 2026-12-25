@@ -155,6 +155,14 @@ class Runner:
             return run.known(session)
         return session
 
+    def why_none(self, session: Session) -> str | None:
+        """While it tries to rent a GPU: why the last try failed, when it was not for lack of
+        stock."""
+        run = self._run
+        if run and run.session and run.session.id == session.id:
+            return run.why_none
+        return None
+
     def wait(self, seconds: float | None = None) -> bool:
         """Block until no session runs, at most so many real seconds. Says whether none does."""
         if not self._run:
@@ -182,6 +190,7 @@ class _Run:
         self.releasing = began is None
         # When the last release was confirmed: on the clock of the runner, and which time of day.
         self.released: tuple[float, datetime] | None = None
+        self.why_none: str | None = None  # see the one of `Runner`
         self.given_back = Event()
         self.keeper = Thread(target=self._keep, name="keeper", daemon=True)
         self._folder = folder
@@ -291,6 +300,7 @@ class _Run:
         while True:
             # A release that came just before the maker called `rent` has released nothing.
             making, quitting = self._maker.is_alive(), self._quitting.is_set()
+            rented = self._rental is not None
             if self._release():
                 released = self._clock.now(), datetime.now(UTC)
                 if not making:
@@ -298,7 +308,7 @@ class _Run:
                     if self.session:
                         self._until_done(partial(self._write_released, released))
                     return
-                if self.session:
+                if rented:  # else a GPU may still be asked for, and `released` is not taken back
                     self._try_to(partial(self._write_released, released))
                 self._maker.join(1)
             elif quitting:
@@ -386,7 +396,8 @@ class _Run:
         """Try until there is a GPU. Says whether there is one, or the session has ended first.
 
         What goes wrong at the first try ends the session, so that the operator sees it at once.
-        Later that is one more try in vain: they go on for hours, and the network may be away."""
+        Later that is one more try in vain: they go on for hours, and the network may be away. What
+        it was is told, as it may also be there to stay."""
         assert self.session
         id, waited = self.session.id, False
         while not self._ended.is_set():
@@ -394,9 +405,14 @@ class _Run:
                 if self._try_to_rent(sessions):
                     return True
                 sessions.add_try(id)
-            except (CannotRent, sqlite3.OperationalError):
+                self.why_none = None
+            except (CannotRent, sqlite3.OperationalError) as wrong:
                 if not waited:
                     raise
+                why = str(wrong) if isinstance(wrong, CannotRent) else _sentence(wrong)
+                if why != self.why_none:  # not every 30 seconds
+                    log.warning("no GPU could be rented: %s", why)
+                self.why_none = why
                 self._try_to(lambda sessions: sessions.add_try(id))
             waited = True
             self._clock.wait(NEXT_TRY, until=self._ended)
@@ -424,6 +440,7 @@ class _Run:
         at = self.now()
         if step == Step.STARTING:
             self._rental = rental, at
+            self.why_none = None
             if not self._ended.is_set():
                 self._no_alarm = self._clock.at(
                     self._clock.now() + rental.lasts - RELEASE_TAKES,

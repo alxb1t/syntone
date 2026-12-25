@@ -341,6 +341,21 @@ test('presets that could not be read are read again', async () => {
 
 const WAIT = { timeout: 4000 };
 
+test('a provider that was not reached is asked again soon', async () => {
+  quickTime();
+  const { said } = fakeServer();
+  await open();
+  await tick('Glass grid');
+
+  said.why_none = 'The provider was not reached.';
+  await later(61);
+  expect(review().disabled).toBe(true);
+
+  said.why_none = null;
+  await later(6);
+  expect(review().disabled).toBe(false);
+});
+
 /** The confirmation for one track of Glass grid. */
 async function confirm() {
   HTMLDialogElement.prototype.showModal = function () {
@@ -352,6 +367,40 @@ async function confirm() {
   return screen.getByRole('dialog', { name: 'Rent a GPU and make 1 track' });
 }
 const rent = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Rent now/ });
+
+test('a highest price that lets in a GPU too dear for the limit is lowered again where it is', async () => {
+  fakeServer({
+    offers: [
+      { gpu: 'Usual GPU', price: 0.25, in_stock: true },
+      { gpu: 'Dear GPU', price: 0.89, in_stock: true },
+    ],
+  });
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false; // jsdom has none
+  };
+  await confirm();
+  await press('Back');
+  await more('Glass grid', 4);
+  await tick('Lantern hours');
+  await more('Lantern hours', 4);
+  await press('Review and rent');
+  expect(rent().disabled).toBe(false);
+
+  const highest = () => screen.getByLabelText('Highest price');
+  await fill(highest(), '1');
+  expect(screen.getByRole('dialog').textContent).toContain(
+    'The highest price also lets in a GPU at $0.89 an hour. ' +
+      'With the copying and the release, this batch needs a limit of $0.27 there.',
+  );
+  expect(rent().disabled).toBe(true);
+
+  await press('Back');
+  expect(summary().textContent).toContain('Nothing is rented yet.');
+  expect(review().disabled).toBe(false);
+  await press('Review and rent');
+  await fill(highest(), '0.5');
+  expect(rent().disabled).toBe(false);
+});
 
 test('a price that changes while the confirmation is open is told there', async () => {
   quickTime();

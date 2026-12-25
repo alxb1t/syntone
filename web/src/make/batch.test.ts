@@ -88,26 +88,25 @@ const offer = (price: number, in_stock = true) => ({ gpu: String(price), price, 
 
 test('a batch fits its limit when it is copied and the GPU released by then', () => {
   const batch = [{ length: 300, count: 6 }];
-  const offers = [offer(0.19), offer(0.9)];
 
-  expect(overLimit(batch, 0.05, offers, 0.3)).toBeNull();
-  expect(overLimit(batch, 0.04, offers, 0.3)).toBe(
+  expect(overLimit(batch, 0.05, offer(0.19))).toBeNull();
+  expect(overLimit(batch, 0.04, offer(0.19))).toBe(
     'With the copying and the release, at $0.19 an hour, this batch needs a limit of $0.05.',
   );
-  expect(overLimit(batch, 0.03, offers, 0.3)).toBe(
+  expect(overLimit(batch, 0.03, offer(0.19))).toBe(
     'The estimate, $0.04, is over the limit of $0.03.',
   );
+  expect(overLimit(batch, 0.03, undefined)).toBeNull();
 });
 
 test('a batch fits its limit also on the dearest GPU that may be taken', () => {
   const batch = [{ length: 300, count: 6 }];
-  const offers = [offer(0.19), offer(0.28, false), offer(0.9)];
+  const others = [offer(0.19), offer(0.28, false)];
 
-  expect(overLimit(batch, 0.07, offers, 0.3)).toBeNull();
-  expect(overLimit(batch, 0.05, offers, 0.3)).toBe(
-    'With the copying and the release, at $0.28 an hour, this batch needs a limit of $0.07.',
+  expect(overLimit(batch, 0.07, offer(0.19), others)).toBeNull();
+  expect(overLimit(batch, 0.05, offer(0.19), others)).toBe(
+    'The highest price also lets in a GPU at $0.28 an hour. ' +
+      'With the copying and the release, this batch needs a limit of $0.07 there.',
   );
-  expect(overLimit(batch, 0.05, offers, 0.2)).toBeNull();
-  // With none up to the highest price it is the cheapest: that is the one of the estimate.
-  expect(overLimit(batch, 0.05, offers, 0.1)).toBeNull();
+  expect(overLimit(batch, 0.05, offer(0.19))).toBeNull();
 });

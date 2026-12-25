@@ -31,6 +31,7 @@ export const session = (changes: Partial<Session> = {}): Session => ({
   started_at: '2026-12-25T14:02:00Z',
   state: 'waiting',
   tries: 0,
+  why_none: null,
   maybe_rented: false,
   gpu: null,
   price: null,

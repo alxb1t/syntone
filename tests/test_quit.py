@@ -249,3 +249,22 @@ def test_a_second_ctrl_c_does_not_wait_for_the_release(start: Start, folder: Pat
     assert "It may still cost money." in said
     assert "Traceback" not in said
     assert stored(folder).ended_at is None
+
+
+def test_a_folder_that_cannot_be_locked_is_named_and_nothing_is_started(
+    start: Start, folder: Path
+) -> None:
+    """Some network shares have no locks."""
+    no_locks = """
+import errno, fcntl
+def flock(*_):
+    raise OSError(errno.ENOTSUP, "Operation not supported")
+fcntl.flock = flock
+"""
+    with pytest.raises(pytest.fail.Exception) as ended:
+        start(no_locks)
+
+    said = str(ended.value)
+    assert f"syntone: the music folder {folder} cannot be locked" in said
+    assert "Operation not supported" in said
+    assert "Traceback" not in said

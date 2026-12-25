@@ -27,6 +27,12 @@ test('only what was not made is chosen, each preset with its count', () => {
   ]);
 });
 
+test('the limit and the highest price are those that were confirmed', () => {
+  const ended = session({ limit: 0.4, highest_price: 1 });
+
+  expect(missingFrom(ended, PRESETS)).toMatchObject({ limit: '0.40', highestPrice: '1.00' });
+});
+
 test('an edit for the run and prompts of their own are there again', () => {
   const ended = session({
     tracks: [

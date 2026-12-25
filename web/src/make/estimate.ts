@@ -46,9 +46,13 @@ export function limitMinutes(limit: number, price: number): number {
 
 /** The GPU that will most likely be rented; `offers` are in the order in which they are tried. */
 export function offerFor(offers: Offer[], highestPrice: number): Offer | undefined {
-  const fitting = offers.filter(({ price }) => price <= highestPrice);
+  const fitting = upTo(offers, highestPrice);
   return fitting.find((offer) => offer.in_stock) ?? fitting[0];
 }
+
+/** Those of which any may be rented. */
+export const upTo = (offers: Offer[], highestPrice: number) =>
+  offers.filter(({ price }) => price <= highestPrice);
 
 export function cheapest(offers: Offer[]): Offer | undefined {
   return offers.toSorted((one, other) => one.price - other.price)[0];

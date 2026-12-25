@@ -57,6 +57,8 @@ export interface Session {
   state: 'waiting' | 'running' | 'unconfirmed' | 'released';
   /** In vain: no GPU was free, as a rule. */
   tries: number;
+  /** While it waits: why the last try failed, when it was not for lack of stock. */
+  why_none: string | null;
   /** One was asked for, and it was not said that none was rented. With no `gpu` it is not known whether one was. */
   maybe_rented: boolean;
   gpu: string | null;

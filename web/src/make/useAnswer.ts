@@ -7,11 +7,11 @@ interface Answer<T> {
   failed: boolean;
 }
 
-const SOON = 5; // seconds
+export const SOON = 5; // seconds
 
-/** What the server answers, once it has, and asked again so many seconds later, if that is said. `tell` takes over what
- * it said since. */
-export function useAnswer<T>(ask: () => Promise<T>, every?: number) {
+/** What the server answers, once it has. It is asked again so many seconds later as `next` says to that answer, if at
+ * all. `tell` takes over what it said since. */
+export function useAnswer<T>(ask: () => Promise<T>, next?: (answer: T) => number) {
   const [got, setGot] = useState<Answer<T>>({ failed: false });
   useEffect(() => {
     let there = true;
@@ -24,7 +24,7 @@ export function useAnswer<T>(ask: () => Promise<T>, every?: number) {
         (answer) => {
           if (!there) return;
           setGot({ answer, failed: false });
-          if (every) again(every);
+          if (next) again(next(answer));
         },
         () => {
           if (!there) return;
@@ -38,7 +38,7 @@ export function useAnswer<T>(ask: () => Promise<T>, every?: number) {
       there = false;
       clearTimeout(timer);
     };
-  }, [ask, every]);
+  }, [ask, next]);
   const tell = (answer: T) => {
     setGot({ answer, failed: false });
   };

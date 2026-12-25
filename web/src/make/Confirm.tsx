@@ -8,7 +8,7 @@ import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
 import { overLimit } from './batch';
 import { useChoice } from './choice';
-import { cheapest, estimate, offerFor } from './estimate';
+import { cheapest, estimate, offerFor, upTo } from './estimate';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
 import { amount, LEAST_AMOUNT } from './numbers';
@@ -48,7 +48,9 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
   const offer = highestPrice === null ? undefined : offerFor(offers, highestPrice);
   const about = estimate(batch, offer?.price ?? 0);
   const wrong =
-    noGpu ?? wrongPrice(highestPrice, offers) ?? overLimit(batch, limit, offers, highestPrice ?? 0);
+    noGpu ??
+    wrongPrice(highestPrice, offers) ??
+    overLimit(batch, limit, offer, upTo(offers, highestPrice ?? 0));
   const [opened] = useState(offers);
   const before = highestPrice === null ? undefined : offerFor(opened, highestPrice);
 

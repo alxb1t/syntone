@@ -24,7 +24,8 @@ def whole_file(to: Path) -> Generator[Path]:
 
 def hold(folder: Path) -> bool:
     """Hold the folder until this process ends, however it does. Says whether that is so: not while
-    another process holds it. It adds no file, and keeps nobody from using what is inside."""
+    another process holds it. It adds no file, and keeps nobody from using what is inside. Raises
+    OSError where a folder cannot be locked, as on some network shares."""
     lock = os.open(folder, os.O_RDONLY)  # the system drops it with the process, so it stays open
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

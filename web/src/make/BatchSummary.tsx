@@ -12,15 +12,16 @@ import { cheapest, estimate, limitMinutes, making, offerFor, SETUP_MINUTES } fro
 import { Fact } from './Fact';
 import styles from './Make.module.css';
 import { amount, HIGHEST_PRICE, LEAST_AMOUNT } from './numbers';
-import { useAnswer } from './useAnswer';
+import { SOON, useAnswer } from './useAnswer';
 
-const OFFERS_EVERY = 60; // seconds
+/** After so many seconds price and stock are read again: soon, when the provider did not tell them. */
+const nextOffers = ({ why_none }: Offers) => (why_none === null ? 60 : SOON);
 
 /** What the batch will take and cost, up to which limit, and the way to the confirmation. */
 export function BatchSummary({ parts }: { parts: Part[] }) {
   const { news } = useSession();
   const { choice, change } = useChoice();
-  const asked = useAnswer(getOffers, OFFERS_EVERY);
+  const asked = useAnswer(getOffers, nextOffers);
   const [reviewing, setReviewing] = useState(false);
 
   const batch = parts.map((part) => part.asked);
@@ -32,13 +33,14 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
   const about = estimate(batch, offer?.price ?? 0);
   const limit = amount(choice.limit);
 
+  // Only for what can be changed here: the confirmation, where the highest price is, looks at the dearer GPUs.
   const noGpu = whyNotNow(news) ?? whyNoGpu(asked);
   const whyNot =
     noGpu ??
     wrongIn(parts) ??
     (limit === null
       ? `The spend limit is at least ${dollars(LEAST_AMOUNT)}.`
-      : overLimit(batch, limit, offers, highestPrice));
+      : overLimit(batch, limit, offer));
   const note = fitting
     ? 'Nothing is rented yet.'
     : `No GPU costs ${dollars(highestPrice)} an hour or less. ` +

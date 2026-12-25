@@ -44,7 +44,14 @@ def start(settings: Settings, _: argparse.Namespace) -> None:
     if not (BUILT / "index.html").is_file():
         sys.exit("syntone: the web app is not built. `make start` builds it and starts the app.")
     settings.folder.mkdir(parents=True, exist_ok=True)
-    if not hold(settings.folder):  # it may have a GPU, which this one would release
+    try:
+        held = hold(settings.folder)
+    except OSError as wrong:
+        sys.exit(
+            f"syntone: the music folder {settings.folder} cannot be locked, which keeps a second "
+            f"Syntone out: {wrong.strerror}. SYNTONE_FOLDER can be one on a disk of this computer."
+        )
+    if not held:  # the other one may have a GPU, which this one would release
         sys.exit(
             f"syntone: another Syntone runs with the music folder {settings.folder}. Quit it first."
         )

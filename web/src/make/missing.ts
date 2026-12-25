@@ -2,8 +2,9 @@ import type { Preset, Session, SessionTrack } from '../session/api';
 import type { Choice } from './choice';
 import { MOST_TRACKS } from './numbers';
 
-/** What a session did not make, chosen as it was asked for. The server knows it, also after it was started again. */
-export function missingFrom({ tracks }: Session, presets: Preset[]) {
+/** What a session did not make, chosen as it was asked for, with the amounts that were confirmed for it. The server knows
+ * it, also after it was started again. */
+export function missingFrom({ tracks, limit, highest_price }: Session, presets: Preset[]) {
   const groups = new Map<string, { asked: Omit<Preset, 'name'>; preset?: Preset; count: number }>();
   for (const track of tracks) {
     if (track.state === 'made') continue;
@@ -31,7 +32,7 @@ export function missingFrom({ tracks }: Session, presets: Preset[]) {
       own.push({ id: own.length + 1, count: Math.min(left, MOST_TRACKS), ...asked });
     }
   }
-  return { counts, edits, own };
+  return { counts, edits, own, limit: limit.toFixed(2), highestPrice: highest_price.toFixed(2) };
 }
 
 /** Whether ticking this preset asks for such a track, with its prompt edited at most. */

@@ -1,7 +1,7 @@
 import type { Batch, Offer, Preset } from '../session/api';
 import { dollars } from '../session/words';
 import type { Choice, OwnPrompt } from './choice';
-import { cheapest, estimate, needed, offerFor } from './estimate';
+import { estimate, needed } from './estimate';
 
 /** The tracks of one preset, or of one own prompt. */
 export interface Part {
@@ -39,25 +39,31 @@ export function wrongIn(parts: Part[]): string | null {
   return empty ? `The prompt of ${empty.name} is empty.` : null;
 }
 
-/** That the session would not come to its end within the limit, on whichever GPU up to the highest price. */
+/** That the session would not come to its end within the limit on the GPU of the estimate, or on another one that may be
+ * taken. */
 export function overLimit(
   batch: { length: number; count: number }[],
   limit: number,
-  offers: Offer[],
-  highestPrice: number,
+  offer: Offer | undefined,
+  others: Offer[] = [],
 ): string | null {
-  const offer = offerFor(offers, highestPrice) ?? cheapest(offers);
   if (!offer) return null;
   const { cost } = estimate(batch, offer.price);
   if (cost > limit) {
     return `The estimate, ${dollars(cost)}, is over the limit of ${dollars(limit)}.`;
   }
-  const fitting = offers.map(({ price }) => price).filter((price) => price <= highestPrice);
-  const dearest = Math.max(offer.price, ...fitting);
-  const least = needed(batch, dearest);
-  if (least <= limit) return null;
+  const least = needed(batch, offer.price);
+  if (least > limit) {
+    return (
+      `With the copying and the release, at ${dollars(offer.price)} an hour, ` +
+      `this batch needs a limit of ${dollars(least)}.`
+    );
+  }
+  const dearest = Math.max(offer.price, ...others.map(({ price }) => price));
+  const most = needed(batch, dearest);
+  if (most <= limit) return null;
   return (
-    `With the copying and the release, at ${dollars(dearest)} an hour, ` +
-    `this batch needs a limit of ${dollars(least)}.`
+    `The highest price also lets in a GPU at ${dollars(dearest)} an hour. ` +
+    `With the copying and the release, this batch needs a limit of ${dollars(most)} there.`
   );
 }

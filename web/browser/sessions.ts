@@ -32,6 +32,7 @@ const news = (session: Partial<Session>): News => ({
     started_at: today(14, 2),
     state: 'waiting',
     tries: 0,
+    why_none: null,
     maybe_rented: false,
     gpu: null,
     price: null,

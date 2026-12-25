@@ -14,7 +14,7 @@ from batches import BATCH
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, states, stored, until
 from syntone import runner as runner_module
-from syntone.gpu import CannotRent, GpuFailed, NoStock, Order, Rental, Step
+from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, Order, Rental, Step
 from syntone.gpu.pretend import PRACTICE, PretendGpu
 from syntone.library import Library, NewTrack, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
@@ -73,6 +73,42 @@ def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None
     assert (session.state, session.gpu) == ("released", "Pretend GPU")
     assert session.ending == ("given up" if press == "stop" else "quit")
     assert (states(session), bool(session.ended_at)) == (["not made"] * 3, True)
+
+
+def test_a_release_before_the_gpu_is_asked_for_does_not_hide_a_later_one_that_failed(
+    folder: Path,
+) -> None:
+    """The first one had nothing to release. Then a GPU is asked for, and the answer is lost."""
+    released = Event()
+
+    class Lost(PretendGpu):
+        asked = False
+        fails = True
+
+        def rent(
+            self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+        ) -> Rental:
+            runner.stop(1)
+            assert released.wait(20)
+            self.asked = True
+            raise GpuFailed("The provider's answer was lost.")
+
+        def release(self) -> None:
+            if self.asked and self.fails:
+                raise NotReleased("The provider was not reached.")
+            released.set()
+
+    gpu = Lost()
+    runner = Runner(folder, gpu, JumpingClock())
+    runner.start(BATCH)
+    until(lambda: runner.unconfirmed and not runner.releasing)
+
+    session = stored(folder)
+    assert (session.state, session.released_at) == ("unconfirmed", None)
+    gpu.fails = False
+    runner.release_again()
+    assert runner.wait(60)
+    assert stored(folder).state == "released"
 
 
 @pytest.mark.parametrize("step", [StepName.STARTING, StepName.LOADING])

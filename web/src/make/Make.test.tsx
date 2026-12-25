@@ -154,6 +154,23 @@ test('while there is no stock it says since when it tries, and can be given up',
   expect(asked).toEqual(['POST /api/session/1/stop']);
 });
 
+test('when it is not for lack of stock, it says why the last try failed', async () => {
+  const waits = session({ tries: 7, why_none: 'The provider refuses the key.' });
+  const { said } = fakeServer({ session: waits });
+  open();
+
+  const notice = await screen.findByRole('region', { name: 'The last try failed' });
+  expect(within(notice).getByRole('status').textContent).toContain('The provider refuses the key.');
+  expect(notice.textContent).toContain('Trying again every 30 seconds');
+  expect(within(notice).getByRole('button', { name: 'Give up' })).toBeDefined();
+  expect(screen.queryByText('No GPU in stock')).toBeNull();
+
+  said.session = { ...waits, why_none: null };
+  expect(
+    await screen.findByRole('region', { name: 'No GPU in stock' }, { timeout: 4000 }),
+  ).toBeDefined();
+});
+
 /** Ticks Glass grid and rents for it: this is the session then. */
 async function rent(session: Session) {
   HTMLDialogElement.prototype.showModal = function () {
@@ -184,6 +201,8 @@ test('given up after a reload, the batch is chosen as it was asked for', async (
   const { said, asked } = fakeServer({
     session: session({
       tries: 1,
+      limit: 0.1,
+      highest_price: 0.26,
       tracks: [
         track(1, { prompt: 'brighter' }),
         track(2, { prompt: 'brighter' }),
@@ -201,6 +220,12 @@ test('given up after a reload, the batch is chosen as it was asked for', async (
   expect(await glassCount()).toBe('2');
   expect(screen.getByDisplayValue('brighter')).toBeDefined();
   expect(screen.getByRole('article', { name: 'New prompt 1' }).textContent).toContain('rain on a');
+  expect(screen.getByLabelText<HTMLInputElement>('Spend limit').value).toBe('0.10');
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true; // jsdom has none
+  };
+  await userEvent.click(review());
+  expect(screen.getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.26');
 });
 
 test('it is given up also when the presets cannot be read', async () => {
@@ -369,6 +394,25 @@ test('a cost that is not known is nowhere said to be none', async () => {
 
   said.session = session({ maybe_rented: true, tries: 2 }); // it is being asked for one
   expect(await screen.findByText('nothing charged', {}, { timeout: 4000 })).toBeDefined();
+});
+
+test('while a GPU that may have been rented is released, nothing says that there is none', async () => {
+  fakeServer({ session: session({ tries: 2, ending: 'quit', maybe_rented: true }) });
+  open();
+
+  expect(await stateOf('GPU unknown asking the provider')).toBeDefined();
+  expect(screen.getByText('cost not known')).toBeDefined();
+  expect(screen.getByText('Ending the session.')).toBeDefined();
+  expect(screen.queryByText(/nothing|Nothing|Trying|stock/)).toBeNull();
+});
+
+test('once it is given up it does not wait any more, and nothing was rented', async () => {
+  fakeServer({ session: session({ tries: 2, ending: 'given up' }) });
+  open();
+
+  expect(await stateOf('GPU idle nothing rented')).toBeDefined();
+  expect(screen.getByText('nothing charged')).toBeDefined();
+  expect(screen.queryByText(/Trying|stock/)).toBeNull();
 });
 
 test('Open Listen leaves the summary: the pill is idle, and the focus on the place', async () => {

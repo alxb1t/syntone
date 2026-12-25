@@ -205,6 +205,7 @@ def _shown(session: Session, runner: Runner) -> dict[str, Any]:
         "started_at": session.started_at,
         "state": session.state,
         "tries": session.tries,
+        "why_none": runner.why_none(session),
         "maybe_rented": session.maybe_rented,
         "gpu": session.gpu,
         "price": session.price,

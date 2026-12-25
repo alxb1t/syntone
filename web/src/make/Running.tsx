@@ -21,7 +21,7 @@ interface RunningProps {
 
 /** The session as the server last told it: its steps, its clock and cost, and its tracks. */
 export function Running({ session, children }: RunningProps) {
-  const noStock = session.state === 'waiting' && session.tries > 0;
+  const noStock = session.state === 'waiting' && session.tries > 0 && !session.ending;
   return (
     <>
       <Steps session={session} />
@@ -89,11 +89,11 @@ function Figures({ session }: { session: Session }) {
   );
 }
 
-/** What the cost is. While a GPU is waited for, each try is an open question for a moment. */
-function charged({ state, price, maybe_rented }: Session): string {
+/** What the cost is. While it tries to rent a GPU, each try is an open question for a moment. */
+function charged({ state, ending, price, maybe_rented }: Session): string {
   if (price !== null)
     return state === 'released' ? 'final' : `so far, at ${dollars(price)} an hour`;
-  return maybe_rented && state !== 'waiting' ? COST_NOT_KNOWN : 'nothing charged';
+  return maybe_rented && (state !== 'waiting' || ending) ? COST_NOT_KNOWN : 'nothing charged';
 }
 
 /** At the right of the figures: the way to stop it, and then what it still does. */
@@ -123,7 +123,7 @@ function stillDoes({ state, ending, gpu }: Session): string | null {
 }
 
 function NoStock({ session }: { session: Session }) {
-  const { started_at, tries, ending } = session;
+  const { started_at, tries, why_none } = session;
   const { change } = useChoice();
   const { state, press } = usePress(async () => {
     // Its batch is chosen again, of which the page knows nothing after a reload. The stop is asked for at once.
@@ -133,12 +133,13 @@ function NoStock({ session }: { session: Session }) {
     if (known) change(() => missingFrom(session, known));
     return news;
   });
-  const waits = state === 'asking' || state === 'asked' || ending !== null;
+  const waits = state === 'asking' || state === 'asked';
   const count = `${String(tries)} ${tries === 1 ? 'try' : 'tries'}`;
   return (
     <section aria-labelledby="no-stock" className={styles.notice} data-kind="accent">
       <div role="status" className={styles.said}>
-        <h2 id="no-stock">No GPU in stock</h2>
+        <h2 id="no-stock">{why_none === null ? 'No GPU in stock' : 'The last try failed'}</h2>
+        {why_none !== null && <p>{why_none}</p>}
         {/* It counts the tries, which would be read out every half minute. */}
         <p aria-live="off">
           {`Trying again every 30 seconds since ${timeOfDay(started_at)}. ${count} so far. ` +
