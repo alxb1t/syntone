@@ -1,3 +1,4 @@
+import type { Turn } from './order';
 import modulatorUrl from './modulator.ts?worker&url';
 import type { ModulatorOptions, ToModulator } from './modulator';
 
@@ -6,18 +7,59 @@ export function addModulator(context: BaseAudioContext): Promise<void> {
   return context.audioWorklet.addModule(modulatorUrl);
 }
 
-/** One track that sounds, once, with its own pulse: the audio ─▶ its modulator ─▶ the output. */
+/** What it takes to play a track, in memory. */
+export interface Loaded {
+  audio: AudioBuffer;
+  beats: readonly number[];
+}
+
+export interface VoiceOptions {
+  /** What brings the track to the loudness all have. */
+  gain: number;
+  depth: number;
+  /** The time of the audio context at which the track starts. It has to be still to come. */
+  at: number;
+  /** In seconds. */
+  fadeIn: number;
+}
+
+const FADE = 4; // seconds, at the end of a track
+
+/** Two of them, one up and one down, are as loud together as each alone: their powers add up to 1. */
+const UP = Float32Array.from({ length: 257 }, (_, i) => Math.sin((Math.PI / 2) * (i / 256)));
+const DOWN = UP.toReversed();
+
+/**
+ * One turn of a track that sounds, with its own pulse and its own fades: the audio ─▶ its modulator ─▶ its loudness
+ * ─▶ the fade in ─▶ the fade at its end ─▶ the fade when it has to leave ─▶ the output. Each fade has a gain of its
+ * own, so one that comes during another starts from the level that is there, and nothing jumps.
+ */
 export class Voice {
+  /** The fade at its end: from when, and how long, both in seconds. The next track starts there. */
+  readonly endsFrom: number;
+  readonly fadeOut: number;
+  private readonly context: BaseAudioContext;
+  private readonly at: number;
   private readonly source: AudioBufferSourceNode;
   private readonly modulator: AudioWorkletNode;
+  private readonly leaving: GainNode;
+  private left = false;
 
-  /** `at` is the time of the audio context at which the track starts. It has to be still to come. */
   constructor(
-    context: BaseAudioContext,
-    audio: AudioBuffer,
-    { beats, depth, at }: { beats: readonly number[]; depth: number; at: number },
-    onEnded: () => void,
+    readonly turn: Turn,
+    { audio, beats }: Loaded,
+    { gain, depth, at, fadeIn }: VoiceOptions,
+    output: AudioNode,
+    private readonly onEnded: (voice: Voice) => void,
   ) {
+    const { context } = output;
+    this.context = context;
+    this.at = at;
+    // A short track has less than that: one fade has to be over before the other starts.
+    const half = audio.duration / 2;
+    this.fadeOut = Math.min(FADE, half);
+    this.endsFrom = at + audio.duration - this.fadeOut;
+
     this.source = new AudioBufferSourceNode(context, { buffer: audio });
     this.modulator = new AudioWorkletNode(context, 'modulator', {
       channelCount: 2,
@@ -25,17 +67,52 @@ export class Voice {
       outputChannelCount: [2],
       processorOptions: { beats, start: at, depth } satisfies ModulatorOptions,
     });
-    this.source.connect(this.modulator).connect(context.destination);
+    // At 0 already before: the first sample may come just ahead of the fade, and would click.
+    const starting = new GainNode(context, { gain: 0 });
+    starting.gain.setValueCurveAtTime(UP, at, Math.min(fadeIn, half));
+    const ending = new GainNode(context);
+    ending.gain.setValueCurveAtTime(DOWN, this.endsFrom, this.fadeOut);
+    this.leaving = new GainNode(context);
+    this.source
+      .connect(this.modulator)
+      .connect(new GainNode(context, { gain }))
+      .connect(starting)
+      .connect(ending)
+      .connect(this.leaving)
+      .connect(output);
     this.source.onended = () => {
-      this.tell('over');
-      this.modulator.disconnect();
-      onEnded();
+      this.drop();
     };
     this.source.start(at);
   }
 
+  startsBy(time: number): boolean {
+    return this.at <= time;
+  }
+
   setDepth(depth: number) {
     this.tell({ depth });
+  }
+
+  /** Fades out in this many seconds, from `at` on. One that has not started yet never does. */
+  leave(at: number, seconds: number) {
+    if (this.left) return;
+    this.left = true;
+    if (!this.startsBy(this.context.currentTime)) {
+      this.drop();
+    } else {
+      this.leaving.gain.setValueCurveAtTime(DOWN, at, seconds);
+      this.source.stop(at + seconds);
+    }
+  }
+
+  /** Ends at once. That is a click, unless nothing is heard. */
+  drop() {
+    this.source.onended = null;
+    this.source.stop();
+    this.tell('over');
+    this.leaving.disconnect();
+    this.onEnded(this);
   }
 
   private tell(message: ToModulator) {

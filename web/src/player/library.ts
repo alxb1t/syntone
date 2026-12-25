@@ -32,13 +32,13 @@ export async function fetchLibrary(): Promise<Library> {
 }
 
 /** The file of a track, not decoded yet. */
-export async function fetchAudio(id: string): Promise<ArrayBuffer> {
-  return (await ask(`tracks/${id}/audio`)).arrayBuffer();
+export async function fetchAudio(id: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  return (await ask(`tracks/${id}/audio`, { signal })).arrayBuffer();
 }
 
 /** Every beat of a track, in seconds from its start. */
-export async function fetchBeats(id: string): Promise<number[]> {
-  return (await (await ask(`tracks/${id}/beats`)).json()) as number[];
+export async function fetchBeats(id: string, signal: AbortSignal): Promise<number[]> {
+  return (await (await ask(`tracks/${id}/beats`, { signal })).json()) as number[];
 }
 
 export async function savePulse(strength: PulseStrength): Promise<void> {

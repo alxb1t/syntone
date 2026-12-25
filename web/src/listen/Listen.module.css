@@ -26,3 +26,9 @@
 .pulse > :last-child {
   flex: 1;
 }
+
+.transport {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+}

@@ -1,0 +1,238 @@
+import { expect, type Page } from '@playwright/test';
+
+/**
+ * A track made for a test: one steady level on the left and on the right, so that what comes out is the gain, and
+ * says which track it is.
+ */
+export interface Tone {
+  name: string;
+  level: [left: number, right: number];
+  /** In seconds. */
+  length: number;
+  loudness?: number | null;
+}
+
+/** Gives the app these tracks and no others, without a pulse. */
+export async function give(page: Page, tones: Tone[]) {
+  await page.route('/api/player', (route) =>
+    route.fulfill({
+      json: {
+        categories: [{ name: 'Electronic', hue: 200 }],
+        moods: ['Calm'],
+        tracks: tones.map(({ name, length, loudness = null }) => ({
+          id: name,
+          name,
+          category: 'Electronic',
+          mood: 'Calm',
+          length,
+          loudness,
+          liked: false,
+        })),
+        selection: { favourites: false, category: null, mood: null },
+        pulse: 'Off',
+      },
+    }),
+  );
+  await page.route('/api/tracks/*/beats', (route) => route.fulfill({ json: [] }));
+  for (const tone of tones) {
+    await page.route(audioOf(tone), (route) =>
+      route.fulfill({ contentType: 'audio/wav', body: wav(tone) }),
+    );
+  }
+}
+
+export const audioOf = ({ name }: Tone) => `/api/tracks/${name}/audio`;
+
+/** The chance in the page: it always takes the first track of those left, in the order they were given. */
+export async function noChance(page: Page) {
+  await page.addInitScript(() => {
+    Math.random = () => 0;
+  });
+}
+
+function wav({ level, length }: Tone): Buffer {
+  const rate = 8000;
+  const frames = Math.round(length * rate);
+  const file = Buffer.alloc(44 + frames * 4);
+  file.write('RIFF', 0);
+  file.writeUInt32LE(36 + frames * 4, 4);
+  file.write('WAVEfmt ', 8);
+  file.writeUInt32LE(16, 16);
+  file.writeUInt16LE(1, 20); // whole numbers
+  file.writeUInt16LE(2, 22); // channels
+  file.writeUInt32LE(rate, 24);
+  file.writeUInt32LE(rate * 4, 28);
+  file.writeUInt16LE(4, 32);
+  file.writeUInt16LE(16, 34); // bits
+  file.write('data', 36);
+  file.writeUInt32LE(frames * 4, 40);
+  for (let i = 0; i < frames; i++) {
+    file.writeInt16LE(Math.round(level[0] * 32_767), 44 + i * 4);
+    file.writeInt16LE(Math.round(level[1] * 32_767), 46 + i * 4);
+  }
+  return file;
+}
+
+/** 128 samples of what came out: about 3 ms. */
+interface Block {
+  /** Of the audio context, in seconds. */
+  time: number;
+  /** The loudest sample of each channel. */
+  left: number;
+  right: number;
+  /** The softest sample of the left channel. */
+  leftLow: number;
+  /** The largest step from one sample to the next. A click is a large one. */
+  step: number;
+}
+
+/** Keeps a record of all that the app plays from here on, without a hole, however slow the page is. */
+export async function record(page: Page) {
+  await page.addInitScript(() => {
+    const recorder = `registerProcessor('recorder', class extends AudioWorkletProcessor {
+      last = [0, 0];
+      blocks = [];
+      process([input]) {
+        const block = { time: currentTime, left: 0, right: 0, leftLow: Infinity, step: 0 };
+        ['left', 'right'].forEach((side, channel) => {
+          for (const sample of input[channel] ?? input[0] ?? [0]) {
+            block[side] = Math.max(block[side], Math.abs(sample));
+            if (side === 'left') block.leftLow = Math.min(block.leftLow, Math.abs(sample));
+            block.step = Math.max(block.step, Math.abs(sample - this.last[channel]));
+            this.last[channel] = sample;
+          }
+        });
+        this.blocks.push(block);
+        if (this.blocks.length === 8) this.port.postMessage(this.blocks.splice(0));
+        return true;
+      }
+    })`;
+    const blocks: unknown[] = [];
+    class Recorded extends AudioContext {
+      private readonly out: GainNode;
+      constructor(options?: AudioContextOptions) {
+        super(options);
+        this.out = new GainNode(this);
+        this.out.connect(super.destination);
+        Object.assign(window, { recorded: { context: this, blocks } });
+        const module = URL.createObjectURL(new Blob([recorder], { type: 'text/javascript' }));
+        void this.audioWorklet.addModule(module).then(() => {
+          const node = new AudioWorkletNode(this, 'recorder', { numberOfOutputs: 0 });
+          node.port.onmessage = ({ data }) => blocks.push(...(data as unknown[]));
+          this.out.connect(node);
+        });
+      }
+      override get destination(): AudioDestinationNode {
+        return this.out as unknown as AudioDestinationNode;
+      }
+    }
+    Object.assign(window, { AudioContext: Recorded });
+  });
+}
+
+type Recorded = Window & { recorded?: { context: AudioContext; blocks: Block[] } };
+
+/** The whole record so far. */
+export const blocksOf = (page: Page) =>
+  page.evaluate(() => (window as unknown as Recorded).recorded?.blocks ?? []);
+
+/** What comes out now, left and right. */
+export const levelOf = (page: Page) => async () => {
+  const [left = 0, right = 0] = await page.evaluate(() => {
+    const last = (window as unknown as Recorded).recorded?.blocks.at(-1);
+    return last ? [last.left, last.right] : [];
+  });
+  return [Number(left.toFixed(2)), Number(right.toFixed(2))];
+};
+
+/** Waits until this is what comes out. */
+export const hears = (page: Page, ...level: [left: number, right: number]) =>
+  expect.poll(levelOf(page), { intervals: [50] }).toEqual(level);
+
+/** Waits until the sound has come this far, in seconds of the audio context. */
+export const comesTo = (page: Page, time: number) =>
+  expect
+    .poll(async () => (await blocksOf(page)).at(-1)?.time, { timeout: 30_000 })
+    .toBeGreaterThan(time);
+
+/** The lowest and the highest level on the left in the last third of a second: some pulses. */
+export const swingOf = (page: Page) => async () => {
+  const blocks = (await blocksOf(page)).slice(-128);
+  return [
+    Math.min(...blocks.map(({ leftLow }) => leftLow)).toFixed(2),
+    Math.max(...blocks.map(({ left }) => left)).toFixed(2),
+  ];
+};
+
+/** Whether the time of the sound goes on. */
+export const stateOf = (page: Page) => () =>
+  page.evaluate(() => (window as unknown as Recorded).recorded?.context.state);
+
+/** The longest time without a sound between the first and the last one, in seconds. */
+export function longestSilence(blocks: Block[]) {
+  const heard = blocks.filter(({ left, right }) => Math.max(left, right) > 0.01);
+  return Math.max(...heard.map(({ time }, i) => time - (heard[i - 1]?.time ?? time)));
+}
+
+export const largestStep = (blocks: Block[]) => Math.max(...blocks.map(({ step }) => step));
+
+/**
+ * The app has its own chain, but Chrome renders it at once, and not to the sound card. Nothing sounds before
+ * `rendered` asks for it.
+ */
+export async function playOffline(page: Page, length: { sampleRate: number; seconds: number }) {
+  await page.addInitScript(({ sampleRate, seconds }) => {
+    class Rendered extends OfflineAudioContext {
+      constructor() {
+        super({ numberOfChannels: 2, length: seconds * sampleRate, sampleRate });
+      }
+      // The app pauses and goes on with these.
+      override resume = () => Promise.resolve();
+      override suspend = () => Promise.resolve();
+    }
+    const starts: Start[] = [];
+    const start = Reflect.get(AudioBufferSourceNode.prototype, 'start');
+    AudioBufferSourceNode.prototype.start = function (when = 0) {
+      start.call(this, when);
+      starts.push({ when, source: this });
+    };
+    Object.assign(window, { AudioContext: Rendered, starts });
+  }, length);
+}
+
+interface Start {
+  when: number;
+  source: AudioBufferSourceNode;
+}
+
+/** What comes out once so many tracks are set to start, and when they do. `only` leaves out all but one of them. */
+export async function rendered(page: Page, { starts, only }: { starts: number; only?: number }) {
+  type Page = Window & { starts?: Start[] };
+  await page.waitForFunction((n) => ((window as Page).starts?.length ?? 0) >= n, starts);
+  const { whens, channels } = await page.evaluate(async (only) => {
+    const starts = [...((window as Page).starts ?? [])];
+    const [first] = starts;
+    if (!first) throw new Error('nothing starts');
+    starts.forEach(({ source }, i) => {
+      if (only !== undefined && i !== only) source.disconnect();
+    });
+    const audio = await (first.source.context as OfflineAudioContext).startRendering();
+    const base64 = (samples: Float32Array<ArrayBuffer>) =>
+      new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const url = reader.result as string;
+          resolve(url.slice(url.indexOf(',') + 1));
+        };
+        reader.readAsDataURL(new Blob([samples]));
+      });
+    return {
+      whens: starts.map(({ when }) => when),
+      channels: await Promise.all([0, 1].map((i) => base64(audio.getChannelData(i)))),
+    };
+  }, only);
+  const [left, right] = channels.map(
+    (text) => new Float32Array(Uint8Array.from(Buffer.from(text, 'base64')).buffer),
+  ) as [Float32Array, Float32Array];
+  return { starts: whens, left, right };
+}

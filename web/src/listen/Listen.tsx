@@ -1,9 +1,9 @@
-import { Play, PulseControl } from '../parts';
+import { Next, Play, Previous, PulseControl } from '../parts';
 import { usePlayer } from '../player/PlayerProvider';
 import styles from './Listen.module.css';
 
 export function Listen() {
-  const { player, library, track, playing, pulse } = usePlayer();
+  const { player, library, track, hasPrevious, playing, pulse } = usePlayer();
   return (
     <main aria-label="Listen">
       {library && (
@@ -13,11 +13,15 @@ export function Listen() {
             <span>Pulse</span>
             <PulseControl strength={pulse} onChange={player.setPulse} />
           </div>
-          <Play
-            playing={playing}
-            disabled={!track}
-            onClick={playing ? player.pause : player.play}
-          />
+          <div className={styles.transport}>
+            <Previous disabled={!hasPrevious} onClick={player.previous} />
+            <Play
+              playing={playing}
+              disabled={!track}
+              onClick={playing ? player.pause : player.play}
+            />
+            <Next disabled={!track} onClick={player.next} />
+          </div>
         </div>
       )}
     </main>

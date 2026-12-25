@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { playOffline, rendered } from './music';
 
 test.use({ music: 'sample' });
 
@@ -26,54 +27,16 @@ async function openOn(page: Page, { category, mood }: Track, strength: string) {
   await page.getByRole('button', { name: strength }).click();
 }
 
-/**
- * What the app plays from the press of Play to the end of the track, sample by sample. The app has
- * its own chain, but Chrome renders it at once, and not to the sound card.
- */
+/** What the app plays from the start of the track to its end, sample by sample. */
 async function render(page: Page, track: Track, strength: string) {
   const sampleRate = track.sampleRate ?? 48_000;
-  await page.addInitScript(
-    ({ sampleRate, seconds }) => {
-      class Rendered extends OfflineAudioContext {
-        constructor() {
-          super({ numberOfChannels: 2, length: seconds * sampleRate, sampleRate });
-        }
-        // The app pauses and goes on with these. Here nothing plays before the test asks for it.
-        override resume = () => Promise.resolve();
-        override suspend = () => Promise.resolve();
-      }
-      Object.assign(window, { AudioContext: Rendered });
-
-      const start = Reflect.get(AudioBufferSourceNode.prototype, 'start');
-      const started = new Promise((resolve) => {
-        AudioBufferSourceNode.prototype.start = function (when = 0) {
-          start.call(this, when);
-          resolve({ context: this.context, when });
-        };
-      });
-      Object.assign(window, { started });
-    },
-    { sampleRate, seconds: track.length + 1 },
-  );
+  await playOffline(page, { sampleRate, seconds: track.length + 1 });
   await openOn(page, track, strength);
   await page.getByRole('button', { name: 'Play' }).click();
-  const rendered = await page.evaluate(async () => {
-    const { context, when } = await (
-      window as unknown as { started: Promise<{ context: OfflineAudioContext; when: number }> }
-    ).started;
-    const samples = (await context.startRendering()).getChannelData(0);
-    const url = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        resolve(reader.result as string);
-      };
-      reader.readAsDataURL(new Blob([samples]));
-    });
-    return { when, base64: url.slice(url.indexOf(',') + 1) };
-  });
-  const bytes = Uint8Array.from(Buffer.from(rendered.base64, 'base64'));
-  const from = Math.round(rendered.when * sampleRate);
-  return new Float32Array(bytes.buffer).subarray(from, from + track.length * sampleRate);
+  // It is alone, so it comes again over its own end. That one is not wanted here.
+  const { starts, left } = await rendered(page, { starts: 2, only: 0 });
+  const from = Math.round((starts[0] ?? NaN) * sampleRate);
+  return left.subarray(from, from + track.length * sampleRate);
 }
 
 /** The gain at each sample where there is sound to read it from, with the time in the track. */
@@ -81,7 +44,7 @@ function gainOf(pulsed: Float32Array, plain: Float32Array, sampleRate: number) {
   return Array.from(plain, (sample, i) => ({
     time: i / sampleRate,
     gain: (pulsed[i] ?? 0) / sample,
-    heard: Math.abs(sample) > 0.001,
+    heard: Math.abs(sample) > 0.000_01, // the track fades out at its end
   })).filter(({ heard }) => heard);
 }
 
