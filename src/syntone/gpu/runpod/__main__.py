@@ -55,10 +55,11 @@ def main() -> None:
         disk_gb=money.DISK,
         cuda="12.8",  # the one that the image's PyTorch is built for
     )
-    if rental := task["rent"]:
+    if rental := task.get("rent"):
         port = Port(remote=remote.PORT, local=_free_port())
         spec = replace(spec, **rental, ports=(port,))
         _watch(server, state)
+        _give_up(task["answer_by"], provider, state, events)
         _rent(spec, provider, state, events)
     else:
         _remember(state, released=lifecycle.down(spec, provider, state) == 0)
@@ -79,11 +80,17 @@ class _RunPod(runpod.RunPod):
     def __init__(self, key: str, events: _Events) -> None:
         super().__init__({"RUNPOD_API_KEY": key})
         self._events = events
+        self.creating = threading.Lock()  # held while it is decided whether a GPU is asked for
+        self.created = False  # one was asked for, whatever came of it
         self.may_be_rented = False
+        self.too_late = False  # to ask for another, or to say that there is none
         self._stop_at = ""
 
     def create(self, spec: Spec, gpu: str, pubkey: str, ceiling_s: int, *, nonce: str) -> str:
-        self.may_be_rented = True
+        with self.creating:
+            if self.too_late:
+                raise Unplaceable("the time for an answer is over")
+            self.created = self.may_be_rented = True
         self._stop_at = log.utc(money.STARTING + ceiling_s)
         try:
             pod = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
@@ -114,6 +121,9 @@ def _rent(spec: Spec, provider: _RunPod, state: State, events: _Events) -> None:
     except Exception as wrong:  # gpunit refused or lost an answer, or the disk is full
         traceback.print_exception(wrong)
         no_stock = isinstance(wrong, gpunit.Refused) and wrong.code in (NO_CAPACITY, NO_FIT)
+        if no_stock and provider.too_late:
+            events.tell(ended="GpuFailed", why="RunPod was too slow to say that none is free")
+            return
         ended = "GpuFailed" if provider.may_be_rented else "NoStock" if no_stock else "CannotRent"
         events.tell(ended=ended, why=str(wrong))
 
@@ -123,6 +133,25 @@ def _remember(state: State, released: bool) -> None:
     for a pod that is deleted while the list of the others could not be read."""
     if not released and not state.pod.exists():
         state.mark_pending()
+
+
+def _give_up(at: float, provider: _RunPod, state: State, events: _Events) -> None:
+    """At this moment, end when no GPU was asked for yet, however long RunPod or gpunit still take.
+    The clock counts for all processes of the machine."""
+
+    def give_up() -> None:
+        with provider.creating:
+            provider.too_late = True
+            if provider.created:
+                return
+            events.tell(ended="CannotRent", why="RunPod takes too long to answer")
+            if state.began:  # gpunit has marked it a moment ago, but nothing was asked for
+                state.clear_pending()
+            os._exit(0)
+
+    timer = threading.Timer(max(0, at - time.monotonic()), give_up)
+    timer.daemon = True
+    timer.start()
 
 
 def _watch(server: IO[str], state: State) -> None:

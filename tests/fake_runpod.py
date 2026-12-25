@@ -70,7 +70,8 @@ class Faults:
     unconfirmed_releases: int = 0  # so many times deleting a pod fails
     unread_lists: int = 0  # so many times the pods are not listed
     model_breaks: str = ""  # why the model of the next pod does not load
-    slow: float = 0  # seconds from the call that creates a pod to the pod
+    slow: float = 0  # seconds from the call that creates a pod to its answer
+    slow_reads: float = 0  # seconds that every other answer takes
 
 
 class FakeRunPod:
@@ -115,6 +116,8 @@ class FakeRunPod:
     def _answer(self, method: str, url: str, key: str, body: dict[str, Any]) -> Answer:
         if key != KEY:
             return _problem(401, "Unauthorized", "The API key is not valid")
+        if method != "POST":
+            time.sleep(self.faults.slow_reads)
         parts = urlsplit(url)
         match (method, *map(unquote, parts.path.split("/")[2:])):
             case "GET", "catalog", "gpus", name if name in self.cards:
@@ -165,11 +168,11 @@ class FakeRunPod:
             return list(self.pods.values())
 
     def _create(self, asked: dict[str, Any]) -> Answer:
+        self.creating.set()
+        time.sleep(self.faults.slow)
         card = self.cards.get(asked["gpu"]["id"])
         if not card or not card.in_stock or asked["cloud"] != "SECURE":
             return _problem(400, "Bad Request", "There are no instances currently available")
-        self.creating.set()
-        time.sleep(self.faults.slow)
         with self._lock:
             id = f"pod-{len(self.created) + 1}"
             pod = self._boot(id, asked)

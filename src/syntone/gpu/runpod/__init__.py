@@ -41,6 +41,7 @@ RENTING = 15 * 60 - PATIENCE
 MAKING = 10 * 60 - PATIENCE
 COPYING = 5 * 60 - PATIENCE
 RELEASING = 55
+ANSWERING = 28  # after which `rent` does not say any more that nothing was rented
 ASKING = 0.2  # from one question to the next
 
 
@@ -71,7 +72,8 @@ class RunPodGpu:
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
     ) -> Rental:
-        end = time.monotonic() + RENTING
+        started = time.monotonic()
+        end = started + RENTING
         session = _Session()
         with self._lock:
             helping = self._helper and not self._helper.over
@@ -79,7 +81,7 @@ class RunPodGpu:
                 raise NotReleased("The GPU rented before is not confirmed as released.")
             self._session = session
         try:
-            rental = self._start(session, highest_price, limit, end)
+            rental = self._start(session, highest_price, limit, started + ANSWERING, end)
         except (NoStock, CannotRent):
             with self._lock:
                 self._session = None if self._session is session else self._session
@@ -123,14 +125,16 @@ class RunPodGpu:
                 if not may_be_rented(self._folder):
                     return
                 try:
-                    helper = self._helper = self._new_helper(rent=None)
+                    helper = self._helper = self._new_helper({})
                 except OSError as wrong:
                     raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
         helper.let_go()
         if not helper.ended(RELEASING) or may_be_rented(self._folder):
             raise NotReleased("RunPod has not confirmed the release: the GPU may still cost money.")
 
-    def _start(self, session: _Session, highest_price: float, limit: float, end: float) -> Rental:
+    def _start(
+        self, session: _Session, highest_price: float, limit: float, answer_by: float, end: float
+    ) -> Rental:
         """Rent a GPU. Ends with NoStock or CannotRent only when there is none, and no helper."""
         cards = {offer.gpu: offer.price for offer in self.offers() if offer.price <= highest_price}
         no_stock = f"No GPU up to ${highest_price:.2f} an hour is free."
@@ -144,11 +148,12 @@ class RunPodGpu:
             "ceiling_s": lasts,
             "timeout_s": money.WAITING,
         }
+        task = {"rent": rental, "answer_by": answer_by}
         with self._lock:
             if session.released.is_set():
                 raise NotRented("The GPU was released before it was rented.")
             try:
-                helper = session.helper = self._helper = self._new_helper(rent=rental)
+                helper = session.helper = self._helper = self._new_helper(task)
             except OSError as wrong:
                 raise CannotRent(f"The music folder cannot be used: {wrong.strerror}.") from wrong
         try:
@@ -162,9 +167,10 @@ class RunPodGpu:
         session.ends = time.monotonic() + lasts
         return Rental(gpu, cards[gpu], lasts, MODEL)
 
-    def _new_helper(self, rent: dict[str, Any] | None) -> Helper:
-        task = {"key": self._key, "api": self._api, "image": IMAGE, "rent": rent}
-        return Helper(self._folder, task)
+    def _new_helper(self, task: dict[str, Any]) -> Helper:
+        """Without a task it only releases."""
+        known = {"key": self._key, "api": self._api, "image": IMAGE}
+        return Helper(self._folder, known | task)
 
     def _told(self, session: _Session, end: float) -> dict[str, Any]:
         """The next that the helper of this session says, when it is not the end."""

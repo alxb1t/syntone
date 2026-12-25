@@ -1,5 +1,6 @@
 """The real GPU, against a RunPod that is only faked. gpunit between them is the real one."""
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -157,3 +158,35 @@ def test_a_release_is_not_confirmed_until_runpod_has_listed_what_is_rented(
     next_process.release()
     rent(next_process)
     next_process.release()
+
+
+def test_a_runpod_that_answers_slowly_is_not_waited_for(
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runpod.faults.slow_reads = 0.9  # the prices, then one answer after the other to gpunit
+    started = time.monotonic()
+    with monkeypatch.context() as patch:
+        patch.setattr("syntone.gpu.runpod.ANSWERING", 2)
+        with pytest.raises(CannotRent, match="RunPod takes too long to answer"):
+            rent(gpu)
+    assert time.monotonic() < started + 0.9 + 2 + 1  # `rent` here asks for the offers, too
+    assert not runpod.created
+
+    runpod.faults.slow_reads = 0
+    rent(gpu)
+
+
+def test_no_stock_that_is_said_too_late_is_a_failure(
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Within the time it is not known that nothing was rented. No other GPU is asked for then."""
+    monkeypatch.setattr("syntone.gpu.runpod.ANSWERING", 4)
+    runpod.faults.slow = 4
+    for card in runpod.cards.values():
+        card.in_stock = False
+    started = time.monotonic()
+    with pytest.raises(GpuFailed, match="too slow to say"):
+        rent(gpu)
+    assert time.monotonic() < started + 9
+    gpu.release()
+    assert not runpod.created
