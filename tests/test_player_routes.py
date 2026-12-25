@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -135,6 +136,47 @@ def test_a_strength_that_there_is_not_is_refused(
 ) -> None:
     assert client.put("/api/player/pulse", json=strength).status_code == 422
     assert library.player().pulse == Pulse.MEDIUM
+
+
+def test_a_like_is_saved_and_taken_back(client: TestClient, library: Library) -> None:
+    library.add(LANTERN, MEASURED)
+
+    assert client.put(f"/api/tracks/{LANTERN.id}/liked", json=True).status_code == 204
+    assert library.track(LANTERN.id).liked
+    assert library.track(LANTERN.id).heard
+    assert client.get("/api/player").json()["tracks"][0]["liked"] is True
+
+    assert client.put(f"/api/tracks/{LANTERN.id}/liked", json=False).status_code == 204
+    assert not library.track(LANTERN.id).liked
+
+
+def test_a_track_that_is_not_for_me_leaves_the_player_and_its_file_stays(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, MEASURED)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+    before = datetime.now(UTC).replace(microsecond=0)
+
+    assert client.put(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 204
+
+    since = library.track(LANTERN.id).not_for_me_at
+    assert since is not None
+    assert before <= since <= datetime.now(UTC)
+    assert client.get("/api/player").json()["tracks"] == []
+    assert library.audio(LANTERN.id).exists()
+
+
+def test_a_verdict_on_a_track_that_is_gone_is_not_found(client: TestClient) -> None:
+    assert client.put(f"/api/tracks/{LANTERN.id}/liked", json=True).status_code == 404
+    assert client.put(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 404
+
+
+@pytest.mark.parametrize("what", ["yes", 1, None])
+def test_a_like_is_yes_or_no(client: TestClient, library: Library, what: object) -> None:
+    library.add(LANTERN, MEASURED)
+
+    assert client.put(f"/api/tracks/{LANTERN.id}/liked", json=what).status_code == 422
+    assert not library.track(LANTERN.id).liked
 
 
 def test_another_site_cannot_save_a_pulse(client: TestClient, library: Library) -> None:

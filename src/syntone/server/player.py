@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -84,6 +85,14 @@ def add_player(app: FastAPI, folder: Path) -> None:
         if not measured:
             raise HTTPException(404)
         return measured.beats
+
+    @routes.put("/tracks/{id}/liked", status_code=204)
+    def like(library: Opened, id: str, liked: Annotated[bool, Body(strict=True)]) -> None:
+        library.set_liked(known(library, id).id, liked)
+
+    @routes.put("/tracks/{id}/not-for-me", status_code=204)
+    def not_for_me(library: Opened, id: str) -> None:
+        library.set_not_for_me(known(library, id).id, datetime.now(UTC))
 
     app.include_router(routes)
 
