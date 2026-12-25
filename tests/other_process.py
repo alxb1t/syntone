@@ -1,7 +1,8 @@
 """A process like Syntone's server, for tests that end it in the middle of its work.
 
 It has a `RunPodGpu`, and does what it is told on its stdin, one JSON line after the other: the name
-of an action and what it is to have. It says `done`, or the error with its text.
+of an action and what it is to have. It says `done`, or the error with its text; what a log would
+have of the error, all that led to it, goes to stderr.
 """
 
 import json
@@ -10,6 +11,7 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
@@ -90,6 +92,7 @@ def _main(folder: str, api: str, shrunk: str) -> None:
         try:
             actions[action](*what)
         except GpuError as wrong:
+            traceback.print_exc()
             print(f"{type(wrong).__name__}: {wrong}", flush=True)
         else:
             print("done", flush=True)
