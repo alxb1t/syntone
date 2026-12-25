@@ -1,14 +1,32 @@
+# `make start` builds the web app and starts Syntone. SYNTONE_FOLDER is another music folder than
+# ~/Music/syntone, SYNTONE_PORT another port than 8787.
+#
 # `make check` is the one answer to "is it done". Its steps run in this order, stop at the first red
-# one, and change no file. A new check is a new target here, added to CHECKS.
-CHECKS := lock format lint types tests
+# one, and change no file in git. A new check is a new target here, added to CHECKS: the quick ones
+# come first, the slowest last.
+CHECKS := lock web-lock format lint types \
+	web-packages web-format web-lint web-types web-tests web-build web-browser tests
 
-.PHONY: check $(CHECKS)
+NPM := npm --prefix web
+
+.PHONY: start sample check $(CHECKS)
 .NOTPARALLEL:
+
+start: web-packages web-build
+	uv run --locked syntone start
+
+# The sample library, for tests: `sample/library.sql` is in git, the rest is made where it is needed.
+sample:
+	rm -rf sample/library sample/syntone.db*
+	uv run --locked syntone sample sample
 
 check: $(CHECKS)
 
 lock:
 	uv lock --check
+
+web-lock:
+	$(NPM) ls --package-lock-only >/dev/null
 
 format:
 	uv run --locked ruff format --check
@@ -19,5 +37,29 @@ lint:
 types:
 	uv run --locked ty check
 
+# Fetched only when they are not the ones of the lock file.
+web-packages:
+	cmp -s web/package-lock.json web/node_modules/.fetched || \
+		{ $(NPM) ci && cp web/package-lock.json web/node_modules/.fetched; }
+
+web-format:
+	$(NPM) run format
+
+web-lint:
+	$(NPM) run lint
+
+web-types:
+	$(NPM) run types
+
+web-tests:
+	$(NPM) test
+
+web-build:
+	$(NPM) run build
+
+web-browser:
+	$(NPM) run browser
+
+# On every core. `worksteal`: a few tests take seconds, and no worker may end up with all of them.
 tests:
-	uv run --locked pytest
+	uv run --locked pytest -n auto --dist worksteal

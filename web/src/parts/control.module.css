@@ -1,0 +1,38 @@
+/*
+ * One rule set for everything that is pressed (spec.md, section 4). A part gives its colours as variables and adds no
+ * hover or pressed rule of its own:
+ *
+ *   --fill, --ink, --edge              at rest
+ *   --fill-hover, --ink-hover          when not the rule's own bg-3 and text-1
+ *   --fill-pressed                     when not the hover fill
+ *   --edge-width                       0 for a control without an edge
+ *
+ * `data-show` holds a state for the sample page. The focus and its outline are in base.css.
+ */
+
+@layer parts {
+  .control {
+    box-sizing: border-box;
+    margin: 0;
+    border: var(--edge-width, 1px) solid var(--edge, var(--control-edge));
+    background: var(--fill, var(--control-clear));
+    color: var(--ink, var(--text-2));
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .control:is(:hover, :active, [data-show='hover'], [data-show='pressed']) {
+    background: var(--fill-hover, var(--bg-3));
+    color: var(--ink-hover, var(--text-1));
+  }
+
+  .control:is(:active, [data-show='pressed']) {
+    background: var(--fill-pressed, var(--fill-hover, var(--bg-3)));
+    transform: scale(0.96);
+  }
+
+  .control:is(:disabled, [aria-disabled='true']) {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+}

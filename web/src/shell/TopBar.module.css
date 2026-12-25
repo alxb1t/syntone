@@ -1,0 +1,44 @@
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-6);
+  min-height: 56px;
+  padding: 0 var(--s-5);
+  border-bottom: 1px solid var(--line);
+}
+
+.wordmark {
+  font: 500 14px var(--mono);
+}
+
+.places {
+  display: flex;
+  gap: var(--s-1);
+}
+
+.places a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 56px;
+  padding: 0 var(--s-3);
+  border-bottom: 2px solid transparent;
+  color: var(--text-2);
+  font: 500 14px var(--font);
+}
+
+.places a:hover {
+  color: var(--text-1);
+}
+
+.places a[aria-current] {
+  border-bottom-color: var(--accent);
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.session {
+  margin-left: auto;
+}

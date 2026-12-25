@@ -1,0 +1,35 @@
+@layer parts {
+  .selection {
+    --fill: var(--control-fill);
+    --ink: var(--text-1);
+
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    height: var(--h-button);
+    padding: 0 12px 0 16px;
+    border-radius: var(--r-3);
+    backdrop-filter: var(--control-blur);
+    font: var(--t-control);
+    line-height: normal;
+    text-align: left;
+  }
+
+  .label {
+    flex: 1;
+  }
+
+  .count {
+    color: var(--text-2);
+    font: var(--t-label);
+    line-height: normal;
+  }
+
+  .selection svg {
+    color: var(--text-2);
+  }
+
+  .selection[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+}

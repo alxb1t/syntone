@@ -1,0 +1,197 @@
+# The library
+
+One folder on one Mac, used by two apps at the same time: the Python server and the Mac app. This page is all that the
+Mac app needs to know of it. `tests/test_library_page.py` keeps its tables and its SQL true.
+
+```
+~/Music/syntone/
+├── library/       only music: <id>.flac, 48 kHz, 24 bit, stereo
+└── syntone.db     everything else: SQLite, schema version **2**
+```
+
+The tracks are the rows of `tracks`, not the files in the folder: a file that no row names, such as one left there by the
+prototype, means nothing.
+
+| | the server | the Mac app |
+|---|---|---|
+| makes the folder, makes and upgrades the tables | yes | never |
+| `verdicts`: a like, *not for me*, `heard` | writes | writes |
+| `verdicts`: `own_name` | writes | reads |
+| `player` | writes | writes |
+| all other tables, and the audio | writes | reads |
+
+## Opening it
+
+The Mac app opens `syntone.db` for reading and writing, but never creates it (`SQLITE_OPEN_READWRITE` without `CREATE`).
+When there is no file, the library is empty.
+
+- **The version.** `SELECT schema_version FROM meta` gives one number. When it is not the one the app was written for, the
+  app says so and writes nothing. The server can upgrade the file while the app is open, so the app reads the version
+  again in the transaction of each write.
+- **On each connection:** `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 5000`.
+- **The write-ahead log** is on, and the file keeps that by itself: `syntone.db-wal` and `syntone.db-shm` beside it belong
+  to it. Nobody who reads or writes waits for a reader; a write waits for another write, up to the 5 seconds. So a write
+  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question.
+- **What the other app wrote** shows in the next read. `PRAGMA data_version` changes when another connection wrote.
+
+## Forms
+
+| | |
+|---|---|
+| a time | text, UTC, to the second: `2026-12-21T17:25:07Z`. As text they sort by time |
+| a length, a beat | seconds from the start of the audio, as a real number |
+| a tempo | beats a minute |
+| yes or no | 1 or 0 |
+| a track's id | when and as what it was made: `20261221-192507-electronic`; the time in it is the local one. Digits, small letters and `-` only. It never changes, names the file, and is the seed of the drawn background |
+| beats | a JSON array of numbers, rising: `[0.2064, 0.8785, 1.3782]`; `[]` when none was found |
+
+## The tables
+
+A `?` after the type: the column can be empty (`NULL`).
+
+### `meta`
+
+One row.
+
+| column | type | holds |
+|---|---|---|
+| `schema_version` | integer | see *Opening it* |
+
+### `categories`
+
+| column | type | holds |
+|---|---|---|
+| `name` | text | Electronic, Classical, Cinematic |
+| `hue` | integer | the hue of the drawn background, in degrees (OKLCH) |
+| `position` | integer | their order on screen |
+
+### `moods`
+
+| column | type | holds |
+|---|---|---|
+| `name` | text | Calm, Steady, Driving |
+| `position` | integer | their order, from calm to driving |
+
+### `tracks`
+
+What was asked for and what was measured in the audio, also for the tracks of the prototype; nothing the listener said.
+The columns from `length` on are the measured ones.
+
+| column | type | holds |
+|---|---|---|
+| `id` | text | see *Forms* |
+| `name` | text | the two words it was given; no two tracks have the same. On screen, `own_name` goes first |
+| `category` | text | one of `categories` |
+| `mood` | text | one of `moods` |
+| `preset` | text? | the name of the preset it was made from, which may be gone by now; empty for a prompt of its own |
+| `prompt` | text | what the model was told |
+| `seed` | integer | the model's seed; the given name comes from it |
+| `model` | text | what made it |
+| `asked_tempo` | real | the tempo asked for |
+| `asked_length` | real | the length asked for |
+| `made_at` | text | when it was made |
+| `length` | real? | the length of the audio. Empty: the track is not measured yet, and is not played |
+| `sample_rate` | integer? | in Hz; empty until measured |
+| `loudness` | real? | integrated loudness in LUFS; empty for silence too |
+| `tempo` | real? | the tempo found; empty when no beat was found |
+| `first_beat` | real? | the first beat of a straight grid at `tempo`. It can differ from the first of `beats`, and lie a hair before 0 |
+| `beats` | text? | every beat found. The pulse follows these, not the grid; the gaps are uneven. A beat without a clear attack lies evenly between those that have one, or where it was heard when that is far off; empty until measured |
+| `beat_fit` | real? | how far the beats lie from the grid, in milliseconds (RMS) |
+
+### `verdicts`
+
+What the listener said. Measuring a track never touches it. **A track that nothing was said of has no row here**, which
+means the same as a row of zeros and empty columns.
+
+| column | type | holds |
+|---|---|---|
+| `track` | text | the `id` of the track |
+| `liked` | integer | 1: it is one of the Favourites |
+| `not_for_me_at` | text? | since when it is *not for me*; empty: it is in the library. The file does not move |
+| `heard` | integer | 1: it was judged, by a like, a *not for me*, or a *keep* in the audition. 0: it is NEW. Listening does not count, and taking a verdict back leaves it at 1 |
+| `own_name` | text? | the name given by hand, shown in place of `tracks.name`; two tracks may have the same |
+
+### `presets`
+
+| column | type | holds |
+|---|---|---|
+| `name` | text | its name |
+| `prompt` | text | what the model is told |
+| `category` | text | one of `categories` |
+| `mood` | text | one of `moods` |
+| `tempo` | real | the tempo to ask for |
+| `length` | real | the length to ask for |
+
+### `player`
+
+One row, always there. Each app reads it when it starts, and writes it when it changes; what the other app plays
+meanwhile does not follow.
+
+| column | type | holds |
+|---|---|---|
+| `id` | integer | 1 |
+| `favourites` | integer | 1: the selection is Favourites; `category` and `mood` are empty then |
+| `category` | text? | one of `categories`; empty: any |
+| `mood` | text? | one of `moods`; empty: any |
+| `pulse` | text | `Off`, `Low`, `Medium` or `High` |
+
+So 0 with both empty is *Everything*, which a new library starts with, at `Medium`.
+
+## What the Mac app reads and writes
+
+The tracks to play:
+
+```sql
+SELECT id, coalesce(own_name, name) AS name, category, mood, coalesce(liked, 0) AS liked,
+       length, sample_rate, loudness, tempo, beats
+FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
+WHERE not_for_me_at IS NULL AND length IS NOT NULL
+```
+
+A verdict makes the track's row when there is none, and else changes only its own columns:
+
+Like:
+
+```sql
+INSERT INTO verdicts (track, liked, heard) VALUES (:track, 1, 1)
+ON CONFLICT (track) DO UPDATE SET liked = 1, heard = 1
+```
+
+Take the like back:
+
+```sql
+UPDATE verdicts SET liked = 0 WHERE track = :track
+```
+
+Not for me:
+
+```sql
+INSERT INTO verdicts (track, not_for_me_at, heard)
+VALUES (:track, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 1)
+ON CONFLICT (track) DO UPDATE SET not_for_me_at = excluded.not_for_me_at, heard = 1
+```
+
+The selection:
+
+```sql
+UPDATE player SET favourites = :favourites, category = :category, mood = :mood
+```
+
+The pulse:
+
+```sql
+UPDATE player SET pulse = :pulse
+```
+
+A like and a *not for me* on a track that the server has deleted meanwhile fail on the foreign key. *Take the like back*
+does not fail: it changes no row (`sqlite3_changes()` is 0). In both cases the track may be gone: read the tracks again.
+
+## A library to test with
+
+`make sample` makes a whole music folder in `sample/`: `syntone.db`, a few short synthesised tracks in `library/`, and
+`library.sql`, the database as SQL text. Only the text is in git; a change to the tables or to `src/syntone/sample.py`
+needs `make sample` again. To make another one: `uv run syntone sample <folder>`.
+
+`library.sql` loads into an empty database by itself, tables and version included. It does not switch the write-ahead log
+on; `syntone.db` has it. The tracks have a kick on every beat, and cover the cases: liked, kept, *not for me*, NEW, an own
+name, uneven beats, a first beat after 5 s, no beat at all. Classical and Steady is one of the selections with no track.

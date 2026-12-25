@@ -11,12 +11,17 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `.factory/iterations/` | the plan of each iteration: what is made, the decisions, "done when" |
 | `.factory/seed/` | the prototype's code, as reference; read it, never import it, never change it |
 | `docs/design/` | the design; `README.md` there says how to read it and what wins |
-| `src/syntone/` | the Python server and core |
-| `web/` · `mac/` | the web app · the Mac app, once their iterations have made them |
+| `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it |
+| `docs/library.md` | the music folder and its database, table by table, for both apps |
+| `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
+| `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
+| `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
+| `mac/` | the Mac app, once its iteration has made it |
 
 ## Rules
 
 - **`make check` is the one answer to "is it done".** A new kind of check is added to it.
+- **`make start` runs the app.** A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
 - **No GPU is rented** by a session, a test or a script. Only the operator rents, by hand, in iteration 9.
 - **No audio in git.** Tests synthesise their tracks.

@@ -1,0 +1,70 @@
+@layer parts {
+  .pill {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    height: 34px; /* 32 and its edge */
+    padding: 0 12px;
+    border-radius: var(--r-pill);
+    font: 600 13px/20px var(--font);
+    white-space: nowrap;
+  }
+
+  .detail {
+    color: var(--text-2);
+    font-weight: 500;
+  }
+
+  .sign {
+    display: flex;
+  }
+
+  .ring,
+  .dot {
+    box-sizing: border-box;
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .ring {
+    border: 1.5px solid currentColor;
+  }
+
+  .dot {
+    background: currentColor;
+  }
+
+  .idle {
+    font-weight: 500;
+  }
+
+  .idle :is(.ring, .detail) {
+    color: var(--text-3);
+  }
+
+  .waiting,
+  .running {
+    --edge: var(--accent);
+    --ink: var(--accent);
+    --ink-hover: var(--accent);
+  }
+
+  .running {
+    --fill: var(--accent-wash);
+    --fill-hover: var(--accent-wash);
+  }
+
+  .released {
+    --edge: var(--ok);
+    --ink: var(--ok);
+    --ink-hover: var(--ok);
+  }
+
+  .unconfirmed {
+    --edge: var(--danger);
+    --ink: var(--danger);
+    --ink-hover: var(--danger);
+  }
+}
