@@ -121,9 +121,12 @@ class RunPodGpu:
             self._session = session
         try:
             rental = self._start(session, highest_price, limit, started + ANSWERING, end)
-        except (NoStock, CannotRent, NotReleased):
+        except (NoStock, CannotRent, NotReleased):  # nothing was rented, and its helper ends
+            if session.helper:
+                session.helper.ended(RELEASING)
             with self._lock:
-                self._session = None if self._session is session else self._session
+                if self._session is session:
+                    self._session = None
             raise
         report(Step.STARTING, rental)
         remote = Remote(self._told(session, end)["port"])
@@ -178,8 +181,7 @@ class RunPodGpu:
     def _start(
         self, session: _Session, highest_price: float, limit: float, answer_by: float, end: float
     ) -> Rental:
-        """Rent a GPU. Ends with NoStock, CannotRent or NotReleased only when it has rented none,
-        and has no helper."""
+        """Rent a GPU. Ends with NoStock, CannotRent or NotReleased only when it has rented none."""
         cards = {offer.gpu: offer.price for offer in self.offers() if offer.price <= highest_price}
         no_stock = f"No GPU up to ${highest_price:.2f} an hour is free."
         if not cards:
@@ -197,17 +199,13 @@ class RunPodGpu:
             if session.released.is_set():
                 raise NotRented("The GPU was released before it was rented.")
             try:
-                helper = session.helper = self._helper = self._new_helper(task)
+                session.helper = self._helper = self._new_helper(task)
             except OSError as wrong:
                 raise CannotRent(f"The music folder cannot be used: {wrong.strerror}.") from wrong
         try:
             gpu = self._told(session, end)["gpu"]
         except NoStock as none:
-            helper.ended(RELEASING)
             raise NoStock(no_stock) from none
-        except (CannotRent, NotReleased):
-            helper.ended(RELEASING)
-            raise
         session.ends = self._clock() + lasts
         return Rental(gpu, cards[gpu], lasts, MODEL)
 

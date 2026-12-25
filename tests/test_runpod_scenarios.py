@@ -2,7 +2,6 @@
 for the real GPU against the fake RunPod. The app that quits mid-batch is in
 `test_runpod_crash.py`."""
 
-import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -12,12 +11,16 @@ import soundfile
 
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import LIMIT, ORDER, rent
+from other_process import wait_until
 from syntone.gpu import GpuFailed, NoStock, NotReleased, NotRented, Order, Step
 from syntone.gpu.runpod import RunPodGpu
 
 BATCH = [
     replace(ORDER, id=f"20260301-09000{number}-electronic", seed=number) for number in (1, 2, 3)
 ]
+
+# The GPU makes it for longer than any test takes.
+LONG = replace(ORDER, id="20260301-090009-electronic", prompt="takes a minute")
 
 
 def make(gpu: RunPodGpu, orders: list[Order], music: Path) -> None:
@@ -47,8 +50,7 @@ def test_a_normal_run(runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path) -> Non
 
 
 def test_no_stock_then_a_gpu(runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path) -> None:
-    for card in runpod.cards.values():
-        card.in_stock = False
+    runpod.sell_out()
     for _ in range(2):
         assert not any(offer.in_stock for offer in gpu.offers())
         with pytest.raises(NoStock):
@@ -64,8 +66,7 @@ def test_no_stock_then_a_gpu(runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path)
 
 
 def test_no_stock_given_up(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
-    for card in runpod.cards.values():
-        card.in_stock = False
+    runpod.sell_out()
     with pytest.raises(NoStock):
         rent(gpu)
     gpu.release()
@@ -93,8 +94,8 @@ def test_stop_now(runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path) -> None:
     rent(gpu)
     make(gpu, BATCH[:1], tmp_path)
     with ThreadPoolExecutor() as threads:
-        making = threads.submit(make, gpu, [replace(BATCH[1], prompt="takes a minute")], tmp_path)
-        time.sleep(0.5)
+        making = threads.submit(gpu.make, LONG)
+        wait_until(lambda: runpod.busy)
         gpu.release()
         assert not runpod.pods
         assert isinstance(making.exception(5), NotRented)
@@ -108,8 +109,8 @@ def test_the_spend_limit_reached(runpod: FakeRunPod, folder: Path, tmp_path: Pat
     passed = rental.lasts - 1
     make(gpu, BATCH[:1], tmp_path)
     with ThreadPoolExecutor() as threads:
-        making = threads.submit(make, gpu, [replace(BATCH[1], prompt="takes a minute")], tmp_path)
-        time.sleep(0.5)
+        making = threads.submit(gpu.make, LONG)
+        wait_until(lambda: runpod.busy)
         assert making.running()
         passed = rental.lasts
         assert isinstance(making.exception(5), NotRented)

@@ -175,6 +175,11 @@ class FakeRunPod:
         ]
         return entry | {"availability": "LOW", "dataCenters": centres}
 
+    def sell_out(self) -> None:
+        """No GPU is free any more."""
+        for card in self.cards.values():
+            card.in_stock = False
+
     def stall_the_tunnel(self) -> None:
         """What a pod sends stops on its way, after a little of it."""
         (self.tools / "stall").touch()
@@ -184,10 +189,17 @@ class FakeRunPod:
         return (self.tools / "stalled").exists()
 
     @property
+    def busy(self) -> bool:
+        """Whether the pod that came last has begun the track that `takes a minute`."""
+        return "this one takes a minute" in self.created[-1].log()
+
+    @property
     def awake(self) -> str:
         """What keeps this computer awake now: the arguments of the `caffeinate` that runs."""
-        file = self.tools / "awake"
-        return file.read_text().strip() if file.exists() else ""
+        try:
+            return (self.tools / "awake").read_text()
+        except FileNotFoundError:
+            return ""
 
     def leave_behind(self, folder: Path, image: str) -> None:
         """A pod that an earlier process rented and did not release, as gpunit has it in its files
@@ -250,16 +262,13 @@ class FakeRunPod:
 
 def _tools(folder: Path) -> Path:
     folder.mkdir()
-    for name in ("ssh", "ssh-keygen", "ssh-keyscan"):
-        script = [sys.executable, "-I", str(TESTS / "fake_ssh.py"), str(runner.PORT), str(folder)]
-        (folder / name).write_text(f'#!/bin/sh\nexec {shlex.join([*script, name])} "$@"\n')
-    # Like the real one with `-w`, it ends when that process does: here the one that started it.
-    (folder / "caffeinate").write_text(
-        f"#!/bin/sh\nexec {shlex.join([sys.executable, '-I', str(TESTS / 'fake_caffeinate.py')])} "
-        f'{shlex.quote(str(folder))} "$@"\n'
-    )
-    for tool in folder.iterdir():
-        tool.chmod(0o755)
+    ssh = ["fake_ssh.py", str(runner.PORT), str(folder)]
+    fakes = {name: [*ssh, name] for name in ("ssh", "ssh-keygen", "ssh-keyscan")}
+    fakes["caffeinate"] = ["fake_caffeinate.py", str(folder)]
+    for name, (fake, *given) in fakes.items():
+        script = shlex.join([sys.executable, "-I", str(TESTS / fake), *given])
+        (folder / name).write_text(f'#!/bin/sh\nexec {script} "$@"\n')
+        (folder / name).chmod(0o755)
     return folder
 
 

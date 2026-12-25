@@ -98,8 +98,8 @@ class TestRunPodGpu(GpuContract):
         ) -> RunPodGpu:
             if rented_before:
                 runpod.leave_behind(folder, IMAGE)
-            for card in runpod.cards.values():
-                card.in_stock = in_stock
+            if not in_stock:
+                runpod.sell_out()
             runpod.faults.unconfirmed_releases = unconfirmed_releases
             return gpu
 
@@ -149,27 +149,20 @@ def test_a_track_that_was_damaged_on_its_way_is_not_kept(
     assert (tmp_path / "track.flac").read_bytes() == whole
 
 
-def test_a_model_that_does_not_load_says_why(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
-    runpod.faults.model_breaks = "there is no GPU here"
-    with pytest.raises(GpuFailed, match="there is no GPU here"):
-        rent(gpu)
-    gpu.release()
-    assert not runpod.pods
-
-
 def test_a_track_that_the_model_cannot_make_says_why(gpu: RunPodGpu) -> None:
     rent(gpu)
     with pytest.raises(GpuFailed, match="ran out of memory"):
         gpu.make(replace(ORDER, prompt="cannot be made"))
 
 
-def test_when_the_model_breaks_the_log_of_the_gpu_is_kept(
+def test_a_model_that_does_not_load_says_why_and_the_log_of_the_gpu_is_kept(
     runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
 ) -> None:
     runpod.faults.model_breaks = "there is no GPU here"
-    with pytest.raises(GpuFailed):
+    with pytest.raises(GpuFailed, match="there is no GPU here"):
         rent(gpu)
     gpu.release()
+    assert not runpod.pods
 
     kept = (folder / ".gpunit/log").read_text()
     assert "on the GPU: Traceback" in kept
@@ -264,8 +257,7 @@ def test_no_stock_that_is_said_too_late_is_a_failure(
     """Within the time it is not known that nothing was rented. No other GPU is asked for then."""
     monkeypatch.setattr("syntone.gpu.runpod.ANSWERING", 4)
     runpod.faults.slow = 4
-    for card in runpod.cards.values():
-        card.in_stock = False
+    runpod.sell_out()
     started = time.monotonic()
     with pytest.raises(GpuFailed, match="too slow to say"):
         rent(gpu)

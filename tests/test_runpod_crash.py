@@ -11,7 +11,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
 
@@ -23,7 +23,7 @@ from other_process import OtherServer, helper_of, wait_until
 from syntone.gpu import GpuFailed, NotReleased
 from syntone.gpu.runpod import IMAGE, KEEP_AWAKE, RunPodGpu
 from syntone.gpu.runpod.turn import Turn, at_work, may_be_rented
-from test_runpod_scenarios import BATCH, whole
+from test_runpod_scenarios import BATCH, LONG, whole
 
 NewServer = Callable[..., OtherServer]
 
@@ -57,9 +57,8 @@ def late(runpod: FakeRunPod) -> None:
 
 
 def start_a_long_track(server: OtherServer, runpod: FakeRunPod) -> None:
-    """The GPU makes it for longer than any test takes."""
-    server.start("make", replace(BATCH[-1], prompt="takes a minute"))
-    wait_until(lambda: "this one takes a minute" in runpod.created[-1].log())
+    server.start("make", LONG)
+    wait_until(lambda: runpod.busy)
 
 
 def test_a_server_killed_mid_batch_leaves_no_gpu_and_the_finished_tracks(
@@ -91,9 +90,8 @@ def test_a_server_killed_while_it_copies_leaves_no_half_file(
     assert not list(tmp_path.iterdir())
 
     wait_until(lambda: not runpod.pods)
-    RunPodGpu(
-        KEY, folder, may_rent=True, api=runpod.url
-    ).release()  # what the next process does first
+    next_process = RunPodGpu(KEY, folder, may_rent=True, api=runpod.url)
+    next_process.release()  # what it does first
     assert set(folder.rglob("*")) <= before
 
 
@@ -312,8 +310,8 @@ def test_a_helper_that_is_ended_ends_the_action_and_the_gpu_can_be_released(
 ) -> None:
     rent(gpu)
     with ThreadPoolExecutor() as threads:
-        making = threads.submit(gpu.make, replace(BATCH[0], prompt="takes a minute"))
-        wait_until(lambda: "this one takes a minute" in runpod.created[0].log())
+        making = threads.submit(gpu.make, LONG)
+        wait_until(lambda: runpod.busy)
         os.kill(helper_of(folder), number)
         assert isinstance(making.exception(10), GpuFailed)
     if number != signal.SIGKILL:  # it can do its work first
@@ -325,10 +323,7 @@ def test_a_helper_that_is_ended_ends_the_action_and_the_gpu_can_be_released(
 
 @pytest.mark.parametrize("next_process", [False, True])
 def test_a_helper_killed_while_it_asks_for_a_gpu_leaves_none(
-    runpod: FakeRunPod,
-    gpu: RunPodGpu,
-    folder: Path,
-    next_process: bool,
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, next_process: bool
 ) -> None:
     """RunPod goes on with what it was asked for."""
     runpod.at_a_create = lambda: late(runpod)
@@ -349,8 +344,7 @@ def test_a_gpu_that_never_comes_is_not_waited_for_without_end(
 ) -> None:
     monkeypatch.setattr("syntone.gpu.runpod.SETTLING", 2)
     runpod.at_a_create = lambda: os.kill(helper_of(folder), signal.SIGKILL)
-    for card in runpod.cards.values():
-        card.in_stock = False
+    runpod.sell_out()
     with pytest.raises(GpuFailed):
         rent(gpu)
     gpu.release()

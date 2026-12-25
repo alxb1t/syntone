@@ -45,7 +45,7 @@ STEP = 0.05  # dollars, from one limit that can be set to the next
 def stop_time(limit: float, price: float) -> int:
     """The seconds after which a GPU of `price` dollars an hour has to stop itself, so that it never
     costs more than `limit` dollars. Ends with CannotRent when they are too few for a track."""
-    left = _left(limit, price)
+    left = math.floor(limit / _a_second(price)) - STARTING - STOPPING
     if left < SHORTEST:
         lowest = math.ceil((STARTING + SHORTEST + STOPPING) * _a_second(price) / STEP) * STEP
         raise CannotRent(
@@ -53,10 +53,6 @@ def stop_time(limit: float, price: float) -> int:
             f"the lowest limit that works is ${lowest:.2f}."
         )
     return left
-
-
-def _left(limit: float, price: float) -> int:
-    return math.floor(limit / _a_second(price)) - STARTING - STOPPING
 
 
 def _a_second(price: float) -> float:

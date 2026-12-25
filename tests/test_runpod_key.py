@@ -71,6 +71,7 @@ def test_a_whole_session_with_all_that_can_fail_shows_the_key_nowhere(
         runpod.faults.unconfirmed_releases = 1
         assert does("release").startswith("NotReleased")
         assert does("release") == "done"
+        wait_until(lambda: not runpod.awake)  # its file goes, and all files are read below
     finally:
         server.end()
 

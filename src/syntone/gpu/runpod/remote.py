@@ -1,7 +1,8 @@
 """The runner on the GPU, `image/runner.py`, as it is reached through the tunnel."""
 
 import json
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from dataclasses import asdict
 from hashlib import sha256
 from http.client import HTTPConnection, HTTPException, HTTPResponse
@@ -25,34 +26,37 @@ class Remote:
         self._port = port
 
     def model(self) -> dict[str, Any]:
-        return self._asked("GET", "/")
+        return self._state("GET", "/")
 
     def track(self, order: Order) -> dict[str, Any]:
         """How the track of this order is. It is made from the first time on that this is asked."""
-        return self._asked("PUT", _path(order.id), json.dumps(asdict(order)))
+        return self._state("PUT", _path(order.id), json.dumps(asdict(order)))
 
     def audio(self, id: str) -> Iterator[bytes]:
         """The track that was made. Ends with GpuFailed when there is none, or when what came is not
         what is on the GPU; so nothing is to be kept before all of it has come."""
-        connection = HTTPConnection("127.0.0.1", self._port, timeout=PATIENCE)
-        try:
-            answer = _answer(connection, "GET", f"{_path(id)}/audio")
+        with self._answer("GET", f"{_path(id)}/audio") as answer:
             if answer.status != 200:
                 raise GpuFailed(f"The track {id} was not made on this GPU.")
             came = sha256()
-            while data := _read(answer, 1 << 16):
+            while data := answer.read(1 << 16):
                 came.update(data)
                 yield data
             if came.hexdigest() != answer.headers["Sha256"]:
                 raise GpuFailed(f"The track {id} was damaged on its way from the GPU.")
-        finally:
-            connection.close()
 
-    def _asked(self, method: str, path: str, body: str | None = None) -> dict[str, Any]:
+    def _state(self, method: str, path: str, body: str | None = None) -> dict[str, Any]:
+        with self._answer(method, path, body) as answer:
+            return json.load(answer)
+
+    @contextmanager
+    def _answer(self, method: str, path: str, body: str | None = None) -> Generator[HTTPResponse]:
+        """What breaks while it is asked for or read is Unreachable."""
         connection = HTTPConnection("127.0.0.1", self._port, timeout=PATIENCE)
         try:
-            return json.loads(_read(_answer(connection, method, path, body)))
-        except ValueError as wrong:
+            connection.request(method, path, body)
+            yield connection.getresponse()
+        except (OSError, HTTPException, ValueError) as wrong:  # ValueError: half of the JSON
             raise Unreachable from wrong
         finally:
             connection.close()
@@ -60,20 +64,3 @@ class Remote:
 
 def _path(id: str) -> str:
     return f"/tracks/{quote(id, safe='')}"
-
-
-def _answer(
-    connection: HTTPConnection, method: str, path: str, body: str | None = None
-) -> HTTPResponse:
-    try:
-        connection.request(method, path, body)
-        return connection.getresponse()
-    except (OSError, HTTPException) as wrong:
-        raise Unreachable from wrong
-
-
-def _read(answer: HTTPResponse, size: int | None = None) -> bytes:
-    try:
-        return answer.read(size)
-    except (OSError, HTTPException) as wrong:
-        raise Unreachable from wrong
