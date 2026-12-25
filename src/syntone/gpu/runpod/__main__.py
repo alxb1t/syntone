@@ -15,6 +15,9 @@ On stdout the helper says in JSON lines what has happened:
     {"ended": …, "why": …}       there is no GPU for tracks any more: the error in `syntone.gpu`
     {"released": false}          RunPod did not confirm it. It waits for the next `release`
 
+With "waits" in it, `ended` means that a pod of ours is there that it has not rented. It waits for
+the `release` then, too, and forgets that pod only once RunPod confirms it.
+
 It ends once nothing is rented any more. Whether something may still be rented is in gpunit's own
 files in the music folder, not in what it says: they are right also after a crash. gpunit's lines
 and all errors go to stderr, a log file.
@@ -36,6 +39,7 @@ from dataclasses import dataclass, replace
 from io import RawIOBase
 from pathlib import Path
 from queue import Empty, SimpleQueue
+from typing import Any
 
 import gpunit
 from gpunit import library, lifecycle, log, runpod
@@ -45,7 +49,7 @@ from gpunit.state import State
 
 from syntone.gpu.runpod import money, remote
 from syntone.gpu.runpod.provider import RunPod
-from syntone.gpu.runpod.turn import DAY, Files, Turn, may_be_rented
+from syntone.gpu.runpod.turn import Files, Turn, may_be_rented
 
 GPU_LOG = 200  # the last lines of the GPU's own log that are looked at, and kept
 # What boot.py says, after the time: at the end of the program, and before.
@@ -68,7 +72,11 @@ def main() -> None:
     said = pipe.readline()
     if not said.endswith(b"\n"):
         return  # the server was gone before it had said all of it
-    task = json.loads(said)
+    with log.redirect(_log):  # gpunit's own way ends with an error when the disk is full
+        _do(json.loads(said), pipe, events)
+
+
+def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     runpod.API = task["api"]
     folder = Path(task["folder"])
     _log(f"{log.utc()} the helper is process {os.getpid()}")
@@ -76,8 +84,13 @@ def main() -> None:
         _keep_awake()
     turn, state = Turn(folder), Files(folder)
     provider = RunPod(task["key"], state, turn, lambda gpu: events.tell(gpu=gpu), task["settling"])
+
+    def end(*_: object) -> None:
+        if not (provider.created or provider.found_another):
+            sys.exit()
+
     for number in SIGNALS:  # gpunit has handlers of its own, as long as it holds a GPU
-        signal.signal(number, lambda *_: None if provider.created else sys.exit())
+        signal.signal(number, end)
     spec = Spec(
         "syntone",
         task["image"],
@@ -99,7 +112,9 @@ def main() -> None:
     server = _Server(pipe, provider)
     _give_up(task["answer_by"], provider, state, events)
     work.rent(task["look_every"])
-    if may_be_rented(folder) and not provider.found_another:  # gpunit has tried to release it
+    if provider.found_another:  # gpunit leaves it alone
+        work.release(server, task["pause"])
+    elif may_be_rented(folder):  # gpunit has tried to release it
         if server.has_asked():
             events.tell(released=False)
         work.release(server, task["pause"], tried=True)
@@ -183,9 +198,7 @@ class _Work:
         except Exception as wrong:  # gpunit refused or lost an answer, or the disk is full
             _log_error(wrong)
             if provider.found_another:  # so gpunit has asked for none
-                provider.remember()
-                self.turn.stops = time.time() + DAY
-                tell(ended="NotReleased", why=ANOTHER)
+                tell(ended="NotReleased", why=ANOTHER, waits=True)
                 return
             no_stock = isinstance(wrong, gpunit.Refused) and wrong.code in (NO_CAPACITY, NO_FIT)
             if no_stock and provider.too_late:
@@ -207,7 +220,7 @@ class _Work:
                 wait = min(max(pause, 2 * wait), LONGEST)
             if not self.turn.take(0 if alone else math.inf):
                 return  # the other one stays at it
-            if not may_be_rented(self.state.dir.parent):
+            if not (may_be_rented(self.state.dir.parent) or self.provider.found_another):
                 return
             last = alone and time.time() > self.turn.stops
             if self._released():
@@ -219,9 +232,8 @@ class _Work:
 
     def _released(self) -> bool:
         try:
-            with log.redirect(_log):
-                self.provider.settle(self.spec)
-                return lifecycle.down(self.spec, self.provider, self.state) == 0
+            self.provider.settle(self.spec)
+            return lifecycle.down(self.spec, self.provider, self.state) == 0
         except Exception as wrong:
             _log_error(wrong)
             return False
@@ -291,9 +303,13 @@ def _own_pipes() -> tuple[RawIOBase, _Events]:
 
 
 def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+    """The tunnel takes it only once the GPU is up. Until then it is free, so it is none of those
+    that a system gives to any program, from 32768 on. Two helpers at once begin at two places."""
+    for port in range(20000 + os.getpid() % 10000, 32768):
+        with suppress(OSError), socket.socket() as probe:
+            probe.bind(("127.0.0.1", port))
+            return port
+    raise OSError("no port of this computer is free")
 
 
 def _log_error(wrong: Exception) -> None:

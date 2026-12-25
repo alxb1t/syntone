@@ -16,6 +16,7 @@ from syntone.gpu import CannotRent, Offer
 GPUS = ("NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation")
 
 LONGEST = 9.0  # seconds that all answers together may take
+SHOWN = 500  # characters of an answer that is not understood, for the log
 
 
 def offers(key: str, api: str) -> list[Offer]:
@@ -44,17 +45,23 @@ def _offer(gpu: str, key: str, api: str) -> Offer | None:
     try:
         # Made anew each time: it takes the proxy that the environment names now.
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=LONGEST) as answer:
-            card = json.load(answer)
-        price = float(card["price"]["secure"])
-        return Offer(gpu, price, _in_stock(card)) if price > 0 else None
+            said = answer.read()
     except urllib.error.HTTPError as refused:
         if refused.code == 404:
             return None
         if refused.code in (401, 403):
             raise CannotRent("RunPod does not accept the key.") from refused
         raise CannotRent(f"RunPod gives no prices now: it answered {refused.code}.") from refused
-    except (KeyError, TypeError, ValueError):
-        return None
+    try:
+        card = json.loads(said)
+        price = float((card["price"] or {}).get("secure") or 0)
+        return Offer(gpu, price, _in_stock(card)) if price > 0 else None
+    except (AttributeError, KeyError, TypeError, ValueError) as wrong:
+        came = said.decode(errors="replace").replace(key, "…")[:SHOWN]
+        wrong.add_note(f"RunPod said of the {gpu}: {came}")
+        raise CannotRent(
+            "Syntone does not understand what RunPod says about its prices: it may have changed."
+        ) from wrong
 
 
 def _in_stock(card: dict[str, Any]) -> bool:

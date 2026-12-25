@@ -2,6 +2,7 @@
 
 import os
 import signal
+import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -15,6 +16,7 @@ from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
 from other_process import helper_of, wait_until
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Offer
 from syntone.gpu.runpod import IMAGE, RunPodGpu
+from syntone.gpu.runpod.__main__ import _free_port
 
 A4500, A5000, ADA = "NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation"
 
@@ -249,6 +251,13 @@ def test_a_gpu_that_has_not_answered_yet_gets_longer_than_one_that_stops_answeri
     runpod.created[0].process.kill()
     with pytest.raises(GpuFailed, match="does not answer any more"):
         gpu.make(ORDER)
+
+
+def test_the_port_of_the_tunnel_is_not_given_to_another_program_while_the_gpu_comes_up() -> None:
+    port = _free_port()
+    assert port < 32768  # where the ports begin that Linux gives away; a Mac's are higher still
+    with socket.create_server(("127.0.0.1", port)):
+        assert _free_port() != port
 
 
 def test_a_gpu_that_is_released_while_runpod_still_creates_it_does_not_stay(

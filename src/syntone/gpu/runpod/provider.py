@@ -17,7 +17,7 @@ from gpunit.spec import Spec
 from gpunit.state import State
 
 from syntone.gpu.runpod import money
-from syntone.gpu.runpod.turn import Turn
+from syntone.gpu.runpod.turn import DAY, Turn
 
 LOOKING = 1  # seconds from one look at the list of pods to the next
 LONGEST = 2 * runpod.TIMEOUT_S  # that one call takes: until it is connected, then for its answer
@@ -31,7 +31,8 @@ class RunPod(runpod.RunPod):
     - A GPU that was asked for without an answer can still appear for `settling` seconds.
     - An answer that is cut anywhere is none, and never an error that gpunit does not expect.
     - Every pod with our name is ours, whatever else is known of it: Syntone has one user.
-    - As long as a release is not confirmed to its end, a file in the music folder says so."""
+    - As long as a release is not confirmed to its end, a file in the music folder says so. That
+      a pod of ours was found is also known here, for a full disk may take no file."""
 
     def __init__(
         self, key: str, state: State, turn: Turn, tell: Callable[[str], None], settling: float
@@ -99,10 +100,10 @@ class RunPod(runpod.RunPod):
     def delete(self, pod_id: str) -> Deleted:
         """gpunit forgets this pod once it is deleted, and only then asks which others there are.
         What is marked here it removes at the very end."""
-        self.remember()
+        self._remember()
         return super().delete(pod_id)
 
-    def remember(self) -> None:
+    def _remember(self) -> None:
         """Mark that something may be rented. Nothing was asked for that can still appear."""
         if not self._state.pending.exists():
             try:
@@ -124,7 +125,11 @@ class RunPod(runpod.RunPod):
 
         found = self._walk("/pods", "pods", "pod listing", ours)
         with self.creating:
-            self.found_another = self.found_another or bool(found and not self.created)
+            if found and not (self.created or self.found_another):
+                self.found_another = True  # so this helper releases it; the rest is for a later one
+                self._remember()
+                # Nobody knows when it stops. A full disk ends the call here: it rents nothing now.
+                self._turn.stops = time.time() + DAY
         return found
 
     def _call(self, method: str, path: str, body: object = None) -> runpod._Answer:

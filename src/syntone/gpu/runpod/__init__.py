@@ -123,8 +123,8 @@ class RunPodGpu:
             self._half_is_old = False
         try:
             rental = self._start(session, highest_price, limit, started + ANSWERING, end)
-        except (NoStock, CannotRent, NotReleased):  # nothing was rented, and its helper ends
-            if session.helper:
+        except (NoStock, CannotRent, NotReleased):  # nothing was rented
+            if session.helper and not session.helper.waits:  # so it ends
                 session.helper.ended(RELEASING)
             with self._lock:
                 if self._session is session:

@@ -164,7 +164,9 @@ def test_what_runpod_is_asked_for_keeps_the_limit(
     for card in others:
         card.price = price - 0.02  # the limit has to hold for the dearest that may be taken
     dearest.price = price
-    asked_at = time.time()
+    asked_at: list[float] = []  # before the helper starts, which can take seconds, and after that
+    runpod.at_a_create = lambda: asked_at.append(time.time())
+    asked_at.append(time.time())
     rental = gpu.rent(price, limit, lambda *_: None)
 
     asked = runpod.created[0].asked
@@ -173,9 +175,10 @@ def test_what_runpod_is_asked_for_keeps_the_limit(
     assert cost(price, asked["disk"], slowest.counting + stop_time + STOPPING) <= limit
 
     # Nobody watches, and the image never comes: then RunPod itself ends it.
-    ends = datetime.fromisoformat(asked["stopAt"]).timestamp() - asked_at
-    assert ends >= slowest.counting + stop_time - 1  # never before the GPU's own stop
-    assert cost(price, asked["disk"], ends + STOPPING) <= limit
+    ends = datetime.fromisoformat(asked["stopAt"]).timestamp()
+    first, last = asked_at
+    assert ends - first >= slowest.counting + stop_time - 1  # never before the GPU's own stop
+    assert cost(price, asked["disk"], ends - last + STOPPING) <= limit
 
 
 def test_a_limit_that_is_too_low_rents_nothing(runpod: FakeRunPod, gpu: RunPodGpu) -> None:

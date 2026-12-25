@@ -30,11 +30,13 @@ def load() -> runner.Make:
 
 
 last_words, late = sys.argv[3], float(sys.argv[4])
-with socket.create_server(("127.0.0.1", 0)) as probe:
-    port = probe.getsockname()[1] if last_words or late else 0
-if port:
-    print(f"the runner will be on port {port}", flush=True)
-time.sleep(late)
+port = 0
+if last_words or late:
+    with socket.socket() as held:  # so that no other program is given this port meanwhile
+        held.bind(("127.0.0.1", 0))
+        port = held.getsockname()[1]
+        print(f"the runner will be on port {port}", flush=True)
+        time.sleep(late)
 if last_words:
     sys.exit(last_words)
 runner.serve(load, Path(sys.argv[1]), port)

@@ -35,6 +35,7 @@ class Helper:
         self._events: SimpleQueue[dict[str, Any]] = SimpleQueue()
         self._changed = Condition()  # what is below has
         self._refusals = 0  # how many times RunPod did not confirm the release
+        self.waits = False  # it has found a GPU of an earlier rental, and stays for the release
         self.finished = False  # it holds no GPU any more that makes tracks; the next event says why
         self._silent = False  # it says nothing any more
         Thread(target=self._read, daemon=True).start()
@@ -92,6 +93,7 @@ class Helper:
                         self._refusals += 1
                         self._changed.notify_all()
                     continue
+                self.waits = self.waits or "waits" in event
                 self._events.put(event)
                 self.finished = self.finished or "ended" in event
         if not self.finished:  # else what it has said last stays the last

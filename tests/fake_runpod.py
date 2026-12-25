@@ -38,6 +38,7 @@ class Card:
     memory: int
     in_stock: bool = True
     priced: bool = True  # else it is in the catalogue without a price in the secure cloud
+    said: dict[str, Any] | str = ""  # what the catalogue answers instead
 
 
 @dataclass
@@ -146,7 +147,8 @@ class FakeRunPod:
             time.sleep(faults.slow_reads)
         match (method, *map(unquote, parts.path.split("/")[2:])):
             case "GET", "catalog", "gpus", name if name in self.cards:
-                return 200, self._card(name, stock="include" in parse_qs(parts.query))
+                stock = "include" in parse_qs(parts.query)
+                return 200, self.cards[name].said or self._card(name, stock=stock)
             case "GET", "pods" if faults.unread_lists:
                 faults.unread_lists -= 1
                 return _problem(500, "Internal Server Error", "Try again later")
