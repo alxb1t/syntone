@@ -60,12 +60,16 @@ class _Session:
 
 
 class RunPodGpu:
-    """`key` is the RunPod key. `folder` is the music folder, where the state of a rental is."""
+    """`key` is the RunPod key. `folder` is the music folder, where the state of a rental is.
+    `clock` counts the seconds in which a rental's time passes, also while this computer sleeps."""
 
-    def __init__(self, key: str, folder: Path, *, api: str = API) -> None:
+    def __init__(
+        self, key: str, folder: Path, *, api: str = API, clock: Callable[[], float] = time.time
+    ) -> None:
         self._key = key
         self._folder = folder
         self._api = api
+        self._clock = clock
         self._lock = Lock()  # held for a moment only, so that a release never waits for it
         self._session: _Session | None = None
         self._helper: Helper | None = None  # the one that was started last
@@ -168,7 +172,7 @@ class RunPodGpu:
         except CannotRent:
             helper.ended(RELEASING)
             raise
-        session.ends = time.monotonic() + lasts
+        session.ends = self._clock() + lasts
         return Rental(gpu, cards[gpu], lasts, MODEL)
 
     def _new_helper(self, task: dict[str, Any]) -> Helper:
@@ -207,7 +211,7 @@ class RunPodGpu:
         """Ends with the reason when the GPU of this session is not there any more."""
         if session.released.is_set():
             raise NotRented("No GPU is rented.")
-        if time.monotonic() >= session.ends:
+        if self._clock() >= session.ends:
             raise NotRented("The GPU has stopped itself: the limit is spent.")
         if session.helper and session.helper.over:
             self._told(session, time.monotonic() + PATIENCE)

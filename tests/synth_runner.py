@@ -19,6 +19,8 @@ def load() -> runner.Make:
     def make(order: runner.Order, to: Path) -> None:
         if order["prompt"] == "cannot be made":
             raise RuntimeError("the model ran out of memory")
+        if order["prompt"] == "takes a minute":
+            time.sleep(60)
         beat = 60 / order["tempo"]
         beats = [number * beat for number in range(int(order["length"] / beat))]
         write_flac(to, synthesise(beats, order["length"], loudness=-16))
