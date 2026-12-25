@@ -51,7 +51,8 @@ depth(t) = new + (old − new) × e^(−t / 0.02)          t: seconds since the 
 ```
 
 Sample by sample that is `depth += (new − depth) × (1 − e^(−1 / (0.02 × sample rate)))`. A change during a change starts from
-the depth of that moment. A track starts at the depth of the strength that is set, with no such way to it.
+the depth of that moment. A track starts at the depth of the strength that is set then, with no such way to it, also when
+the strength changed while the track was waiting for its turn.
 
 ## Two tracks at once
 

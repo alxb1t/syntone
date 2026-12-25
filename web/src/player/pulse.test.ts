@@ -46,3 +46,20 @@ test.each(vector.changes)('a change from $from to $to is as smooth as the page s
     expect(depth.now, `after ${String(point.after)}`).toBeCloseTo(point.depth, 9);
   }
 });
+
+test('a change during a change starts from the depth of that moment', () => {
+  const depth = new SmoothDepth(DEPTHS.Medium, RATE);
+  const go = (to: PulseStrength, after: number) => {
+    depth.target = DEPTHS[to];
+    for (let sample = 0; sample < Math.round(after * RATE); sample++) depth.next();
+  };
+  go('High', 0.01);
+  const there = 0.75 + (0.5 - 0.75) * Math.exp(-0.01 / 0.02); // the formula of the page
+  expect(depth.now).toBeCloseTo(there, 9);
+  go('Off', 0.005);
+  expect(depth.now).toBeCloseTo(there * Math.exp(-0.005 / 0.02), 9);
+});
+
+test('a track starts at the depth that is set', () => {
+  expect(new SmoothDepth(DEPTHS.High, RATE).next()).toBe(DEPTHS.High);
+});

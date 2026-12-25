@@ -20,15 +20,20 @@ async function openOn(page: Page, { category, mood }: Track, strength: string) {
   await page.getByRole('button', { name: strength }).click();
 }
 
-/** What the app plays from the start of the track to its end, sample by sample. */
-async function render(page: Page, track: Track, strength: string) {
+/**
+ * The track is alone, so it comes again over its own end: the first turn is the one that a press starts, and the
+ * second the one that waits for the end of the first.
+ */
+const TURNS = ['first', 'second'];
+
+/** What the app plays from the start of this turn of the track to its end, sample by sample, without the other turn. */
+async function render(page: Page, track: Track, turn: number, strength: string) {
   const sampleRate = track.sampleRate ?? 48_000;
-  await playOffline(page, { sampleRate, seconds: track.length + 1 });
+  await playOffline(page, { sampleRate, seconds: track.length * (turn + 1) + 1 });
   await openOn(page, track, strength);
   await page.getByRole('button', { name: 'Play' }).click();
-  // It is alone, so it comes again over its own end. That one is not wanted here.
-  const { starts, left } = await rendered(page, { starts: 2, only: 0 });
-  const from = Math.round((starts[0] ?? NaN) * sampleRate);
+  const { starts, left } = await rendered(page, { starts: 2, only: turn });
+  const from = Math.round((starts[turn] ?? NaN) * sampleRate);
   return left.subarray(from, from + track.length * sampleRate);
 }
 
@@ -58,14 +63,16 @@ function peaksOf(gains: { time: number; gain: number }[], middle: number) {
   return peaks;
 }
 
-for (const track of TRACKS) {
-  test(`${track.name}: the pulse peaks on every beat, 12 to 20 times a second`, async ({
+const CASES = TRACKS.flatMap((track) => TURNS.map((name, turn) => ({ track, name, turn })));
+
+for (const { track, name, turn } of CASES) {
+  test(`${track.name}, ${name} turn: the pulse peaks on every beat, 12 to 20 times a second`, async ({
     page,
     context,
     request,
   }) => {
-    const plain = await render(await context.newPage(), track, 'Off');
-    const pulsed = await render(page, track, 'High');
+    const plain = await render(await context.newPage(), track, turn, 'Off');
+    const pulsed = await render(page, track, turn, 'High');
     const { tracks } = (await (await request.get('/api/player')).json()) as {
       tracks: { id: string; category: string; mood: string }[];
     };

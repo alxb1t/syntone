@@ -44,7 +44,10 @@ class Modulator extends AudioWorkletProcessor {
   process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
     const length = output?.[0]?.length ?? 0;
     // The next track waits here for minutes, and nothing of it is to be heard yet.
-    if ((currentFrame + length) / sampleRate <= this.start) return !this.over;
+    if ((currentFrame + length) / sampleRate <= this.start) {
+      this.depth.now = this.depth.target; // it starts at the depth that is set then
+      return !this.over;
+    }
     for (let i = 0; i < length; i++) {
       const time = (currentFrame + i) / sampleRate - this.start;
       const gain = gainAt(this.beats, time, this.depth.next());
