@@ -5,10 +5,12 @@ FROM ghcr.io/void-linux/void-glibc-full@sha256:7e81d4d41eb8c5e98faf52cc600f4cceb
 LABEL org.opencontainers.image.source=https://github.com/alxb1t/syntone
 
 # Void has no releases: all of it is brought up to date, xbps itself first. python3 is for boot.py,
-# the two libraries are for PyTorch. A key of the host is made at each start, never here.
+# the two libraries are for PyTorch. Void gives root bash, which its image lacks, and sshd lets no one
+# in whose shell is missing: root gets sh. A key of the host is made at each start, never here.
 RUN xbps-install -Syu xbps \
  && xbps-install -yu \
  && xbps-install -y python3 openssh ca-certificates libstdc++ libgcc \
+ && usermod --shell /bin/sh root \
  && rm -rf /var/cache/xbps/* /etc/ssh/ssh_host_*
 
 ADD --checksum=sha256:393349c15207ac257ae708eb516d2b92949354a10811c9688fcefd33cf71fd33 https://raw.githubusercontent.com/alxb1t/gpunit/v0.12.4/boot/boot.py /opt/gpunit/boot.py

@@ -49,6 +49,29 @@ def test_all_that_the_image_is_made_of_is_pinned() -> None:
         assert re.search(r"--checksum=sha256:[0-9a-f]{64} |\.git#[0-9a-f]{40} ", source), source
 
 
+def test_ssh_lets_root_in() -> None:
+    """Void gives root a shell that its base image does not have, and sshd refuses such a user."""
+    assert re.findall(r"\busermod --shell (\S+) root\b", DOCKERFILE) == ["/bin/sh"]
+
+
+def test_one_run_tries_the_whole_image_and_publishes_it_only_when_all_is_well() -> None:
+    build, _ = WORKFLOW.split("\n  public:\n")
+    names = re.findall(r"^      - name: (.+)$", build, flags=re.M)
+    steps = dict(zip(names, re.split(r"^      - name: .+$", build, flags=re.M)[1:], strict=True))
+    goes_on = "\n        if: ${{ !cancelled() && steps.build.outcome == 'success' }}\n"
+    first, last = names.index("Build") + 1, names.index("Publish")
+    assert last - first >= 5
+    assert [name for name in names if goes_on in steps[name]] == names[first:last]
+
+
+def test_whether_it_is_public_can_be_asked_again_later() -> None:
+    """A job that is run again has another attempt number, so it cannot go by the image's tag."""
+    build, public = WORKFLOW.split("\n  public:\n")
+    assert "github.run_attempt" in build
+    assert "needs.build.outputs.published" in public
+    assert "$IMAGE" not in public
+
+
 def test_the_workflow_takes_its_actions_by_commit() -> None:
     actions = re.findall(r"uses: (\S+)", WORKFLOW)
     assert actions

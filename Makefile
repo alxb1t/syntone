@@ -32,7 +32,7 @@ pin:
 	run=$$(gh api '$(GITHUB)/actions/workflows/image.yml/runs?status=success&per_page=1' \
 		--jq '.workflow_runs[0].id') && \
 	job=$$(gh api $(GITHUB)/actions/runs/$$run/jobs \
-		--jq '.jobs[] | select(.name == "build") | .id') && \
+		--jq '.jobs[] | select(.name == "public") | .id') && \
 	pin=$$(gh api $(GITHUB)/check-runs/$$job/annotations \
 		--jq '.[].message | select(startswith("pin: ")) | ltrimstr("pin: ")') && \
 	test -n "$$pin" && echo "$$pin" > src/syntone/gpu/runpod/image.txt

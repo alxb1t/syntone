@@ -13,9 +13,6 @@ on:
 permissions:
   contents: read
 
-env:
-  IMAGE: ghcr.io/alxb1t/syntone:${{ github.run_number }}-${{ github.run_attempt }}
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,6 +20,11 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      IMAGE: ghcr.io/alxb1t/syntone:${{ github.run_number }}-${{ github.run_attempt }}
+    outputs:
+      published: ${{ steps.pin.outputs.published }}
+      pin: ${{ steps.pin.outputs.pin }}
     steps:
       # The image outgrows the disk of the runner; nothing here needs these.
       - name: Free the disk
@@ -36,12 +38,16 @@ jobs:
 
       # By Docker itself, so that the image is on the disk once. No secret is there while it builds.
       - name: Build
+        id: build
         run: |
           docker build --provenance=false --tag "$IMAGE" image
           docker image ls
           df -h /
 
-      - name: Without a GPU it says so, and its SSH can be reached
+      # Each check runs even when another one is red, so that one run tells all there is to repair.
+      # Publishing needs every one of them green.
+      - name: Without a GPU it says so
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           ssh-keygen -q -t ed25519 -N '' -f key
           docker network create --internal nowhere
@@ -57,15 +63,33 @@ jobs:
           cat log
           grep -q 'There is no GPU here that PyTorch can use' log
           grep -q 'the command exited 1$' log
-          fingerprint=$(sed -n 's/^gpunit host key a-nonce: //p' log)
+
+      - name: Its SSH lets in the one key, and shows the host key that was printed
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          fingerprint=$(docker logs gpu 2>&1 | sed -n 's/^gpunit host key a-nonce: //p')
           test -n "$fingerprint"
           address=$(docker inspect --format '{{ .NetworkSettings.Networks.nowhere.IPAddress }}' gpu)
-          ssh -i key -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=known \
-            -o StrictHostKeyChecking=accept-new "root@$address" cat /etc/os-release
+          login() {
+            ssh -i key -p "$1" -o BatchMode=yes -o ConnectTimeout=10 -o UserKnownHostsFile=known \
+              -o StrictHostKeyChecking=accept-new "root@$address" cat /etc/os-release
+          }
+          if ! login 22; then
+            # Its sshd has no log, so a second one with the same settings says why.
+            docker exec gpu sh -c 'timeout 20 "$(command -v sshd)" -ddd -e -p 2222 \
+              -f /tmp/*/sshd_config' > why 2>&1 &
+            sleep 3
+            login 2222 || true
+            sleep 1
+            cat why
+            docker exec gpu sh -c 'grep ^root: /etc/passwd; ls -ld / /root /root/.ssh /root/.ssh/*'
+            echo "::error::SSH does not let root in: $(grep -m 1 'not allowed' why || echo 'see the log')"
+            exit 1
+          fi
           ssh-keygen -lf known | grep -F "$fingerprint"
-          docker rm --force gpu
 
       - name: Everything that makes a track can be imported
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           docker run --rm --network none --entrypoint /opt/venv/bin/python "$IMAGE" -c '
           import flash_attn, nanovllm, soundfile, triton
@@ -78,6 +102,7 @@ jobs:
           docker run --rm --network none --entrypoint hf "$IMAGE" version
 
       - name: The GPU can stop itself, because its python3 trusts the certificates of the web
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           docker run --rm --entrypoint python3 "$IMAGE" -c '
           import sys, urllib.request
@@ -85,6 +110,7 @@ jobs:
           '
 
       - name: No secret and no key is in it
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           secret='\b(rpa_[A-Z0-9]{30,}|gh[opsu]_\w{36,}|github_pat_\w{50,}|hf_[A-Za-z]{34})\b'
           docker image inspect "$IMAGE" > about
@@ -114,11 +140,14 @@ jobs:
           docker logout ghcr.io
 
       - name: The pin
+        id: pin
         run: |
           published=$(docker image inspect --format '{{ index .RepoDigests 0 }}' "$IMAGE")
+          echo "$published" | grep -E '^ghcr\.io/alxb1t/syntone@sha256:[0-9a-f]{64}$'
           pin="pin: $published $(make --silent image-files)"
           echo "$pin" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "::notice::$pin"
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+          echo "pin=$pin" >> "$GITHUB_OUTPUT"
 
   # RunPod gets it without an account. GitHub may keep a new package private, and only its owner can
   # change that, by hand; then this job alone can be run again.
@@ -128,9 +157,19 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - run: |
-          if ! docker manifest inspect "$IMAGE" > /dev/null; then
+      - env:
+          PIN: ${{ needs.build.outputs.pin }}
+          PUBLISHED: ${{ needs.build.outputs.published }}
+        run: |
+          name=${PUBLISHED%@*}
+          name=${name#ghcr.io/}
+          token=$(curl -sS "https://ghcr.io/token?scope=repository:$name:pull" | jq -r '.token // empty')
+          if ! curl -fsS --output manifest --header "Authorization: Bearer $token" \
+            --header 'Accept: application/vnd.oci.image.manifest.v1+json' \
+            --header 'Accept: application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/$name/manifests/${PUBLISHED#*@}"; then
             echo "::error::the package is private: make it public in its settings on GitHub, at" \
               "github.com/users/alxb1t/packages/container/syntone/settings, then run this job again"
             exit 1
           fi
+          echo "::notice::$PIN"
