@@ -112,12 +112,12 @@ export class Player {
     category: this.saver('category', saveCategory),
     mood: this.saver('mood', saveMood),
   };
-  /** The last rename. The next one waits for it, so that they cannot overtake each other. */
-  private renamed: Promise<unknown> = Promise.resolve();
+  /** The last rename of each track. The next one waits for it, so that they cannot overtake each other. */
+  private readonly renamed = new Map<string, Promise<unknown>>();
   private readonly selections = new InTurn('The selection', saveSelection);
   private readonly pulses = new InTurn('The pulse', savePulse);
-  /** The library is being read. */
-  private isReading = false;
+  /** While the library is being read: whether it could be, once that is known. */
+  private reading: Promise<boolean> | undefined;
   /** Counts what may have changed it there. The answer to a read that began before the last of them is old. */
   private changes = 0;
   /** Those that another page or app took out of the library, while they may be playing here, or be gone back to. */
@@ -136,9 +136,10 @@ export class Player {
   };
 
   /** Goes on until the library is there. */
-  readonly load = async () => {
+  readonly load = () => this.readWith(() => this.start());
+
+  private async start() {
     let saved: Library | undefined;
-    this.isReading = true;
     for (let time = RETRY; !saved; time = Math.min(2 * time, LONGEST_RETRY)) {
       try {
         saved = await this.read();
@@ -148,29 +149,32 @@ export class Player {
         await soon(time);
       }
     }
-    this.isReading = false;
     const library = { ...saved, selection: thatExists(saved.selection, saved) };
     this.orderFrom(library);
     if (!this.order.current) this.order.forward();
     this.change({ library, isAway: false, pulse: library.pulse });
     this.show();
-  };
+    return true;
+  }
 
   /**
    * For whoever knows that the library has changed: takes over its tracks. The sound goes on, and the selection and the
-   * pulse stay as they are on this page. When it cannot be read everything stays, until the next call.
+   * pulse stay as they are on this page. False when it cannot be read: everything stays then, until the next call.
    */
-  readonly readAgain = async () => {
-    this.changes++;
-    if (this.isReading) return; // that read goes on until it has this too
-    this.isReading = true;
-    try {
-      this.takeOver(await this.read());
-    } catch (error) {
-      console.error('The library cannot be read again', error);
-    } finally {
-      this.isReading = false;
-    }
+  readonly readAgain = (): Promise<boolean> => {
+    this.changes++; // a read that is under way goes on until it has this too
+    return (
+      this.reading ??
+      this.readWith(async () => {
+        try {
+          this.takeOver(await this.read());
+          return true;
+        } catch (error) {
+          console.error('The library cannot be read again', error);
+          return false;
+        }
+      })
+    );
   };
 
   readonly play = () => {
@@ -259,7 +263,8 @@ export class Player {
    */
   readonly rename = (id: string, name: string): Promise<boolean> => {
     this.markNotSaved(id, false);
-    const renamed = this.renamed.then(async () => {
+    const before = this.renamed.get(id) ?? Promise.resolve();
+    const renamed = before.then(async () => {
       try {
         const now = await saveName(id, name);
         this.changes++;
@@ -271,7 +276,7 @@ export class Player {
         return false;
       }
     });
-    this.renamed = renamed;
+    this.renamed.set(id, renamed);
     return renamed;
   };
 
@@ -295,14 +300,13 @@ export class Player {
   };
 
   /**
-   * The track that was not for me is in the library again, as it was. False when the server could not save it: nothing
-   * has changed then.
+   * The track that was not for me is in the library again, as it was. False when the server could not save it, or the
+   * library could not be read with it: it stays in the list then, and can be brought back once more.
    */
   readonly bringBack = async (id: string): Promise<boolean> => {
+    this.markNotSaved(id, false);
     if (!(await this.isDone(saveBroughtBack(id), 'The track was not brought back'))) return false;
-    this.changeLibrary(({ not_for_me }) => ({ not_for_me: without(id, not_for_me) }));
-    await this.readAgain();
-    return true;
+    return this.readAgain();
   };
 
   /**
@@ -348,6 +352,13 @@ export class Player {
       console.error(otherwise, error);
       return false;
     }
+  }
+
+  private readWith(read: () => Promise<boolean>): Promise<boolean> {
+    this.reading = read().finally(() => {
+      this.reading = undefined;
+    });
+    return this.reading;
   }
 
   /** What the server has, with all that was saved before the answer came. */

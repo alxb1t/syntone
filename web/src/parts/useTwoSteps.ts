@@ -5,7 +5,7 @@ const ARMED_MS = 4000;
 /**
  * A press that takes two steps: the first arms it, the second does it. 4 seconds, Esc or a click
  * anywhere else disarm it. It is armed for one `subject`: when another takes its place, such as the
- * next track, the first step has to be made again.
+ * next track, the first step has to be made again. A double click is one press.
  */
 export function useTwoSteps<T extends string | number>(subject: T, onSecond: (subject: T) => void) {
   const [armedFor, setArmedFor] = useState<T | null>(null);
@@ -42,7 +42,8 @@ export function useTwoSteps<T extends string | number>(subject: T, onSecond: (su
     /** For the one button that takes both steps. */
     button: {
       ref: button,
-      onClick: () => {
+      onClick: (event: React.MouseEvent) => {
+        if (event.detail > 1) return;
         setArmedFor(armed ? null : subject);
         if (armed) onSecond(subject);
       },

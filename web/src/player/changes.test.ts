@@ -132,6 +132,19 @@ test('one name waits for the other, also after one that could not be saved', asy
   expect(shown(player)?.name).toBe('Other');
 });
 
+test('a name does not wait for the one of another track', async () => {
+  server.has({ tracks: [track('a'), track('b')] });
+  const player = await server.loaded();
+  void player.rename('a', 'One');
+  const renamed = player.rename('b', 'Other');
+  await vi.waitFor(() => {
+    expect(server.waiting()).toEqual(['/api/tracks/a/name', '/api/tracks/b/name']);
+  });
+  await server.answer('/api/tracks/b/name', 200, 'Other');
+  expect(await renamed).toBe(true);
+  expect(shown(player, 'b')?.name).toBe('Other');
+});
+
 test('a read that began before the new name was saved does not take it back', async () => {
   const player = await server.loaded();
   void player.readAgain();

@@ -91,19 +91,48 @@ test('a change that was on its way when its track was removed shows in the list'
   expect(removed(player)?.[0]).toMatchObject({ name: 'Rain', category: 'Electronic' });
 });
 
-test('one that is brought back leaves the list as soon as that is saved', async () => {
+test('one that is brought back stays in the list until the library is read with it', async () => {
   const player = await server.loaded();
+  void player.readAgain(); // this read has gone out without it
   const isBack = player.bringBack('old');
-  expect(removed(player)).toEqual([OLD]);
   await server.answer('/api/tracks/old/not-for-me');
-  expect(removed(player)).toEqual([]);
-
   server.has({ tracks: [track('old'), ...server.saved.tracks], not_for_me: [] });
-  void player.readAgain(); // the first read has gone out without it
   await server.answer('/api/player');
+  expect(removed(player)).toEqual([OLD]);
   await server.answer('/api/player');
   expect(await isBack).toBe(true);
+  expect(removed(player)).toEqual([]);
   expect(ids(player)).toEqual(['old', 'a', 'b']);
+});
+
+test('one that is brought back does not vanish when the library cannot be read then', async () => {
+  const player = await server.loaded();
+  const isBack = player.bringBack('old');
+  await server.answer('/api/tracks/old/not-for-me');
+  await server.answer('/api/player', 500);
+  expect(await isBack).toBe(false);
+  expect(removed(player)).toEqual([OLD]);
+
+  server.has({ tracks: [track('old'), ...server.saved.tracks], not_for_me: [] });
+  const again = player.bringBack('old');
+  await server.answer('/api/tracks/old/not-for-me');
+  await server.answer('/api/player');
+  expect(await again).toBe(true);
+  expect(removed(player)).toEqual([]);
+  expect(ids(player)).toEqual(['old', 'a', 'b']);
+});
+
+test('a track that is brought back says nothing of what was not saved before', async () => {
+  const player = await server.loaded();
+  player.setCategory('a', 'Classical');
+  void player.notForMe('a');
+  await server.answer('/api/tracks/a/not-for-me');
+  await server.answer('/api/tracks/a/category', 500);
+  void player.bringBack('a');
+  await server.answer('/api/tracks/a/not-for-me');
+  await server.answer('/api/player');
+  expect(ids(player)).toContain('a');
+  expect(notSaved(player)).toEqual([]);
 });
 
 test('a track that is brought back is there once the server has saved it, and the sound goes on', async () => {

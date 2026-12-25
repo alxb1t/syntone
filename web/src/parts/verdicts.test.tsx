@@ -117,6 +117,18 @@ test('not for me never removes a track it was not armed for', () => {
   expect(armed()).toBe(true);
 });
 
+test('a double click is the first step, and not both', () => {
+  const onRemove = vi.fn();
+  render(<NotForMe track="one" onRemove={onRemove} />);
+  const button = screen.getByRole('button');
+  fireEvent.click(button, { detail: 1 });
+  fireEvent.click(button, { detail: 2 });
+  expect(onRemove).not.toHaveBeenCalled();
+  expect(armed()).toBe(true);
+  fireEvent.click(button, { detail: 1 });
+  expect(onRemove).toHaveBeenCalledOnce();
+});
+
 test('a key held down arms not for me and does not go on to remove', () => {
   render(<NotForMe track="one" onRemove={vi.fn()} />);
   const button = screen.getByRole('button');

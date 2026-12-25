@@ -175,6 +175,37 @@ test('at the first step the question stands where the buttons were, and Esc take
   await expect(removed(page)).toHaveText(['old']);
 });
 
+test('a double click removes nothing, and deletes nothing', async ({ page }) => {
+  await give(page, [LEFT, OLD]);
+  await page.goto('/library');
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET') sent.push(request.url());
+  });
+  await list(page, 1).click();
+  await page.getByRole('button', { name: 'Delete file old' }).dblclick();
+  await expect(page.getByRole('button', { name: 'Delete file? old' })).toBeVisible();
+  await page.getByRole('button', { name: 'Not for me left' }).dblclick();
+  await expect(page.getByRole('button', { name: 'Remove? left' })).toBeVisible();
+  expect(sent).toEqual([]);
+});
+
+test('one that is brought back stays in the list while the library cannot be read', async ({
+  page,
+}) => {
+  await give(page, [LEFT, OLD]);
+  await page.goto('/library');
+  await list(page, 1).click();
+  await page.route('/api/player', (route) => route.abort());
+  await press(page, 'Bring back old');
+  await expect(removed(page)).toHaveText(['oldNot brought back']);
+  await expect(names(page)).toHaveText(['left']);
+  await give(page, [LEFT, { ...BOTH, name: 'old' }]);
+  await press(page, 'Bring back old');
+  await expect(names(page)).toHaveText(['left', 'old']);
+  await expect(removed(page)).toHaveCount(0);
+});
+
 test('what cannot be removed, brought back or deleted stays, with a word', async ({ page }) => {
   await give(page, [LEFT, OLD]);
   await page.goto('/library');
