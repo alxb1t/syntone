@@ -1,0 +1,54 @@
+.place {
+  position: relative;
+}
+
+.name {
+  min-height: 28px;
+  margin: 0;
+  font: var(--t-title);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  gap: 6px;
+  height: var(--h-chip);
+  margin-top: 10px;
+}
+
+.before {
+  position: absolute;
+  inset: 0;
+}
+
+/*
+ * The way in and the way out are of two elements, one in the other, as the fades of the sound are two gains: a name that
+ * has to go before it was wholly there goes from what is seen of it. Its way in is the same one before and after.
+ */
+.now,
+.before {
+  animation: appear linear;
+}
+
+.before > div {
+  animation: vanish linear forwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes vanish {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .now {
+    animation: none;
+  }
+}

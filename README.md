@@ -6,8 +6,9 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The web app** plays the library, and makes new tracks: pick presets, see the price, confirm, listen, judge.
 - **The Mac app** only plays: one small window and a menu-bar item.
 
-Work in progress: the web app starts, its three pages are still empty. The [iterations](.factory/iterations/) say what comes, the
-[design](docs/design/) what it will look like. The code that rents a real GPU is there, and has not rented one yet.
+Work in progress: in the web app Listen plays the library with its [pulse](docs/pulse.md), and Make makes tracks, on a pretend
+GPU or a rented one; Library is still empty. No real GPU has been rented yet. The [iterations](.factory/iterations/) say what
+comes, the [design](docs/design/) what it will look like.
 
 ## Starting it
 
@@ -19,10 +20,19 @@ make start
 
 It builds the web app, makes the music folder `~/Music/syntone` with its database when there is none, and serves the app
 at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
-`SYNTONE_FOLDER=/tmp/syntone make start`. Ctrl-C stops it.
+`SYNTONE_FOLDER=/tmp/syntone make start`.
+
+Ctrl-C stops it. When a GPU is rented it is released first, which can take a few minutes if the provider does not answer; a
+second Ctrl-C does not wait for that. Each start asks for the release of an earlier GPU before anything else. One Syntone
+runs per music folder: a second one says so and ends.
+
+`make practice` starts it with a pretend GPU: Make goes through a whole session, about 30 times as fast as a real one, and
+nothing costs money. Its tracks are synthesised and land in a music folder of their own beside the real one,
+`~/Music/syntone-practice`; the real one is not opened. The pill at the top right says `PRACTICE`. On Make you pick
+what will happen: a normal run, no stock, a track that fails, the spend limit, a release that fails, and so on.
 
 **Renting a real GPU costs money, and is off** until two lines are in the file `.env` in the project's folder, which git
-ignores and only `make start` reads: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. How to prepare it, what
+ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. How to prepare it, what
 it costs and how to see that a GPU is gone: [docs/gpu.md](docs/gpu.md).
 
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in

@@ -1,0 +1,74 @@
+/** The controls of the one player, for Listen and for the bar, which give them their places. */
+
+import { Like, Next, NotForMe, Play, Previous, PulseControl, Volume } from '../parts';
+import { usePlayer } from './PlayerProvider';
+
+interface Size {
+  /** As in the bar. */
+  small?: boolean;
+}
+
+export function Transport({ small }: Size) {
+  const { player, track, hasPrevious, playing } = usePlayer();
+  const skip = small ? 40 : 48;
+  return (
+    <>
+      <Previous
+        size={skip}
+        disabled={!track}
+        // Not `disabled`, which would lose the focus when a press has led to the first track.
+        aria-disabled={!hasPrevious}
+        onClick={player.previous}
+      />
+      <Play
+        size={small ? 48 : 72}
+        playing={playing}
+        disabled={!track}
+        onClick={playing ? player.pause : player.play}
+      />
+      <Next size={skip} disabled={!track} onClick={player.next} />
+    </>
+  );
+}
+
+/** What is said of the track that plays. */
+export function Verdicts({ small }: Size) {
+  const { player, track } = usePlayer();
+  const size = small ? 40 : 44;
+  return (
+    <>
+      <Like
+        size={size}
+        disabled={!track}
+        liked={track?.liked ?? false}
+        onChange={(liked) => {
+          if (track) player.setLiked(track.id, liked);
+        }}
+      />
+      <NotForMe
+        size={size}
+        disabled={!track}
+        track={track?.id ?? ''}
+        onRemove={(id) => {
+          void player.notForMe(id);
+        }}
+      />
+    </>
+  );
+}
+
+/** With its word before it. */
+export function Pulse({ className }: { className?: string }) {
+  const { player, pulse } = usePlayer();
+  return (
+    <div className={className}>
+      <span>Pulse</span>
+      <PulseControl strength={pulse} onChange={player.setPulse} />
+    </div>
+  );
+}
+
+export function VolumeSlider({ className }: { className?: string }) {
+  const { player, volume } = usePlayer();
+  return <Volume className={className} volume={volume} onChange={player.setVolume} />;
+}

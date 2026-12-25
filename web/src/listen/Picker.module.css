@@ -1,0 +1,116 @@
+.place {
+  position: relative;
+}
+
+.control {
+  min-width: 300px;
+}
+
+.panel {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 8px);
+  left: -8px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-4);
+  outline: none;
+  background: var(--bg-1); /* nothing shows through: here the clock is behind it */
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+  scroll-margin: 8px;
+}
+
+.favourites,
+.cell {
+  --edge: var(--line);
+  --fill: var(--bg-2);
+  --ink: var(--text-1);
+
+  height: 48px;
+}
+
+.favourites {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: var(--r-3);
+  font: 600 14px var(--font);
+  text-align: left;
+}
+
+.favourites svg {
+  color: var(--accent);
+}
+
+.favourites > :nth-child(2) {
+  flex: 1;
+}
+
+.count {
+  color: var(--text-2);
+  font: 500 15px var(--font);
+}
+
+.grid {
+  display: grid;
+  gap: 4px;
+}
+
+.mood {
+  display: grid;
+  place-items: center;
+  height: 24px;
+  color: var(--text-3);
+  font: 500 11px var(--font);
+}
+
+.category {
+  display: flex;
+  align-items: center;
+  padding-left: 8px;
+  color: var(--text-2);
+  font: 500 13px var(--font);
+}
+
+.current {
+  color: var(--text-1);
+}
+
+.cell {
+  padding: 0;
+  border-radius: var(--r-2);
+  font: 500 16px var(--font);
+}
+
+.low .cell {
+  height: 40px;
+}
+
+.favourites[aria-disabled='true'],
+.cell[aria-disabled='true'] {
+  --edge: transparent;
+  --fill: transparent;
+  --ink: var(--text-3);
+
+  opacity: 0.62;
+}
+
+.favourites[aria-pressed='true'],
+.cell[aria-pressed='true'] {
+  --edge: var(--accent);
+  --fill: var(--accent-wash);
+  --fill-hover: var(--accent-wash);
+  --ink: var(--accent);
+  --ink-hover: var(--accent);
+
+  font-weight: 600;
+}
+
+.favourites[aria-pressed='true'] .count {
+  color: inherit;
+}

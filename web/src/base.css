@@ -3,6 +3,14 @@
 /* The parts win over the base, and a page's own rules, in no layer, over both. */
 @layer base, parts;
 
+/* Cuts for fades. In no layer, so that it wins over the tokens. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --fade-state: 0s;
+    --fade-track: 0s;
+  }
+}
+
 @layer base {
   body {
     margin: 0;

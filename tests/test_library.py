@@ -7,11 +7,12 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
+from itertools import product
 from pathlib import Path
 
 import pytest
 
-from syntone.database import open_database
+from syntone.database import UPGRADES, open_database
 from syntone.library import (
     Category,
     Library,
@@ -19,6 +20,7 @@ from syntone.library import (
     NoSuchTrack,
     Player,
     Preset,
+    PresetExists,
     Pulse,
     Selection,
     open_library,
@@ -36,7 +38,7 @@ def library(tmp_path: Path) -> Iterator[Library]:
 # What a new library holds
 
 
-def test_a_new_library_has_the_categories_the_moods_and_nothing_else(library: Library) -> None:
+def test_a_new_library_has_the_categories_the_moods_and_no_track(library: Library) -> None:
     assert library.categories() == [
         Category("Electronic", 200),
         Category("Classical", 25),
@@ -44,7 +46,36 @@ def test_a_new_library_has_the_categories_the_moods_and_nothing_else(library: Li
     ]
     assert library.moods() == ["Calm", "Steady", "Driving"]
     assert library.tracks() == []
-    assert library.presets() == []
+
+
+def test_a_new_library_has_a_preset_for_each_category_and_mood(library: Library) -> None:
+    presets = library.presets()
+
+    cells = [(preset.category, preset.mood) for preset in presets]
+    assert cells == list(product([c.name for c in library.categories()], library.moods()))
+    assert len({preset.name for preset in presets}) == len({p.prompt for p in presets}) == 9
+    for preset in presets:
+        assert preset.prompt.startswith("instrumental ")
+        assert "no vocals" in preset.prompt
+        assert preset.length == 300
+        # A whole number of pulses in each beat gives about 16 a second.
+        beat = 60 / preset.tempo
+        assert round(16 * beat) / beat == pytest.approx(16, rel=0.05), preset.name
+
+
+def test_a_library_of_before_the_starter_presets_gets_them_and_keeps_its_own(
+    tmp_path: Path,
+) -> None:
+    with closing(open_database(tmp_path / "syntone.db", UPGRADES[:2])) as database:
+        database.execute(
+            "INSERT INTO presets VALUES ('Glass grid', 'my own', 'Classical', 'Calm', 60, 300)"
+        )
+
+    with open_library(tmp_path) as library:
+        presets = {preset.name: preset for preset in library.presets()}
+
+    assert presets["Glass grid"].prompt == "my own"
+    assert len(presets) == 9
 
 
 def test_a_new_library_plays_everything_at_medium(library: Library) -> None:
@@ -273,13 +304,25 @@ def test_a_track_that_is_not_there_is_said(library: Library) -> None:
 # Presets, selection and pulse
 
 
-def test_a_preset_is_saved_and_saved_again_under_its_name(library: Library) -> None:
-    preset = Preset("Night drive", "soft kick, warm pads", "Electronic", "Steady", 120, 300)
-    library.save_preset(preset)
-    changed = replace(preset, prompt="softer kick", length=240)
-    library.save_preset(changed)
+def test_a_preset_is_saved_and_removed(library: Library) -> None:
+    starters = library.presets()
+    preset = Preset("Rain drive", "soft kick, warm pads", "Electronic", "Steady", 120, 300)
 
-    assert library.presets() == [changed]
+    library.save_preset(preset)
+    assert library.presets() == [*starters, preset]
+
+    library.remove_preset(preset.name)
+    library.remove_preset(preset.name)  # it is gone already
+    assert library.presets() == starters
+
+
+def test_a_preset_never_replaces_the_one_that_has_its_name(library: Library) -> None:
+    starters = library.presets()
+
+    with pytest.raises(PresetExists, match="Glass grid"):
+        library.save_preset(replace(starters[0], name="Glass grid"))
+
+    assert library.presets() == starters
 
 
 @pytest.mark.parametrize(

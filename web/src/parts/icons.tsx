@@ -113,7 +113,7 @@ export function TickIcon({ size }: IconProps) {
 export function CrossIcon({ size }: IconProps) {
   return (
     <Icon size={size} strokeWidth="2.4">
-      <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
+      <path d="M7 7l10 10M17 7L7 17" />
     </Icon>
   );
 }

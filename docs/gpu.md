@@ -30,8 +30,8 @@ itself.
    ```
 
    The second line switches real renting on. Without it, or without the key, Make says which of them is missing and rents
-   nothing. Only `make start` reads this file, once, when it starts. A variable that is set in the terminal goes before the
-   file: `SYNTONE_RENT=0 make start` cannot rent.
+   nothing. `make start` reads this file, once, when it starts. A variable that is set in the terminal goes before the
+   file: `SYNTONE_RENT=0 make start` cannot rent. `make practice` reads it too, and rents nothing, whatever it says.
 5. **The balance.** Read it in the console, under *Billing*, and write it down. The five rentals together cost about $0.25,
    and by their limits at most $0.80.
 6. **The image** that the GPU runs can still be pulled. This prints `200`:

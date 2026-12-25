@@ -246,6 +246,7 @@ function Beyond() {
       <Name name="More states" />
       <div className={styles.line}>
         <SessionPill state="unconfirmed" />
+        <SessionPill state="unknown" detail="no answer yet" />
         <Chip on>Edited for this run</Chip>
       </div>
       <Name name="On glass" note="on the drawn background" />

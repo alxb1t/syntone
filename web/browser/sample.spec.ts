@@ -1,34 +1,16 @@
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
-
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
+import { differences, openFrame, type Place } from './frames';
 
-const DESIGN = join(import.meta.dirname, '../../docs/design/html');
 const STATES = ['rest', 'hover', 'pressed', 'focused', 'disabled', 'on'];
 
 test.use({ viewport: { width: 1360, height: 1100 } }); // frame 16
 
-/** A frame of the design, in the fonts of the tests. Its own come from the network, so they are not fetched. */
-async function openFrame(page: Page, name: string) {
-  await page.route(/^https:/, (route) => route.abort());
-  await page.goto(pathToFileURL(join(DESIGN, name)).href);
-  await useTestFonts(page);
-  // Where spec.md, section 3, overrules the frame: all numbers use tabular figures, and the count in
-  // the selection control is a label, of weight 500, as frame 07 has it.
-  await page.addStyleTag({
-    content: `
-      * { font-variant-numeric: tabular-nums !important }
-      .g button > span:nth-child(2) { font-weight: 500 !important }
-    `,
-  });
-}
-
 /** The places of frame 16 to look at: each part in each state, the pills, and the small ones below. */
 async function placesOfTheFrame(page: Page) {
-  const places: { name: string; x: number; y: number; width: number; height: number }[] = [];
+  const places: Place[] = [];
   const add = async (name: string, part: Locator) => {
     const box = await part.boundingBox();
     if (!box) throw new Error(`${name} is not on the page`);
@@ -52,34 +34,12 @@ test('each part looks in each state as frame 16 draws it, to the pixel', async (
   await openFrame(page, '16-system-components.html');
   const places = await placesOfTheFrame(page);
   expect(places).toHaveLength(1 + 11 * 7 + 4 + 5);
-  const drawn = (await page.screenshot()).toString('base64');
+  const drawn = await page.screenshot();
 
   await openSample(page);
-  const built = (await page.screenshot()).toString('base64');
+  const built = await page.screenshot();
 
-  const different = await page.evaluate(
-    async ({ drawn, built, places }) => {
-      const pixels = async (png: string) => {
-        const image = new Image();
-        image.src = `data:image/png;base64,${png}`;
-        await image.decode();
-        const canvas = new OffscreenCanvas(image.width, image.height);
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('no canvas');
-        context.drawImage(image, 0, 0);
-        return ({ x, y, width, height }: (typeof places)[number]) =>
-          context.getImageData(x, y, width, height).data;
-      };
-      const [frame, sample] = await Promise.all([pixels(drawn), pixels(built)]);
-      return places.flatMap((place) => {
-        const [a, b] = [frame(place), sample(place)];
-        const count = a.filter((value, index) => Math.abs(value - (b[index] ?? 0)) > 2).length;
-        return count ? [`${place.name}: ${String(count)}`] : [];
-      });
-    },
-    { drawn, built, places },
-  );
-  expect(different).toEqual([]);
+  expect(await differences(page, drawn, built, places)).toEqual([]);
 });
 
 /** The sample page. Gives the first control in each column of each row, by the row's name. */
@@ -173,8 +133,11 @@ test('count fades the step that has come to its end', async ({ page }) => {
   await expect(more).toHaveCSS('opacity', '1');
   await more.press('Enter');
   await more.press('Enter');
-  await expect(more).toHaveCSS('opacity', '0.4');
   await expect(more).toBeFocused();
+  await expect(more.getByText('+')).toHaveCSS('opacity', '0.4');
+  await expect(more).toHaveCSS('opacity', '1'); // the ring is not faded
+  await page.keyboard.press('Shift+Tab');
+  await expect(more).toHaveCSS('opacity', '0.4');
 });
 
 test('the parts have the sizes of their places', async ({ page }) => {

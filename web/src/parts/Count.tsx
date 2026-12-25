@@ -25,7 +25,7 @@ export function Count({ count, onChange, 'aria-label': label = 'Tracks' }: Count
           if (possible) onChange(next);
         }}
       >
-        {sign}
+        <span>{sign}</span>
       </Control>
     );
   };

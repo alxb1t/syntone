@@ -1,0 +1,262 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+import { expect, type Page } from '@playwright/test';
+
+import { serve, test as base } from './app';
+
+/** The app in practice mode, with a clock so quick that a session takes seconds. */
+const test = base.extend<object, { folder: string }>({
+  folder: [
+    // eslint-disable-next-line no-empty-pattern -- Playwright reads the names a fixture needs here
+    async ({}, use) => {
+      const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
+      await use(folder);
+      await rm(folder, { recursive: true });
+    },
+    { scope: 'worker' },
+  ],
+  server: [
+    async ({ folder }, use) => {
+      const settings = { SYNTONE_PRACTICE: '1', SYNTONE_PRACTICE_SPEED: '200' };
+      await serve(join(folder, 'music'), use, settings);
+    },
+    { scope: 'worker' },
+  ],
+});
+
+test('a batch is ticked, reviewed, confirmed and made, and the GPU is released', async ({
+  page,
+  folder,
+}) => {
+  // Tracks of 10 seconds, so that they are measured in a moment.
+  const database = new DatabaseSync(join(folder, 'music-practice/syntone.db'));
+  database.exec('UPDATE presets SET length = 10');
+  await page.goto('/make');
+  const pill = page.getByRole('banner').getByRole('link', { name: /PRACTICE/ });
+  await expect(pill).toHaveText(/GPU idle/);
+
+  await page.getByRole('checkbox', { name: 'Glass grid' }).check();
+  await page.getByRole('checkbox', { name: 'Lantern hours' }).check();
+  const glass = page.getByRole('article', { name: 'Glass grid' });
+  await glass.getByRole('button', { name: 'One more' }).click();
+  await page.getByRole('button', { name: 'Review and rent' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Rent a GPU and make 3 tracks' });
+  await expect(dialog.getByRole('button', { name: 'Back' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Review and rent' }).click();
+  await expect(pill).toHaveText(/GPU idle/);
+  await dialog.getByRole('button', { name: /^Rent now, about \$0.03, limit \$0.25$/ }).click();
+
+  await expect(page.getByRole('list', { name: 'Session' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session' })).toBeFocused();
+  await expect(pill).toHaveText(/GPU running/);
+  await expect(end(page, 'Done')).toContainText('Kept3 tracks, copied to the library', {
+    timeout: 30_000,
+  });
+  await expect(end(page, 'Done')).toContainText(/GPUReleased at \d\d:\d\d\. Final cost \$0\.0/);
+  await expect(pill).toHaveText(/GPU released.*spent/);
+  const made = database.prepare('SELECT name FROM tracks ORDER BY id').all();
+  expect(made).toHaveLength(3);
+  const rows = page.getByRole('list', { name: 'Tracks' });
+  for (const { name } of made) await expect(rows).toContainText(String(name));
+  database.close();
+  expect(await readdir(folder)).toEqual(['music-practice']);
+
+  await page.getByRole('button', { name: 'Open Listen' }).click();
+  await expect(page).toHaveURL(/listen$/);
+  await expect(pill).toHaveText(/GPU idle/);
+  await page.getByRole('navigation').getByRole('link', { name: 'Make' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Glass grid' })).not.toBeChecked();
+});
+
+/** Chooses so many tracks of one preset, each as long as said, and a scenario of practice. */
+async function choose(
+  page: Page,
+  folder: string,
+  scenario: string,
+  { count = 1, length = 10, limit = '0.25' } = {},
+) {
+  const database = new DatabaseSync(join(folder, 'music-practice/syntone.db'));
+  database.exec(`UPDATE presets SET length = ${String(length)}`);
+  database.close();
+  await page.goto('/make');
+  await page.getByRole('radio', { name: scenario }).check();
+  await page.getByRole('checkbox', { name: 'Glass grid' }).check();
+  for (let more = 1; more < count; more++) {
+    await page
+      .getByRole('article', { name: 'Glass grid' })
+      .getByRole('button', { name: 'One more' })
+      .click();
+  }
+  await page.getByLabel('Spend limit', { exact: true }).fill(limit);
+}
+
+async function confirm(page: Page) {
+  await page.getByRole('button', { name: 'Review and rent' }).click();
+  await page.getByRole('button', { name: /^Rent now/ }).click();
+}
+
+async function rent(...batch: Parameters<typeof choose>) {
+  await choose(...batch);
+  await confirm(batch[0]);
+}
+
+const pill = (page: Page, words: RegExp) =>
+  page.getByRole('banner').getByRole('link', { name: words });
+const end = (page: Page, title: string) => page.getByRole('region', { name: title });
+
+/** Leaves the summary, so that the next test of this worker begins as this one did. */
+async function leave(page: Page) {
+  await page.getByRole('button', { name: /^Make (more|the missing)/ }).click();
+  await expect(pill(page, /GPU idle/)).toBeVisible();
+}
+
+test('closing the tab changes nothing, and Stop now ends it', async ({ page, folder, context }) => {
+  await rent(page, folder, 'Stop now', { count: 5, length: 600 });
+  await expect(pill(page, /GPU running/)).toBeVisible();
+  await page.close();
+
+  const again = await context.newPage();
+  await again.goto('/make');
+  await expect(again.getByRole('list', { name: 'Session' })).toBeVisible();
+  await expect(pill(again, /GPU running/)).toBeVisible();
+  await again.getByRole('button', { name: 'Stop now' }).click();
+
+  await expect(pill(again, /GPU released/)).toBeVisible();
+  await expect(end(again, 'Stopped')).toContainText('Kept', { timeout: 60_000 });
+  await leave(again);
+});
+
+test('at the spend limit that was typed the session ends itself', async ({ page, folder }) => {
+  await rent(page, folder, 'The spend limit', { count: 2, limit: '0.05' });
+
+  await expect(end(page, 'The spend limit was reached')).toContainText('GPUReleased at', {
+    timeout: 30_000,
+  });
+  await expect(pill(page, /GPU released \$0\.0[45] spent/)).toBeVisible();
+  await leave(page);
+});
+
+test('without stock it can be given up, nothing was rented, and the batch is there again', async ({
+  page,
+  folder,
+}) => {
+  await rent(page, folder, 'No stock, given up', { count: 3, limit: '0.40' });
+  await expect(page.getByRole('heading', { name: 'No GPU in stock' })).toBeVisible();
+  await expect(pill(page, /Waiting for a GPU nothing rented/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Give up' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByRole('heading', { name: 'Presets' })).toBeFocused();
+  await expect(pill(page, /GPU idle/)).toBeVisible();
+  await expect(page.getByRole('complementary')).toContainText('Glass grid3 tracks');
+  await expect(page.getByLabel('Spend limit', { exact: true })).toHaveValue('0.40');
+});
+
+test('given up after a reload, the batch is there again too', async ({ page, folder }) => {
+  await rent(page, folder, 'No stock, given up', { count: 3 });
+  await expect(page.getByRole('heading', { name: 'No GPU in stock' })).toBeVisible();
+  await page.reload();
+
+  await page.getByRole('button', { name: 'Give up' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Presets' })).toBeFocused();
+  await expect(page.getByRole('complementary')).toContainText('Glass grid3 tracks');
+});
+
+test('once there is stock again it goes on by itself', async ({ page, folder }) => {
+  await rent(page, folder, 'No stock, then a GPU');
+
+  await expect(end(page, 'Done')).toContainText('Kept1 track,', { timeout: 30_000 });
+  await leave(page);
+});
+
+test('what a failure left out is chosen again as it was asked for, also after a reload', async ({
+  page,
+  folder,
+}) => {
+  await choose(page, folder, 'A track fails', { count: 3 });
+  const glass = page.getByRole('article', { name: 'Glass grid' });
+  await glass.getByRole('button', { name: 'Edit for this run' }).click();
+  await glass.getByRole('textbox').fill('brighter than usual');
+  await page.getByLabel('New prompt', { exact: true }).fill('rain on a roof');
+  await page.getByRole('button', { name: 'Add to the batch' }).click();
+  await confirm(page);
+
+  const failed = end(page, 'Failed on track 2 of 4');
+  await expect(failed).toContainText('The model ran out of memory.', { timeout: 30_000 });
+  await expect(failed).toContainText('Kept1 track,');
+  await expect(pill(page, /GPU released/)).toBeVisible();
+  const rows = page.getByRole('list', { name: 'Tracks' }).getByRole('listitem');
+  await expect(rows).toHaveText([/new$/, /failed$/, /not made$/, /not made$/]);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Make the missing 3' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Presets' })).toBeFocused();
+  await expect(glass.getByRole('textbox')).toHaveValue('brighter than usual');
+  await expect(page.getByRole('article', { name: 'New prompt 1' })).toContainText('rain on a roof');
+  await expect(page.getByRole('complementary')).toContainText(
+    'Glass grid, edited2 tracksNew prompt 11 track',
+  );
+  await expect(pill(page, /GPU idle/)).toBeVisible();
+});
+
+test('a release that fails is said on every page until Release again works', async ({
+  page,
+  folder,
+}) => {
+  await rent(page, folder, 'A release fails once');
+  await page.getByRole('link', { name: 'Listen' }).click();
+  await pill(page, /Release not confirmed/).click();
+  await page.getByRole('button', { name: 'Release again' }).click();
+
+  await expect(pill(page, /GPU released/)).toBeVisible();
+  await expect(end(page, 'Done')).toContainText('Kept1 track,', { timeout: 30_000 });
+  await leave(page);
+});
+
+test('a track that was made is counted on Listen, without a reload', async ({ page, folder }) => {
+  await page.goto('/listen');
+  const control = page.getByRole('button', { name: /^Everything \d+ tracks?$/ });
+  const count = async () => Number(/\d+/.exec(await control.innerText())?.[0]);
+  await expect(control).toBeVisible();
+  const before = await count();
+  await rent(page, folder, 'A normal run', { count: 2 });
+  await page.evaluate(() => Object.assign(window, { isSame: true }));
+  await page.getByRole('link', { name: 'Listen' }).click();
+
+  await expect.poll(count, { timeout: 30_000 }).toBe(before + 2);
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+  expect(await page.evaluate(() => 'isSame' in window)).toBe(true);
+  await page.getByRole('link', { name: 'Make', exact: true }).click();
+  await expect(end(page, 'Done')).toContainText('Kept2 tracks');
+  await leave(page);
+});
+
+test('a preset is saved with a new prompt, and removed again', async ({ page }) => {
+  await page.goto('/make');
+  await page.getByLabel('New prompt', { exact: true }).fill('rain on a roof');
+  await page.getByLabel('Category').selectOption('Cinematic');
+  await page.getByPlaceholder('Name').fill('Rain / slow?');
+  await page.getByRole('button', { name: 'Add to the batch' }).click();
+  const card = page.getByRole('article', { name: 'Rain / slow?' });
+  await expect(card.getByRole('checkbox')).toBeChecked();
+
+  await page.reload();
+  await expect(card.getByRole('checkbox')).not.toBeChecked();
+  await expect(card).toContainText('rain on a roof');
+  await card.getByRole('button', { name: 'Remove' }).click();
+  await card.getByRole('button', { name: 'Remove?' }).click();
+  await expect(card).toBeHidden();
+
+  await page.reload();
+  await expect(page.getByRole('article')).toHaveCount(9);
+  await expect(card).toBeHidden();
+});
