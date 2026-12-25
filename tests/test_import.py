@@ -5,14 +5,17 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from syntone.library import Track, open_library
 from syntone.prototype import import_prototype
+from syntone.synth import synthesise, write_flac
 
 # The JSON files of the prototype's three tracks, as it wrote them. Their audio is not in git.
 PROTOTYPE = Path(__file__).parent / "prototype"
@@ -21,16 +24,35 @@ ELECTRONIC, CLASSICAL, CINEMATIC = IDS = (
     "20261221-192609-classical",
     "20261221-192706-cinematic",
 )
+# What is played here in their place: 5 seconds with these beats, each at the tempo asked for.
+BEATS = {
+    ELECTRONIC: np.arange(0.31, 4.7, 60 / 120),
+    CLASSICAL: np.arange(0.52, 4.7, 60 / 90),
+    CINEMATIC: np.arange(0.24, 4.7, 60 / 100),
+}
+LOUDNESS = -18
+
+
+@pytest.fixture(scope="module")
+def audio() -> Mapping[str, bytes]:
+    """The FLAC file of each track."""
+    return {id: flac(synthesise(beats.tolist(), 5, LOUDNESS)) for id, beats in BEATS.items()}
+
+
+def flac(sound: np.ndarray) -> bytes:
+    file = BytesIO()
+    write_flac(file, sound)
+    return file.getvalue()
 
 
 @pytest.fixture
-def source(tmp_path: Path) -> Path:
-    """The prototype's folder: its three tracks. The import never listens to the audio."""
+def source(tmp_path: Path, audio: Mapping[str, bytes]) -> Path:
+    """The prototype's folder: its three tracks."""
     source = tmp_path / "prototype"
     source.mkdir()
     for id in IDS:
         shutil.copy(PROTOTYPE / f"{id}.json", source)
-        (source / f"{id}.flac").write_bytes(f"the audio of {id}".encode() * 1000)
+        (source / f"{id}.flac").write_bytes(audio[id])
     return source
 
 
@@ -48,11 +70,10 @@ def run_import(source: Path, music: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def imported(source: Path, music: Path) -> str:
-    """Import, and give what was said."""
-    done = run_import(source, music)
-    assert done.returncode == 0, done.stderr
-    return done.stdout
+def imported(source: Path, music: Path) -> list[str]:
+    """Import as the command does, without waiting for a new process; gives the lines it prints."""
+    with open_library(music) as library:
+        return list(import_prototype(source, library))
 
 
 def tracks(music: Path) -> dict[str, Track]:
@@ -71,9 +92,15 @@ def change(source: Path, id: str, **changes: object) -> None:
     path.write_text(json.dumps({name: fact for name, fact in facts.items() if fact is not None}))
 
 
-def test_the_three_tracks_have_a_name_a_category_and_a_mood(source: Path, music: Path) -> None:
-    said = imported(source, music)
+def spoil_audio(source: Path, spoilt: Callable[[bytes], bytes]) -> None:
+    path = source / f"{CLASSICAL}.flac"
+    path.write_bytes(spoilt(path.read_bytes()))
 
+
+def test_the_three_tracks_have_a_name_a_category_and_a_mood(source: Path, music: Path) -> None:
+    done = run_import(source, music)
+
+    assert done.returncode == 0, done.stderr
     found = tracks(music)
     assert {id: (track.category, track.mood) for id, track in found.items()} == {
         ELECTRONIC: ("Electronic", "Steady"),
@@ -83,7 +110,7 @@ def test_the_three_tracks_have_a_name_a_category_and_a_mood(source: Path, music:
     assert len({track.name for track in found.values()}) == 3
     for id, track in found.items():
         assert len(track.name.split()) == 2
-        assert f"{id}: {track.name}, {track.category} · {track.mood}\n" in said
+        assert f"{id}: {track.name}, {track.category} · {track.mood}\n" in done.stdout
 
 
 def test_the_audio_is_copied_and_no_file_of_the_prototype_changes(
@@ -99,9 +126,7 @@ def test_the_audio_is_copied_and_no_file_of_the_prototype_changes(
     }
 
 
-def test_what_the_prototype_knew_of_a_track_is_taken_over_as_it_is(
-    source: Path, music: Path
-) -> None:
+def test_what_was_asked_for_comes_from_the_prototype(source: Path, music: Path) -> None:
     imported(source, music)
 
     for id, track in tracks(music).items():
@@ -113,14 +138,20 @@ def test_what_the_prototype_knew_of_a_track_is_taken_over_as_it_is(
         assert track.asked_tempo == facts["bpm_asked"]
         assert track.asked_length == 300
         assert track.made_at == datetime.fromisoformat(facts["made_at"])
+
+
+def test_what_is_heard_in_a_track_is_measured_again_in_its_audio(source: Path, music: Path) -> None:
+    """The prototype put soft beats off the music. Its numbers are not used, nor needed."""
+    change(source, CLASSICAL, beats_s=None, bpm=None, duration_s=None)
+
+    imported(source, music)
+
+    for id, track in tracks(music).items():
         assert track.measured
-        assert track.measured.length == facts["duration_s"]
-        assert track.measured.sample_rate == facts["sample_rate"]
-        assert track.measured.loudness == facts["lufs"]
-        assert track.measured.tempo == facts["bpm"]
-        assert track.measured.first_beat == facts["first_beat_s"]
-        assert track.measured.beats == tuple(facts["beats_s"])
-        assert track.measured.beat_fit == facts["beat_fit_ms"]
+        assert (track.measured.length, track.measured.sample_rate) == (5, 48_000)
+        assert track.measured.loudness == pytest.approx(LOUDNESS, abs=0.01)
+        assert track.measured.tempo == pytest.approx(track.asked_tempo, rel=0.01)
+        assert track.measured.beats == pytest.approx(BEATS[id], abs=0.005)
 
 
 def test_the_verdicts_come_along_and_no_track_is_new(source: Path, music: Path) -> None:
@@ -158,7 +189,7 @@ def test_a_second_import_adds_nothing_and_loses_no_verdict(source: Path, music: 
 
     said = imported(source, music)
 
-    assert said.splitlines() == [f"{id}: already in the library" for id in IDS]
+    assert said == [f"{id}: already in the library" for id in IDS]
     assert tracks(music) == before
     assert content(music / "library") == audio
 
@@ -183,20 +214,32 @@ def test_in_the_music_folder_itself_the_files_stay_where_they_are(
         (lambda source: (source / f"{CLASSICAL}.json").unlink(), "it has no JSON file"),
         (lambda source: (source / f"{CLASSICAL}.json").write_text("{"), "cannot be used"),
         (lambda source: (source / f"{CLASSICAL}.json").write_text("[]"), "cannot be used"),
-        (lambda source: change(source, CLASSICAL, beats_s=None), "has no 'beats_s'"),
+        (lambda source: change(source, CLASSICAL, model=None), "has no 'model'"),
         (lambda source: change(source, CLASSICAL, tags=["polka"]), "polka"),
         (lambda source: change(source, CLASSICAL, seed="many"), "does not fit"),
-        (lambda source: change(source, CLASSICAL, bpm_asked="fast"), "does not fit"),
+        (lambda source: change(source, CLASSICAL, seed=2**70), "does not fit"),
+        (lambda source: change(source, CLASSICAL, prompt=["soft", "piano"]), "does not fit"),
+        (lambda source: change(source, CLASSICAL, bpm_asked="fast"), "cannot be used"),
+        (lambda source: change(source, CLASSICAL, bpm_asked=0), "cannot be used"),
+        (lambda source: spoil_audio(source, lambda whole: b""), "audio cannot be read"),
+        (lambda source: spoil_audio(source, lambda whole: whole[:9000]), "audio cannot be read"),
+        (lambda source: spoil_audio(source, lambda _: flac(np.zeros((99, 2)))), "cannot be read"),
     ],
     ids=[
         "no audio",
         "no JSON",
         "half a JSON",
         "a list",
-        "not measured",
+        "no model",
         "polka",
         "no seed",
+        "a seed too large",
+        "a list of prompts",
         "no tempo",
+        "a tempo of 0",
+        "an empty audio file",
+        "half an audio file",
+        "2 ms of audio",
     ],
 )
 def test_a_track_that_cannot_be_used_is_said_and_the_others_come(
@@ -206,7 +249,7 @@ def test_a_track_that_cannot_be_used_is_said_and_the_others_come(
 
     said = imported(source, music)
 
-    [line] = [line for line in said.splitlines() if line.startswith(f"{CLASSICAL}: left out, ")]
+    [line] = [line for line in said if line.startswith(f"{CLASSICAL}: left out, ")]
     assert why in line
     assert set(tracks(music)) == {ELECTRONIC, CINEMATIC}
     assert {path.stem for path in (music / "library").iterdir()} == {ELECTRONIC, CINEMATIC}
@@ -219,7 +262,7 @@ def test_other_audio_in_the_place_of_a_track_is_left_as_it_is(source: Path, musi
 
     said = imported(source, music)
 
-    assert f"{CLASSICAL}: left out, {place} is there already" in said
+    assert f"{CLASSICAL}: left out, {place} is there already and is other audio" in said
     assert place.read_bytes() == b"something else"
     assert set(tracks(music)) == {ELECTRONIC, CINEMATIC}
 
@@ -235,6 +278,28 @@ def test_a_folder_that_is_not_there_or_holds_no_track_is_said(tmp_path: Path) ->
         assert "Traceback" not in done.stderr
 
 
+@pytest.mark.parametrize("kind", ["json", "flac"])
+def test_a_file_that_may_not_be_read_is_said_and_the_others_come(
+    source: Path, music: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """Refused by hand: root, as in a cloud session, may read everything."""
+    refused = source / f"{CLASSICAL}.{kind}"
+    reads = {"json": (Path, "read_text"), "flac": (shutil, "copyfile")}[kind]
+    really = getattr(*reads)
+
+    def read(path: Path, *more: object, **options: object) -> object:
+        if path == refused:
+            raise PermissionError(13, "Permission denied", str(path))
+        return really(path, *more, **options)
+
+    monkeypatch.setattr(*reads, read)
+    said = imported(source, music)
+
+    assert [line for line in said if "left out" in line and "Permission denied" in line]
+    assert set(tracks(music)) == {ELECTRONIC, CINEMATIC}
+    assert {path.stem for path in (music / "library").iterdir()} == {ELECTRONIC, CINEMATIC}
+
+
 def test_a_copy_that_breaks_off_leaves_nothing_and_can_be_done_again(
     source: Path, music: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -242,13 +307,12 @@ def test_a_copy_that_breaks_off_leaves_nothing_and_can_be_done_again(
         part.write_bytes(audio.read_bytes()[:100])
         raise OSError("the disk is full")
 
-    with open_library(music) as library:
-        with monkeypatch.context() as patched:
-            patched.setattr(shutil, "copyfile", break_off)
-            with pytest.raises(OSError, match="full"):
-                list(import_prototype(source, library))
-        assert library.tracks() == []
-        assert list((music / "library").iterdir()) == []
+    with monkeypatch.context() as patched:
+        patched.setattr(shutil, "copyfile", break_off)
+        said = imported(source, music)
+    assert said == [f"{id}: left out, it cannot be copied: the disk is full" for id in IDS]
+    assert tracks(music) == {}
+    assert list((music / "library").iterdir()) == []
 
     imported(source, music)
     assert set(tracks(music)) == set(IDS)

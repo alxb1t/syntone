@@ -25,8 +25,9 @@ What is in the music folder: [docs/library.md](docs/library.md). `make sample` m
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.
 
 The tracks of the prototype move in with `uv run syntone import <folder>`, the folder being the one with their `.flac` and
-`.json` files. It copies the audio, changes no file of the prototype, and can be run again: a track that is there already
-is left alone.
+`.json` files. It copies the audio, measures its tempo, beats and loudness anew, changes no file of the prototype, and can be
+run again: a track that is there already is left alone. A track whose audio or JSON cannot be used is left out, and it says
+why.
 
 ## Checking it
 

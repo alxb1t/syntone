@@ -9,7 +9,6 @@ import uvicorn
 
 from syntone.database import DatabaseRefused
 from syntone.library import open_library
-from syntone.prototype import import_prototype
 from syntone.server import create_app
 from syntone.settings import Settings
 
@@ -54,6 +53,8 @@ def sample(_: Settings, arguments: argparse.Namespace) -> None:
 
 
 def import_tracks(settings: Settings, arguments: argparse.Namespace) -> None:
+    from syntone.prototype import import_prototype  # its audio packages take time to load
+
     source: Path = arguments.folder
     if not source.is_dir():
         sys.exit(f"syntone: there is no folder {source}")

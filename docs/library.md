@@ -74,7 +74,8 @@ One row.
 
 ### `tracks`
 
-What was asked for and what was measured; nothing the listener said. The columns from `length` on are the measured ones.
+What was asked for and what was measured in the audio, also for the tracks of the prototype; nothing the listener said.
+The columns from `length` on are the measured ones.
 
 | column | type | holds |
 |---|---|---|
@@ -94,7 +95,7 @@ What was asked for and what was measured; nothing the listener said. The columns
 | `loudness` | real? | integrated loudness in LUFS; empty for silence too |
 | `tempo` | real? | the tempo found; empty when no beat was found |
 | `first_beat` | real? | the first beat of a straight grid at `tempo`. It can differ from the first of `beats`, and lie a hair before 0 |
-| `beats` | text? | every beat found. The pulse follows these, not the grid; the gaps are uneven; empty until measured |
+| `beats` | text? | every beat found. The pulse follows these, not the grid; the gaps are uneven. A beat without a clear attack lies evenly between those that have one, or where it was heard when that is far off; empty until measured |
 | `beat_fit` | real? | how far the beats lie from the grid, in milliseconds (RMS) |
 
 ### `verdicts`
