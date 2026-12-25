@@ -8,7 +8,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from syntone.clock import Clock
+from syntone.gpu.nothing import NoGpu
 from syntone.library import Library, Pulse, Selection, open_library
+from syntone.runner import Runner
 from syntone.server import create_app
 from tracks import LANTERN, MEASURED, NOON, another
 
@@ -25,7 +28,8 @@ def library(tmp_path: Path) -> Iterator[Library]:
 def client(library: Library, tmp_path: Path) -> TestClient:
     """The server on the folder of `library`."""
     (tmp_path / "dist/assets").mkdir(parents=True)
-    return TestClient(create_app(tmp_path / "dist", tmp_path / "music"), base_url=HERE)
+    runner = Runner(tmp_path / "music", NoGpu("No GPU."), Clock())
+    return TestClient(create_app(tmp_path / "dist", runner), base_url=HERE)
 
 
 def test_the_player_gets_all_it_needs_to_choose_from_at_once(

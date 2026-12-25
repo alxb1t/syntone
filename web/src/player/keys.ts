@@ -55,6 +55,7 @@ function actionOf(
   isReached: boolean,
 ): (() => void) | undefined {
   if (event.defaultPrevented || hasModifier(event)) return undefined;
+  if (document.querySelector('dialog[open]')) return undefined; // the page behind it is out of reach
   const isOn = (selector: string) =>
     event.target instanceof Element && event.target.matches(selector);
   if (isOn(TYPED_IN)) return undefined;

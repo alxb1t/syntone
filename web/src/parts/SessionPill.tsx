@@ -7,6 +7,7 @@ import styles from './SessionPill.module.css';
 
 /** Each state differs by its sign and its words, not by its colour alone. */
 const STATES = {
+  unknown: { sign: <span className={styles.ring} />, words: 'GPU unknown' },
   idle: { sign: <span className={styles.ring} />, words: 'GPU idle' },
   waiting: { sign: <span className={styles.ring} />, words: 'Waiting for a GPU' },
   running: { sign: <span className={styles.dot} />, words: 'GPU running' },
@@ -14,13 +15,18 @@ const STATES = {
   unconfirmed: { sign: <CrossIcon size={14} />, words: 'Release not confirmed' },
 };
 
-type SessionPillProps =
+type SessionPillProps = {
+  /** The GPU is a pretend one. */
+  practice?: boolean;
+} & (
   | { state: 'idle' | 'waiting' | 'unconfirmed'; detail?: string }
-  /** `6:14 · $0.02 of $0.25`, `$0.04 spent` */
-  | { state: 'running' | 'released'; detail: string };
+  /** `6:14 · $0.02 of $0.25`, `$0.04 spent`, `no answer yet` */
+  | { state: 'running' | 'released' | 'unknown'; detail: string }
+);
 
-/** What the server last confirmed about the GPU, seen from every place. It leads to Make. */
-export function SessionPill({ state, detail }: SessionPillProps) {
+/** What the server last confirmed about the GPU, or that nothing is known of it. Seen from every place, it leads to
+ * Make. */
+export function SessionPill({ state, detail, practice = false }: SessionPillProps) {
   const { sign, words } = STATES[state];
   const role = state === 'unconfirmed' ? 'alert' : 'status';
   const said = detail ?? (state === 'unconfirmed' ? undefined : 'nothing rented');
@@ -28,6 +34,7 @@ export function SessionPill({ state, detail }: SessionPillProps) {
     // An alert is a new element: a screen reader reads those out as they appear.
     <div key={role} role={role}>
       <Link to="/make" className={classes(control.control, styles.pill, styles[state])}>
+        {practice && <span className={styles.practice}>PRACTICE</span>}{' '}
         <span aria-hidden="true" className={styles.sign}>
           {sign}
         </span>{' '}

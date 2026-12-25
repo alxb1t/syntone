@@ -15,9 +15,12 @@
   background: var(--bg-1);
 }
 
-/* What gets the focus by keyboard does not end up behind the bar. */
-:root:has(.bar) {
-  scroll-padding-bottom: 72px;
+/*
+ * What gets the focus by keyboard does not end up behind the bar. No `scroll-padding` of the page: with that Tab would
+ * bring the bar's own controls out from behind it, and the page would jump to its end.
+ */
+main:has(~ .bar) * {
+  scroll-margin-bottom: 72px;
 }
 
 .transport {

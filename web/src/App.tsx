@@ -2,11 +2,13 @@ import { Navigate, Outlet, Route, Routes, useMatch } from 'react-router';
 
 import { Library } from './library/Library';
 import { Listen } from './listen/Listen';
+import { ChoiceProvider } from './make/ChoiceProvider';
 import { Make } from './make/Make';
 import { useKeys } from './player/keys';
 import { PlayerBar } from './player/PlayerBar';
 import { PlayerProvider } from './player/PlayerProvider';
 import { Sample } from './sample/Sample';
+import { SessionProvider } from './session/SessionProvider';
 import { TopBar } from './shell/TopBar';
 
 /**
@@ -33,10 +35,12 @@ function Shell() {
   useKeys();
   const isListen = useMatch('/listen');
   return (
-    <>
-      <TopBar />
-      <Outlet />
-      {!isListen && <PlayerBar />}
-    </>
+    <SessionProvider>
+      <ChoiceProvider>
+        <TopBar />
+        <Outlet />
+        {!isListen && <PlayerBar />}
+      </ChoiceProvider>
+    </SessionProvider>
   );
 }

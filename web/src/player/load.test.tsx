@@ -13,6 +13,7 @@ const LIBRARY = {
   pulse: 'Off',
 };
 
+/** How many times for the library. */
 let asked: number;
 let isThere: boolean;
 
@@ -22,7 +23,8 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockReturnValue();
   asked = 0;
   isThere = false;
-  vi.stubGlobal('fetch', () => {
+  vi.stubGlobal('fetch', (address: string) => {
+    if (address !== '/api/player') return new Promise(() => undefined);
     asked++;
     return Promise.resolve(isThere ? Response.json(LIBRARY) : new Response(null, { status: 500 }));
   });

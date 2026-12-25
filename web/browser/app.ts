@@ -38,36 +38,8 @@ export const test = base.extend<object, App>({
       if (music !== 'empty') {
         await run('uv', ['run', '--locked', 'syntone', 'sample', folder], { cwd: PROJECT });
       }
-      const start = async (port: string) => {
-        const process = spawnServer(folder, port);
-        const ended = once(process, 'exit');
-        const stop = async () => {
-          process.kill();
-          await ended;
-        };
-        try {
-          return { url: await address(process), stop };
-        } catch (error) {
-          await stop();
-          throw error;
-        }
-      };
-      let running = await start('0');
-      const { url } = running;
-      const restart: Server['restart'] = async (between) => {
-        await running.stop();
-        try {
-          await between?.();
-        } finally {
-          running = await start(new URL(url).port);
-        }
-      };
-      try {
-        await use({ url, restart });
-      } finally {
-        await running.stop();
-        await rm(folder, { recursive: true });
-      }
+      await serve(folder, use);
+      await rm(folder, { recursive: true });
     },
     { scope: 'worker' },
   ],
@@ -76,10 +48,47 @@ export const test = base.extend<object, App>({
   },
 });
 
-const spawnServer = (folder: string, port: string) =>
+/** The app on a server of its own, with this music folder, for as long as `use` takes. */
+export async function serve(
+  folder: string,
+  use: (server: Server) => Promise<void>,
+  settings: Record<string, string> = {},
+) {
+  const start = async (port: string) => {
+    const process = spawnServer({ SYNTONE_FOLDER: folder, SYNTONE_PORT: port, ...settings });
+    const ended = once(process, 'exit');
+    const stop = async () => {
+      process.kill();
+      await ended;
+    };
+    try {
+      return { url: await address(process), stop };
+    } catch (error) {
+      await stop();
+      throw error;
+    }
+  };
+  let running = await start('0');
+  const { url } = running;
+  const restart: Server['restart'] = async (between) => {
+    await running.stop();
+    try {
+      await between?.();
+    } finally {
+      running = await start(new URL(url).port);
+    }
+  };
+  try {
+    await use({ url, restart });
+  } finally {
+    await running.stop();
+  }
+}
+
+const spawnServer = (settings: Record<string, string>) =>
   spawn('uv', ['run', '--locked', 'syntone', 'start'], {
     cwd: PROJECT,
-    env: { ...process.env, SYNTONE_FOLDER: folder, SYNTONE_PORT: port },
+    env: { ...process.env, ...settings },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 

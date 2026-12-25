@@ -1,6 +1,9 @@
 # `make start` builds the web app and starts Syntone. SYNTONE_FOLDER is another music folder than
 # ~/Music/syntone, SYNTONE_PORT another port than 8787.
 #
+# `make practice` starts it with a pretend GPU, in a music folder of its own beside the real one:
+# ~/Music/syntone-practice. Nothing there costs money.
+#
 # `make check` is the one answer to "is it done". Its steps run in this order, stop at the first red
 # one, and change no file in git. A new check is a new target here, added to CHECKS: the quick ones
 # come first, the slowest last.
@@ -9,11 +12,14 @@ CHECKS := lock web-lock format lint types \
 
 NPM := npm --prefix web
 
-.PHONY: start sample check $(CHECKS)
+.PHONY: start practice sample check $(CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
 	uv run --locked syntone start
+
+practice: export SYNTONE_PRACTICE := 1
+practice: start
 
 # The sample library, for tests: `sample/library.sql` is in git, the rest is made where it is needed.
 sample:

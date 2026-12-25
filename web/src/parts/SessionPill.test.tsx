@@ -17,6 +17,8 @@ test.each([
   ],
   [<SessionPill key="" state="released" detail="$0.04 spent" />, 'GPU released $0.04 spent'],
   [<SessionPill key="" state="unconfirmed" />, 'Release not confirmed'],
+  [<SessionPill key="" state="unknown" detail="no answer yet" />, 'GPU unknown no answer yet'],
+  [<SessionPill key="" state="idle" practice />, 'PRACTICE GPU idle nothing rented'],
 ])('the session pill leads to Make and reads %s', (element, name) => {
   render(pill(element));
 

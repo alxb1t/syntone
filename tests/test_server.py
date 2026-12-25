@@ -5,6 +5,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from syntone.clock import Clock
+from syntone.gpu.nothing import NoGpu
+from syntone.runner import Runner
 from syntone.server import create_app
 
 HERE = "http://127.0.0.1:8787"
@@ -19,7 +22,8 @@ def client(tmp_path: Path) -> TestClient:
     (built / "index.html").write_text(PAGE)
     (built / "assets/app.js").write_text("let app")
     (tmp_path / "secret.txt").write_text("secret")
-    return TestClient(create_app(built, tmp_path / "music"), base_url=HERE)
+    runner = Runner(tmp_path / "music", NoGpu("No GPU."), Clock())
+    return TestClient(create_app(built, runner), base_url=HERE)
 
 
 @pytest.mark.parametrize("address", ["/", "/listen", "/library", "/make", "/make/"])

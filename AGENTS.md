@@ -11,7 +11,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `.factory/iterations/` | the plan of each iteration: what is made, the decisions, "done when" |
 | `.factory/seed/` | the prototype's code, as reference; read it, never import it, never change it |
 | `docs/design/` | the design; `README.md` there says how to read it and what wins |
-| `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it |
+| `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it |
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
 | `docs/pulse.md` | the pulse rule, for both apps, and beside it the numbers that test it |
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
@@ -24,7 +24,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 ## Rules
 
 - **`make check` is the one answer to "is it done".** A new kind of check is added to it.
-- **`make start` runs the app.** A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
+- **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
 - **No GPU is rented** by a session, a test or a script. Only the operator rents, by hand, in iteration 9.
 - **No audio in git.** Tests synthesise their tracks.

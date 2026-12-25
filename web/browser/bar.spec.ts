@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './app';
 import { useTestFonts } from './fonts';
 import { differences, openFrame } from './frames';
+import { answerMake, NEWS } from './makeServer';
 import {
   bar,
   blocksOf,
@@ -39,6 +40,8 @@ test('the bar is the one of frame 08, to the pixel', async ({ page }) => {
 
   await noChance(page);
   await give(page, [LEFT, LANTERN]);
+  // Over a page that scrolls Chrome draws the same bar on a layer of its own, with other greys at its round edges.
+  await answerMake(page, { presets: [] });
   for (const address of ['/library', '/make']) {
     await page.goto(address);
     await useTestFonts(page);
@@ -117,4 +120,66 @@ test('the volume is heard without a click, and kept', async ({ page }) => {
   expect(Math.max(...(await blocksOf(page)).map(({ left }) => left))).toBeLessThan(0.13);
   await page.getByRole('link', { name: 'Make' }).click();
   await expect(volume).toHaveValue('50');
+});
+
+/** Make in practice mode, the longest it gets: every preset ticked. */
+async function openLongMake(page: Page) {
+  await give(page, [LANTERN]);
+  await answerMake(page, { news: { ...NEWS, practice: true } });
+  const scenarios = Array.from({ length: 8 }, (_, i) => ({ name: `case ${String(i)}`, says: '' }));
+  await page.route('/api/practice', (route) =>
+    route.fulfill({ json: { scenarios, chosen: 'case 0' } }),
+  );
+  await page.goto('/make');
+  await expect(page.getByRole('radio')).toHaveCount(8);
+  await expect(bar(page)).toBeVisible();
+  for (const box of await page.getByRole('checkbox').all()) await box.check();
+}
+
+test('beside the presets of Make all of the summary is above the bar, wherever the page is scrolled to', async ({
+  page,
+}) => {
+  await openLongMake(page);
+  const last = page.getByRole('radio').last();
+  for (const height of [1040, 600]) {
+    await page.setViewportSize({ width: 1360, height });
+    for (const top of [200, 9999]) {
+      await page.evaluate((top) => {
+        scrollTo(0, top);
+      }, top);
+      const before = await page.evaluate(() => scrollY);
+      await last.evaluate((radio) => {
+        radio.focus();
+      });
+      for (const part of [last, page.getByRole('button', { name: 'Review and rent' })]) {
+        await part.scrollIntoViewIfNeeded();
+        const box = await part.boundingBox();
+        expect(box?.y).toBeGreaterThan(0);
+        expect((box?.y ?? NaN) + (box?.height ?? NaN)).toBeLessThan((await boxOf(page)).y);
+      }
+      expect(await page.evaluate(() => scrollY)).toBe(before);
+    }
+  }
+});
+
+test('Tab goes to the bar under a long page, and the page stays where it is', async ({ page }) => {
+  await page.setViewportSize({ width: 1360, height: 700 });
+  await openLongMake(page);
+  await page.evaluate(() => {
+    scrollTo(0, 100);
+  });
+  const like = page.getByRole('button', { name: 'Like' });
+  await like.click();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(like).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(100);
+
+  // What is under the bar comes out from there when the focus goes to it.
+  const prompt = page.getByLabel('New prompt', { exact: true });
+  const { y } = await boxOf(page);
+  expect((await prompt.boundingBox())?.y).toBeGreaterThan(y);
+  await prompt.focus();
+  const box = await prompt.boundingBox();
+  expect((box?.y ?? NaN) + (box?.height ?? NaN)).toBeLessThan(y);
 });

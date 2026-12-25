@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { BOTH, LEFT, open, press, RIGHT, track } from './music';
+import { answerMake } from './makeServer';
+import { bar, BOTH, give, LEFT, noChance, open, press, RIGHT, track } from './music';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const playing = (page: Page) => expect(button(page, 'Pause')).toBeVisible();
@@ -112,4 +113,64 @@ test('without a track the keys do nothing', async ({ page }) => {
   for (const key of ['Space', 'ArrowRight', 'ArrowLeft', 'l']) await page.keyboard.press(key);
   await expect(button(page, 'Play')).toBeDisabled();
   expect(errors).toEqual([]);
+});
+
+/** What the keys change, as the bar has it at the start. */
+async function nothingHappened(page: Page) {
+  await expect(bar(page)).toContainText('left');
+  await expect(button(page, 'Play')).toBeAttached();
+  await expect(bar(page).locator('[aria-pressed="true"]')).toHaveText(['Off']);
+}
+
+test('on Make the fields keep their keys, and Space ticks a box', async ({ page }) => {
+  await noChance(page);
+  await give(page, [LEFT, RIGHT]);
+  await answerMake(page);
+  await page.goto('/make');
+  await expect(bar(page)).toBeVisible();
+  const box = page.getByRole('checkbox', { name: 'Glass grid' });
+  await page.getByRole('checkbox', { name: 'Lantern hours' }).focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(box).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(box).toBeChecked();
+
+  const KEYS = ['l', '1', '2', '3', 'Space', 'ArrowRight', 'ArrowLeft'];
+  const prompt = page.getByLabel('New prompt', { exact: true });
+  const fields = [
+    prompt,
+    page.getByRole('combobox', { name: 'Category' }),
+    page.getByLabel('Tempo, bpm'),
+    page.getByLabel('Spend limit', { exact: true }),
+  ];
+  for (const field of fields) {
+    await field.focus();
+    for (const key of KEYS) await page.keyboard.press(key);
+    await nothingHappened(page);
+  }
+  await expect(prompt).toHaveValue('l123 ');
+});
+
+test('while the confirmation is open the keys do nothing to the player', async ({ page }) => {
+  await noChance(page);
+  await give(page, [LEFT, RIGHT]);
+  await answerMake(page);
+  await page.goto('/make');
+  await page.getByRole('checkbox', { name: 'Glass grid' }).check();
+  await page.getByRole('button', { name: 'Review and rent' }).click();
+  await expect(button(page, 'Back')).toBeFocused();
+  const dialog = page.getByRole('dialog');
+  for (const key of ['l', '2', 'ArrowRight', 'ArrowLeft']) await page.keyboard.press(key);
+  // A click in it leaves the focus on no control.
+  await dialog.getByRole('heading').click();
+  for (const key of ['Space', 'l', '2', 'ArrowRight', 'ArrowLeft']) await page.keyboard.press(key);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await nothingHappened(page);
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+
+  await page.keyboard.press('ArrowRight');
+  await expect(bar(page)).toContainText('right');
 });
