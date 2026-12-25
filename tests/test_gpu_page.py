@@ -1,5 +1,6 @@
 """`docs/gpu.md`, which the operator follows with a real GPU, says what the code does."""
 
+import math
 import os
 import re
 import shutil
@@ -13,8 +14,10 @@ import pytest
 from copies import PROJECT
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
+from syntone.gpu import CannotRent
 from syntone.gpu.runpod import IMAGE, RunPodGpu, money
 from syntone.gpu.runpod.turn import may_be_rented
+from syntone.runner import RELEASE_TAKES
 from syntone.settings import Settings, read_env_file
 
 PAGE = (PROJECT / "docs/gpu.md").read_text()
@@ -81,18 +84,34 @@ def test_the_limits_give_the_times_of_the_page() -> None:
     assert len(rows) == 3
     for limit, stops, latest in rows:
         stop_time = money.stop_time(float(limit), DEAREST)
-        assert int(stops) == stop_time // 60
-        assert int(latest) == (money.STARTING + stop_time + money.STOPPING) // 60
+        assert int(stops) == round(stop_time / 60)
+        assert int(latest) == round((money.STARTING + stop_time + money.STOPPING) / 60)
 
 
 def test_the_rentals_have_a_limit_of_the_page_and_stay_below_what_it_promises() -> None:
-    limits = re.findall(r"^\| [1-5] \| .+? \| \$(\d\.\d\d) \|", PAGE, re.M)
-    assert len(limits) == 5
+    rentals = re.findall(r"^\| [1-5] \| (\w+) .+? \| \$(\S+) \| \$(\d\.\d\d) \|", PAGE, re.M)
+    assert len(rentals) == 5
+    for tracks, about, _ in rentals:  # as docs/design/spec.md counts it, 6.4
+        minutes = 5 + {"one": 1, "three": 3, "nine": 9}[tracks]
+        assert float(about) == math.ceil(minutes / 60 * 0.25 * 100) / 100
+    limits = [limit for *_, limit in rentals]
     for limit in limits:
         assert f"\n| ${limit} | " in PAGE
     assert f"by their limits at most ${sum(map(float, limits)):.2f}" in PAGE
     assert f"not reached within {money.WAITING // 60} minutes" in PAGE
     assert f"not there after {money.WAITING // 60} minutes" in PAGE
+
+
+def test_a_batch_needs_the_limits_of_the_page() -> None:
+    (needs,) = re.findall(
+        r"\$(\S+) for one track of 5\s+minutes, \$(\S+) for three, \$(\S+) for nine", PAGE
+    )
+    for tracks, need in zip((1, 3, 9), needs, strict=True):
+        takes = (5 + tracks) * 60 + tracks * 10 + RELEASE_TAKES  # 10 seconds to copy each
+        assert money.stop_time(float(need), DEAREST) >= takes
+        with pytest.raises((CannotRent, AssertionError)):
+            assert money.stop_time(float(need) - 0.01, DEAREST) >= takes
+    assert f"{RELEASE_TAKES} seconds before" in PAGE
 
 
 def test_its_way_to_see_what_is_rented_works(

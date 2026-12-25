@@ -13,7 +13,7 @@ from fake_runpod import KEY, FakeRunPod
 from on_the_clock import OnTheClock
 from session_scenarios import NewGpu, SessionScenarios, stored
 from syntone.gpu import Gpu
-from syntone.gpu.runpod import RunPodGpu
+from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.library import open_library
 from syntone.runner import Runner
 
@@ -29,6 +29,26 @@ class TestOnTheRealGpu(SessionScenarios):
         runpod.faults.unconfirmed_releases = 0
         RunPodGpu(KEY, folder, api=runpod.url).release()
         assert not runpod.pods
+
+
+def test_a_gpu_that_nobody_knows_of_ends_the_session_and_is_given_back(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path
+) -> None:
+    """None was rented for this session, but one has cost money: what it cost is not known."""
+    open_library(folder).close()
+    runpod.leave_behind(tmp_path, IMAGE)
+    clock = JumpingClock()
+    runner = Runner(folder, OnTheClock(runpod, folder, clock), clock)
+
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why and session.why.startswith("A GPU is still rented that this music folder")
+    assert (session.price, session.maybe_rented) == (None, True)
+    assert len(runpod.created) == 1
+    assert not runpod.pods
 
 
 @pytest.mark.usefixtures("measured_at_once")
