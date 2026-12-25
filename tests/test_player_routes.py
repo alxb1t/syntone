@@ -1,6 +1,7 @@
 """What the web app's player asks the server for, and what it saves there."""
 
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import asdict, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from syntone.clock import Clock
+from syntone.database import open_database
 from syntone.gpu.pretend import PretendGpu
 from syntone.library import Library, Pulse, Selection, open_library
 from syntone.runner import Runner
@@ -114,6 +116,17 @@ def test_the_tracks_that_are_not_for_me_are_beside_the_others_the_last_removed_f
         "mood": "Steady",
         "removed_at": "2026-03-02T13:00:00Z",
     }
+
+
+def test_the_list_does_not_read_the_beats(
+    client: TestClient, library: Library, tmp_path: Path
+) -> None:
+    """With 500 tracks that took three quarters of the answer."""
+    library.add(LANTERN, MEASURED)
+    with closing(open_database(tmp_path / "music/syntone.db")) as database:
+        database.execute("UPDATE tracks SET beats = 'whoever reads this fails'")
+
+    assert len(client.get("/api/player").json()["tracks"]) == 1
 
 
 def test_what_the_other_app_writes_is_in_the_next_answer(
