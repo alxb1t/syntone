@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { classes } from '../parts/classes';
+import { useReduceMotion } from '../parts/useReduceMotion';
 import { backdrop } from './backdrop';
 import styles from './Background.module.css';
 
@@ -20,9 +21,16 @@ interface Shown {
 /** The drawn picture of the track that plays. It fills the place it stands in. */
 export function Background({ id, hue, playing }: Shown & { playing: boolean }) {
   const [pictures, setPictures] = useState([{ key: 0, id, hue }]);
+  const cuts = useReduceMotion();
   const top = pictures.at(-1);
-  if (top && top.id !== id && pictures.length < MOST) {
-    setPictures([...pictures, { key: top.key + 1, id, hue }]);
+  if (top) {
+    const isOther = top.id !== id;
+    const next = isOther ? { key: top.key + 1, id, hue } : top;
+    if (cuts) {
+      if (isOther || pictures.length > 1) setPictures([next]);
+    } else if (isOther && pictures.length < MOST) {
+      setPictures([...pictures, next]);
+    }
   }
   return (
     <div aria-hidden="true" className={classes(styles.background, !playing && styles.paused)}>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { Chip } from '../parts';
+import { useReduceMotion } from '../parts/useReduceMotion';
 import type { Track } from '../player/library';
 import styles from './TrackName.module.css';
 
@@ -10,9 +11,16 @@ import styles from './TrackName.module.css';
  */
 export function TrackName({ track, fade }: { track: Track | undefined; fade: number }) {
   const [shown, setShown] = useState([{ key: 0, track, fade: 0 }]);
+  const cuts = useReduceMotion();
   const now = shown.at(-1);
-  if (now && now.track?.id !== track?.id) {
-    setShown([now, { key: now.key + 1, track, fade }]);
+  if (now) {
+    const isOther = now.track?.id !== track?.id;
+    const next = isOther ? { key: now.key + 1, track, fade } : now;
+    if (cuts) {
+      if (isOther || shown.length > 1) setShown([next]);
+    } else if (isOther) {
+      setShown([now, next]);
+    }
   }
   return (
     <div className={styles.place}>

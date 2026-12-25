@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { holdAt } from './motion';
+import { catchFades, holdAt, settle } from './motion';
 import { BOTH, LEFT, open, press, RIGHT, track } from './music';
 
 /** How much is seen of each text on Listen, 0 to 1, where there is one like that. */
@@ -25,6 +25,8 @@ const [CALM, WARM, LAST] = [
   { ...BOTH, category: 'Cinematic' },
 ];
 
+test.beforeEach(({ page }) => catchFades(page));
+
 test('after a press the name and the chips fade into the next ones in a second', async ({
   page,
 }) => {
@@ -46,6 +48,7 @@ test('after a press the name and the chips fade into the next ones in a second',
   await expect(track(page)).toHaveText('both');
   expect((await seen(page, 'right'))[0] ?? 0).toBeLessThanOrEqual(0.25);
   expect(await seen(page, 'left')).toEqual([]);
+  await settle(page);
   await expect.poll(() => seen(page, 'right')).toEqual([]);
   expect(await seen(page, 'both')).toEqual([1]);
 

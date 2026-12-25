@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
+    setupFiles: ['src/browser-stubs.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
   },
 });

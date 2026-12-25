@@ -48,9 +48,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .now,
-  .before,
-  .before > div {
-    animation-duration: 0s !important; /* over the one of the element */
+  .now {
+    animation: none;
   }
 }
