@@ -11,7 +11,22 @@ import pytest
 PROJECT = Path(__file__).parents[1]
 
 # What the `make check` that runs these tests hands down, and its copies must not see.
-INHERITED = {"MAKEFLAGS", "MAKELEVEL", "MFLAGS", "VIRTUAL_ENV", "PYTEST_ADDOPTS"}
+INHERITED = {
+    "MAKEFLAGS",
+    "MAKELEVEL",
+    "MFLAGS",
+    "PYTEST_ADDOPTS",
+    "UV_PROJECT_ENVIRONMENT",
+    "VIRTUAL_ENV",
+}
+
+# One fault for each step that reads the code: the file that holds it, and what is in it.
+FAULTS = {
+    "format": ("src/syntone/fault_format.py", "x  =  1\n"),
+    "lint": ("src/syntone/fault_lint.py", "import os\n"),
+    "types": ("src/syntone/fault_types.py", 'x: int = "one"\n'),
+    "tests": ("tests/test_fault.py", "def test_fails() -> None:\n    assert 1 + 1 == 3\n"),
+}
 
 
 @pytest.fixture
@@ -53,6 +68,12 @@ def make_check(copy: Path) -> tuple[int, str | None, str]:
     return run.returncode, stopped and stopped[1], run.stdout
 
 
+def outdate_the_lock_file(copy: Path) -> None:
+    project = copy / "pyproject.toml"
+    changed = re.sub(r'^version = ".*"', 'version = "99.0.0"', project.read_text(), flags=re.M)
+    project.write_text(changed)
+
+
 def test_a_clean_copy_is_green(copy: Path) -> None:
     code, step, output = make_check(copy)
 
@@ -60,16 +81,9 @@ def test_a_clean_copy_is_green(copy: Path) -> None:
     assert "1 passed" in output
 
 
-@pytest.mark.parametrize(
-    ("step", "file", "fault"),
-    [
-        ("format", "src/syntone/fault.py", "x  =  1\n"),
-        ("lint", "src/syntone/fault.py", "import os\n"),
-        ("types", "src/syntone/fault.py", 'x: int = "one"\n'),
-        ("tests", "tests/test_fault.py", "def test_fails() -> None:\n    assert 1 + 1 == 3\n"),
-    ],
-)
-def test_one_fault_is_red_at_its_step(copy: Path, step: str, file: str, fault: str) -> None:
+@pytest.mark.parametrize("step", FAULTS)
+def test_one_fault_is_red_at_its_step(copy: Path, step: str) -> None:
+    file, fault = FAULTS[step]
     (copy / file).write_text(fault)
 
     code, stopped_at, output = make_check(copy)
@@ -80,13 +94,39 @@ def test_one_fault_is_red_at_its_step(copy: Path, step: str, file: str, fault: s
 
 
 def test_an_outdated_lock_file_is_red_and_left_as_it_is(copy: Path) -> None:
-    project = copy / "pyproject.toml"
     outdated = (copy / "uv.lock").read_text()
-    changed = re.sub(r'^version = ".*"', 'version = "99.0.0"', project.read_text(), flags=re.M)
-    project.write_text(changed)
+    outdate_the_lock_file(copy)
 
     code, stopped_at, output = make_check(copy)
 
     assert code != 0, output
     assert stopped_at == "lock", output
     assert (copy / "uv.lock").read_text() == outdated, "make check changed the lock file"
+
+
+def test_with_every_fault_at_once_the_steps_stop_in_their_order(copy: Path) -> None:
+    project = (copy / "pyproject.toml").read_text()
+    outdate_the_lock_file(copy)
+    for file, fault in FAULTS.values():
+        (copy / file).write_text(fault)
+
+    stops = [make_check(copy)[1]]
+    (copy / "pyproject.toml").write_text(project)
+    for step in ("format", "lint", "types", "tests"):
+        stops.append(make_check(copy)[1])
+        (copy / FAULTS[step][0]).unlink()
+
+    assert stops == ["lock", "format", "lint", "types", "tests"]
+    assert make_check(copy)[0] == 0
+
+
+def test_a_copy_leaves_the_environment_of_the_project_alone(
+    copy: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    environment = tmp_path_factory.mktemp("project") / "venv"
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(environment))
+
+    code, _, output = make_check(copy)
+
+    assert code == 0, output
+    assert not environment.exists(), "the copy was installed into the environment of the project"
