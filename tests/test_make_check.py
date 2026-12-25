@@ -78,13 +78,19 @@ def make_check(copy: Path) -> tuple[int, str | None, str]:
     return run.returncode, stopped and stopped[1], run.stdout
 
 
-def test_a_clean_copy_is_green(copy: Path) -> None:
+def test_a_clean_copy_is_green_and_leaves_the_environment_of_the_project_alone(
+    copy: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    environment = tmp_path_factory.mktemp("project") / "venv"
+    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(environment))
+
     code, step, output = make_check(copy)
 
     assert (code, step) == (0, None), output
     # The three kinds of tests each ran the one test they have.
     for ran in (r"Tests +1 passed", r"Running 1 test", r"collected 1 item"):
         assert re.search(ran, output), output
+    assert not environment.exists(), "the copy was installed into the environment of the project"
 
 
 @pytest.mark.parametrize("step", FAULTS)
@@ -107,20 +113,10 @@ def test_packages_that_are_not_the_ones_of_the_lock_file_are_fetched_again(copy:
         packages.unlink()
     (packages / "react").mkdir(parents=True)
     (packages / ".fetched").write_text("an older lock file")
+    name, content = fault("web-format")  # the first step that uses them; the rest need not run
+    (copy / name).write_text(content)
 
-    code, _, output = make_check(copy)
+    _, stopped_at, output = make_check(copy)
 
-    assert code == 0, output
+    assert stopped_at == "web-format", output
     assert (packages / "react/index.js").is_file()
-
-
-def test_a_copy_leaves_the_environment_of_the_project_alone(
-    copy: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    environment = tmp_path_factory.mktemp("project") / "venv"
-    monkeypatch.setenv("UV_PROJECT_ENVIRONMENT", str(environment))
-
-    code, _, output = make_check(copy)
-
-    assert code == 0, output
-    assert not environment.exists(), "the copy was installed into the environment of the project"
