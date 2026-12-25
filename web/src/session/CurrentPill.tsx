@@ -8,6 +8,7 @@ export function CurrentPill() {
   const practice = news?.practice;
   const session = news?.session;
 
+  if (news?.release.unconfirmed) return <SessionPill state="unconfirmed" practice={practice} />;
   // When none was rented, there is none to have been released.
   if (!session || (session.state === 'released' && session.price === null)) {
     return <SessionPill state="idle" practice={practice} />;

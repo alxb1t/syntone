@@ -2,7 +2,7 @@
 
 import { vi } from 'vitest';
 
-import type { News, Offers, Preset, Session, SessionTrack } from '../session/api';
+import type { News, Offers, Practice, Preset, Session, SessionTrack } from '../session/api';
 
 const preset = (name: string, category: string, mood: string, tempo: number): Preset => ({
   name,
@@ -30,6 +30,7 @@ export const session = (changes: Partial<Session> = {}): Session => ({
   highest_price: 0.3,
   started_at: '2026-12-25T14:02:00Z',
   state: 'waiting',
+  tries: 0,
   gpu: null,
   price: null,
   ending: null,
@@ -43,27 +44,55 @@ export const session = (changes: Partial<Session> = {}): Session => ({
   ...changes,
 });
 
+const PRACTICE: Practice = {
+  scenarios: [
+    { name: 'A normal run', says: 'Every track is made.' },
+    { name: 'A track fails', says: 'The second track breaks the GPU.' },
+  ],
+  chosen: 'A normal run',
+};
+
 interface Said extends News, Offers {
   presets: Preset[];
+  /** It is quit. */
+  gone: boolean;
 }
 
-/** Answers every `fetch` of the page with what is said here, until `vi.unstubAllGlobals()`. */
+/**
+ * Answers every `fetch` of the page with what is said here, until `vi.unstubAllGlobals()`. What is said can be changed
+ * later on, and `asked` has each write.
+ */
 export function fakeServer(changes: Partial<Said> = {}) {
   const said: Said = {
     practice: false,
+    release: { unconfirmed: false, asking: false },
     session: null,
     offers: [{ gpu: 'RTX A4500', price: 0.19, in_stock: true }],
     why_none: null,
     presets: PRESETS,
+    gone: false,
     ...changes,
   };
-  const answers: Record<string, () => unknown> = {
-    '/api/session': () => ({ practice: said.practice, session: said.session }),
-    '/api/offers': () => ({ offers: said.offers, why_none: said.why_none }),
-    '/api/presets': () => said.presets,
+  const asked: string[] = [];
+  const news = () => ({ practice: said.practice, release: said.release, session: said.session });
+  const answers: Record<string, (body: unknown) => unknown> = {
+    'GET /api/session': news,
+    'GET /api/offers': () => ({ offers: said.offers, why_none: said.why_none }),
+    'GET /api/presets': () => said.presets,
+    'GET /api/practice': () => PRACTICE,
+    'PUT /api/practice': (body) => ({ ...PRACTICE, ...(body as object) }),
+    'POST /api/session/1/stop': news,
+    'POST /api/release': news,
   };
-  vi.stubGlobal('fetch', (address: string) => {
-    const answer = answers[address];
-    return Promise.resolve(answer ? Response.json(answer()) : new Response(null, { status: 404 }));
+  vi.stubGlobal('fetch', (address: string, options?: RequestInit) => {
+    if (said.gone) return Promise.reject(new TypeError('Failed to fetch'));
+    const question = `${options?.method ?? 'GET'} ${address}`;
+    if (options?.method) asked.push(question);
+    const answer = answers[question];
+    const body: unknown = options?.body ? JSON.parse(options.body as string) : null;
+    return Promise.resolve(
+      answer ? Response.json(answer(body)) : new Response(null, { status: 404 }),
+    );
   });
+  return { said, asked };
 }

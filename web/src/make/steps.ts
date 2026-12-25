@@ -4,8 +4,9 @@ import { tracks } from '../session/words';
 export interface ShownStep {
   name: SessionStep['name'];
   words: string;
-  state: 'done' | 'now' | 'to come';
-  /** How long it took so far; nothing while it is to come. */
+  /** `left out`: the session ended before it. */
+  state: 'done' | 'now' | 'to come' | 'left out';
+  /** How long it took so far; nothing when it did not begin. */
   seconds: number | null;
 }
 
@@ -38,17 +39,21 @@ export function stepsShown(session: Session): ShownStep[] {
         ? `making track ${String(last?.track)} of ${String(count)}`
         : `making ${tracks(count)}`,
     copying: 'copying',
-    releasing: 'done, GPU released',
+    releasing: now === 'releasing' ? 'releasing the GPU' : 'done, GPU released',
   };
-  return ORDER.map((name, index) => ({
-    name,
-    words: words[name],
-    state: index < current ? 'done' : index === current ? 'now' : 'to come',
-    seconds:
-      index > current
-        ? null
-        : session.steps
-            .filter((step) => step.name === name)
-            .reduce((sum, { started, ended }) => sum + (ended ?? session.clock) - started, 0),
-  }));
+  return ORDER.map((name, index) => {
+    const stretches = session.steps.filter((step) => step.name === name);
+    const past = stretches.length ? 'done' : 'left out';
+    const state = index < current ? past : index === current ? 'now' : 'to come';
+    const seconds = stretches.reduce(
+      (sum, { started, ended }) => sum + (ended ?? session.clock) - started,
+      0,
+    );
+    return {
+      name,
+      words: words[name],
+      state,
+      seconds: state === 'done' || state === 'now' ? seconds : null,
+    };
+  });
 }

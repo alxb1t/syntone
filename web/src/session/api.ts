@@ -49,6 +49,8 @@ export interface Session {
   started_at: string;
   /** What the provider last confirmed. */
   state: 'waiting' | 'running' | 'unconfirmed' | 'released';
+  /** How often no GPU was free. */
+  tries: number;
   gpu: string | null;
   price: number | null;
   ending: 'done' | 'stopped' | 'limit' | 'failed' | 'quit' | 'given up' | null;
@@ -65,6 +67,13 @@ export interface Session {
 
 export interface News {
   practice: boolean;
+  /** Of the GPU, in whatever session it was rented. */
+  release: {
+    /** The provider was asked for it and has not confirmed it: a GPU may still cost money. */
+    unconfirmed: boolean;
+    /** The provider is being asked now. */
+    asking: boolean;
+  };
   /** The newest one, until its summary was left. */
   session: Session | null;
 }
@@ -73,6 +82,13 @@ export interface Batch {
   limit: number;
   highest_price: number;
   tracks: (Omit<Preset, 'name'> & { preset: string | null; count: number })[];
+}
+
+/** What the pretend GPU can play. */
+export interface Practice {
+  scenarios: { name: string; says: string }[];
+  /** The name of the one it plays from the next session on. */
+  chosen: string;
 }
 
 async function ask(address: string, options?: RequestInit): Promise<Response> {
@@ -101,6 +117,30 @@ export async function startSession(batch: Batch): Promise<News> {
     body: JSON.stringify(batch),
   });
   return (await answer.json()) as News;
+}
+
+/** Stop now, or give up waiting for a GPU. */
+export async function stopSession(session: Session): Promise<News> {
+  const answer = await ask(`/api/session/${String(session.id)}/stop`, { method: 'POST' });
+  return (await answer.json()) as News;
+}
+
+/** Ask the provider once more for a release that it has not confirmed. */
+export async function releaseAgain(): Promise<News> {
+  return (await (await ask('/api/release', { method: 'POST' })).json()) as News;
+}
+
+export async function getPractice(): Promise<Practice> {
+  return (await (await ask('/api/practice')).json()) as Practice;
+}
+
+export async function choosePractice(chosen: string): Promise<Practice> {
+  const answer = await ask('/api/practice', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chosen }),
+  });
+  return (await answer.json()) as Practice;
 }
 
 export async function leaveSummary(session: Session): Promise<void> {

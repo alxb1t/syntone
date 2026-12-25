@@ -123,12 +123,18 @@
   font: 400 12px/16px var(--font);
 }
 
-.batch {
+.beside {
   position: sticky;
   top: var(--s-5);
+  display: flex;
   flex: 1 1 300px;
+  flex-direction: column;
   gap: var(--s-4);
   max-width: 380px;
+}
+
+.batch {
+  gap: var(--s-4);
   padding: 20px;
   border-color: var(--line-2);
 }
@@ -151,6 +157,36 @@
 .under {
   color: var(--text-2);
   font: var(--t-label);
+}
+
+.practice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-4) 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+}
+
+.practice legend {
+  padding: 0 var(--s-2);
+  color: var(--text-3);
+  font: var(--t-caption);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.practice label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font: var(--t-body-s);
+}
+
+.practice input {
+  margin: 0;
+  accent-color: var(--accent);
 }
 
 /* Confirming */
@@ -198,11 +234,57 @@
 .buttons {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: var(--s-3);
 }
 
+.confirm .buttons {
+  justify-content: flex-end;
+}
+
 /* The session */
+
+.notice {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  width: 100%;
+  padding: 20px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+
+.page .notice h2 {
+  color: var(--text-1);
+  font: var(--t-title);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.notice[data-kind='accent'] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.notice[data-kind='danger'] {
+  border-color: var(--danger);
+}
+
+.page .notice[data-kind='danger'] h2 {
+  color: var(--danger);
+}
+
+.stop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+
+.lost {
+  width: 100%;
+}
 
 .steps {
   flex: 1 1 300px;
@@ -228,7 +310,7 @@
   font-weight: 600;
 }
 
-.steps li[data-state='to come'] {
+.steps li:is([data-state='to come'], [data-state='left out']) {
   color: var(--text-3);
 }
 

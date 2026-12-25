@@ -8,12 +8,14 @@ const EVERY = 2000; // milliseconds
 /** Reads the session from the server every 2 seconds, for the pill on every page and for Make. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [news, setNews] = useState<News | null>(null);
+  const [lost, setLost] = useState(false);
   const questions = useRef(0);
   const newest = useRef(0); // the question whose answer is shown
 
   const tell = useCallback((news: News) => {
     newest.current = ++questions.current;
     setNews(news);
+    setLost(false);
   }, []);
 
   const read = useCallback(() => {
@@ -24,8 +26,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (question < newest.current) return;
         newest.current = question;
         setNews(news);
+        setLost(false);
       },
-      () => undefined, // The server is not there: what it last confirmed stays.
+      () => {
+        // What it last confirmed stays.
+        if (question >= newest.current) setLost(true);
+      },
     );
   }, []);
 
@@ -37,6 +43,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [read]);
 
-  const value = useMemo(() => ({ news, tell, read }), [news, tell, read]);
+  const value = useMemo(() => ({ news, lost, tell, read }), [news, lost, tell, read]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }

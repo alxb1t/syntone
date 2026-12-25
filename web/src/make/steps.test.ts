@@ -66,3 +66,20 @@ test('the time of all tracks is in the one step', () => {
     ['done', 'done, GPU released', 5],
   ]);
 });
+
+test('steps that a session did not come to are neither done nor to come', () => {
+  const stopped: Stretch[] = [...READY.slice(0, 2), ['releasing', null, 20]];
+
+  expect(after(stopped, 22)).toEqual([
+    ['done', 'waiting for a GPU', 1],
+    ['done', 'starting', 19],
+    ['left out', 'loading the models', null],
+    ['left out', 'making 2 tracks', null],
+    ['left out', 'copying', null],
+    ['now', 'releasing the GPU', 2],
+  ]);
+  expect(after([['waiting', null, 0]], 60, true).map(([state]) => state)).toEqual([
+    'done',
+    ...Array<string>(5).fill('left out'),
+  ]);
+});

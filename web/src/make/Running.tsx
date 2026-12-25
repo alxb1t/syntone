@@ -1,7 +1,8 @@
 import { useState } from 'react';
 
 import { Button, TickIcon } from '../parts';
-import { leaveSummary, type Session, type SessionTrack } from '../session/api';
+import { leaveSummary, type Session, type SessionTrack, stopSession } from '../session/api';
+import { usePress } from '../session/usePress';
 import { useSession } from '../session/useSession';
 import { clock, dollars, timeOfDay, tracks } from '../session/words';
 import styles from './Make.module.css';
@@ -43,7 +44,7 @@ export function Running({ session }: { session: Session }) {
           </div>
         </div>
 
-        {session.over && <Summary session={session} made={made} />}
+        <Now session={session} made={made} />
 
         <section>
           <header className={styles.over}>
@@ -68,6 +69,66 @@ function costNote({ state, price }: Session): string {
   return state === 'released' ? 'final' : `so far, at ${dollars(price)} an hour`;
 }
 
+/** What goes on beside the steps, and what can be done about it; in the end the summary. */
+function Now({ session, made }: { session: Session; made: number }) {
+  if (session.over) return <Summary session={session} made={made} />;
+  if (session.state === 'released') return <p>Measuring what was copied.</p>;
+  // `NotReleased` is over the page.
+  if (session.state === 'unconfirmed') return null;
+  if (session.ending) return <p>Releasing the GPU.</p>;
+  if (session.state === 'waiting' && session.tries > 0) return <NoStock session={session} />;
+  return (
+    <div className={styles.stop}>
+      <Stop session={session} kind="danger" words="Stop now" />
+      <p>Releases the GPU. Keeps what is already made.</p>
+    </div>
+  );
+}
+
+function NoStock({ session }: { session: Session }) {
+  const { started_at, tries } = session;
+  return (
+    <section aria-labelledby="no-stock" className={styles.notice} data-kind="accent">
+      <h2 id="no-stock">No GPU in stock</h2>
+      <p>
+        Trying again every 30 seconds since {timeOfDay(started_at)}. {tries}{' '}
+        {tries === 1 ? 'try' : 'tries'} so far. Nothing is rented and nothing is charged while
+        waiting.
+      </p>
+      <Stop session={session} kind="secondary" words="Give up" />
+    </section>
+  );
+}
+
+interface StopProps {
+  session: Session;
+  kind: 'danger' | 'secondary';
+  words: string;
+}
+
+function Stop({ session, kind, words }: StopProps) {
+  const { state, press } = usePress(() => stopSession(session));
+  return (
+    <>
+      <div className={styles.buttons}>
+        <Button kind={kind} disabled={state === 'asking' || state === 'asked'} onClick={press}>
+          {words}
+        </Button>
+      </div>
+      {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
+    </>
+  );
+}
+
+const ENDINGS = {
+  done: 'Done',
+  stopped: 'Stopped',
+  limit: 'The spend limit was reached',
+  failed: 'Failed',
+  quit: 'Syntone was quit',
+  'given up': 'Given up',
+};
+
 function Summary({ session, made }: { session: Session; made: number }) {
   const { read } = useSession();
   const [failed, setFailed] = useState(false);
@@ -79,17 +140,32 @@ function Summary({ session, made }: { session: Session; made: number }) {
       setFailed(true);
     }
   };
-  const cost = `${tracks(made)} made in ${clock(session.clock)} for ${dollars(session.cost)}.`;
-  const release = session.released_at && ` GPU released at ${timeOfDay(session.released_at)}.`;
+  const ending = session.ending ?? 'done';
+  const count = session.tracks.length;
+  const broken = session.tracks.find((track) => track.state === 'failed');
+  const title =
+    ending === 'failed' && broken
+      ? `Failed on track ${String(broken.number)} of ${String(count)}`
+      : ENDINGS[ending];
+  const what = made === count ? `${tracks(made)} made` : `${String(made)} of ${tracks(count)} made`;
   return (
-    <section aria-label="Summary" className={styles.card}>
-      <p>
-        {cost}
-        {release}
-      </p>
+    <section
+      aria-labelledby="summary"
+      className={styles.notice}
+      data-kind={ending === 'failed' ? 'danger' : undefined}
+    >
+      <h2 id="summary">{title}</h2>
+      {session.price === null ? (
+        <p>{what}. Nothing was rented and nothing was charged.</p>
+      ) : (
+        <p>
+          {what} in {clock(session.clock)} for {dollars(session.cost)}.
+          {session.released_at && ` GPU released at ${timeOfDay(session.released_at)}.`}
+        </p>
+      )}
       {session.why && <p role="alert">{session.why}</p>}
-      {failed && <p role="alert">The server did not answer.</p>}
-      <div>
+      {failed && <p role="alert">Syntone did not answer. Press it again.</p>}
+      <div className={styles.buttons}>
         <Button kind="secondary" onClick={() => void leave()}>
           Make more
         </Button>

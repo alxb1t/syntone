@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 
 import { Button, Chip, Count } from '../parts';
-import { getOffers, getPresets, type Offers, type Preset } from '../session/api';
+import { getOffers, getPresets, type News, type Offers, type Preset } from '../session/api';
+import { useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
 import { Confirm } from './Confirm';
 import { estimate, HIGHEST_PRICE, LIMIT, limitMinutes, offerFor, SETUP_MINUTES } from './estimate';
 import styles from './Make.module.css';
+import { Practice } from './Practice';
 
 interface ChooseProps {
   /** How many tracks of each ticked preset, by its name. */
@@ -34,6 +36,7 @@ function useAnswer<T>(ask: () => Promise<T>): { answer?: T; failed: boolean } {
 }
 
 export function Choose({ counts, onChange }: ChooseProps) {
+  const { news } = useSession();
   const presets = useAnswer(getPresets);
   const offers = useAnswer(getOffers);
   const [reviewing, setReviewing] = useState(false);
@@ -53,7 +56,9 @@ export function Choose({ counts, onChange }: ChooseProps) {
     offer?.price ?? 0,
   );
   const whyNot =
-    whyNoGpu(offers) ?? (about.tracks === 0 ? 'Tick a preset to make tracks of it.' : null);
+    whyNotNow(news) ??
+    whyNoGpu(offers) ??
+    (about.tracks === 0 ? 'Tick a preset to make tracks of it.' : null);
 
   return (
     <>
@@ -79,48 +84,51 @@ export function Choose({ counts, onChange }: ChooseProps) {
         ))}
       </div>
 
-      <aside aria-label="This batch" className={styles.batch}>
-        <h2>This batch</h2>
-        <div>
-          <div className={styles.figure}>{dollars(about.tracks ? about.cost : 0)}</div>
-          {about.tracks > 0 && (
-            <div className={styles.under}>
-              about, for {tracks(about.tracks)} in about {Math.ceil(about.minutes)} min
-            </div>
+      <div className={styles.beside}>
+        <aside aria-label="This batch" className={styles.batch}>
+          <h2>This batch</h2>
+          <div>
+            <div className={styles.figure}>{dollars(about.tracks ? about.cost : 0)}</div>
+            {about.tracks > 0 && (
+              <div className={styles.under}>
+                about, for {tracks(about.tracks)} in about {Math.ceil(about.minutes)} min
+              </div>
+            )}
+          </div>
+          {ticked.length > 0 && (
+            <dl>
+              {ticked.map(({ preset, count }) => (
+                <Fact key={preset.name} name={preset.name} value={tracks(count)} />
+              ))}
+            </dl>
           )}
-        </div>
-        {ticked.length > 0 && (
-          <dl>
-            {ticked.map(({ preset, count }) => (
-              <Fact key={preset.name} name={preset.name} value={tracks(count)} />
-            ))}
-          </dl>
-        )}
-        {offer && (
-          <dl>
-            <Fact name="Set-up" value={`about ${String(SETUP_MINUTES)} min`} />
-            <Fact name="GPU" value={offer.gpu} />
-            <Fact name="Price" value={`${dollars(offer.price)} an hour`} />
-            <Fact name="Spend limit" value={dollars(LIMIT)} />
-          </dl>
-        )}
-        {offer && (
-          <p>
-            The session cannot pass it. At {dollars(offer.price)} an hour it is reached after{' '}
-            {limitMinutes(LIMIT, offer.price)} min, and the GPU is released.
-          </p>
-        )}
-        <Button
-          kind="primary"
-          disabled={whyNot !== null}
-          onClick={() => {
-            setReviewing(true);
-          }}
-        >
-          Review and rent
-        </Button>
-        <p className={styles.note}>{whyNot ?? 'Nothing is rented yet.'}</p>
-      </aside>
+          {offer && (
+            <dl>
+              <Fact name="Set-up" value={`about ${String(SETUP_MINUTES)} min`} />
+              <Fact name="GPU" value={offer.gpu} />
+              <Fact name="Price" value={`${dollars(offer.price)} an hour`} />
+              <Fact name="Spend limit" value={dollars(LIMIT)} />
+            </dl>
+          )}
+          {offer && (
+            <p>
+              The session cannot pass it. At {dollars(offer.price)} an hour it is reached after{' '}
+              {limitMinutes(LIMIT, offer.price)} min, and the GPU is released.
+            </p>
+          )}
+          <Button
+            kind="primary"
+            disabled={whyNot !== null}
+            onClick={() => {
+              setReviewing(true);
+            }}
+          >
+            Review and rent
+          </Button>
+          <p className={styles.note}>{whyNot ?? 'Nothing is rented yet.'}</p>
+        </aside>
+        {news?.practice && <Practice />}
+      </div>
 
       {reviewing && offer && (
         <Confirm
@@ -142,6 +150,13 @@ export function Choose({ counts, onChange }: ChooseProps) {
       )}
     </>
   );
+}
+
+/** Why nothing is rented before an earlier GPU is known to be released. */
+function whyNotNow(news: News | null): string | null {
+  if (news?.release.unconfirmed) return 'The GPU before is not confirmed as released.';
+  if (news?.release.asking) return 'Asking the provider whether the GPU before is released.';
+  return null;
 }
 
 /** Why nothing can be rented now, whatever is ticked. */
