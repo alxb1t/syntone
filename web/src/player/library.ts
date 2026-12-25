@@ -41,6 +41,8 @@ export async function fetchBeats(id: string, signal: AbortSignal): Promise<numbe
   return (await (await ask(`tracks/${id}/beats`, { signal })).json()) as number[];
 }
 
+export const saveSelection = (selection: Selection) => save('player/selection', selection);
+
 export const savePulse = (strength: PulseStrength) => save('player/pulse', strength);
 
 export const saveLiked = (id: string, liked: boolean) => save(`tracks/${id}/liked`, liked);

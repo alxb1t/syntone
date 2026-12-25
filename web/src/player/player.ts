@@ -7,15 +7,17 @@ import {
   saveLiked,
   saveNotForMe,
   savePulse,
+  saveSelection,
   type Track,
 } from './library';
 import { keep, kept } from './kept';
+import { InTurn } from './in-turn';
 import { Likes } from './likes';
 import { gainFor } from './loudness';
 import { Order, type Turn } from './order';
 import { Output } from './output';
 import { DEPTHS } from './pulse';
-import { chosen } from './selection';
+import { chosen, isSame, type Selection, thatExists } from './selection';
 import { Shelf } from './shelf';
 import { goOn, type Sitting } from './sitting';
 import { type Loaded, Voice, type VoiceOptions } from './voice';
@@ -84,6 +86,8 @@ export class Player {
   private readonly likes = new Likes(saveLiked, (id, liked) => {
     this.showLiked(id, liked);
   });
+  private readonly selections = new InTurn('The selection', saveSelection);
+  private readonly pulses = new InTurn('The pulse', savePulse);
 
   readonly getState = () => this.state;
 
@@ -98,7 +102,8 @@ export class Player {
   };
 
   readonly load = async () => {
-    const library = await fetchLibrary();
+    const saved = await fetchLibrary();
+    const library = { ...saved, selection: thatExists(saved.selection, saved) };
     this.order.tracks = chosen(library).map(({ id }) => id);
     if (!this.order.current) this.order.forward();
     this.change({ library, pulse: library.pulse });
@@ -119,22 +124,38 @@ export class Player {
     this.output?.pause();
   };
 
+  // Without a track there is nothing to skip, though there may be a history: spec.md, section 5.3.
   readonly next = () => {
+    if (!this.state.track) return;
     this.go(() => {
       this.order.forward();
     });
   };
 
   readonly previous = () => {
+    if (!this.state.track) return;
     this.go(() => {
       this.order.back();
     });
   };
 
+  /** It goes on with another track of the new selection, unless the one that plays is the only one there. */
+  readonly choose = (selection: Selection) => {
+    if (!this.state.library || isSame(selection, this.state.library.selection)) return;
+    const library = { ...this.state.library, selection };
+    this.go(() => {
+      this.change({ library });
+      this.order.tracks = chosen(library).map(({ id }) => id);
+      const isAlone = this.order.tracks.every((id) => id === this.order.current?.id);
+      if (!isAlone) this.order.forward();
+    });
+    void this.selections.save(selection);
+  };
+
   readonly setPulse = (pulse: PulseStrength) => {
     this.change({ pulse });
     for (const voice of this.voices) voice.setDepth(DEPTHS[pulse]);
-    void savePulse(pulse);
+    void this.pulses.save(pulse);
   };
 
   readonly setVolume = (volume: number) => {
@@ -324,8 +345,8 @@ export class Player {
       this.turnOver();
     } else if (voice.turn === this.order.current) {
       // The next one is late, or there is none.
-      if (this.order.forward()) void this.arrange();
-      else this.pause();
+      this.order.forward();
+      void this.arrange();
     }
   };
 

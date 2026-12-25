@@ -101,8 +101,8 @@ test('after the last track the sound fades out, and there is nothing to play', a
   await remove(page);
 
   await expect(page.getByRole('button', { name: 'Everything 0 tracks' })).toBeVisible();
-  await expect(track(page)).toBeEmpty();
-  for (const name of ['Previous', 'Play', 'Next', 'Like', 'Not for me']) {
+  await expect(track(page)).toHaveText('No tracks yet');
+  for (const name of ['Previous', 'Play', 'Next']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeDisabled();
   }
   await expect.poll(stateOf(page)).toBe('suspended');

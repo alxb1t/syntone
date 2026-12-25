@@ -82,6 +82,11 @@
 .scrim {
   background: var(--bg-0);
   opacity: 0.4;
+  transition: opacity var(--fade-state);
+}
+
+.dark {
+  opacity: 0.68;
 }
 
 @media (prefers-reduced-motion: reduce) {

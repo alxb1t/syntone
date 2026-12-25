@@ -14,6 +14,7 @@ export interface Tone {
   loudness?: number | null;
   liked?: boolean;
   category?: string;
+  mood?: string;
 }
 
 /** Gives the app these tracks and no others, without a pulse. What is said of them is taken, and not kept. */
@@ -26,24 +27,23 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
           { name: 'Classical', hue: 25 },
           { name: 'Cinematic', hue: 285 },
         ],
-        moods: ['Calm'],
+        moods: ['Calm', 'Steady', 'Driving'],
         tracks: tones.map(
-          ({ name, length, loudness = null, liked = false, category = 'Electronic' }) => ({
-            id: name,
+          ({
             name,
-            category,
-            mood: 'Calm',
             length,
-            loudness,
-            liked,
-          }),
+            loudness = null,
+            liked = false,
+            category = 'Electronic',
+            mood = 'Calm',
+          }) => ({ id: name, name, category, mood, length, loudness, liked }),
         ),
         selection: { favourites: false, category: null, mood: null, ...selection },
         pulse: 'Off',
       },
     }),
   );
-  await page.route(/\/(liked|not-for-me)$/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/(liked|not-for-me|selection)$/, (route) => route.fulfill({ status: 204 }));
   await page.route('/api/tracks/*/beats', (route) => route.fulfill({ json: [] }));
   for (const tone of tones) {
     await page.route(audioOf(tone), (route) =>

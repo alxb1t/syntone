@@ -33,8 +33,16 @@
   min-width: 0;
 }
 
-.selection {
-  min-width: 300px;
+/* All but the picker steps back while it is open. A click there only closes it. */
+.clock,
+.track,
+.controls {
+  transition: opacity var(--fade-state);
+}
+
+.picking :is(.clock, .track, .controls) {
+  opacity: 0.45;
+  pointer-events: none;
 }
 
 .clock > [role='timer'] {

@@ -66,3 +66,8 @@ export function labelOf({ favourites, category, mood }: Selection): string {
   if (favourites) return 'Favourites';
   return [category, mood].filter(Boolean).join(' · ') || 'Everything';
 }
+
+/** Why there is no track to play. */
+export function whyNothing({ tracks, selection }: Pick<Library, 'tracks' | 'selection'>): string {
+  return tracks.length === 0 ? 'No tracks yet' : `Nothing in ${labelOf(selection)}`;
+}

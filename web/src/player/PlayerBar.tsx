@@ -1,6 +1,7 @@
 import { Pulse, Transport, Verdicts, VolumeSlider } from './Controls';
 import styles from './PlayerBar.module.css';
 import { usePlayer } from './PlayerProvider';
+import { whyNothing } from './selection';
 
 /** The player at the bottom of the places that are not Listen. */
 export function PlayerBar() {
@@ -12,8 +13,8 @@ export function PlayerBar() {
         <Transport small />
       </div>
       <div className={styles.track}>
-        <div className={styles.name}>{track?.name}</div>
-        <div className={styles.kind}>{track && `${track.category} · ${track.mood}`}</div>
+        <div className={styles.name}>{track ? track.name : whyNothing(library)}</div>
+        {track && <div className={styles.kind}>{`${track.category} · ${track.mood}`}</div>}
       </div>
       <div className={styles.verdicts}>
         <Verdicts small />

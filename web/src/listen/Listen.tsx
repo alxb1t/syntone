@@ -1,38 +1,48 @@
+import { useState } from 'react';
+
 import { Background } from '../background/Background';
-import { SelectionControl } from '../parts';
 import { classes } from '../parts/classes';
 import { Pulse, Transport, Verdicts, VolumeSlider } from '../player/Controls';
 import { usePlayed, usePlayer } from '../player/PlayerProvider';
-import { chosen, labelOf } from '../player/selection';
 import { clockFace } from '../player/sitting';
 import styles from './Listen.module.css';
+import { NoTrack } from './NoTrack';
+import { Picker } from './Picker';
 import { TrackName } from './TrackName';
 
 export function Listen() {
   const { library, track, fade, playing } = usePlayer();
-  const count = library && chosen(library).length;
+  const [picking, setPicking] = useState(false);
   const category = library?.categories.find(({ name }) => name === track?.category);
   return (
     <main aria-label="Listen" data-surface="glass" className={styles.page}>
-      {library && <Background id={track?.id} hue={category?.hue ?? 0} playing={playing} />}
       {library && (
-        <div className={styles.player}>
+        <Background
+          id={track?.id}
+          hue={category?.hue ?? 0}
+          playing={playing || !track}
+          dark={picking}
+        />
+      )}
+      {library && (
+        <div className={classes(styles.player, picking && styles.picking)}>
           <div className={styles.columns}>
             <div className={styles.sitting}>
-              <SelectionControl
-                label={labelOf(library.selection)}
-                count={`${String(count)} ${count === 1 ? 'track' : 'tracks'}`}
-                open={false}
-                className={styles.selection}
-              />
+              <Picker library={library} open={picking} onOpen={setPicking} />
               <SessionClock />
             </div>
             <div className={styles.track}>
-              <TrackName track={track} fade={fade} />
-              <Pulse className={styles.pulse} />
-              <div className={styles.verdicts}>
-                <Verdicts />
-              </div>
+              {track ? (
+                <>
+                  <TrackName track={track} fade={fade} />
+                  <Pulse className={styles.pulse} />
+                  <div className={styles.verdicts}>
+                    <Verdicts />
+                  </div>
+                </>
+              ) : (
+                <NoTrack library={library} />
+              )}
             </div>
           </div>
           <div className={styles.controls}>
@@ -49,14 +59,16 @@ export function Listen() {
 
 /** By itself, so that each second draws nothing else. */
 function SessionClock() {
-  const { playing } = usePlayer();
+  const { library, playing } = usePlayer();
   const played = usePlayed();
+  // In an empty library nothing was paused.
+  const isPaused = !playing && library?.tracks.length !== 0;
   return (
     <div className={classes(styles.clock, !playing && styles.paused)}>
       <div role="timer" aria-label="Session clock">
         {clockFace(played)}
       </div>
-      <div className={styles.caption}>{playing ? 'this sitting' : 'paused'}</div>
+      <div className={styles.caption}>{isPaused ? 'paused' : 'this sitting'}</div>
     </div>
   );
 }

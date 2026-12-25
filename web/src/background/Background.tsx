@@ -18,8 +18,14 @@ interface Shown {
   hue: number;
 }
 
+interface BackgroundProps extends Shown {
+  playing: boolean;
+  /** Under the open picker. */
+  dark: boolean;
+}
+
 /** The drawn picture of the track that plays. It fills the place it stands in. */
-export function Background({ id, hue, playing }: Shown & { playing: boolean }) {
+export function Background({ id, hue, playing, dark }: BackgroundProps) {
   const [pictures, setPictures] = useState([{ key: 0, id, hue }]);
   const cuts = useReduceMotion();
   const top = pictures.at(-1);
@@ -46,7 +52,7 @@ export function Background({ id, hue, playing }: Shown & { playing: boolean }) {
           <Picture id={id} hue={hue} />
         </div>
       ))}
-      <div className={styles.scrim} />
+      <div className={classes(styles.scrim, dark && styles.dark)} />
     </div>
   );
 }
