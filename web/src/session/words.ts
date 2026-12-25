@@ -28,6 +28,9 @@ export function timeOfDay(time: string | null): string {
   return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 
+/** The button to all that are new. */
+export const auditionOf = (newTracks: number) => `Audition ${tracks(newTracks)}`;
+
 /** `1 track`, `3 tracks` */
 export function tracks(count: number): string {
   return `${String(count)} ${count === 1 ? 'track' : 'tracks'}`;

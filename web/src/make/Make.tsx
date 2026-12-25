@@ -3,13 +3,15 @@ import { Choose } from './Choose';
 import styles from './Make.module.css';
 import { NotReleased } from './NotReleased';
 import { Running } from './Running';
+import { ToJudge } from './ToJudge';
 import { useKeptFocus } from './useKeptFocus';
 
-/** Choosing a batch, and the session that makes it. */
+/** Choosing a batch, and the session that makes it, until its summary is left. */
 export function Make() {
   const { news, lost } = useSession();
   const kept = useKeptFocus();
   const notReleased = news?.release.unconfirmed && <NotReleased release={news.release} />;
+  const session = news?.session?.seen ? null : news?.session;
   return (
     <main aria-label="Make" className={styles.page} {...kept}>
       {lost && (
@@ -17,14 +19,15 @@ export function Make() {
           Syntone does not answer. {news && 'This is what it said last.'}
         </p>
       )}
-      {news?.session ? (
+      {session ? (
         // By its id: what was pressed for one session is not pressed for the next.
-        <Running key={news.session.id} session={news.session}>
+        <Running key={session.id} session={session}>
           {notReleased}
         </Running>
       ) : (
         <>
           {notReleased}
+          {news && news.new_tracks > 0 && <ToJudge newTracks={news.new_tracks} />}
           {news && <Choose />}
         </>
       )}

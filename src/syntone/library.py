@@ -50,6 +50,15 @@ class Measurement:
     beat_fit: float | None  # how far the beats lie from that grid, in milliseconds (RMS)
 
 
+class Verdict(StrEnum):
+    """What the audition says of a track. It has one of these at a time."""
+
+    NEW = "new"  # none yet
+    LIKED = "liked"
+    KEPT = "kept"
+    NOT_FOR_ME = "not for me"
+
+
 @dataclass(frozen=True, kw_only=True)
 class Track(NewTrack):
     given_name: str
@@ -63,6 +72,20 @@ class Track(NewTrack):
     def name(self) -> str:
         """The name on screen."""
         return self.own_name or self.given_name
+
+    @property
+    def verdict(self) -> Verdict:
+        """The audition's word for it, also when it was judged elsewhere."""
+        if self.not_for_me_at:
+            return Verdict.NOT_FOR_ME
+        if self.liked:
+            return Verdict.LIKED
+        return Verdict.KEPT if self.heard else Verdict.NEW
+
+    @property
+    def is_new(self) -> bool:
+        """Whether it is to be judged in the audition: not while it is measured still."""
+        return self.measured is not None and self.verdict == Verdict.NEW
 
 
 @dataclass(frozen=True)
@@ -156,6 +179,15 @@ class Library:
             raise NoSuchTrack(id)
         return _track(row)
 
+    def new_tracks(self) -> int:
+        """How many tracks are new, by the same rule as `Track.is_new`. It is asked for every 2
+        seconds, and reads no beats."""
+        (count,) = self._database.execute(
+            f"SELECT count(*) FROM ({_TRACKS}) WHERE length IS NOT NULL"
+            " AND NOT heard AND NOT liked AND not_for_me_at IS NULL"
+        ).fetchone()
+        return count
+
     def audio(self, id: str) -> Path:
         """Where the audio of a track is, or has to be put."""
         return self._folder / "library" / f"{id}.flac"
@@ -215,6 +247,18 @@ class Library:
         """Keep a track without a like, or make it new again. A like and a not for me do the first
         by themselves."""
         self._judge(id, {"heard": heard})
+
+    def set_verdict(self, id: str, verdict: Verdict, at: datetime) -> None:
+        """Judge the track as the audition does: this verdict, given `at`, in place of all that was
+        said before. With NEW it is as if nothing was."""
+        self._judge(
+            id,
+            {
+                "liked": verdict == Verdict.LIKED,
+                "not_for_me_at": written(at) if verdict == Verdict.NOT_FOR_ME else None,
+                "heard": verdict != Verdict.NEW,
+            },
+        )
 
     def set_own_name(self, id: str, name: str | None) -> None:
         """Rename the track, or with None go back to the name it was given."""

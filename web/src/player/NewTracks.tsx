@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { useSession } from '../session/useSession';
 import { usePlayer } from './PlayerProvider';
@@ -10,12 +10,19 @@ import { usePlayer } from './PlayerProvider';
 export function NewTracks() {
   const { player } = usePlayer();
   const { news } = useSession();
-  const made = news?.session?.tracks.filter(({ state }) => state === 'made');
+  const session = news?.session;
+  const made = session?.tracks.filter(({ state }) => state === 'made');
   const ids = made?.map(({ track }) => track).join();
+  const isOld = session?.seen;
+  const known = useRef<string>(undefined);
 
   useEffect(() => {
-    if (ids) void player.readAgain();
-  }, [player, ids]);
+    if (ids === undefined || ids === known.current) return;
+    // One that was over before this page was opened has made nothing since.
+    const isFirst = known.current === undefined;
+    known.current = ids;
+    if (ids && !(isFirst && isOld)) void player.readAgain();
+  }, [player, ids, isOld]);
 
   useEffect(() => {
     const onSeen = () => {

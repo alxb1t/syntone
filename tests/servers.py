@@ -12,6 +12,7 @@ import httpx2
 import pytest
 
 from copies import clean_environment
+from fake_runpod import KEY
 from session_scenarios import until
 
 # The server without a built web app. What a test changes in it comes in the place of `{}`.
@@ -23,6 +24,14 @@ from syntone import __main__ as app
 app.BUILT = Path(sys.argv.pop(1))
 app.main()
 """
+
+# Such a change: the address of the fake RunPod in the place of the real one's.
+FAKED = """
+from functools import partial
+from syntone.gpu import choose
+choose.RunPodGpu = partial(choose.RunPodGpu, api={!r})
+"""
+RENTING = {"SYNTONE_RENT": "1", "RUNPOD_API_KEY": KEY}
 
 
 class App:
@@ -49,11 +58,14 @@ class App:
 
 
 @contextmanager
-def apps(place: Path) -> Generator[Callable[..., App]]:
+def apps(place: Path, built: Path | None = None) -> Generator[Callable[..., App]]:
     """Starts the app with a change and these settings, on the music folder `music` in `place`. The
-    settings are in the environment, and those `in_file` in a file as `make start` names it."""
-    (place / "dist/assets").mkdir(parents=True)
-    (place / "dist/index.html").touch()
+    settings are in the environment, and those `in_file` in a file as `make start` names it. `built`
+    is the web app, else an empty page."""
+    if not built:
+        built = place / "dist"
+        (built / "assets").mkdir(parents=True)
+        (built / "index.html").touch()
     started: list[subprocess.Popen[str]] = []
 
     def start(change: str = "", in_file: dict[str, str] | None = None, **settings: str) -> App:
@@ -61,7 +73,7 @@ def apps(place: Path) -> Generator[Callable[..., App]]:
         (place / ".env").write_text("".join(f"{name}={value}\n" for name, value in filed.items()))
         environment = clean_environment() | {"SYNTONE_PORT": "0"} | settings
         environment |= {"SYNTONE_FOLDER": str(place / "music")}
-        command = [sys.executable, "-c", SERVER.format(change), str(place / "dist"), "start"]
+        command = [sys.executable, "-c", SERVER.format(change), str(built), "start"]
         started.append(
             subprocess.Popen(
                 [*command, "--env-file", str(place / ".env")],
@@ -74,11 +86,13 @@ def apps(place: Path) -> Generator[Callable[..., App]]:
         )
         return App(started[-1])
 
-    yield start
-    for process in started:
-        if process.poll() is None:
-            process.kill()
-        process.communicate()
+    try:
+        yield start
+    finally:
+        for process in started:
+            if process.poll() is None:
+                process.kill()
+            process.communicate()
 
 
 def until_it_serves(process: subprocess.Popen[str]) -> tuple[str, str]:

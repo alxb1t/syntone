@@ -23,6 +23,7 @@ from syntone.library import (
     PresetExists,
     Pulse,
     Selection,
+    Verdict,
     open_library,
 )
 from syntone.names import name_for
@@ -272,6 +273,59 @@ def test_a_like_and_not_for_me_count_as_heard_and_taking_them_back_does_not_chan
     assert not library.track(named).heard
 
 
+def test_a_new_track_gets_each_verdict_of_the_audition_and_is_new_again(library: Library) -> None:
+    library.add(LANTERN)
+    library.set_own_name(LANTERN.id, "Mine")
+    new = library.track(LANTERN.id)
+    assert new.verdict == Verdict.NEW
+
+    library.set_verdict(LANTERN.id, Verdict.LIKED, NOON)
+    assert library.track(LANTERN.id) == replace(new, heard=True, liked=True)
+    assert library.track(LANTERN.id).verdict == Verdict.LIKED
+
+    library.set_verdict(LANTERN.id, Verdict.KEPT, NOON)
+    assert library.track(LANTERN.id) == replace(new, heard=True)
+    assert library.track(LANTERN.id).verdict == Verdict.KEPT
+
+    library.set_verdict(LANTERN.id, Verdict.NOT_FOR_ME, NOON)
+    assert library.track(LANTERN.id) == replace(new, heard=True, not_for_me_at=NOON)
+    assert library.track(LANTERN.id).verdict == Verdict.NOT_FOR_ME
+
+    library.set_verdict(LANTERN.id, Verdict.NEW, NOON)
+    assert library.track(LANTERN.id) == new
+
+
+def test_a_verdict_given_elsewhere_is_one_of_the_audition_too(library: Library) -> None:
+    liked, removed, both, brought_back = (library.add(another(number)).id for number in range(4))
+    library.set_liked(liked, True)
+    library.set_not_for_me(removed, NOON)
+    library.set_liked(both, True)
+    library.set_not_for_me(both, NOON)
+    library.set_not_for_me(brought_back, NOON)
+    library.set_not_for_me(brought_back, None)
+
+    verdicts = [library.track(id).verdict for id in (liked, removed, both, brought_back)]
+    assert verdicts == [Verdict.LIKED, Verdict.NOT_FOR_ME, Verdict.NOT_FOR_ME, Verdict.KEPT]
+
+
+def test_the_new_tracks_are_counted_until_they_are_judged(library: Library) -> None:
+    assert library.new_tracks() == 0
+    for number in range(6):
+        library.add(another(number), MEASURED)
+    library.add(another(6))  # it is measured still, and cannot be judged yet
+    library.set_heard(another(0).id, True)
+    library.set_liked(another(1).id, True)
+    library.set_not_for_me(another(2).id, NOON)
+    library.set_own_name(another(3).id, "Thin Wire")
+    assert library.new_tracks() == 3
+
+    library.set_liked(another(1).id, False)
+    library.set_not_for_me(another(2).id, None)
+    assert library.new_tracks() == 3
+    library.set_verdict(another(0).id, Verdict.NEW, NOON)
+    assert library.new_tracks() == 4
+
+
 def test_an_own_name_is_shown_in_place_of_the_given_one(library: Library) -> None:
     given = library.add(LANTERN).name
 
@@ -296,6 +350,7 @@ def test_a_track_that_is_not_there_is_said(library: Library) -> None:
         lambda: library.set_measured("20260301-090000-none", MEASURED),
         lambda: library.set_liked("20260301-090000-none", True),
         lambda: library.set_not_for_me("20260301-090000-none", None),
+        lambda: library.set_verdict("20260301-090000-none", Verdict.KEPT, NOON),
     ):
         with pytest.raises(NoSuchTrack, match="20260301-090000-none"):
             ask()

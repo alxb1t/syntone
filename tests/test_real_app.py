@@ -11,20 +11,12 @@ import httpx2
 import pytest
 
 from fake_runpod import KEY, FakeRunPod
-from servers import App, apps
+from servers import FAKED, RENTING, App, apps
 from session_scenarios import stored, until
 from syntone.gpu.runpod import NO_KEY, SWITCHED_OFF, RunPodGpu
 from test_runpod_key import everything_in
 
 type Start = Callable[[dict[str, str]], App]
-
-# In the place of the address of the real RunPod.
-FAKED = """
-from functools import partial
-from syntone.gpu import choose
-choose.RunPodGpu = partial(choose.RunPodGpu, api={!r})
-"""
-RENTING = {"SYNTONE_RENT": "1", "RUNPOD_API_KEY": KEY}
 
 TRACK = {
     "preset": None,

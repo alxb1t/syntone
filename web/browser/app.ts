@@ -7,15 +7,16 @@ import { promisify } from 'node:util';
 
 import { test as base } from '@playwright/test';
 
-const PROJECT = join(import.meta.dirname, '../..');
+export const PROJECT = join(import.meta.dirname, '../..');
 const run = promisify(execFile);
 
 interface App {
   /**
    * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
-   * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need.
+   * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need; `a
+   * sample to judge` for one that changes what every track is.
    */
-  music: 'empty' | 'sample' | 'a sample to change';
+  music: 'empty' | 'sample' | 'a sample to change' | 'a sample to judge';
   server: Server;
 }
 
@@ -85,7 +86,11 @@ export async function serve(
   }
 }
 
-/** Nothing can be rented, whatever is set where the tests are run. A test may set one of the two again, never both. */
+/**
+ * Nothing can be rented, whatever is set where the tests are run. A test may set one of the two again, never both. Only
+ * `tests/rented_app.py` starts an app that has both: with the address of the fake RunPod in the place of the real one's,
+ * the fake's own key, and no way to another machine.
+ */
 const RENTS_NOTHING = { SYNTONE_RENT: '0', RUNPOD_API_KEY: '' };
 
 const spawnServer = (settings: Record<string, string>) =>

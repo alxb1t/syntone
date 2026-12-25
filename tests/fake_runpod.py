@@ -117,6 +117,16 @@ class FakeRunPod:
         self._server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self._server.server_port}/v2"
 
+    @property
+    def environment(self) -> dict[str, str]:
+        """For the programs that ask it: they find its tools before the real ones, and what goes to
+        any other machine ends here."""
+        nowhere = dict.fromkeys(("HTTPS_PROXY", "https_proxy"), "http://127.0.0.1:9")
+        here = dict.fromkeys(("NO_PROXY", "no_proxy"), "127.0.0.1")
+        path = f"{self.tools}{os.pathsep}{os.environ['PATH']}"
+        home = str(self._folder)  # gpunit writes a ledger there
+        return nowhere | here | {"PATH": path, "HOME": home}
+
     def __enter__(self) -> Self:
         Thread(target=self._server.serve_forever, args=(0.01,), daemon=True).start()
         return self
@@ -204,7 +214,7 @@ class FakeRunPod:
         (self.tools / "stall").touch()
 
     def let_the_tunnel_go_on(self) -> None:
-        (self.tools / "stall").unlink()
+        (self.tools / "stall").unlink(missing_ok=True)
 
     @contextmanager
     def breaking_tunnel(self) -> Generator[None]:

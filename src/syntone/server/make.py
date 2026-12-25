@@ -7,7 +7,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
 from syntone.gpu import CannotRent
-from syntone.library import NoSuchTrack, Preset, PresetExists, open_library
+from syntone.library import Library, NoSuchTrack, Preset, PresetExists, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
 from syntone.session import (
     Asked,
@@ -15,6 +15,7 @@ from syntone.session import (
     Ending,
     Session,
     SessionRunning,
+    SessionTrack,
     State,
     open_sessions,
 )
@@ -111,11 +112,14 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
 
     @app.get("/api/session")
     def news() -> dict[str, Any]:
-        """The newest session, until its summary was left or it was given up, and whether an
-        earlier GPU, of any session, may still be rented. The page reads it every 2 seconds."""
+        """The newest session, unless it was given up; whether an earlier GPU, of any session, may
+        still be rented; and how many tracks are new. The page reads it every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
         shown = runner.known(newest) if newest and _has_something_to_say(newest) else None
+        with open_library(runner.folder) as library:
+            session = shown and _shown(shown, runner, library)
+            new_tracks = library.new_tracks()
         return {
             "practice": practice,
             "release": {
@@ -123,7 +127,8 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
                 or bool(shown and shown.state == State.UNCONFIRMED),
                 "asking": runner.releasing,
             },
-            "session": shown and _shown(shown, runner),
+            "session": session,
+            "new_tracks": new_tracks,
         }
 
     @app.post("/api/session", status_code=201)
@@ -161,43 +166,25 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
         runner.release_again()
         return news()
 
-    @app.post("/api/session/{id}/seen", status_code=204)
-    def seen(id: int) -> None:
+    @app.post("/api/session/{id}/seen")
+    def seen(id: int) -> dict[str, Any]:
         """Its summary was left."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
             if not newest or newest.id != id or not newest.ended_at:
                 raise HTTPException(409, "The newest session is another one, or not over.")
             sessions.set_seen(id)
+        return news()
 
 
 def _has_something_to_say(session: Session) -> bool:
-    """Not once its summary was left. One that was given up has none, when nothing was rented."""
-    given_up = session.ending == Ending.GIVEN_UP and not session.maybe_rented and session.ended_at
-    return not session.seen and not given_up
+    """Not one that was given up, when nothing was rented."""
+    given_up = session.ending == Ending.GIVEN_UP and session.ended_at
+    return session.maybe_rented or not given_up
 
 
-def _shown(session: Session, runner: Runner) -> dict[str, Any]:
+def _shown(session: Session, runner: Runner, library: Library) -> dict[str, Any]:
     now = runner.clock(session)
-    with open_library(runner.folder) as library:
-
-        def name(id: str | None) -> str | None:
-            """The name it has once it is in the library."""
-            try:
-                return library.track(id).name if id else None
-            except NoSuchTrack:
-                return None
-
-        tracks = [
-            {
-                "number": track.number,
-                **vars(track.asked),
-                "state": track.state,
-                "track": track.track,
-                "name": name(track.track),
-            }
-            for track in session.tracks
-        ]
     return {
         "id": session.id,
         "limit": session.limit,
@@ -213,8 +200,24 @@ def _shown(session: Session, runner: Runner) -> dict[str, Any]:
         "why": session.why,
         "released_at": session.released_at,
         "over": session.ended_at is not None,
+        "seen": session.seen,  # its summary was left
         "clock": now,  # seconds, as are its steps
         "cost": session.cost(now),  # dollars
         "steps": session.steps,
-        "tracks": tracks,
+        "tracks": [_shown_track(track, library) for track in session.tracks],
+    }
+
+
+def _shown_track(track: SessionTrack, library: Library) -> dict[str, Any]:
+    try:
+        landed = library.track(track.track) if track.track else None
+    except NoSuchTrack:
+        landed = None
+    return {
+        "number": track.number,
+        **vars(track.asked),
+        "state": track.state,
+        "track": track.track,
+        "name": landed.name if landed else None,  # the one it has in the library
+        "is_new": landed.is_new if landed else False,
     }

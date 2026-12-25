@@ -2,6 +2,8 @@
 
 import { vi } from 'vitest';
 
+import type { AuditionNews } from '../audition/api';
+import type { AuditionTrack } from '../audition/audition';
 import type { Kinds, News, Offers, Practice, Preset, Session, SessionTrack } from '../session/api';
 
 const preset = (name: string, category: string, mood: string, tempo: number): Preset => ({
@@ -20,7 +22,16 @@ export const PRESETS = [
 
 export const track = (number: number, changes: Partial<SessionTrack> = {}): SessionTrack => {
   const { name, ...asked } = preset('Glass grid', 'Electronic', 'Steady', 120);
-  return { number, preset: name, ...asked, state: 'queued', track: null, name: null, ...changes };
+  return {
+    number,
+    preset: name,
+    ...asked,
+    state: 'queued',
+    track: null,
+    name: null,
+    is_new: false,
+    ...changes,
+  };
 };
 
 /** A session that waits for a GPU, but for the changes. */
@@ -39,6 +50,7 @@ export const session = (changes: Partial<Session> = {}): Session => ({
   why: null,
   released_at: null,
   over: false,
+  seen: false,
   clock: 0,
   cost: 0,
   steps: [{ name: 'waiting', track: null, started: 0, ended: null }],
@@ -61,6 +73,9 @@ const PRACTICE: Practice = {
 
 interface Said extends News, Offers {
   presets: Preset[];
+  /** What the audition has. */
+  audition: AuditionTrack[];
+  made: AuditionNews['session'];
   /** It is quit. */
   gone: boolean;
   /** What it answers with an error. */
@@ -78,16 +93,22 @@ export function fakeServer(changes: Partial<Said> = {}) {
     practice: false,
     release: { unconfirmed: false, asking: false },
     session: null,
+    new_tracks: 0,
     offers: [{ gpu: 'RTX A4500', price: 0.19, in_stock: true, beside: 0, kept: 0 }],
     why_none: null,
     presets: PRESETS,
+    audition: [],
+    made: null,
     gone: false,
     broken: null,
     refusal: null,
     ...changes,
   };
   const asked: string[] = [];
-  const news = () => ({ practice: said.practice, release: said.release, session: said.session });
+  const news = (): News => {
+    const { practice, release, session, new_tracks } = said;
+    return { practice, release, session, new_tracks };
+  };
   const change = (presets: Preset[]) => (said.presets = presets);
   const answers: Record<string, (body: unknown) => unknown> = {
     'GET /api/session': news,
@@ -101,13 +122,17 @@ export function fakeServer(changes: Partial<Said> = {}) {
     'PUT /api/practice': (body) => ({ ...PRACTICE, ...(body as object) }),
     'POST /api/session': news,
     'POST /api/session/1/stop': news,
-    'POST /api/session/1/seen': () => (said.session = null),
+    'POST /api/session/1/seen': () => {
+      said.session = said.session && { ...said.session, seen: true };
+      return news();
+    },
+    'GET /api/audition': () => ({ tracks: said.audition, session: said.made }),
     'POST /api/release': news,
   };
   vi.stubGlobal('fetch', (address: string, options?: RequestInit) => {
     if (said.gone) return Promise.reject(new TypeError('Failed to fetch'));
     if (said.broken === address) return Promise.resolve(new Response(null, { status: 500 }));
-    const question = `${options?.method ?? 'GET'} ${address}`;
+    const question = `${options?.method ?? 'GET'} ${address.replace(/audition\?.*/, 'audition')}`;
     if (options?.method) asked.push(question);
     const answer = answers[question];
     const body: unknown = options?.body ? JSON.parse(options.body as string) : null;

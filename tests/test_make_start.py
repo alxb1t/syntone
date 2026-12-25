@@ -179,6 +179,7 @@ def test_outside_practice_nothing_can_be_rented(start: Start, tmp_path: Path) ->
         "practice": False,
         "release": NOT_RENTED,
         "session": None,
+        "new_tracks": 0,
     }
 
 

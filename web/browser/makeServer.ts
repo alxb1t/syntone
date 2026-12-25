@@ -50,6 +50,7 @@ export const NEWS: News = {
   practice: false,
   release: { unconfirmed: false, asking: false },
   session: null,
+  new_tracks: 0,
 };
 const KINDS: Kinds = {
   categories: ['Electronic', 'Classical', 'Cinematic'],

@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { startTransition, useEffect, useRef, useState } from 'react';
+import { type NavigateOptions, useNavigate } from 'react-router';
 
 import { getPresets, leaveSummary, type Session, whyNot } from '../session/api';
 import { useSession } from '../session/useSession';
-import { dollars, timeOfDay, tracks } from '../session/words';
+import { auditionOf, dollars, timeOfDay, tracks } from '../session/words';
 import { Ask } from './Ask';
 import { type Choice, NOTHING_CHOSEN, useChoice } from './choice';
 import { Fact } from './Fact';
@@ -11,45 +11,68 @@ import styles from './Make.module.css';
 import { missingFrom } from './missing';
 import { brokeOff, WORDS } from './steps';
 
-/** How the session ended, what of it is kept, and where to go on. It stays until one of its buttons leaves it. */
+/**
+ * How the session ended, what of it is kept, and where to go on. It stays until one of its buttons leaves it. When all
+ * went well there is nothing to read: then the audition opens in its place, whose header says what it cost.
+ */
 export function Summary({ session }: { session: Session }) {
   const { why, tracks: all } = session;
   const made = all.filter(({ state }) => state === 'made').length;
   const missing = all.length - made;
   const wrong = session.ending === 'failed' || why !== null;
-  const { read } = useSession();
+  const waiting = all.filter(({ is_new }) => is_new).length;
+  // As it is when the page comes to it: a verdict that is taken back later on takes it from nobody.
+  const [isShown, setShown] = useState(missing > 0 || wrong || waiting === 0);
+  const { news, tell } = useSession();
+  const newTracks = news?.new_tracks ?? 0;
   const { change } = useChoice();
   const navigate = useNavigate();
   const [waits, setWaits] = useState(false);
   const [trouble, setTrouble] = useState<string | null>(null);
 
-  const press = (does: () => Promise<void>) => () => {
+  const press = (does: () => Promise<void>) => {
     setWaits(true);
     setTrouble(null);
     does()
       .catch((wrong: unknown) => {
         setTrouble(whyNot(wrong));
+        setShown(true);
       })
       .finally(() => {
         setWaits(false);
       });
   };
-  /** Leaves it, with this chosen for the next batch. */
-  const leave = async (chosen: Partial<Choice>) => {
-    await leaveSummary(session);
-    change(() => chosen);
+  /** Leaves it for good, with what is missing chosen for the next batch. */
+  const leave = async (goOn?: () => void) => {
+    const chosen = missing ? missingFrom(session, await getPresets()) : NONE;
+    const news = await leaveSummary(session);
+    // All at once with the next page, else choosing would be seen before it.
+    startTransition(() => {
+      goOn?.();
+      change(() => chosen);
+      tell(news);
+    });
   };
-  const openListen = press(async () => {
-    await leave(missing ? {} : NONE);
-    // This button is gone then, and the focus goes to where this is pressed as a rule.
-    document.querySelector<HTMLElement>('nav a[href="/listen"]')?.focus();
-    void navigate('/listen');
-    await read();
+  const toAudition = (options?: NavigateOptions) =>
+    leave(() => {
+      if (isThere.current) void navigate('/make/audition', options);
+    });
+
+  const isThere = useRef(false); // another place may be opened before the server has answered
+  useEffect(() => {
+    isThere.current = true;
+    return () => {
+      isThere.current = false;
+    };
+  }, []);
+  const isBegun = useRef(false);
+  useEffect(() => {
+    if (isShown || isBegun.current) return;
+    isBegun.current = true;
+    // In the place of this page: Back leads to the one before it.
+    press(() => toAudition({ replace: true }));
   });
-  const makeMore = press(async () => {
-    await leave(missing ? missingFrom(session, await getPresets()) : NONE);
-    await read();
-  });
+  if (!isShown) return null;
 
   return (
     <section
@@ -65,7 +88,7 @@ export function Summary({ session }: { session: Session }) {
             name="Kept"
             value={
               made
-                ? `${tracks(made)}, copied to the library and waiting for an audition.`
+                ? `${tracks(made)}, copied to the library${waitingWords(waiting, made)}.`
                 : 'No track was finished.'
             }
           />
@@ -73,12 +96,24 @@ export function Summary({ session }: { session: Session }) {
         </dl>
       </div>
       <div className={styles.buttons}>
-        {made > 0 && (
-          <Ask kind="primary" waits={waits} onClick={openListen}>
-            Open Listen
+        {newTracks > 0 && (
+          <Ask
+            kind="primary"
+            waits={waits}
+            onClick={() => {
+              press(toAudition);
+            }}
+          >
+            {auditionOf(newTracks)}
           </Ask>
         )}
-        <Ask kind="secondary" waits={waits} onClick={makeMore}>
+        <Ask
+          kind="secondary"
+          waits={waits}
+          onClick={() => {
+            press(leave);
+          }}
+        >
           {missing ? `Make the missing ${String(missing)}` : 'Make more'}
         </Ask>
       </div>
@@ -89,6 +124,12 @@ export function Summary({ session }: { session: Session }) {
 
 const { counts, edits, own } = NOTHING_CHOSEN;
 const NONE: Partial<Choice> = { counts, edits, own };
+
+function waitingWords(waiting: number, made: number): string {
+  if (waiting === 0) return '';
+  if (waiting === made) return ' and waiting for an audition';
+  return `, ${String(waiting)} of them waiting for an audition`;
+}
 
 const TITLES = {
   done: 'Done',

@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 
 import { test } from './app';
+import { countDecoded } from './decoded';
 import {
   audioOf,
   blocksOf,
@@ -337,32 +338,14 @@ test('when no track can be played, the player stands paused, and Play tries agai
 test('of all tracks that were decoded, the current and the next one stay in memory', async ({
   page,
 }) => {
-  await page.addInitScript(() => {
-    const decoded: WeakRef<AudioBuffer>[] = [];
-    Object.assign(window, { decoded });
-    const decode = Reflect.get(BaseAudioContext.prototype, 'decodeAudioData');
-    BaseAudioContext.prototype.decodeAudioData = async function (file) {
-      const audio = await decode.call(this, file);
-      decoded.push(new WeakRef(audio));
-      return audio;
-    };
-  });
+  const { decoded, inMemory } = await countDecoded(page);
   const tones = Array.from({ length: 9 }, (_, i) => ({ ...LEFT, name: `t${String(i)}` }));
   await open(page, tones);
-  const decoded = () =>
-    page.evaluate(() => {
-      const { decoded } = window as unknown as { decoded: WeakRef<AudioBuffer>[] };
-      return [decoded.length, decoded.filter((audio) => audio.deref()).length];
-    });
-  const inMemory = async () => {
-    await page.requestGC();
-    return (await decoded())[1];
-  };
   await press(page, 'Play');
-  await expect.poll(async () => (await decoded())[0]).toBe(2);
+  await expect.poll(decoded).toBe(2);
   for (let presses = 1; presses <= 4; presses++) {
     await press(page, 'Next');
-    await expect.poll(async () => (await decoded())[0]).toBe(2 + presses); // the next one waits
+    await expect.poll(decoded).toBe(2 + presses); // the next one waits
   }
   await expect.poll(inMemory).toBe(2);
 
@@ -371,7 +354,7 @@ test('of all tracks that were decoded, the current and the next one stay in memo
   await expect.poll(stateOf(page)).toBe('suspended');
   await press(page, 'Next');
   await press(page, 'Next');
-  await expect.poll(async () => (await decoded())[0]).toBe(7);
+  await expect.poll(decoded).toBe(7);
   await expect.poll(inMemory).toBeLessThanOrEqual(2);
 });
 

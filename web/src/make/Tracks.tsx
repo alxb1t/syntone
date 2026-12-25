@@ -46,7 +46,7 @@ function Row({ track, place, share }: RowProps) {
   const preset = track.preset ?? 'New prompt';
   const cell = `${track.category} · ${track.mood}`;
   return (
-    <li data-state={track.state}>
+    <li data-state={track.state} data-new={track.is_new}>
       <span className={styles.number}>{track.number}</span>
       <span className={styles.track}>
         <span>{track.name ?? `${preset} · ${place}`}</span>
@@ -59,7 +59,7 @@ function Row({ track, place, share }: RowProps) {
           className={styles.progress}
         />
       )}
-      <span className={styles.state}>{track.state === 'made' ? 'new' : track.state}</span>
+      <span className={styles.state}>{track.is_new ? 'new' : track.state}</span>
     </li>
   );
 }

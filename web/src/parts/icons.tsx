@@ -104,7 +104,7 @@ export function ChevronIcon({ size }: IconProps) {
 
 export function TickIcon({ size }: IconProps) {
   return (
-    <Icon size={size} strokeWidth="2.4">
+    <Icon size={size} strokeWidth={size > 16 ? 2 : 2.4}>
       <path d="M5 12.5l4.5 4.5L19 7.5" />
     </Icon>
   );

@@ -1,0 +1,325 @@
+import type { Guest } from '../player/guest';
+import { soon } from '../player/soon';
+import { whyNot } from '../session/api';
+import type { AuditionNews } from './api';
+import {
+  type Audition,
+  type AuditionTrack,
+  cardBefore,
+  currentOf,
+  goTo,
+  judge,
+  NOTHING_YET,
+  takeBack,
+  toNextNew,
+  type Verdict,
+  withoutUndo,
+  withUndo,
+  withTracks,
+  withVerdict,
+} from './audition';
+import { AuditionOrder } from './order';
+
+/** What the page shows. */
+export interface JudgingState {
+  audition: Audition;
+  /** The place at which the current track starts, in seconds from its own start. */
+  from: number;
+  /** What the newest session made. */
+  session: AuditionNews['session'];
+  /** The server has answered since the page was opened. */
+  isThere: boolean;
+  /** It did not answer the last question. It is asked again. */
+  isAway: boolean;
+  /** Which verdict could not be saved, as a sentence. */
+  trouble: string | undefined;
+}
+
+interface Server {
+  /** `shown` are the tracks that the page has already, by their ids: they come again, whatever their verdict. */
+  read: (shown: string[]) => Promise<AuditionNews>;
+  save: (id: string, verdict: Verdict) => Promise<void>;
+}
+
+/** The player: what the page is at sounds there. */
+interface Sound {
+  /** Plays the guest in the place of the music. `change` is what a press does to it. */
+  audition: (guest: Guest, change: () => void) => void;
+  /** For what changes the guest and does not start it. */
+  changeAudition: (change: () => void) => void;
+  /** The music goes on where it was, without the tracks that were removed. After a pause it does so only `byPress`. */
+  endAudition: (removed: readonly string[], byPress: boolean) => void;
+  /** One of those that were removed is still there: the server did not take the verdict. */
+  putBack: (id: string) => void;
+}
+
+interface Save {
+  track: AuditionTrack;
+  verdict: Verdict;
+  /** When it takes a verdict back: those that were given before that one, and could be taken back too. */
+  before?: readonly AuditionTrack[];
+}
+
+/** From a question that the server did not answer to the next one, in milliseconds. */
+const RETRY = 2000;
+
+/**
+ * The audition, as the server has it and as the presses change it. A verdict is on screen before it is saved. It stands
+ * above the places: what can be taken back, and what is still to be saved, stays when the page is left.
+ */
+export class Judging {
+  private state: JudgingState = {
+    audition: NOTHING_YET,
+    from: 0,
+    session: null,
+    isThere: false,
+    isAway: false,
+    trouble: undefined,
+  };
+  private readonly listeners = new Set<() => void>();
+  private isOpen = false;
+  private isReading = false;
+  /** Counts what makes an answer old that was asked for before: a save, for one, or that the page was left. */
+  private changes = 0;
+  /** The verdicts that the server has, as far as is known. */
+  private readonly saved = new Map<string, Verdict>();
+  /** Those it is still to get, in the order of the presses: the first is on its way. */
+  private readonly saves: Save[] = [];
+  /** The track whose verdict could not be saved last. */
+  private troubled: string | undefined;
+  private readonly order: AuditionOrder;
+
+  constructor(
+    private readonly server: Server,
+    /** The server has saved a verdict, or may have. */
+    private readonly onSaved: () => void,
+    private readonly sound: Sound,
+  ) {
+    this.order = new AuditionOrder({
+      audition: () => this.state.audition,
+      goneTo: (id) => {
+        this.change({
+          audition: goTo(this.state.audition, id),
+          from: this.order.current?.from ?? 0,
+        });
+      },
+      toNextNew: this.toNextNew,
+      toCardBefore: this.toCardBefore,
+    });
+  }
+
+  readonly getState = () => this.state;
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  /** The page is shown. */
+  readonly open = () => {
+    this.isOpen = true;
+    this.readAgain();
+  };
+
+  /** The page is left. */
+  readonly close = () => {
+    this.end();
+    this.isOpen = false;
+    this.changes++;
+    this.troubled = undefined;
+    const audition = { ...NOTHING_YET, given: this.state.audition.given };
+    this.change({ audition, isThere: false, isAway: false, trouble: undefined });
+    this.order.begin();
+  };
+
+  /** For whoever knows that there may be other tracks, or other verdicts. */
+  readonly readAgain = () => {
+    this.changes++;
+    if (!this.isReading) void this.read(); // else that read goes on until it has this too
+  };
+
+  /** The current track sounds. Until the first press of the audition it does not. */
+  readonly hear = () => {
+    if (this.state.audition.current) this.sound.audition(this.order, () => undefined);
+  };
+
+  /** The current track goes on from this place, in seconds. */
+  readonly seek = (from: number) => {
+    const { audition } = this.state;
+    if (!audition.current) return;
+    this.sound.changeAudition(() => {
+      this.change({ audition });
+      this.begin(from);
+    });
+  };
+
+  /** This verdict on the current track, and on to the next new one. */
+  readonly judge = (verdict: Verdict) => {
+    const track = currentOf(this.state.audition);
+    if (!track) return;
+    this.press(judge(this.state.audition, verdict));
+    this.save({ track, verdict });
+  };
+
+  /** Takes back the last verdict of this audition, and goes to its track. */
+  readonly takeBack = () => {
+    const track = this.state.audition.given.at(-1);
+    if (!track) return;
+    this.changes++; // an answer that is on its way may be one without this track
+    const audition = takeBack(this.state.audition);
+    this.press(audition);
+    this.save({ track, verdict: track.verdict, before: audition.given });
+  };
+
+  /**
+   * The browser leaves the app, and what waits here would go with it. The last verdict of each track is enough, and those
+   * of different tracks need no order. One whose track has another on its way might overtake that: then it is as if it
+   * had not been sent. Only these wait on, should the browser come back to the page or let it run a little longer: one
+   * that was replaced may not come after the last.
+   */
+  readonly sendWaiting = () => {
+    const waiting = this.saves.splice(1);
+    const isLast = (save: Save) =>
+      save === waiting.findLast(({ track }) => track.id === save.track.id);
+    this.saves.push(...waiting.filter(isLast));
+    for (const { track, verdict } of this.saves.slice(1)) {
+      this.server.save(track.id, verdict).catch(() => undefined); // nobody is there to be told
+    }
+  };
+
+  readonly toNextNew = () => {
+    const audition = toNextNew(this.state.audition);
+    if (audition.current === this.state.audition.current) this.hear();
+    else this.press(audition);
+  };
+
+  readonly toCardBefore = () => {
+    const before = cardBefore(this.state.audition);
+    if (before) this.goTo(before);
+  };
+
+  readonly goTo = (id: string) => {
+    this.press(goTo(this.state.audition, id));
+  };
+
+  /**
+   * After a press, which has made this of the audition that was on screen: the track that is current now sounds. When no
+   * track is new any more, the audition is over.
+   */
+  private press(audition: Audition) {
+    if (audition.current) {
+      this.sound.audition(this.order, () => {
+        this.change({ audition });
+        this.begin();
+      });
+    } else {
+      this.change({ audition });
+      this.end(true);
+    }
+  }
+
+  private begin(from?: number) {
+    this.order.begin(from);
+    this.change({ from: this.order.current?.from ?? 0 });
+  }
+
+  private end(byPress = false) {
+    const { tracks } = this.state.audition;
+    const removed = tracks.filter(({ verdict }) => verdict === 'not for me');
+    this.sound.endAudition(
+      removed.map(({ id }) => id),
+      byPress,
+    );
+  }
+
+  private async read() {
+    this.isReading = true;
+    while (this.isOpen) {
+      const { changes } = this;
+      try {
+        const news = await this.server.read(this.state.audition.tracks.map(({ id }) => id));
+        if (changes !== this.changes) continue;
+        this.takeOver(news);
+        break;
+      } catch (error) {
+        if (changes !== this.changes) continue;
+        console.error('The audition cannot be read', error);
+        this.change({ isAway: true });
+        await soon(RETRY);
+      }
+    }
+    this.isReading = false;
+  }
+
+  private takeOver({ tracks, session }: AuditionNews) {
+    for (const { id, verdict } of tracks) this.saved.set(id, verdict);
+    const shown = tracks.map((track) => ({ ...track, verdict: this.verdictOf(track.id) }));
+    this.update(() => ({
+      audition: withTracks(this.state.audition, shown),
+      session,
+      isThere: true,
+      isAway: false,
+    }));
+  }
+
+  /** Not by a press: what sounds goes on, unless its track is there no more. */
+  private update(changes: () => Partial<JudgingState>) {
+    this.sound.changeAudition(() => {
+      this.change(changes());
+      if (this.state.audition.current !== this.order.current?.id) this.begin();
+    });
+    if (!this.state.audition.current) this.end();
+  }
+
+  /** The one to show: the last that was given here and waits, or what the server has. */
+  private verdictOf(id: string): Verdict {
+    const waiting = this.saves.findLast(({ track }) => track.id === id);
+    return waiting?.verdict ?? this.saved.get(id) ?? 'new';
+  }
+
+  private save(save: Save) {
+    this.saves.push(save);
+    if (this.saves.length === 1) void this.send();
+  }
+
+  /** One after another, so that a verdict and its undo end as they were pressed. */
+  private async send() {
+    for (let save = this.saves[0]; save; save = this.saves[0]) {
+      const { track, verdict } = save;
+      try {
+        await this.server.save(track.id, verdict);
+        this.saves.shift();
+        this.saved.set(track.id, verdict);
+        if (this.troubled === track.id) this.change({ trouble: undefined });
+      } catch (error) {
+        console.error('The verdict was not saved', error);
+        this.saves.shift();
+        this.refused(save, error);
+      }
+      this.onSaved();
+      this.readAgain();
+    }
+  }
+
+  private refused({ track, before }: Save, wrong: unknown) {
+    this.troubled = track.id;
+    const trouble = `The verdict on ${track.name} was not saved. ${whyNot(wrong)}`;
+    this.update(() => {
+      let audition = withVerdict(this.state.audition, track.id, this.verdictOf(track.id));
+      if (!before) audition = withoutUndo(audition, track);
+      // It is still to be taken back, unless the verdict itself was not saved either.
+      else if (this.saved.get(track.id) !== track.verdict) {
+        audition = withUndo(audition, track, before);
+      }
+      return { audition, trouble };
+    });
+    if (this.verdictOf(track.id) !== 'not for me') this.sound.putBack(track.id);
+  }
+
+  private change(changes: Partial<JudgingState>) {
+    this.state = { ...this.state, ...changes };
+    for (const listener of this.listeners) listener();
+  }
+}

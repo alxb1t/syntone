@@ -38,13 +38,9 @@ def runpod(
     place = tmp_path_factory.mktemp("runpod")
     failures: list[GpuError] = []
     monkeypatch.setattr(GpuError, "__init__", lambda failure, *_: failures.append(failure))
-    monkeypatch.setenv("HOME", str(place))  # gpunit writes a ledger there
-    for name in ("HTTPS_PROXY", "https_proxy"):  # nothing reaches the real one, by mistake either
-        monkeypatch.setenv(name, "http://127.0.0.1:9")
-    for name in ("NO_PROXY", "no_proxy"):
-        monkeypatch.setenv(name, "127.0.0.1")
     with FakeRunPod(place / "fake") as fake:
-        monkeypatch.setenv("PATH", f"{fake.tools}{os.pathsep}{os.environ['PATH']}")
+        for name, value in fake.environment.items():  # nothing reaches the real one, by mistake
+            monkeypatch.setenv(name, value)
         yield fake
     for failure in failures:  # Make shows it as it is
         assert re.fullmatch(r"[A-Z][^\n]*[^.]\.", str(failure)), failure
