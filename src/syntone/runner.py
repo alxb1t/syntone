@@ -101,8 +101,13 @@ class Runner:
             began = self._clock.now()
             with open_sessions(self.folder) as sessions:
                 session = sessions.begin(batch)
-            self._run = _Run(self.folder, self._gpu, self._clock, session, began)
-            self._run.start()
+                run = _Run(self.folder, self._gpu, self._clock, session, began)
+                try:
+                    run.start()
+                except RuntimeError as wrong:  # without its keeper nothing would ever end it
+                    log.exception("beginning")
+                    return _not_begun(sessions, session, _sentence(wrong))
+            self._run = run
             return session
 
     def stop(self, id: int) -> None:
@@ -562,6 +567,18 @@ class _Run:
         if self.session and self._rental:
             rental, at = self._rental
             sessions.set_rented(self.session.id, rental.gpu, rental.price, rental.model, at)
+
+
+def _not_begun(sessions: Sessions, session: Session, why: str) -> Session:
+    """End a session for which nothing was done yet, and no GPU asked for."""
+    sessions.set_ending(session.id, Ending.FAILED, why, 0)
+    sessions.set_released(session.id, 0, datetime.now(UTC))
+    for track in session.tracks:
+        sessions.set_not_made(session.id, track.number)
+    sessions.set_over(session.id)
+    ended = sessions.newest()
+    assert ended
+    return ended
 
 
 def _in_state(state: TrackState, sessions: Sessions) -> list[SessionTrack]:

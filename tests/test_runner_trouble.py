@@ -355,6 +355,34 @@ def test_once_it_waited_for_stock_a_try_that_goes_wrong_is_one_more_try(
     assert (session.steps[0].ended, states(session)) == (4 * 30, ["made"] * 3)
 
 
+def test_a_session_that_gets_no_thread_has_failed_and_the_next_one_can_begin(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    really = Thread.start
+
+    def fails(self: Thread) -> None:
+        if self.name == "keeper":
+            raise RuntimeError("can't start new thread")
+        really(self)
+
+    gpu = PretendGpu()
+    runner = Runner(folder, gpu, JumpingClock())
+    with monkeypatch.context() as no_threads:
+        no_threads.setattr(Thread, "start", fails)
+        session = runner.start(BATCH)
+
+    assert (session.state, session.ending, session.maybe_rented) == ("released", "failed", False)
+    assert session.why == "Something went wrong in Syntone: can't start new thread."
+    assert (states(session), bool(session.ended_at)) == (["not made"] * 3, True)
+    assert runner.wait(1)
+
+    runner.start(BATCH)
+    assert runner.wait(60)
+    assert stored(folder).ending == "done"
+    runner.quit()
+    assert runner.given_back(20)
+
+
 FULL = sqlite3.OperationalError("database or disk is full")
 
 
