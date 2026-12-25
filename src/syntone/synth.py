@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import BinaryIO
 
 import numpy as np
 import pyloudnorm
@@ -33,6 +34,6 @@ def synthesise(beats: Sequence[float], length: float, loudness: float) -> np.nda
     return audio * 10 ** ((loudness - measured) / 20)
 
 
-def write_flac(path: Path, audio: np.ndarray) -> None:
+def write_flac(to: Path | BinaryIO, audio: np.ndarray) -> None:
     """Write it as the tracks are: 48 kHz, 24 bit."""
-    soundfile.write(path, audio, SAMPLE_RATE, subtype="PCM_24")
+    soundfile.write(to, audio, SAMPLE_RATE, subtype="PCM_24", format="FLAC")
