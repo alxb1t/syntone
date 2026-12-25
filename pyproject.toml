@@ -34,8 +34,9 @@ build-backend = "uv_build"
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "image"]
 extend-exclude = [".factory"]
+per-file-target-version = { "image/*.py" = "py311" }  # it runs in the model's own Python
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
@@ -46,8 +47,12 @@ exclude = ["*.md"]
 [tool.ty.src]
 exclude = [".factory"]
 
+[tool.ty.environment]
+extra-paths = ["image"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["image"]
 
 [tool.uv.sources]
 gpunit = { git = "https://github.com/alxb1t/gpunit", tag = "v0.12.4" }

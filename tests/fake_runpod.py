@@ -1,17 +1,32 @@
-"""A RunPod on this machine that costs nothing: the calls of its REST v2 that Syntone makes."""
+"""A RunPod on this machine that costs nothing: the calls of its REST v2 that are made here.
+
+A pod is a process here: the image's own runner, with the synthesiser in the place of the model. The
+tools of OpenSSH that gpunit calls are stand-ins, in the folder `tools`: they check no key, and the
+tunnel of `ssh` goes straight to the runner.
+"""
 
 import json
+import os
+import shlex
+import subprocess
+import sys
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import Thread
+from pathlib import Path
+from threading import Event, Lock, Thread
 from types import TracebackType
 from typing import Any, Self
 from urllib.parse import parse_qs, unquote, urlsplit
 
-KEY = "rpa_THE0KEY0OF0THE0TESTS"
+import runner
+from fake_ssh import FINGERPRINT
 
-Answer = tuple[int, dict[str, Any] | None]
+KEY = "rpa_THE0KEY0OF0THE0TESTS"
+TESTS = Path(__file__).parent
+
+Answer = tuple[int, dict[str, Any] | str | None]
 
 
 @dataclass
@@ -23,10 +38,54 @@ class Card:
     in_stock: bool = True
 
 
-class FakeRunPod:
-    """What a test changes on it holds from the next call on."""
+@dataclass
+class Pod:
+    """A rented GPU. `asked` is the body of the call that created it, `folder` its disk."""
 
-    def __init__(self) -> None:
+    id: str
+    asked: dict[str, Any]
+    folder: Path
+    process: subprocess.Popen[str]
+    port: int  # where its runner is; also given as the port of its SSH
+
+    def shown(self) -> dict[str, Any]:
+        address = {"host": "127.0.0.1", "port": self.port}
+        known = {name: self.asked[name] for name in ("name", "image")}
+        return known | {"id": self.id, "status": "RUNNING", "ssh": {"direct": address}}
+
+    def log(self) -> str:
+        env = self.asked["env"]
+        lines = (
+            f"2026-03-01T09:00:00Z step: the ceiling, {env['GPUNIT_CEILING']}s",
+            f"gpunit host key {env['GPUNIT_NONCE']}: {FINGERPRINT}",
+            "2026-03-01T09:00:01Z step: the command",
+        )
+        return "".join(f"data: {json.dumps({'line': line})}\n" for line in lines)
+
+
+@dataclass
+class Faults:
+    """What goes wrong from now on."""
+
+    unconfirmed_releases: int = 0  # so many times deleting a pod fails
+    unread_lists: int = 0  # so many times the pods are not listed
+    model_breaks: str = ""  # why the model of the next pod does not load
+    slow: float = 0  # seconds from the call that creates a pod to the pod
+
+
+class FakeRunPod:
+    """What a test changes on it holds from the next call on. `pods` are those rented now, and
+    `created` all there ever were. `folder` is a new one, for itself."""
+
+    def __init__(self, folder: Path) -> None:
+        folder.mkdir()
+        self._folder = folder
+        self.tools = _tools(folder / "tools")
+        self.faults = Faults()
+        self.pods: dict[str, Pod] = {}
+        self.created: list[Pod] = []
+        self.creating = Event()  # the first pod was asked for
+        self._lock = Lock()
         self.cards = {
             "NVIDIA RTX A4500": Card(0.25, 20),
             "NVIDIA RTX A5000": Card(0.27, 24),
@@ -49,6 +108,9 @@ class FakeRunPod:
     ) -> None:
         self._server.shutdown()
         self._server.server_close()
+        for pod in self.created:
+            pod.process.kill()
+            pod.process.communicate()
 
     def _answer(self, method: str, url: str, key: str, body: dict[str, Any]) -> Answer:
         if key != KEY:
@@ -57,6 +119,20 @@ class FakeRunPod:
         match (method, *map(unquote, parts.path.split("/")[2:])):
             case "GET", "catalog", "gpus", name if name in self.cards:
                 return 200, self._card(name, stock="include" in parse_qs(parts.query))
+            case "GET", "pods" if self.faults.unread_lists:
+                self.faults.unread_lists -= 1
+                return _problem(500, "Internal Server Error", "Try again later")
+            case "GET", "pods":
+                last = {"nextCursor": None, "hasNextPage": False}
+                return 200, {"pods": [pod.shown() for pod in self._now()], "pagination": last}
+            case "POST", "pods":
+                return self._create(body)
+            case "GET", "pods", id if id in self.pods:
+                return 200, self.pods[id].shown()
+            case "GET", "pods", id, "logs" if id in self.pods:
+                return 200, self.pods[id].log()
+            case "DELETE", "pods", id if id in self.pods:
+                return self._delete(id)
         return _problem(404, "Not Found", f"{method} {url}")
 
     def _card(self, name: str, *, stock: bool) -> dict[str, Any]:
@@ -72,6 +148,67 @@ class FakeRunPod:
         ]
         return entry | {"availability": "LOW", "dataCenters": centres}
 
+    def leave_behind(self, folder: Path, image: str) -> None:
+        """A pod that an earlier process rented and did not release, as gpunit has it in its files
+        in the music folder."""
+        gpu, env = {"id": next(iter(self.cards))}, {"GPUNIT_CEILING": "3600", "GPUNIT_NONCE": ""}
+        asked = {"name": "gpunit-syntone", "image": image, "gpu": gpu, "env": env}
+        self._create(asked | {"cloud": "SECURE"})
+        record = {"id": self.created[-1].id, "image": image, "host": None, "port": None}
+        (folder / ".gpunit").mkdir()
+        (folder / ".gpunit/pod").write_text(
+            json.dumps(record | {"created": "2026-03-01T09:00:00Z"})
+        )
+
+    def _now(self) -> list[Pod]:
+        with self._lock:
+            return list(self.pods.values())
+
+    def _create(self, asked: dict[str, Any]) -> Answer:
+        card = self.cards.get(asked["gpu"]["id"])
+        if not card or not card.in_stock or asked["cloud"] != "SECURE":
+            return _problem(400, "Bad Request", "There are no instances currently available")
+        self.creating.set()
+        time.sleep(self.faults.slow)
+        with self._lock:
+            id = f"pod-{len(self.created) + 1}"
+            pod = self._boot(id, asked)
+            self.pods[id] = pod
+            self.created.append(pod)
+        return 201, pod.shown() | {"status": "PENDING", "ssh": None}
+
+    def _boot(self, id: str, asked: dict[str, Any]) -> Pod:
+        disk = self._folder / id
+        disk.mkdir()
+        paths = os.pathsep.join([str(TESTS), str(TESTS.parent / "image")])
+        with (disk / "log").open("w") as log:
+            process = subprocess.Popen(
+                [sys.executable, TESTS / "synth_runner.py", disk, self.faults.model_breaks],
+                env=os.environ | asked["env"] | {"PYTHONPATH": paths},
+                stdout=subprocess.PIPE,
+                stderr=log,
+                text=True,
+            )
+        assert process.stdout
+        return Pod(id, asked, disk, process, port=int(process.stdout.readline().split()[-1]))
+
+    def _delete(self, id: str) -> Answer:
+        with self._lock:
+            if self.faults.unconfirmed_releases:
+                self.faults.unconfirmed_releases -= 1
+                return _problem(500, "Internal Server Error", "Try again later")
+            self.pods.pop(id).process.kill()
+        return 204, None
+
+
+def _tools(folder: Path) -> Path:
+    folder.mkdir()
+    for name in ("ssh", "ssh-keygen", "ssh-keyscan"):
+        script = [sys.executable, "-I", str(TESTS / "fake_ssh.py"), str(runner.PORT), name]
+        (folder / name).write_text(f'#!/bin/sh\nexec {shlex.join(script)} "$@"\n')
+        (folder / name).chmod(0o755)
+    return folder
+
 
 def _problem(status: int, title: str, detail: str) -> Answer:
     return status, {"title": title, "status": status, "detail": detail}
@@ -85,7 +222,9 @@ def _handler(
             sent = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             key = self.headers.get("Authorization", "").removeprefix("Bearer ")
             status, body = answer(self.command, self.path, key, json.loads(sent or "{}"))
-            content = b"" if body is None else json.dumps(body).encode()
+            if isinstance(body, dict):
+                body = json.dumps(body)
+            content = (body or "").encode()
             self.send_response(status)
             self.send_header("Content-Length", str(len(content)))
             self.end_headers()

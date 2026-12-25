@@ -1,20 +1,232 @@
-"""The real GPU: rented at RunPod, through gpunit."""
+"""The real GPU: rented at RunPod, through gpunit.
 
+    this class ──▶ the helper, a process that rents and holds the GPU ──gpunit──▶ RunPod
+        └────────── the tunnel that gpunit opened ──▶ the runner on the GPU, which makes the tracks
+
+The helper releases the GPU when it is told to, and when this process is gone.
+"""
+
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Event, Lock
+from typing import Any
 
-from syntone.gpu import Offer
+from syntone.files import whole_file
+from syntone.gpu import (
+    CannotRent,
+    GpuFailed,
+    NoStock,
+    NotReleased,
+    NotRented,
+    Offer,
+    Order,
+    Rental,
+    Step,
+)
 from syntone.gpu.runpod import prices
+from syntone.gpu.runpod.helper import Helper, may_be_rented
+from syntone.gpu.runpod.remote import PATIENCE, Remote, Unreachable
 
 API = "https://api.runpod.io/v2"
+MODEL = "ACE-Step 1.5 acestep-v15-turbo + acestep-5Hz-lm-1.7B"
+
+# In seconds. The first four are what the interface promises, less the wait for a last answer.
+RENTING = 15 * 60 - PATIENCE
+MAKING = 10 * 60 - PATIENCE
+COPYING = 5 * 60 - PATIENCE
+RELEASING = 55
+CONNECTING = 420  # gpunit waits so long for a new GPU to be reached, then gives it back
+# The GPU's own stop time starts by then. Before, it loads the image, and is paid for, too.
+STARTING = CONNECTING + 60
+ASKING = 0.2  # from one question to the next
+
+
+@dataclass(eq=False)
+class _Session:
+    """From the start of `rent` to `release`."""
+
+    released: Event = field(default_factory=Event)
+    helper: Helper | None = None
+    ends: float = 0  # when the GPU stops itself, on the clock
+    remote: Remote | None = None  # once it is ready for tracks
 
 
 class RunPodGpu:
-    """`key` is the RunPod key. `folder` is the music folder."""
+    """`key` is the RunPod key. `folder` is the music folder, where the state of the rental is kept,
+    and `image` what the GPU runs, by its digest."""
 
-    def __init__(self, key: str, folder: Path, *, api: str = API) -> None:
+    def __init__(self, key: str, folder: Path, *, image: str, api: str = API) -> None:
         self._key = key
         self._folder = folder
+        self._image = image
         self._api = api
+        self._lock = Lock()  # held for a moment only, so that a release never waits for it
+        self._session: _Session | None = None
+        self._helper: Helper | None = None  # the one that was started last
 
     def offers(self) -> list[Offer]:
         return prices.offers(self._key, self._api)
+
+    def rent(
+        self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+    ) -> Rental:
+        end = time.monotonic() + RENTING
+        session = _Session()
+        with self._lock:
+            helping = self._helper and not self._helper.over
+            if self._session or helping or may_be_rented(self._folder):
+                raise NotReleased("The GPU rented before is not confirmed as released.")
+            self._session = session
+        try:
+            rental = self._start(session, highest_price, limit, end)
+        except (NoStock, CannotRent):
+            with self._lock:
+                self._session = None if self._session is session else self._session
+            raise
+        report(Step.STARTING, rental)
+        remote = Remote(self._told(session, end)["port"])
+        report(Step.LOADING, rental)
+        late = "The GPU was not ready within 15 minutes."
+        self._wait(session, "ready", remote.model, end, late)
+        session.remote = remote
+        return rental
+
+    def make(self, order: Order) -> None:
+        session, remote = self._ready()
+        end = time.monotonic() + MAKING
+        late = "The track was not made within 10 minutes."
+        self._wait(session, "made", lambda: remote.track(order), end, late)
+
+    def copy(self, id: str, to: Path) -> None:
+        session, remote = self._ready()
+        end = time.monotonic() + COPYING
+        try:
+            with whole_file(to) as part, part.open("wb") as file:
+                for data in remote.audio(id):
+                    file.write(data)
+                    if time.monotonic() > end:
+                        raise GpuFailed(f"The track {id} was not copied within 5 minutes.")
+        except Unreachable as wrong:
+            self._still(session)
+            raise GpuFailed(f"The connection broke while the track {id} was copied.") from wrong
+        except OSError as wrong:
+            raise GpuFailed(f"The track {id} cannot be written: {wrong.strerror}.") from wrong
+
+    def release(self) -> None:
+        with self._lock:
+            if self._session:
+                self._session.released.set()
+                self._session = None
+            helper = self._helper
+            if not helper or helper.over:
+                if not may_be_rented(self._folder):
+                    return
+                try:
+                    helper = self._helper = self._new_helper(rent=None)
+                except OSError as wrong:
+                    raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
+        helper.let_go()
+        if not helper.ended(RELEASING) or may_be_rented(self._folder):
+            raise NotReleased("RunPod has not confirmed the release: the GPU may still cost money.")
+
+    def _start(self, session: _Session, highest_price: float, limit: float, end: float) -> Rental:
+        """Rent a GPU. Ends with NoStock or CannotRent only when there is none, and no helper."""
+        cards = {offer.gpu: offer.price for offer in self.offers() if offer.price <= highest_price}
+        no_stock = f"No GPU up to ${highest_price:.2f} an hour is free."
+        if not cards:
+            raise NoStock(no_stock)
+        dearest = max(cards.values())
+        lasts = int(limit / dearest * 3600) - STARTING
+        if lasts <= 0:
+            raise CannotRent(f"A limit of ${limit:.2f} is spent before a GPU is ready.")
+        rental = {
+            "gpus": list(cards),
+            "max_hourly": dearest,
+            "ceiling_s": lasts,
+            "timeout_s": CONNECTING,
+        }
+        with self._lock:
+            if session.released.is_set():
+                raise NotRented("The GPU was released before it was rented.")
+            try:
+                helper = session.helper = self._helper = self._new_helper(rent=rental)
+            except OSError as wrong:
+                raise CannotRent(f"The music folder cannot be used: {wrong.strerror}.") from wrong
+        try:
+            gpu = self._told(session, end)["gpu"]
+        except NoStock as none:
+            helper.ended(RELEASING)
+            raise NoStock(no_stock) from none
+        except CannotRent:
+            helper.ended(RELEASING)
+            raise
+        session.ends = time.monotonic() + lasts
+        return Rental(gpu, cards[gpu], lasts, MODEL)
+
+    def _new_helper(self, rent: dict[str, Any] | None) -> Helper:
+        task = {"key": self._key, "api": self._api, "image": self._image, "rent": rent}
+        return Helper(self._folder, task)
+
+    def _told(self, session: _Session, end: float) -> dict[str, Any]:
+        """The next that the helper of this session says, when it is not the end."""
+        assert session.helper
+        event = session.helper.event(end - time.monotonic())
+        if session.released.is_set():
+            raise NotRented("The GPU was released.")
+        why = f"{event.get('why', 'the reason is in the log')}."
+        match event.get("ended"):
+            case "NoStock":
+                raise NoStock(why)
+            case "CannotRent":
+                raise CannotRent(f"No GPU can be rented: {why}")
+            case "GpuFailed":
+                raise GpuFailed(f"The GPU failed: {why}")
+        if not event:
+            raise GpuFailed("The GPU failed: the reason is in the log.")
+        return event
+
+    def _ready(self) -> tuple[_Session, Remote]:
+        session = self._session
+        if not session or not session.remote:
+            raise NotRented("No GPU is rented.")
+        self._still(session)
+        return session, session.remote
+
+    def _still(self, session: _Session) -> None:
+        """Ends with the reason when the GPU of this session is not there any more."""
+        if session.released.is_set():
+            raise NotRented("No GPU is rented.")
+        if time.monotonic() >= session.ends:
+            raise NotRented("The GPU has stopped itself: the limit is spent.")
+        if session.helper and session.helper.over:
+            self._told(session, 0)
+            raise GpuFailed("The GPU failed: the reason is in the log.")
+
+    def _wait(
+        self,
+        session: _Session,
+        done: str,
+        ask: Callable[[], dict[str, Any]],
+        end: float,
+        late: str,
+    ) -> None:
+        """Ask the runner again and again, until something is `done`."""
+        heard = time.monotonic()
+        while True:
+            self._still(session)
+            try:
+                answer = ask()
+                heard = time.monotonic()
+            except Unreachable as wrong:  # a tunnel that broke is opened again
+                answer = {}
+                if time.monotonic() > heard + 3 * PATIENCE:
+                    raise GpuFailed("The GPU does not answer any more.") from wrong
+            if answer.get("state") == done:
+                return
+            if "why" in answer:
+                raise GpuFailed(f"The model failed: {answer['why']}.")
+            if time.monotonic() > end:
+                raise GpuFailed(late)
+            session.released.wait(ASKING)

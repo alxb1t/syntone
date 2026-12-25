@@ -1,0 +1,152 @@
+"""The helper: a process that rents one GPU and holds it, or releases what an earlier one left.
+
+It is a process of its own because gpunit opens a session on a main thread only, and because it
+outlives a server that crashes. The server's end of it is `helper.py`. The first line on its stdin
+is the task, as JSON, with the key. The end of its stdin says to release the GPU: the server closed
+it, or is gone. On stdout it says in JSON lines what has happened:
+
+    {"gpu": …}                   it is rented, and costs money from now on
+    {"port": …}                  the tunnel to the runner is open, at this port of this machine
+    {"ended": …, "why": …}       it ended by itself: the name of the error in `syntone.gpu`
+
+Whether something may still be rented is in gpunit's own files in the music folder, not in what it
+says: they are right also after a crash. gpunit's lines and all errors go to stderr, a log file.
+"""
+
+import json
+import os
+import signal
+import socket
+import sys
+import threading
+import time
+import traceback
+from contextlib import suppress
+from dataclasses import replace
+from pathlib import Path
+from types import FrameType
+from typing import IO
+
+import gpunit
+from gpunit import library, lifecycle, runpod
+from gpunit.provider import Unplaceable
+from gpunit.spec import Port, Spec
+from gpunit.state import State
+
+from syntone.gpu.runpod import remote
+
+NO_CAPACITY, NO_FIT = 4, 5  # gpunit's exit codes for: no GPU is free, none is cheap enough
+
+
+def main() -> None:
+    signal.signal(signal.SIGTERM, _let_go)  # until gpunit has its own: nothing is rented yet
+    server, events = _own_pipes()
+    task = json.loads(server.readline())
+    runpod.API = task["api"]
+    provider = _RunPod(task["key"], events)
+    state = State(Path(task["folder"]))
+    disk = 30  # GB, beside the image: the models are 10
+    spec = Spec("syntone", task["image"], gpus=(), vram_gb=20, ceiling_s=0, disk_gb=disk)
+    if rental := task["rent"]:
+        port = Port(remote=remote.PORT, local=_free_port())
+        spec = replace(spec, **rental, ports=(port,))
+        _watch(server, state)
+        _rent(spec, provider, state, events)
+    else:
+        _remember(state, released=lifecycle.down(spec, provider, state) == 0)
+
+
+class _Events:
+    def __init__(self, pipe: int) -> None:
+        self._pipe = pipe
+
+    def tell(self, **event: object) -> None:
+        with suppress(OSError):  # nobody listens any more, and the GPU is still to be released
+            os.write(self._pipe, json.dumps(event).encode() + b"\n")
+
+
+class _RunPod(runpod.RunPod):
+    """gpunit's own way to RunPod. It tells which GPU was rented, at the moment it is."""
+
+    def __init__(self, key: str, events: _Events) -> None:
+        super().__init__({"RUNPOD_API_KEY": key})
+        self._events = events
+        self.may_be_rented = False
+
+    def create(self, spec: Spec, gpu: str, pubkey: str, ceiling_s: int, *, nonce: str) -> str:
+        self.may_be_rented = True
+        try:
+            pod = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
+        except Unplaceable:
+            self.may_be_rented = False
+            raise
+        self._events.tell(gpu=gpu)
+        return pod
+
+
+def _rent(spec: Spec, provider: _RunPod, state: State, events: _Events) -> None:
+    try:
+        with library.open_session(spec, provider, state, _log) as session:
+            events.tell(port=session.port(remote.PORT))
+            while True:
+                time.sleep(0.2)  # a signal ends it, or gpunit does when it loses the tunnel
+    except gpunit.Interrupted:
+        pass  # released, as the server wanted it
+    except gpunit.TeardownFailed as failed:
+        _remember(state, released=False)
+        events.tell(ended="GpuFailed", why=str(failed.__cause__ or failed))
+    except Exception as wrong:  # gpunit refused or lost an answer, or the disk is full
+        traceback.print_exception(wrong)
+        no_stock = isinstance(wrong, gpunit.Refused) and wrong.code in (NO_CAPACITY, NO_FIT)
+        ended = "GpuFailed" if provider.may_be_rented else "NoStock" if no_stock else "CannotRent"
+        events.tell(ended=ended, why=str(wrong))
+
+
+def _remember(state: State, released: bool) -> None:
+    """When RunPod did not confirm the release, leave a file that says so. gpunit has kept one, but
+    for a pod that is deleted while the list of the others could not be read."""
+    if not released and not state.pod.exists():
+        state.mark_pending()
+
+
+def _watch(server: IO[str], state: State) -> None:
+    """From now on, release the GPU once the server wants it, or is gone."""
+    main = threading.get_ident()
+
+    def watch() -> None:
+        server.read()
+        # While RunPod is asked for a pod, nobody knows its name: wait until gpunit has it.
+        while state.pending.exists():
+            time.sleep(0.05)
+        signal.pthread_kill(main, signal.SIGTERM)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def _let_go(number: int, frame: FrameType | None) -> None:
+    sys.exit()
+
+
+def _own_pipes() -> tuple[IO[str], _Events]:
+    """The two pipes to the server, kept from the programs that gpunit starts: they get nothing to
+    read, and what they print goes to the log."""
+    server, events = os.dup(0), os.dup(1)
+    nothing = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    os.dup2(2, 1)
+    return os.fdopen(server), _Events(events)
+
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def _log(line: str) -> None:
+    with suppress(OSError):
+        print(line, file=sys.stderr, flush=True)
+
+
+if __name__ == "__main__":
+    main()
