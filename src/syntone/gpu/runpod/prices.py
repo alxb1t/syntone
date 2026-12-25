@@ -1,0 +1,67 @@
+"""What RunPod asks for each GPU that Syntone rents, and which of them are free, now."""
+
+import json
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as TooLate
+from http.client import HTTPException
+from typing import Any
+from urllib.parse import quote
+
+from syntone.gpu import CannotRent, Offer
+
+# Their names at RunPod, in the order they are tried. Each has the 20 GB that the model needs.
+GPUS = ("NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation")
+
+LONGEST = 9.0  # seconds that all answers together may take
+
+
+def offers(key: str, api: str) -> list[Offer]:
+    """The three, less those that RunPod has no more. Ends with CannotRent."""
+    end = time.monotonic() + LONGEST
+    threads = ThreadPoolExecutor(len(GPUS))
+    try:
+        asked = [threads.submit(_offer, gpu, key, api) for gpu in GPUS]
+        found = [each.result(max(0, end - time.monotonic())) for each in asked]
+    except (OSError, HTTPException, TooLate) as wrong:
+        raise CannotRent("RunPod is not reached: try again later.") from wrong
+    finally:
+        threads.shutdown(wait=False, cancel_futures=True)
+    return [offer for offer in found if offer]
+
+
+def _offer(gpu: str, key: str, api: str) -> Offer | None:
+    request = urllib.request.Request(
+        f"{api}/catalog/gpus/{quote(gpu)}?include=AVAILABILITY&product=POD&cloud=SECURE",
+        # RunPod refuses Python's own name.
+        headers={"Authorization": f"Bearer {key}", "User-Agent": "syntone"},
+    )
+    try:
+        with _OPENER.open(request, timeout=LONGEST) as answer:
+            card = json.load(answer)
+        return Offer(gpu, float(card["price"]["secure"]), _in_stock(card))
+    except urllib.error.HTTPError as refused:
+        if refused.code == 404:
+            return None
+        if refused.code in (401, 403):
+            raise CannotRent("RunPod does not accept the key.") from refused
+        raise CannotRent(f"RunPod gives no prices now: it answered {refused.code}.") from refused
+    except (KeyError, TypeError, ValueError) as wrong:
+        raise CannotRent(f"RunPod names no price for the {gpu}.") from wrong
+
+
+def _in_stock(card: dict[str, Any]) -> bool:
+    centres = card.get("dataCenters") or []  # left out when there is none
+    return any(centre["availability"] in ("HIGH", "MEDIUM", "LOW") for centre in centres)
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would take the key to another host."""
+
+    def redirect_request(self, *_: Any, **__: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
