@@ -31,9 +31,9 @@ export function ScrubBar({ track, name, place, length, onSeek, className }: Scru
     [track],
   );
 
-  if (held && held.track !== track) setHeld(undefined);
+  if (held && held.track !== track) setHeld(undefined); // it is drawn again at once, without it
 
-  const shown = held?.track === track ? held.place : place;
+  const shown = held?.place ?? place;
   return (
     <div className={classes(styles.scrub, className)}>
       <span className={styles.place}>{clock(shown)}</span>

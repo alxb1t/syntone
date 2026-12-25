@@ -124,9 +124,8 @@ class FakeRunPod:
         nowhere = dict.fromkeys(("HTTPS_PROXY", "https_proxy"), "http://127.0.0.1:9")
         here = dict.fromkeys(("NO_PROXY", "no_proxy"), "127.0.0.1")
         path = f"{self.tools}{os.pathsep}{os.environ['PATH']}"
-        return (
-            nowhere | here | {"PATH": path, "HOME": str(self._folder)}
-        )  # gpunit's ledger is there
+        home = str(self._folder)  # gpunit writes a ledger there
+        return nowhere | here | {"PATH": path, "HOME": home}
 
     def __enter__(self) -> Self:
         Thread(target=self._server.serve_forever, args=(0.01,), daemon=True).start()

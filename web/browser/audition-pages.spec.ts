@@ -2,7 +2,9 @@ import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
 import type { AuditionNews } from '../src/audition/api';
 import type { AuditionTrack, Verdict } from '../src/audition/audition';
+import { track as newTrack } from '../src/audition/fakeTracks';
 import { test } from './app';
+import { answerAudition, panel } from './audition';
 import { useTestFonts } from './fonts';
 import { differences, openFrame } from './frames';
 import { answerMake, NEWS } from './makeServer';
@@ -17,19 +19,8 @@ const track = (
   verdict: Verdict = 'new',
 ): AuditionTrack => {
   const [category = '', mood = ''] = kind.split(' · ');
-  const preset = 'Glass grid';
-  return {
-    id: name,
-    name,
-    category,
-    mood,
-    tempo,
-    length,
-    loudness: null,
-    preset,
-    edited: true,
-    verdict,
-  };
+  const drawn = { category, mood, tempo, length, preset: 'Glass grid', edited: true };
+  return { ...newTrack(name, verdict), ...drawn };
 };
 
 /** The sample data of frame 14. */
@@ -59,16 +50,7 @@ async function openAudition(page: Page, tracks: AuditionTrack[], made = MADE) {
     page,
     tracks.map(({ name, category, mood }) => ({ ...LEFT, name, category, mood, length: 80 })),
   );
-  const verdicts = new Map(tracks.map(({ id, verdict }) => [id, verdict]));
-  await page.route(/\/api\/audition/, (route) => {
-    const now = tracks.map((track) => ({ ...track, verdict: verdicts.get(track.id) }));
-    return route.fulfill({ json: { tracks: now, session: made } });
-  });
-  await page.route('/api/tracks/*/verdict', (route) => {
-    const id = decodeURIComponent(route.request().url().split('/').at(-2) ?? '');
-    verdicts.set(id, JSON.parse(route.request().postData() ?? '') as Verdict);
-    return route.fulfill({ status: 204 });
-  });
+  await answerAudition(page, tracks, made);
   await page.goto('/make/audition');
   await expect(page.getByRole('region', { name: 'Now auditioning' })).toBeVisible();
   await useTestFonts(page);
@@ -115,7 +97,6 @@ const many = (count: number, judged = 0) =>
     const verdict = i < judged ? 'kept' : 'new';
     return track(`Track ${String(i + 1)}`, 'Electronic · Steady', 96, 300, verdict);
   });
-const panel = (page: Page) => page.getByRole('region', { name: 'Now auditioning' });
 const current = (page: Page) => page.locator('main [aria-current="true"]');
 const boxOf = async (part: Locator) => {
   const box = await part.boundingBox();

@@ -7,15 +7,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, StringConstraints
 
 from syntone.gpu import CannotRent
-from syntone.library import (
-    Library,
-    NoSuchTrack,
-    Preset,
-    PresetExists,
-    Track,
-    Verdict,
-    open_library,
-)
+from syntone.library import Library, NoSuchTrack, Preset, PresetExists, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
 from syntone.session import (
     Asked,
@@ -23,6 +15,7 @@ from syntone.session import (
     Ending,
     Session,
     SessionRunning,
+    SessionTrack,
     State,
     open_sessions,
 )
@@ -192,25 +185,6 @@ def _has_something_to_say(session: Session) -> bool:
 
 def _shown(session: Session, runner: Runner, library: Library) -> dict[str, Any]:
     now = runner.clock(session)
-
-    def landed(id: str | None) -> Track | None:
-        try:
-            return library.track(id) if id else None
-        except NoSuchTrack:
-            return None
-
-    tracks = [
-        {
-            "number": track.number,
-            **vars(track.asked),
-            "state": track.state,
-            "track": track.track,
-            "name": there.name if there else None,
-            "is_new": there is not None and _is_new(there),
-        }
-        for track in session.tracks
-        for there in [landed(track.track)]
-    ]
     return {
         "id": session.id,
         "limit": session.limit,
@@ -230,10 +204,20 @@ def _shown(session: Session, runner: Runner, library: Library) -> dict[str, Any]
         "clock": now,  # seconds, as are its steps
         "cost": session.cost(now),  # dollars
         "steps": session.steps,
-        "tracks": tracks,
+        "tracks": [_shown_track(track, library) for track in session.tracks],
     }
 
 
-def _is_new(track: Track) -> bool:
-    """Whether the audition has it: not while it is measured still."""
-    return track.measured is not None and track.verdict == Verdict.NEW
+def _shown_track(track: SessionTrack, library: Library) -> dict[str, Any]:
+    try:
+        landed = library.track(track.track) if track.track else None
+    except NoSuchTrack:
+        landed = None
+    return {
+        "number": track.number,
+        **vars(track.asked),
+        "state": track.state,
+        "track": track.track,
+        "name": landed.name if landed else None,  # the one it has in the library
+        "is_new": landed.is_new if landed else False,
+    }

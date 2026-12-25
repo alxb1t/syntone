@@ -232,23 +232,18 @@ def test_a_session_is_told_also_after_its_summary_was_left(
 def test_the_new_tracks_are_counted_and_each_track_of_the_session_says_whether_it_is_one(
     client: TestClient, clock: JumpingClock, runner: Runner
 ) -> None:
-    during: list[tuple] = []
-
-    def look() -> None:
+    def said() -> tuple:
         news = get(client, "/api/session")
-        during.append((news["new_tracks"], *(t["is_new"] for t in news["session"]["tracks"])))
+        return news["new_tracks"], *(track["is_new"] for track in news["session"]["tracks"])
 
-    clock.at_wait = look
+    during: list[tuple] = []
+    clock.at_wait = lambda: during.append(said())
     with open_library(runner.folder) as library:
         library.add(LANTERN, MEASURED)  # of long before
         client.post("/api/session", json=BATCH)
         assert runner.wait(60)
         assert during[0] == (1, False, False)  # there is none yet
         ids = [track["track"] for track in get(client, "/api/session")["session"]["tracks"]]
-
-        def said() -> tuple:
-            news = get(client, "/api/session")
-            return news["new_tracks"], *(track["is_new"] for track in news["session"]["tracks"])
 
         assert said() == (3, True, True)
         library.set_liked(ids[0], True)  # as Listen and the bar do

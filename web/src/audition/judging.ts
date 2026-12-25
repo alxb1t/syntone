@@ -147,7 +147,7 @@ export class Judging {
     const { audition } = this.state;
     if (!audition.current) return;
     this.sound.changeAudition(() => {
-      this.goBy(audition);
+      this.change({ audition });
       this.begin(from);
     });
   };
@@ -190,11 +190,11 @@ export class Judging {
   private press(audition: Audition) {
     if (audition.current) {
       this.sound.audition(this.order, () => {
-        this.goBy(audition);
+        this.change({ audition });
         this.begin();
       });
     } else {
-      this.goBy(audition);
+      this.change({ audition });
       this.end();
     }
   }
@@ -208,10 +208,6 @@ export class Judging {
     const { tracks } = this.state.audition;
     const removed = tracks.filter(({ verdict }) => verdict === 'not for me');
     this.sound.endAudition(removed.map(({ id }) => id));
-  }
-
-  private goBy(audition: Audition) {
-    this.change({ audition });
   }
 
   private async read() {

@@ -5,8 +5,8 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import type { AuditionNews } from '../src/audition/api';
 import { serve, test as base } from './app';
+import { judge, toJudge } from './audition';
 
 /** The app in practice mode, with a clock so quick that a session takes seconds. */
 const test = base.extend<object, { folder: string }>({
@@ -80,13 +80,8 @@ test('a batch is ticked, reviewed, confirmed and made, and the GPU is released',
 
 const auditioned = (page: Page) => page.getByRole('main', { name: 'Audition' });
 
-/** As another page would. */
 async function judgeAll(page: Page) {
-  const answer = await page.request.get('/api/audition');
-  for (const { id } of ((await answer.json()) as AuditionNews).tracks) {
-    const headers = { 'Content-Type': 'application/json' };
-    await page.request.put(`/api/tracks/${id}/verdict`, { data: '"kept"', headers });
-  }
+  for (const { id } of await toJudge(page)) await judge(page, id, 'kept');
 }
 
 /** Goes there with Tab. */

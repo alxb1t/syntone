@@ -1,8 +1,10 @@
 import { expect, type Page } from '@playwright/test';
 
-import type { AuditionTrack, Verdict } from '../src/audition/audition';
+import { track as newTrack } from '../src/audition/fakeTracks';
 import type { Selection } from '../src/player/selection';
 import { test } from './app';
+import { answerAudition, card, panel } from './audition';
+import { countDecoded } from './decoded';
 import {
   audioOf,
   bar,
@@ -53,34 +55,19 @@ async function openAt(page: Page, address: string, { music, judge, selection }: 
   const news = judge ?? [ONE, TWO, THREE];
   const all = [...(music ?? [MUSIC, OTHER]), ...news];
   const library = [...all];
-  const verdicts = new Map<string, Verdict>(news.map(({ name }) => [name, 'new']));
   await noChance(page);
   await record(page);
   await give(page, library, selection);
-  await page.route(/\/api\/audition/, (route) => {
-    const tracks = news.map(({ name, length, mood = 'Calm' }): AuditionTrack => ({
-      id: name,
-      name,
-      category: 'Electronic',
-      mood,
-      tempo: 96,
-      length,
-      loudness: null,
-      preset: null,
-      edited: false,
-      verdict: verdicts.get(name) ?? 'new',
-    }));
-    return route.fulfill({ json: { tracks, session: null } });
-  });
-  await page.route('/api/tracks/*/verdict', (route) => {
-    const id = route.request().url().split('/').at(-2) ?? '';
-    const verdict = JSON.parse(route.request().postData() ?? '') as Verdict;
-    verdicts.set(id, verdict);
+  const tracks = news.map(({ name, length, mood = 'Calm' }) => ({
+    ...newTrack(name),
+    length,
+    mood,
+  }));
+  await answerAudition(page, tracks, null, (verdicts) => {
     const left = all
       .filter(({ name }) => verdicts.get(name) !== 'not for me')
       .map((tone) => ({ ...tone, liked: tone.liked ?? verdicts.get(tone.name) === 'liked' }));
     library.splice(0, library.length, ...left);
-    return route.fulfill({ status: 204 });
   });
   await page.goto(address);
   await expect(address === '/listen' ? onListen(page) : panel(page)).toBeVisible();
@@ -97,9 +84,6 @@ const toAudition = async (page: Page) => {
   await expect(panel(page)).toBeVisible();
 };
 
-const panel = (page: Page) => page.getByRole('region', { name: 'Now auditioning' });
-const card = (page: Page, name: string) =>
-  page.getByRole('group', { name: 'Tracks' }).getByRole('button', { name });
 const scrub = (page: Page) => page.getByRole('slider', { name: /^Position in/ });
 const isAt = (page: Page, name: string) =>
   expect(panel(page).getByRole('heading')).toHaveText(name);
@@ -114,8 +98,12 @@ async function plays(page: Page, name: string) {
 const timeOf = async (page: Page) => (await blocksOf(page)).at(-1)?.time ?? NaN;
 /** Nothing clicked. */
 async function wasClean(page: Page) {
-  const blocks = await blocksOf(page);
-  expect(largestStep(blocks)).toBeLessThan(CLICK);
+  expect(largestStep(await blocksOf(page))).toBeLessThan(CLICK);
+}
+/** Nothing clicked, and the sound never stopped. */
+async function wentOn(page: Page) {
+  await wasClean(page);
+  expect(longestSilence(await blocksOf(page))).toBeLessThan(0.01);
 }
 
 test('the music goes on until a press; then the new tracks sound, each from 0:45', async ({
@@ -161,9 +149,7 @@ test('the music goes on until a press; then the new tracks sound, each from 0:45
   await plays(page, 'one');
   await expect(card(page, 'one')).toContainText('NEW');
 
-  const blocks = await blocksOf(page);
-  expect(largestStep(blocks)).toBeLessThan(CLICK);
-  expect(longestSilence(blocks)).toBeLessThan(0.01);
+  await wentOn(page);
 });
 
 test('Space and both big buttons pause the audition and go on with it', async ({ page }) => {
@@ -343,9 +329,7 @@ test('sought at its end, a track goes on into the next new one', async ({ page }
   await plays(page, 'two');
   await hears(page, 0, 0.4);
   await expect(scrub(page)).toHaveValue(/4[5-8]/);
-  const blocks = await blocksOf(page);
-  expect(largestStep(blocks)).toBeLessThan(CLICK);
-  expect(longestSilence(blocks)).toBeLessThan(0.01);
+  await wentOn(page);
 });
 
 test('a track that ends goes on into the next new one, and the last one into itself', async ({
@@ -362,9 +346,7 @@ test('a track that ends goes on into the next new one, and the last one into its
   await comesTo(page, from + 4); // it has come again
   await plays(page, 'one');
   await expect(panel(page).getByRole('button', { name: 'Next new' })).toBeDisabled();
-  const blocks = await blocksOf(page);
-  expect(largestStep(blocks)).toBeLessThan(CLICK);
-  expect(longestSilence(blocks)).toBeLessThan(0.01);
+  await wentOn(page);
 });
 
 test('quick presses while the next track is on its way end where they lead', async ({ page }) => {
@@ -537,25 +519,7 @@ test('when the browser stops the sound, the audition stands paused', async ({ pa
 });
 
 test('of all tracks that were decoded, no more than two stay in memory', async ({ page }) => {
-  await page.addInitScript(() => {
-    const decoded: WeakRef<AudioBuffer>[] = [];
-    Object.assign(window, { decoded });
-    const decode = Reflect.get(BaseAudioContext.prototype, 'decodeAudioData');
-    BaseAudioContext.prototype.decodeAudioData = async function (file) {
-      const audio = await decode.call(this, file);
-      decoded.push(new WeakRef(audio));
-      return audio;
-    };
-  });
-  const decoded = () =>
-    page.evaluate(() => {
-      const { decoded } = window as unknown as { decoded: WeakRef<AudioBuffer>[] };
-      return decoded.filter((audio) => audio.deref()).length;
-    });
-  const inMemory = async () => {
-    await page.requestGC();
-    return decoded();
-  };
+  const { inMemory } = await countDecoded(page);
   await openAt(page, '/listen');
   await press(page, 'Play');
   await expect.poll(inMemory).toBe(2);

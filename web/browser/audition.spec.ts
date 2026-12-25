@@ -2,48 +2,33 @@ import { expect, type Page } from '@playwright/test';
 
 import type { AuditionTrack, Verdict } from '../src/audition/audition';
 import { test } from './app';
+import { card, cards, judge, panel, toJudge } from './audition';
 import { gainOf, peaksOf } from './gains';
 import { bar, playOffline, rendered } from './music';
 
 test.use({ music: 'a sample to judge' });
 
-const card = (page: Page, name: string) =>
-  page.getByRole('group', { name: 'Tracks' }).getByRole('button', { name });
-const cards = (page: Page) => page.getByRole('group', { name: 'Tracks' }).getByRole('button');
-const panel = (page: Page) => page.getByRole('region', { name: 'Now auditioning' });
 const current = (page: Page) => page.locator('[aria-current="true"]');
 const heard = (page: Page, count: string) =>
   expect(page.getByRole('main').locator('header')).toHaveText(`Audition${count} heard`);
 const key = (page: Page, name: string) =>
   panel(page).getByRole('button', { name: new RegExp(`^${name}`) });
 
-const judge = (page: Page, id: string, verdict: Verdict) =>
-  page.request.put(`/api/tracks/${id}/verdict`, {
-    data: JSON.stringify(verdict),
-    headers: JSON_TYPE,
-  });
-const JSON_TYPE = { 'Content-Type': 'application/json' };
-
-/** What the server says of these tracks. */
-async function read(page: Page, ids: string[] = []) {
-  const asked = new URLSearchParams(ids.map((id) => ['shown', id])).toString();
-  const answer = await page.request.get(`/api/audition?${asked}`);
-  return ((await answer.json()) as { tracks: AuditionTrack[] }).tracks;
-}
-const saved = (page: Page, tracks: AuditionTrack[]) => async () =>
-  (
-    await read(
-      page,
-      tracks.map(({ id }) => id),
-    )
-  ).map(({ verdict }) => verdict);
+/** The verdicts that the server has on these tracks. */
+const saved = (page: Page, tracks: AuditionTrack[]) => async () => {
+  const now = await toJudge(
+    page,
+    tracks.map(({ id }) => id),
+  );
+  return now.map(({ verdict }) => verdict);
+};
 
 /** The audition with the first six tracks of the sample library, all new. The tests of a worker share it. */
 async function open(page: Page) {
   for (const id of SAMPLE) await judge(page, id, 'new');
-  const [last] = (await read(page)).slice(-1);
+  const [last] = (await toJudge(page)).slice(-1);
   if (last) await judge(page, last.id, 'kept');
-  const tracks = await read(page);
+  const tracks = await toJudge(page);
   expect(tracks).toHaveLength(6);
   await page.goto('/make/audition');
   await expect(cards(page)).toHaveCount(6);
@@ -116,7 +101,7 @@ test('after leaving halfway and a restart, the tracks that were not judged are s
   await page.keyboard.press('l');
   await page.keyboard.press('x');
   await page.keyboard.press('k');
-  await expect.poll(async () => (await read(page)).length).toBe(3);
+  await expect.poll(async () => (await toJudge(page)).length).toBe(3);
 
   await page.getByRole('link', { name: 'Listen' }).click();
   await server.restart();
@@ -208,7 +193,6 @@ test('with a modifier, held down, in a text field or behind a dialog they are no
 
 test('no press loses the focus', async ({ page }) => {
   await open(page);
-  const isLost = () => page.evaluate(() => document.activeElement === document.body);
   await key(page, 'Like').focus();
   for (let time = 0; time < 7; time++) await page.keyboard.press('Enter');
   await heard(page, '6 of 6');
@@ -223,7 +207,6 @@ test('no press loses the focus', async ({ page }) => {
   await page.keyboard.press('x');
   await heard(page, '1 of 6');
   await expect(cards(page).nth(3)).toBeFocused();
-  expect(await isLost()).toBe(false);
 });
 
 test('a verdict that is given in the bar shows on its card, and is not one to undo', async ({

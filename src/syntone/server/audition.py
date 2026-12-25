@@ -56,7 +56,7 @@ def add_audition(app: FastAPI, folder: Path) -> None:
             tracks = [
                 track
                 for track in library.tracks()
-                if track.verdict == Verdict.NEW or track.id in batch or track.id in shown
+                if track.is_new or track.id in batch or track.id in shown
             ]
         # Two of a batch may be made within one second.
         tracks.sort(key=lambda track: (track.made_at, batch.get(track.id, 0), track.id))

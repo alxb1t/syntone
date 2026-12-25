@@ -124,6 +124,12 @@ const VERDICTS: Record<Verdict, ReactNode> = {
   'not for me': <NotForMeIcon size={14} />,
 };
 
+const BUTTONS = [
+  { verdict: 'liked', keyCap: 'L', Icon: HeartIcon, words: 'Like' },
+  { verdict: 'kept', keyCap: 'K', Icon: TickIcon, words: 'Keep' },
+  { verdict: 'not for me', keyCap: 'X', Icon: NotForMeIcon, words: 'Not for me' },
+] as const;
+
 const bpm = (tempo: number) => `${String(Math.round(tempo))} bpm`;
 
 /** The current track, and all that can be said of it. Its buttons stay when there is none, so that none loses the focus. */
@@ -160,36 +166,19 @@ function Current() {
         )}
       </div>
       <div className={styles.buttons}>
-        <Large
-          keyCap="L"
-          isIdle={!track}
-          onPress={() => {
-            judging.judge('liked');
-          }}
-        >
-          <HeartIcon size={20} />
-          Like
-        </Large>
-        <Large
-          keyCap="K"
-          isIdle={!track}
-          onPress={() => {
-            judging.judge('kept');
-          }}
-        >
-          <TickIcon size={20} />
-          Keep
-        </Large>
-        <Large
-          keyCap="X"
-          isIdle={!track}
-          onPress={() => {
-            judging.judge('not for me');
-          }}
-        >
-          <NotForMeIcon size={20} />
-          Not for me
-        </Large>
+        {BUTTONS.map(({ verdict, keyCap, Icon, words }) => (
+          <Large
+            key={verdict}
+            keyCap={keyCap}
+            isIdle={!track}
+            onPress={() => {
+              judging.judge(verdict);
+            }}
+          >
+            <Icon size={20} />
+            {words}
+          </Large>
+        ))}
         <span className={styles.space} />
         <Large keyCap="Z" isQuiet isIdle={!audition.given.length} onPress={judging.takeBack}>
           Undo

@@ -82,6 +82,11 @@ class Track(NewTrack):
             return Verdict.LIKED
         return Verdict.KEPT if self.heard else Verdict.NEW
 
+    @property
+    def is_new(self) -> bool:
+        """Whether it is to be judged in the audition: not while it is measured still."""
+        return self.measured is not None and self.verdict == Verdict.NEW
+
 
 @dataclass(frozen=True)
 class Preset:
@@ -175,7 +180,7 @@ class Library:
         return _track(row)
 
     def new_tracks(self) -> int:
-        """How many tracks are to be judged: those that the audition has. It is asked for every 2
+        """How many tracks are new, by the same rule as `Track.is_new`. It is asked for every 2
         seconds, and reads no beats."""
         (count,) = self._database.execute(
             f"SELECT count(*) FROM ({_TRACKS}) WHERE length IS NOT NULL"
