@@ -28,6 +28,9 @@ async function remove(page: Page) {
 }
 
 test('a like and a not for me are there after a reload', async ({ page }) => {
+  // The tests of another file may have left another one there.
+  const selection = { favourites: false, category: 'Electronic', mood: null };
+  await page.request.put('/api/player/selection', { data: selection });
   await page.goto('/listen');
   await expect(page.getByRole('button', { name: 'Electronic 3 tracks' })).toBeVisible();
   const name = (await track(page).textContent()) ?? '';
