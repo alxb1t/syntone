@@ -106,6 +106,22 @@ test('one that is brought back leaves the list as soon as that is saved', async 
   expect(ids(player)).toEqual(['old', 'a', 'b']);
 });
 
+test('a track that is brought back is there once the server has saved it, and the sound goes on', async () => {
+  const player = await server.loaded();
+  const isBack = player.bringBack('old');
+  expect(server.open).toMatchObject([{ address: '/api/tracks/old/not-for-me', method: 'DELETE' }]);
+  expect(ids(player)).toEqual(['a', 'b']);
+
+  const back = track('old', { liked: true });
+  server.has({ tracks: [back, ...server.saved.tracks], not_for_me: [] });
+  await server.answer('/api/tracks/old/not-for-me');
+  await server.answer('/api/player');
+  expect(await isBack).toBe(true);
+  expect(player.getState().library?.tracks[0]).toEqual(back);
+  expect(removed(player)).toEqual([]);
+  expect(player.getState().track?.id).toBe('a');
+});
+
 test('one that is deleted leaves the list as soon as that is done', async () => {
   const player = await server.loaded();
   const isDeleted = player.deleteTrack('old');
@@ -118,14 +134,21 @@ test('one that is deleted leaves the list as soon as that is done', async () => 
   expect(player.getState().track?.id).toBe('a');
 });
 
-test('one that cannot be deleted stays in the list', async () => {
-  const player = await server.loaded();
-  const before = player.getState();
-  const isDeleted = player.deleteTrack('old');
-  await server.answer('/api/tracks/old', 500);
-  expect(await isDeleted).toBe(false);
-  expect(player.getState()).toBe(before);
-});
+test.each([
+  ['brought back', 'bringBack', '/api/tracks/old/not-for-me'],
+  ['deleted', 'deleteTrack', '/api/tracks/old'],
+] as const)(
+  'one that cannot be %s stays in the list, and that is said',
+  async (_, what, address) => {
+    const player = await server.loaded();
+    const before = player.getState();
+    const isDone = player[what]('old');
+    await server.answer(address, 500);
+    expect(await isDone).toBe(false);
+    expect(player.getState()).toBe(before);
+    expect(server.waiting()).toEqual([]);
+  },
+);
 
 test('a read that began before it was deleted does not bring it back', async () => {
   const player = await server.loaded();

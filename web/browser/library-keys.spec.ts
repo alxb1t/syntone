@@ -1,15 +1,13 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { names, removed } from './libraryPage';
 import { bar, BOTH, give, LEFT, noChance, press, RIGHT, type Tone } from './music';
 
 /** Library without a mouse: every control is reached and used by keyboard, and the focus is never lost. */
 
 test.beforeEach(({ page }) => noChance(page));
 
-const names = (page: Page) => page.getByRole('table', { name: 'Tracks' }).getByRole('rowheader');
-const removed = (page: Page) =>
-  page.getByRole('table', { name: 'Not for me' }).getByRole('rowheader');
 const field = (page: Page, name: string) => page.getByRole('textbox', { name: `Rename ${name}` });
 
 /** The name of what has the focus. */

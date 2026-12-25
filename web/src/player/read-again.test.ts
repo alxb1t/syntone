@@ -155,32 +155,3 @@ test.each([false, true])(
     expect(ids(player)).toEqual(['b']);
   },
 );
-
-test('a track that is brought back is there once the server has saved it, and the sound goes on', async () => {
-  const back = track('b', { liked: true });
-  const removed = { id: 'b', name: 'B', category: 'Electronic', mood: 'Calm', removed_at: '' };
-  server.has({ not_for_me: [removed] });
-  const player = await server.loaded();
-  const isBack = player.bringBack('b');
-  expect(server.open).toMatchObject([{ address: '/api/tracks/b/not-for-me', method: 'DELETE' }]);
-  expect(ids(player)).toEqual(['a']);
-
-  server.has({ tracks: [back, ...server.saved.tracks], not_for_me: [] });
-  await server.answer('/api/tracks/b/not-for-me');
-  await server.answer('/api/player');
-  expect(await isBack).toBe(true);
-  const { library, track: current } = player.getState();
-  expect(library?.tracks[0]).toEqual(back);
-  expect(library?.not_for_me).toEqual([]);
-  expect(current?.id).toBe('a');
-});
-
-test('one that cannot be brought back stays where it is, and that is said', async () => {
-  const player = await server.loaded();
-  const before = player.getState();
-  const isBack = player.bringBack('b');
-  await server.answer('/api/tracks/b/not-for-me', 500);
-  expect(await isBack).toBe(false);
-  expect(player.getState()).toBe(before);
-  expect(server.waiting()).toEqual([]);
-});

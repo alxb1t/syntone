@@ -76,9 +76,6 @@ const isSitting = (value: unknown): value is Sitting => {
 const without = <T extends { id: string }>(id: string, tracks: T[]) =>
   tracks.filter((track) => track.id !== id);
 
-/** What the list of those that are not for me shows of a track. */
-const listed = ({ id, name, category, mood }: Track) => ({ id, name, category, mood });
-
 /** Plays the library without an end. There is one for the whole app, above its places. */
 export class Player {
   private state: PlayerState = {
@@ -286,18 +283,15 @@ export class Player {
   /** The track leaves the library for the list of those that are not for me, once the server has saved it. */
   readonly notForMe = async (id: string) => {
     this.markNotSaved(id, false);
-    try {
-      await saveNotForMe(id);
-      this.changes++;
-    } catch (error) {
-      console.error('The track was not removed', error);
+    if (!(await this.isDone(saveNotForMe(id), 'The track was not removed'))) {
       this.markNotSaved(id, true);
       return;
     }
     const track = this.track(id);
     if (!track) return; // it was pressed twice, and has left already
+    const { name, category, mood } = track;
     // Until the library is read again the time is the one of this page.
-    this.takeOut(id, { ...listed(track), removed_at: new Date().toISOString() });
+    this.takeOut(id, { id, name, category, mood, removed_at: new Date().toISOString() });
   };
 
   /**
@@ -305,12 +299,7 @@ export class Player {
    * has changed then.
    */
   readonly bringBack = async (id: string): Promise<boolean> => {
-    try {
-      await saveBroughtBack(id);
-    } catch (error) {
-      console.error('The track was not brought back', error);
-      return false;
-    }
+    if (!(await this.isDone(saveBroughtBack(id), 'The track was not brought back'))) return false;
     this.changeLibrary(({ not_for_me }) => ({ not_for_me: without(id, not_for_me) }));
     await this.readAgain();
     return true;
@@ -321,13 +310,7 @@ export class Player {
    * has changed then.
    */
   readonly deleteTrack = async (id: string): Promise<boolean> => {
-    try {
-      await saveDeleted(id);
-      this.changes++;
-    } catch (error) {
-      console.error('The track was not deleted', error);
-      return false;
-    }
+    if (!(await this.isDone(saveDeleted(id), 'The track was not deleted'))) return false;
     this.takeOut(id);
     return true;
   };
@@ -354,6 +337,18 @@ export class Player {
     if (sounded > 0) keep('sitting', sitting);
     this.tell();
   };
+
+  /** Whether the server has saved it. */
+  private async isDone(saving: Promise<void>, otherwise: string): Promise<boolean> {
+    try {
+      await saving;
+      this.changes++;
+      return true;
+    } catch (error) {
+      console.error(otherwise, error);
+      return false;
+    }
+  }
 
   /** What the server has, with all that was saved before the answer came. */
   private async read(): Promise<Library> {

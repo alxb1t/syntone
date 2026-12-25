@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { goTo } from './libraryPage';
 import { answerMake } from './makeServer';
 import {
   bar,
@@ -28,7 +29,6 @@ test.use({ music: 'sample' });
 const row = (page: Page, name: string) =>
   page.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
 const current = (page: Page) => page.locator('tr[aria-current]').getByRole('rowheader');
-const toLibrary = (page: Page) => page.getByRole('link', { name: 'Library' }).click();
 const texts = (cells: Locator) => cells.allInnerTexts();
 
 test('every track is there with what is known of it, the newest first', async ({ page }) => {
@@ -58,7 +58,7 @@ test('a row plays its track, then the selection goes on, and Previous goes back 
   await press(page, 'Play');
   await hears(page, 0.5, 0);
 
-  await toLibrary(page);
+  await goTo(page, 'Library');
   await press(page, 'Play both');
   await hears(page, 0.3, 0.3);
   await expect(current(page)).toHaveText('both');
@@ -72,7 +72,7 @@ test('a row plays its track, then the selection goes on, and Previous goes back 
   await expect(current(page)).toHaveText('both');
   await press(page, 'Previous');
   await hears(page, 0.5, 0);
-  await page.getByRole('link', { name: 'Listen' }).click();
+  await goTo(page, 'Listen');
   await expect(control(page)).toHaveText('Electronic 2 tracks');
 
   const blocks = await blocksOf(page);
@@ -88,7 +88,7 @@ test('a row plays its track to the end, also past the end of the one before it',
     { ...BOTH, length: 12, category: 'Classical' },
   ];
   await open(page, [left, RIGHT, both], { category: 'Electronic' });
-  await toLibrary(page);
+  await goTo(page, 'Library');
   await press(page, 'Play left');
   await comesTo(page, 3);
   await press(page, 'Play both');
@@ -136,7 +136,7 @@ test('while paused another row plays its own track, and nothing more of the one 
   await expect.poll(stateOf(page)).toBe('suspended');
   const heard = (await blocksOf(page)).length;
 
-  await toLibrary(page);
+  await goTo(page, 'Library');
   await press(page, 'Play right');
   await hears(page, 0, 0.5);
   const after = (await blocksOf(page)).slice(heard + 8); // the recorder sends 8 at a time
@@ -161,7 +161,7 @@ test('a track whose file is gone gives way to the one that was next', async ({ p
   await page.route('/api/tracks/both/audio', (route) => route.fulfill({ status: 404 }));
   await press(page, 'Play');
   await hears(page, 0.5, 0);
-  await toLibrary(page);
+  await goTo(page, 'Library');
   await press(page, 'Play both');
   await hears(page, 0, 0.5);
   await expect(current(page)).toHaveText('right');

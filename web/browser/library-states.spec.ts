@@ -2,6 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
+import { names } from './libraryPage';
 import { BOTH, give, LEFT, noChance, press, RIGHT } from './music';
 
 /** What Library shows when it is not as frame 08 has it. */
@@ -9,7 +10,6 @@ import { BOTH, give, LEFT, noChance, press, RIGHT } from './music';
 test.beforeEach(({ page }) => noChance(page));
 
 const main = (page: Page) => page.getByRole('main');
-const names = (page: Page) => page.getByRole('table', { name: 'Tracks' }).getByRole('rowheader');
 const REMOVED = { ...BOTH, name: 'old', removed_at: '2026-12-09T12:00:00Z' };
 
 test('while the server does not answer Library says so, and a moment later it is there', async ({

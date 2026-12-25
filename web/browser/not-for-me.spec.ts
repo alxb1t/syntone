@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { goTo, names, removed } from './libraryPage';
 import {
   bar,
   blocksOf,
@@ -24,9 +25,6 @@ test.use({ music: 'a sample to change' });
 test.beforeEach(({ page }) => noChance(page));
 
 const table = (page: Page) => page.getByRole('table', { name: 'Tracks' });
-const names = (page: Page) => table(page).getByRole('rowheader');
-const removed = (page: Page) =>
-  page.getByRole('table', { name: 'Not for me' }).getByRole('rowheader');
 /** What opens the list, with its count. */
 const list = (page: Page, count: number) =>
   page.getByRole('main').getByRole('button', { name: `Not for me ${String(count)}`, exact: true });
@@ -87,7 +85,7 @@ test('the row of the current track gives way to the next track, with a fade', as
   await open(page, [LEFT, RIGHT]);
   await press(page, 'Play');
   await hears(page, 0.5, 0);
-  await page.getByRole('link', { name: 'Library' }).click();
+  await goTo(page, 'Library');
   await remove(page, 'left');
   await hears(page, 0, 0.5);
   await expect(bar(page)).toContainText('right');
@@ -103,7 +101,7 @@ test('one that does not play leaves the sound alone, and so does its deletion', 
   await open(page, [LEFT, RIGHT, BOTH]);
   await press(page, 'Play');
   await hears(page, 0.5, 0);
-  await page.getByRole('link', { name: 'Library' }).click();
+  await goTo(page, 'Library');
   await remove(page, 'right');
   await list(page, 1).click();
   await press(page, 'Delete file right');
@@ -124,7 +122,7 @@ test('what the bar and Listen remove is in the list at once, the last one first'
   await open(page, [LEFT, RIGHT, BOTH, OLD]);
   await press(page, 'Not for me');
   await press(page, 'Remove?');
-  await page.getByRole('link', { name: 'Library' }).click();
+  await goTo(page, 'Library');
   await list(page, 2).click();
   await expect(removed(page)).toHaveText(['left', 'old']);
   await bar(page).getByRole('button', { name: 'Not for me' }).click();

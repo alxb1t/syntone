@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { goTo, names } from './libraryPage';
 import {
   bar,
   blocksOf,
@@ -27,7 +28,6 @@ test.use({ music: 'a sample to change' });
 
 test.beforeEach(({ page }) => noChance(page));
 
-const names = (page: Page) => page.getByRole('rowheader');
 const field = (page: Page, name: string) => page.getByRole('textbox', { name: `Rename ${name}` });
 const rename = (page: Page, name: string) => page.getByRole('button', { name: `Rename ${name}` });
 const category = (page: Page, name: string) =>
@@ -43,7 +43,6 @@ async function choose(menu: Locator, choice: string) {
   await reach(menu);
   await menu.selectOption(choice);
 }
-const place = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).click();
 const notSaved = (page: Page) => page.getByRole('main').getByRole('alert');
 
 /** Every name that is sent to be saved from here on. */
@@ -61,7 +60,7 @@ test('a new name, category and mood show at once on every place, and the sound g
   await open(page, [LEFT, RIGHT], { category: 'Electronic' });
   await press(page, 'Play');
   await hears(page, 0.5, 0);
-  await place(page, 'Library');
+  await goTo(page, 'Library');
 
   await rename(page, 'left').click();
   await field(page, 'left').fill('Harbor Rain');
@@ -73,7 +72,7 @@ test('a new name, category and mood show at once on every place, and the sound g
   await expect(bar(page)).toContainText('Harbor Rain');
   await expect(bar(page)).toContainText('Cinematic · Driving');
 
-  await place(page, 'Listen');
+  await goTo(page, 'Listen');
   await expect(track(page)).toHaveText('Harbor Rain');
   const main = page.getByRole('main');
   await expect(main.getByText('Cinematic', { exact: true })).toBeVisible();
