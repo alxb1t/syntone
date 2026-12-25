@@ -82,6 +82,20 @@ UPGRADES: tuple[str, ...] = (
     ) STRICT;
     INSERT INTO player (id) VALUES (1);
     """,
+    # The starter presets, here and only once, so that one that was removed stays away. Their tempos
+    # give a whole number of pulses in each beat at about 16 a second.
+    """
+    INSERT OR IGNORE INTO presets (name, category, mood, tempo, length, prompt) VALUES
+    ('Low tide', 'Electronic', 'Calm', 80, 300, 'instrumental ambient electronica, slow warm synth pads, a soft round sub bass, a sparse muted pulse, weightless, even dynamics, no vocals, no drops'),
+    ('Glass grid', 'Electronic', 'Steady', 120, 300, 'instrumental downtempo electronica, soft steady four-on-the-floor kick, warm analog synth arpeggios, deep pads, minimal, hypnotic, no vocals, no drops'),
+    ('Night freight', 'Electronic', 'Driving', 138, 300, 'instrumental minimal techno, dry four-on-the-floor kick, rolling bass line, short muted synth stabs, constant energy, even dynamics, no vocals, no drops'),
+    ('Quiet study', 'Classical', 'Calm', 90, 300, 'instrumental modern classical, solo piano with a soft string ensemble, steady flowing arpeggios, minimalist, calm, even dynamics, no vocals'),
+    ('Even hands', 'Classical', 'Steady', 96, 300, 'instrumental minimalist classical, two pianos in interlocking repeated patterns, light pizzicato strings, clear and steady, even dynamics, no vocals, no drops'),
+    ('Running strings', 'Classical', 'Driving', 120, 300, 'instrumental modern classical, string orchestra in fast repeated notes, a low cello ostinato, piano on every beat, urgent but controlled, even dynamics, no vocals, no drops'),
+    ('Lantern hours', 'Cinematic', 'Calm', 100, 300, 'instrumental cinematic ambient score, slow evolving strings and synth pads, a soft pulsing ostinato, spacious, restrained, even dynamics, no vocals, no percussion hits'),
+    ('Long road', 'Cinematic', 'Steady', 107, 300, 'instrumental cinematic score, a steady muted string ostinato, soft low drums, warm brass swells held back, patient, even dynamics, no vocals, no drops'),
+    ('First light', 'Cinematic', 'Driving', 137, 300, 'instrumental cinematic score, driving staccato strings, deep steady toms, a pulsing synth bass, forward motion from the first bar to the last, even dynamics, no vocals, no drops');
+    """,  # noqa: E501
 )
 
 PATIENCE = 5.0  # seconds that a write waits for the one of the other app
