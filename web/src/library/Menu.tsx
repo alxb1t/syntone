@@ -68,6 +68,7 @@ export function Menu({ label, choices, chosen, onChange }: MenuProps) {
 function openList(event: KeyboardEvent<HTMLSelectElement>) {
   if (/^(Home|End|Page.*)$/.test(event.key)) event.preventDefault();
   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+  if (!('showPicker' in event.currentTarget)) return; // Safari, which opens it by these itself
   event.preventDefault();
   event.currentTarget.showPicker();
 }

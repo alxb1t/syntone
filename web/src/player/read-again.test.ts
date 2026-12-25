@@ -121,6 +121,23 @@ test('so it is while the library is loaded for the first time', async () => {
   expect(server.waiting()).toEqual([]);
 });
 
+test.each(['load', 'readAgain'] as const)(
+  'a track that lands at the moment %s shows its answer is not missed',
+  async (what) => {
+    const player = what === 'load' ? new Player() : await server.loaded();
+    const stop = player.subscribe(() => {
+      stop();
+      server.has({ tracks: [track('b'), ...server.saved.tracks] });
+      void player.readAgain();
+    });
+    void player[what]();
+    await server.answer('/api/player');
+    expect(server.waiting()).toEqual(['/api/player']);
+    await server.answer('/api/player');
+    expect(ids(player)).toEqual(['b', 'a']);
+  },
+);
+
 test('the current track stays when the other app has removed it, and counts no more', async () => {
   const player = await server.loaded();
   server.has({ tracks: [track('b')] });

@@ -29,22 +29,30 @@ export function useKeys() {
      * What got the focus by keyboard, and not by a click. It has to be asked then: at the next key the browser shows
      * the focus also where a click has left it. On a select it shows it at the click itself, when that is active.
      */
-    let reached: EventTarget | null = null;
-    const onFocus = ({ target }: FocusEvent) => {
-      reached =
-        target instanceof Element && target.matches(':focus-visible:not(:active)') ? target : null;
+    let isReached = false;
+    /**
+     * What has the focus. The events alone do not tell: there is one more when the window is come back to, and one that
+     * comes late from a control that another has replaced.
+     */
+    let focused: Element | null = null;
+    const onFocus = () => {
+      if (document.activeElement === focused) return;
+      focused = document.activeElement;
+      isReached = !!focused?.matches(':focus-visible:not(:active)');
     };
     const onKey = (event: KeyboardEvent) => {
-      const action = actionOf(event, player, event.target === reached);
+      const action = actionOf(event, player, isReached && event.target === focused);
       if (!action) return;
       // Space would scroll the page, or press the button that was clicked last.
       event.preventDefault();
       if (!event.repeat) action();
     };
     window.addEventListener('focusin', onFocus);
+    window.addEventListener('focusout', onFocus);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('focusin', onFocus);
+      window.removeEventListener('focusout', onFocus);
       window.removeEventListener('keydown', onKey);
     };
   }, [player]);

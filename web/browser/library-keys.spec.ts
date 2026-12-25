@@ -227,6 +227,56 @@ test('on a menu that was used the other keys are the player’s', async ({ page 
   await expect(menu).toHaveValue('Classical');
 });
 
+test('Space opens the list of a menu that was reached with Tab, also the first time', async ({
+  page,
+}) => {
+  await openLibrary(page, FOUR);
+  await page.getByRole('button', { name: 'Play b' }).focus();
+  await keys(page, 'Tab', 'Space');
+  await isAt(page, 'Category of b');
+  const menu = page.getByRole('combobox', { name: 'Category of b' });
+  expect(await menu.evaluate((menu) => menu.matches(':open'))).toBe(true);
+  await expect(bar(page).getByRole('button', { name: 'Play' })).toBeVisible();
+});
+
+test('who comes back to the window finds Space as it was, on a menu too', async ({
+  page,
+  context,
+}) => {
+  await openLibrary(page, FOUR);
+  // Else each page of a test has the focus all the time.
+  const chrome = await context.newCDPSession(page);
+  await chrome.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+  const other = await context.newPage();
+  const leaveAndComeBack = async () => {
+    await other.bringToFront();
+    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false);
+    await page.bringToFront();
+    await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true);
+  };
+  await page.bringToFront();
+  const menu = page.getByRole('combobox', { name: 'Category of b' });
+  const isOpen = () => menu.evaluate((menu) => menu.matches(':open'));
+
+  // Used by mouse: Space is the player's.
+  await menu.hover();
+  await menu.click();
+  await keys(page, 'Escape');
+  await expect(menu).toBeFocused();
+  await leaveAndComeBack();
+  await keys(page, 'Space');
+  expect(await isOpen()).toBe(false);
+  await expect(bar(page).getByRole('button', { name: 'Pause' })).toBeVisible();
+
+  // Reached by keyboard: Space is the menu's.
+  await keys(page, 'Shift+Tab', 'Tab');
+  await isAt(page, 'Category of b');
+  await leaveAndComeBack();
+  await keys(page, 'Space');
+  expect(await isOpen()).toBe(true);
+  await expect(bar(page).getByRole('button', { name: 'Pause' })).toBeVisible();
+});
+
 test('in a field that is typed in Up and Down stay', async ({ page }) => {
   await openLibrary(page, FOUR);
   await press(page, 'Rename b');

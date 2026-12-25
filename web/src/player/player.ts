@@ -136,7 +136,7 @@ export class Player {
   };
 
   /** Goes on until the library is there. */
-  readonly load = () => this.readWith(() => this.start());
+  readonly load = () => (this.reading = this.start());
 
   private async start() {
     let saved: Library | undefined;
@@ -163,19 +163,19 @@ export class Player {
    */
   readonly readAgain = (): Promise<boolean> => {
     this.changes++; // a read that is under way goes on until it has this too
-    return (
-      this.reading ??
-      this.readWith(async () => {
-        try {
-          this.takeOver(await this.read());
-          return true;
-        } catch (error) {
-          console.error('The library cannot be read again', error);
-          return false;
-        }
-      })
-    );
+    return (this.reading ??= this.readOnce());
   };
+
+  private async readOnce() {
+    try {
+      this.takeOver(await this.read());
+      return true;
+    } catch (error) {
+      this.reading = undefined;
+      console.error('The library cannot be read again', error);
+      return false;
+    }
+  }
 
   readonly play = () => {
     if (!this.state.track) return;
@@ -354,13 +354,6 @@ export class Player {
     }
   }
 
-  private readWith(read: () => Promise<boolean>): Promise<boolean> {
-    this.reading = read().finally(() => {
-      this.reading = undefined;
-    });
-    return this.reading;
-  }
-
   /** What the server has, with all that was saved before the answer came. */
   private async read(): Promise<Library> {
     let changes: number;
@@ -369,6 +362,7 @@ export class Player {
       ({ changes } = this);
       saved = await fetchLibrary();
     } while (changes !== this.changes);
+    this.reading = undefined; // before anyone is told: who then asks for a read needs a new one
     return saved;
   }
 
