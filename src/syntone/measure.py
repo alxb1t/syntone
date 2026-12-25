@@ -7,7 +7,10 @@ at the full sample rate; and a straight grid is fitted through them all, for the
 without a clear attack follows its neighbours that have one, not the grid: a tempo drifts.
 """
 
+import fcntl
 import math
+from collections.abc import Generator
+from contextlib import contextmanager
 from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
@@ -48,12 +51,28 @@ def measure(path: Path, asked_tempo: float) -> Measurement:
     """Measure one audio file, of a track for which this many beats a minute were asked."""
     audio, rate = soundfile.read(path, always_2d=True, dtype="float32")
     loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
+    with _librosa_alone():
+        beats = _beats(audio.mean(axis=1), rate, asked_tempo)
     return Measurement(
         length=round(len(audio) / rate, 3),
         sample_rate=rate,
         loudness=round(float(loudness), 2) if math.isfinite(loudness) else None,
-        **_beats(audio.mean(axis=1), rate, asked_tempo)._asdict(),
+        **beats._asdict(),
     )
+
+
+@contextmanager
+def _librosa_alone() -> Generator[None]:
+    """Wait until no other process, nor thread, uses this copy of librosa here.
+
+    numba compiles librosa's functions at their first use, not at the import above, and keeps each
+    in two files of a cache that all processes share: the function, and a wrapper that finds it by a
+    name with a number counted in the process that compiled it. Filled by two processes at once, the
+    two files can be of different ones; then every process that reads them calls address 0 and dies.
+    """
+    with open(librosa.__file__, "rb") as file:  # closed, also by a crash, it is unlocked
+        fcntl.flock(file, fcntl.LOCK_EX)
+        yield
 
 
 def _beats(mono: np.ndarray, rate: int, asked: float) -> Beats:
