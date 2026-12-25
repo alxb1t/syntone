@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router';
 
+import { SessionPill } from '../parts';
 import styles from './TopBar.module.css';
 
 export function TopBar() {
@@ -11,6 +12,9 @@ export function TopBar() {
         <NavLink to="/library">Library</NavLink>
         <NavLink to="/make">Make</NavLink>
       </nav>
+      <div className={styles.session}>
+        <SessionPill state="idle" />
+      </div>
     </header>
   );
 }

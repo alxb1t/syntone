@@ -53,6 +53,11 @@ test('the top bar has the measures and colours of the design', async ({ page }) 
   await expect(other).toHaveCSS('font-weight', '500');
   await other.hover();
   await expect(other).toHaveCSS('color', 'rgb(242, 236, 228)');
+
+  const pill = page.getByRole('link', { name: 'GPU idle nothing rented' });
+  await expect(pill).toHaveCSS('border', '1px solid rgb(115, 105, 96)');
+  const box = await pill.boundingBox();
+  expect([box?.y, box?.height, (box?.x ?? 0) + (box?.width ?? 0)]).toEqual([11, 34, 1360 - 24]);
 });
 
 test('the focus is seen by keyboard', async ({ page }) => {
