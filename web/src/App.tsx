@@ -1,5 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useMatch } from 'react-router';
 
+import { Audition } from './audition/Audition';
+import { AuditionProvider } from './audition/AuditionProvider';
 import { Library } from './library/Library';
 import { ViewProvider } from './library/ViewProvider';
 import { Listen } from './listen/Listen';
@@ -12,6 +14,7 @@ import { PlayerProvider } from './player/PlayerProvider';
 import { Sample } from './sample/Sample';
 import { SessionProvider } from './session/SessionProvider';
 import { TopBar } from './shell/TopBar';
+import { usePlaceFocus } from './shell/usePlaceFocus';
 
 /**
  * The three places behind one top bar, which stays when the place changes, as the player does; and the sample page,
@@ -25,6 +28,7 @@ export function App() {
           <Route path="/listen" element={<Listen />} />
           <Route path="/library" element={<Library />} />
           <Route path="/make" element={<Make />} />
+          <Route path="/make/audition" element={<Audition />} />
         </Route>
         <Route path="/sample" element={<Sample />} />
         <Route path="*" element={<Navigate to="/listen" replace />} />
@@ -35,16 +39,19 @@ export function App() {
 
 function Shell() {
   useKeys();
+  usePlaceFocus();
   const isListen = useMatch('/listen');
   return (
     <SessionProvider>
       <NewTracks />
       <ChoiceProvider>
-        <TopBar />
-        <ViewProvider>
-          <Outlet />
-        </ViewProvider>
-        {!isListen && <PlayerBar />}
+        <AuditionProvider>
+          <TopBar />
+          <ViewProvider>
+            <Outlet />
+          </ViewProvider>
+          {!isListen && <PlayerBar />}
+        </AuditionProvider>
       </ChoiceProvider>
     </SessionProvider>
   );

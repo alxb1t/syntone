@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { gainOf, peaksOf } from './gains';
 import { alter, playOffline, rendered } from './music';
 
 test.use({ music: 'sample' });
@@ -35,32 +36,6 @@ async function render(page: Page, track: Track, turn: number, strength: string) 
   const { starts, left } = await rendered(page, { starts: 2, only: turn });
   const from = Math.round((starts[turn] ?? NaN) * sampleRate);
   return left.subarray(from, from + track.length * sampleRate);
-}
-
-/** The gain at each sample where there is sound to read it from, with the time in the track. */
-function gainOf(pulsed: Float32Array, plain: Float32Array, sampleRate: number) {
-  return Array.from(plain, (sample, i) => ({
-    time: i / sampleRate,
-    gain: (pulsed[i] ?? 0) / sample,
-    heard: Math.abs(sample) > 0.000_01, // the track fades out at its end
-  })).filter(({ heard }) => heard);
-}
-
-/** The times where the gain is at its highest between two dips. */
-function peaksOf(gains: { time: number; gain: number }[], middle: number) {
-  const peaks: number[] = [];
-  let highest: { time: number; gain: number } | undefined;
-  let dipped = false; // the track may start on the way down
-  for (const at of gains) {
-    if (at.gain < middle) {
-      if (highest && dipped) peaks.push(highest.time);
-      highest = undefined;
-      dipped = true;
-    } else if (!highest || at.gain > highest.gain) {
-      highest = at;
-    }
-  }
-  return peaks;
 }
 
 const CASES = TRACKS.flatMap((track) => TURNS.map((name, turn) => ({ track, name, turn })));

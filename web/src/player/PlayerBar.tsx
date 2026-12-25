@@ -5,7 +5,8 @@ import { whyNothing } from './selection';
 
 /** The player at the bottom of the places that are not Listen. */
 export function PlayerBar() {
-  const { library, track } = usePlayer();
+  const { library, track, isAudition } = usePlayer();
+  const kind = track && [isAudition && 'Audition', track.category, track.mood].filter(Boolean);
   if (!library) return null;
   return (
     <footer aria-label="Player" className={styles.bar}>
@@ -14,7 +15,7 @@ export function PlayerBar() {
       </div>
       <div className={styles.track}>
         <div className={styles.name}>{track ? track.name : whyNothing(library)}</div>
-        {track && <div className={styles.kind}>{`${track.category} · ${track.mood}`}</div>}
+        {kind && <div className={styles.kind}>{kind.join(' · ')}</div>}
       </div>
       <div className={styles.verdicts}>
         <Verdicts small />

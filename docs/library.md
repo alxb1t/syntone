@@ -114,7 +114,7 @@ means the same as a row of zeros and empty columns.
 | `track` | text | the `id` of the track |
 | `liked` | integer | 1: it is one of the Favourites |
 | `not_for_me_at` | text? | since when it is *not for me*; empty: it is in the library. The file does not move, and stays until the track is deleted |
-| `heard` | integer | 1: it was judged, by a like, a *not for me*, or a *keep* in the audition. 0: it is NEW. Listening does not count, and taking a verdict back leaves it at 1 |
+| `heard` | integer | 1: it was judged, by a like, a *not for me*, or a *keep* in the audition. 0: it is NEW. Listening does not count, and taking a verdict back leaves it at 1; only *Undo* in the audition makes the track NEW again |
 | `own_name` | text? | the name given by hand, shown in place of `tracks.name`; two tracks may have the same |
 
 ### `presets`

@@ -7,8 +7,10 @@ import { gainAt, SmoothDepth } from './pulse';
 
 export interface ModulatorOptions {
   beats: readonly number[];
-  /** The time of the audio context at which the track's audio is at 0. */
+  /** The time of the audio context at which the track starts. */
   start: number;
+  /** The place in its audio at which it starts, in seconds. */
+  from: number;
   depth: number;
 }
 
@@ -26,6 +28,7 @@ declare function registerProcessor(name: string, processor: typeof Modulator): v
 class Modulator extends AudioWorkletProcessor {
   private readonly beats: readonly number[];
   private readonly start: number;
+  private readonly offset: number;
   private readonly depth: SmoothDepth;
   /** The first sample of the next block. */
   private following = 0;
@@ -35,6 +38,7 @@ class Modulator extends AudioWorkletProcessor {
     super();
     this.beats = processorOptions.beats;
     this.start = processorOptions.start;
+    this.offset = processorOptions.from;
     this.depth = new SmoothDepth(processorOptions.depth, sampleRate);
     this.port.onmessage = ({ data }: MessageEvent<ToModulator>) => {
       if (data === 'over') this.over = true;
@@ -54,7 +58,7 @@ class Modulator extends AudioWorkletProcessor {
       return !this.over;
     }
     for (let i = 0; i < length; i++) {
-      const time = (from + i) / sampleRate - this.start;
+      const time = (from + i) / sampleRate - this.start + this.offset;
       const gain = gainAt(this.beats, time, this.depth.next());
       // Before the track starts and after it ends, the input has no channel.
       output?.forEach((samples, channel) => {

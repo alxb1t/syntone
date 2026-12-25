@@ -54,7 +54,7 @@ function Row({ track, place, share }: RowProps) {
   // One that was made has its name for as long as it is not deleted.
   const state = track.state === 'made' && track.name === null ? 'deleted' : track.state;
   return (
-    <li data-state={state}>
+    <li data-state={state} data-new={track.is_new}>
       <span className={styles.number}>{track.number}</span>
       <span className={styles.track}>
         <span>{track.name ?? `${preset} · ${place}`}</span>
@@ -67,7 +67,7 @@ function Row({ track, place, share }: RowProps) {
           className={styles.progress}
         />
       )}
-      <span className={styles.state}>{state === 'made' ? 'new' : state}</span>
+      <span className={styles.state}>{track.is_new ? 'new' : state}</span>
       {landed && <PlayTrack id={landed.id} name={landed.name} />}
     </li>
   );

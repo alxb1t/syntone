@@ -15,6 +15,7 @@ import {
   Previous,
   PulseControl,
   type PulseStrength,
+  ScrubBar,
   SelectionControl,
   SessionPill,
   Volume,
@@ -251,6 +252,8 @@ function Beyond() {
         <SessionPill state="unknown" detail="no answer yet" />
         <Chip on>Edited for this run</Chip>
       </div>
+      <Name name="Position" note="audition only" />
+      <Position />
       <Name name="On glass" note="on the drawn background" />
       <div data-surface="glass" className={classes(styles.line, styles.glass)}>
         <SelectionControl label="Cinematic · Calm" count="4 tracks" open={false} />
@@ -259,6 +262,20 @@ function Beyond() {
         <Button kind="secondary">Everything</Button>
       </div>
     </div>
+  );
+}
+
+function Position() {
+  const [place, setPlace] = useState(52);
+  return (
+    <ScrubBar
+      track="sample"
+      name="Thin Wire"
+      place={place}
+      length={297}
+      onSeek={setPlace}
+      className={styles.position}
+    />
   );
 }
 

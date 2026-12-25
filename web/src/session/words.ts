@@ -39,6 +39,9 @@ export function day(time: string): string {
   });
 }
 
+/** The button to all that are new. */
+export const auditionOf = (newTracks: number) => `Audition ${tracks(newTracks)}`;
+
 /** `1 track`, `3 tracks` */
 export function tracks(count: number): string {
   return `${String(count)} ${count === 1 ? 'track' : 'tracks'}`;

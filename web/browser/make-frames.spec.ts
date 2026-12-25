@@ -102,10 +102,6 @@ for (const { name, frame, news, foot } of [
         :is([role=status] > span, .btn)[style*="background: var(--accent)"] { border: 0 !important }
       `,
     });
-    // Until iteration 6 there is no audition: plan 03, D13.
-    await page.getByRole('link', { name: 'Audition 3 tracks' }).evaluateAll((all) => {
-      for (const one of all) one.textContent = 'Open Listen';
-    });
     const places = [TOP_BAR];
     for (const [index, card] of (await page.locator('.card').all()).entries()) {
       places.push(await placeOf(index ? 'the notice' : 'the steps', card));

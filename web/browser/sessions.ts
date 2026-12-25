@@ -7,7 +7,15 @@ const today = (hour: number, minute: number) => new Date(2026, 11, 25, hour, min
 
 const track = (number: number, preset: string): SessionTrack => {
   const { name, ...asked } = drawnPreset(preset);
-  return { number, preset: name, ...asked, state: 'queued', track: null, name: null };
+  return {
+    number,
+    preset: name,
+    ...asked,
+    state: 'queued',
+    track: null,
+    name: null,
+    is_new: false,
+  };
 };
 const TRACKS = [
   track(1, 'Lantern hours'),
@@ -17,7 +25,12 @@ const TRACKS = [
   track(5, 'Glass grid'),
   track(6, 'Study in D'),
 ];
-const made = (name: string): Partial<SessionTrack> => ({ state: 'made', name, track: name });
+const made = (name: string): Partial<SessionTrack> => ({
+  state: 'made',
+  name,
+  track: name,
+  is_new: true,
+});
 
 /** The batch, whose first tracks have come to this. */
 const tracks = (...changes: Partial<SessionTrack>[]) =>
@@ -25,6 +38,7 @@ const tracks = (...changes: Partial<SessionTrack>[]) =>
 
 const news = (session: Partial<Session>): News => ({
   ...NEWS,
+  new_tracks: session.tracks?.filter(({ is_new }) => is_new).length ?? 0,
   session: {
     id: 1,
     limit: 0.25,
@@ -40,6 +54,7 @@ const news = (session: Partial<Session>): News => ({
     why: null,
     released_at: null,
     over: false,
+    seen: false,
     clock: 0,
     cost: 0,
     steps: [],

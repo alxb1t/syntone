@@ -21,8 +21,10 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
 | `web/src/player/` | the web app's one player, above its places; `usePlayer()` gives it to a page |
 | `web/src/library/` | the web app's Library: the table, its filters and order in `view.ts`, its focus in `useRowFocus.ts`, and the *not for me* list |
+| `web/src/audition/` | the page after a batch, where new tracks are judged by key; `audition.ts` is its rule, and `src/syntone/server/audition.py` keeps the verdicts |
 | `web/src/background/` | the drawn background: the rule as numbers, and the picture on Listen |
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
+| `web/browser/rented.spec.ts` | the whole path, from the presets to the last verdict, on the code for the real GPU: `tests/rented_app.py` starts that app against `tests/fake_runpod.py`, and it reaches no other machine |
 | `mac/` | the Mac app, once its iteration has made it |
 
 ## Rules

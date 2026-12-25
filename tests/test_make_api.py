@@ -17,10 +17,11 @@ from syntone import runner as runner_module
 from syntone.gpu import CannotRent, Gpu, NoStock, NotRented, Rental, Step
 from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
 from syntone.gpu.runpod import NO_KEY, RunPodGpu
-from syntone.library import open_library
+from syntone.library import Verdict, open_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.session import Sessions
+from tracks import LANTERN, MEASURED, NOON
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
 
@@ -33,6 +34,7 @@ TRACK = {
     "length": 10,
     "count": 2,
 }
+NEWS = {"practice", "release", "session", "new_tracks"}
 BATCH = {"limit": 0.25, "highest_price": 0.3, "tracks": [TRACK]}
 
 
@@ -149,6 +151,7 @@ def test_before_the_first_session_there_is_none(client: TestClient) -> None:
         "practice": True,
         "release": {"unconfirmed": False, "asking": False},
         "session": None,
+        "new_tracks": 0,
     }
 
 
@@ -178,6 +181,7 @@ def test_a_batch_that_was_confirmed_is_made(client: TestClient, runner: Runner) 
             "state": "made",
             "track": id,
             "name": names[id],
+            "is_new": True,
         }
         for number, id in enumerate(sorted(names), start=1)
     ]
@@ -211,14 +215,62 @@ def test_another_batch_is_refused_while_one_is_made(
     assert set(answers) == {409}
 
 
-def test_once_its_summary_was_left_a_session_is_gone(client: TestClient, runner: Runner) -> None:
+def test_a_session_is_told_also_after_its_summary_was_left(
+    client: TestClient, runner: Runner
+) -> None:
     client.post("/api/session", json=BATCH)
     assert runner.wait(60)
-    id = get(client, "/api/session")["session"]["id"]
+    before = get(client, "/api/session")
+    assert before["session"]["seen"] is False
 
-    assert client.post(f"/api/session/{id}/seen").status_code == 204
+    left = client.post(f"/api/session/{before['session']['id']}/seen")
 
-    assert get(client, "/api/session")["session"] is None
+    assert left.status_code == 200
+    assert left.json() == before | {"session": before["session"] | {"seen": True}}
+    assert get(client, "/api/session") == left.json()
+
+
+def test_the_new_tracks_are_counted_and_each_track_of_the_session_says_whether_it_is_one(
+    client: TestClient, clock: JumpingClock, runner: Runner
+) -> None:
+    def said() -> tuple:
+        news = get(client, "/api/session")
+        return news["new_tracks"], *(track["is_new"] for track in news["session"]["tracks"])
+
+    during: list[tuple] = []
+    clock.at_wait = lambda: during.append(said())
+    with open_library(runner.folder) as library:
+        library.add(LANTERN, MEASURED)  # of long before
+        client.post("/api/session", json=BATCH)
+        assert runner.wait(60)
+        assert during[0] == (1, False, False)  # there is none yet
+        ids = [track["track"] for track in get(client, "/api/session")["session"]["tracks"]]
+
+        assert said() == (3, True, True)
+        library.set_liked(ids[0], True)  # as Listen and the bar do
+        assert said() == (2, False, True)
+        library.set_verdict(ids[1], Verdict.NOT_FOR_ME, NOON)
+        library.set_heard(LANTERN.id, True)
+        assert said() == (0, False, False)
+        library.set_verdict(ids[1], Verdict.NEW, NOON)  # Undo
+        assert said() == (1, False, True)
+
+
+def test_after_a_restart_the_session_and_the_new_tracks_are_told_as_before(
+    client: TestClient, runner: Runner, tmp_path: Path
+) -> None:
+    client.post("/api/session", json=BATCH)
+    assert runner.wait(60)
+    before = client.post("/api/session/1/seen").json()
+
+    restarted = Runner(runner.folder, PretendGpu(), JumpingClock())
+    restarted.recover()
+    assert restarted.wait(60)
+    app = create_app(tmp_path / "dist", restarted, PretendGpu())
+
+    after = get(TestClient(app, base_url="http://127.0.0.1:8787"), "/api/session")
+    assert after == before
+    assert (after["new_tracks"], after["session"]["seen"]) == (2, True)
 
 
 def test_a_track_that_is_deleted_stays_in_its_session_as_made_without_a_name(
@@ -234,8 +286,8 @@ def test_a_track_that_is_deleted_stays_in_its_session_as_made_without_a_name(
 
     after = get(client, "/api/session")["session"]
 
-    assert after == before | {"tracks": [first | {"name": None}, other]}
-    assert client.post(f"/api/session/{after['id']}/seen").status_code == 204
+    assert after == before | {"tracks": [first | {"name": None, "is_new": False}, other]}
+    assert client.post(f"/api/session/{after['id']}/seen").status_code == 200
     assert client.post("/api/session", json=BATCH).status_code == 201
     assert runner.wait(60)
 
@@ -281,7 +333,7 @@ def test_a_session_is_stopped(client: TestClient, clock: JumpingClock, runner: R
         if session["steps"][-1]["track"] != 1:
             return False
         answer = client.post(f"/api/session/{session['id']}/stop")
-        assert (answer.status_code, set(answer.json())) == (200, {"practice", "release", "session"})
+        assert (answer.status_code, set(answer.json())) == (200, NEWS)
         return True
 
     clock.at_wait = stop
@@ -442,7 +494,7 @@ def test_a_release_that_is_not_confirmed_is_asked_for_again(
 
     answer = client.post("/api/release")
 
-    assert (answer.status_code, set(answer.json())) == (202, {"practice", "release", "session"})
+    assert (answer.status_code, set(answer.json())) == (202, NEWS)
     assert runner.wait(60)
     news = get(client, "/api/session")
     assert news["release"] == {"unconfirmed": False, "asking": False}

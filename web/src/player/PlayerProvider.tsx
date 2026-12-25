@@ -54,3 +54,9 @@ export function useThePlayer(): Player {
   if (!player) throw new Error('There is no PlayerProvider above');
   return player;
 }
+
+/** Where the current track is, in whole seconds from its start. */
+export function usePlace(): number {
+  const player = useThePlayer();
+  return useSyncExternalStore(player.subscribe, player.getPlace);
+}

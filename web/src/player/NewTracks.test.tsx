@@ -16,7 +16,12 @@ let reads: number;
 beforeEach(async () => {
   vi.useFakeTimers();
   vi.spyOn(console, 'error').mockReturnValue();
-  news = { practice: false, release: { unconfirmed: false, asking: false }, session: null };
+  news = {
+    practice: false,
+    release: { unconfirmed: false, asking: false },
+    session: null,
+    new_tracks: 0,
+  };
   makes([track(1), track(2)]);
   names = [];
   reads = 0;
@@ -25,13 +30,16 @@ beforeEach(async () => {
     reads++;
     return Promise.resolve(Response.json(library()));
   });
+  open();
+  await pass(0);
+});
+
+const open = () =>
   render(
     <MemoryRouter initialEntries={['/listen']}>
       <App />
     </MemoryRouter>,
   );
-  await pass(0);
-});
 
 afterEach(() => {
   cleanup();
@@ -84,8 +92,32 @@ test('the library is read again once for each track that the session has made', 
   makes(['one', 'two'].map((id, i) => track(i + 1, { state: 'made', track: id })));
   await pass(2 * SECOND);
   expect(screen.getByRole('button', { name: 'Everything 2 tracks' })).toBeDefined();
-  news = { ...news, session: null }; // its summary was left
+  if (news.session) news.session.seen = true; // its summary was left
   await pass(10 * SECOND);
+  expect(reads).toBe(3);
+});
+
+test('a session of long ago is no reason to read the library again', async () => {
+  cleanup();
+  reads = 0;
+  makes([track(1, { state: 'made', track: 'one' })]);
+  if (news.session) Object.assign(news.session, { state: 'released', over: true, seen: true });
+  open();
+  await pass(10 * SECOND);
+  expect(reads).toBe(1);
+
+  makes([track(1, { state: 'made', track: 'two' })]); // the next one has begun
+  await pass(2 * SECOND);
+  expect(reads).toBe(2);
+});
+
+test('the last track of a session is there also when its summary was left at once, elsewhere', async () => {
+  makes([track(1, { state: 'made', track: 'one' }), track(2, { state: 'measuring' })]);
+  await pass(2 * SECOND);
+  expect(reads).toBe(2);
+  makes(['one', 'two'].map((id, i) => track(i + 1, { state: 'made', track: id })));
+  if (news.session) Object.assign(news.session, { state: 'released', over: true, seen: true });
+  await pass(2 * SECOND);
   expect(reads).toBe(3);
 });
 
