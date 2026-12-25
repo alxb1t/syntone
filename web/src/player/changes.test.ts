@@ -122,6 +122,9 @@ test('one name waits for the other, also after one that could not be saved', asy
   await server.answer('/api/tracks/a/name', 500);
   expect(await one).toBe(false);
   expect(shown(player)?.name).toBe('A');
+  expect(notSaved(player)).toEqual(['a']);
+  player.forgetNotSaved('a');
+  expect(notSaved(player)).toEqual([]);
 
   expect(server.open).toMatchObject([{ sent: 'Other' }]);
   await server.answer('/api/tracks/a/name', 200, 'Other');

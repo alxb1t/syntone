@@ -61,7 +61,12 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
       },
     }),
   );
-  await page.route(/\/(liked|not-for-me|selection)$/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/(liked|category|mood|not-for-me|selection)$/, (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.route('/api/tracks/*/name', (route) =>
+    route.fulfill({ json: (route.request().postDataJSON() as string).trim() || GIVEN_NAME }),
+  );
   await page.route('/api/tracks/*/beats', (route) => route.fulfill({ json: [] }));
   for (const tone of tones) {
     await page.route(audioOf(tone), (route) =>
@@ -69,6 +74,9 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
     );
   }
 }
+
+/** What a track is called again when its own name is taken away. */
+export const GIVEN_NAME = 'Given Name';
 
 export const audioOf = ({ name }: Tone) => `/api/tracks/${name}/audio`;
 
@@ -315,7 +323,8 @@ export const press = (page: Page, name: string) =>
 export const track = (page: Page) => page.getByRole('heading', { level: 1 });
 
 /** The selection control on Listen. */
-export const control = (page: Page) => page.locator('button[aria-expanded]');
+export const control = (page: Page) =>
+  page.getByRole('main', { name: 'Listen' }).locator('button[aria-expanded]');
 /** The player under Library and Make. */
 export const bar = (page: Page) => page.getByRole('contentinfo', { name: 'Player' });
 

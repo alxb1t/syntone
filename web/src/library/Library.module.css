@@ -125,10 +125,24 @@
 }
 
 .tracks tbody th {
-  overflow: hidden;
   color: var(--text-1);
   font-weight: 500;
+}
+
+.named {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.named > span:first-child {
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.notSaved {
+  color: var(--danger);
+  font: var(--t-label);
 }
 
 .tracks tbody tr:is(:hover, [aria-current]) {
@@ -138,4 +152,66 @@
 .tracks [aria-current] th {
   color: var(--accent);
   font-weight: 600;
+}
+
+/* Its text is where the name was. */
+.name {
+  width: 100%;
+  margin-left: -9px;
+  font-weight: 500;
+}
+
+/* As the frame has it. */
+.name:focus-visible {
+  outline: 2px solid var(--accent-wash);
+  outline-offset: 0;
+}
+
+.save {
+  --edge: var(--accent);
+  --ink: var(--accent);
+  --ink-hover: var(--accent);
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Its text is where that of the frame is. */
+.menu {
+  height: var(--h-small);
+  margin: 0 calc(-1 * var(--s-2));
+  padding: 0 24px 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-1);
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.menu:is(:hover, :focus-visible) {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.menu option {
+  background: var(--bg-2);
+  color: var(--text-1);
+}
+
+/* The chevron, over its right end. */
+.menu + svg {
+  margin-left: -10px;
+  vertical-align: middle;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.menu:is(:hover, :focus-visible) + svg {
+  visibility: visible;
 }

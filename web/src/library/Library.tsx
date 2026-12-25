@@ -1,13 +1,12 @@
-import { memo } from 'react';
+import { useMemo } from 'react';
 
-import { ChevronIcon, Like } from '../parts';
+import { ChevronIcon } from '../parts';
 import { Control } from '../parts/Control';
-import { PlayTrack } from '../player/Controls';
-import type { Track } from '../player/library';
-import { usePlayerPart, useThePlayer } from '../player/PlayerProvider';
-import { clock, day } from '../session/words';
+import type { Library as Known, Track } from '../player/library';
+import { usePlayerPart } from '../player/PlayerProvider';
 import { Filters } from './Filters';
 import styles from './Library.module.css';
+import { Row } from './Row';
 import { type Column, shown, sortedBy, useView } from './view';
 
 /** Every track, to be found by filters and by sorting. The player has them, so that a change shows here and there at once. */
@@ -20,14 +19,19 @@ export function Library() {
       {library && tracks && (
         <>
           <Filters categories={library.categories} moods={library.moods} count={tracks.length} />
-          <Tracks tracks={tracks} />
+          <Tracks tracks={tracks} categories={library.categories} moods={library.moods} />
         </>
       )}
     </main>
   );
 }
 
-function Tracks({ tracks }: { tracks: Track[] }) {
+function Tracks({
+  tracks,
+  categories,
+  moods,
+}: Pick<Known, 'categories' | 'moods'> & { tracks: Track[] }) {
+  const names = useMemo(() => categories.map(({ name }) => name), [categories]);
   return (
     <div className={styles.wide}>
       <table aria-label="Tracks" className={styles.tracks}>
@@ -46,7 +50,7 @@ function Tracks({ tracks }: { tracks: Track[] }) {
         </thead>
         <tbody>
           {tracks.map((track) => (
-            <Row key={track.id} {...track} />
+            <Row key={track.id} {...track} categories={names} moods={moods} />
           ))}
         </tbody>
       </table>
@@ -72,36 +76,3 @@ function Heading({ column, children }: { column: Column; children: string }) {
     </th>
   );
 }
-
-/**
- * There are hundreds of these. The parts of a track are given one by one, and only what a row itself needs is read of
- * the player, so that a row is drawn again only when something of its own has changed.
- */
-const Row = memo(function Row({ id, name, category, mood, tempo, length, made_at, liked }: Track) {
-  const player = useThePlayer();
-  const isCurrent = usePlayerPart(({ track }) => track?.id === id);
-  return (
-    <tr aria-current={isCurrent || undefined}>
-      <td>
-        <PlayTrack id={id} name={name} />
-      </td>
-      <th scope="row">{name}</th>
-      <td>{category}</td>
-      <td>{mood}</td>
-      <td>{tempo !== null && `${String(Math.round(tempo))} bpm`}</td>
-      <td>{clock(length)}</td>
-      <td>{day(made_at)}</td>
-      <td>
-        <Like
-          size={32}
-          aria-label={`Like ${name}`}
-          liked={liked}
-          onChange={(liked) => {
-            player.setLiked(id, liked);
-          }}
-        />
-      </td>
-      <td />
-    </tr>
-  );
-});

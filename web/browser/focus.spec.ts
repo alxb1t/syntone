@@ -98,7 +98,8 @@ for (const place of ['Library', 'Make']) {
     await expect(page.getByRole('contentinfo')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // so that there is a previous one
     const bar = ['Previous', 'Play', 'Next', 'Like', 'Not for me', ...PULSE, 'Volume'];
-    const rows = ['left', 'right'].flatMap((name) => [`Play ${name}`, `Like ${name}`]);
+    const inRow = ['Play', 'Category of', 'Mood of', 'Like', 'Rename'];
+    const rows = ['left', 'right'].flatMap((name) => inRow.map((what) => `${what} ${name}`));
     const names = await walk(page);
     expect(names.slice(0, TOP.length)).toEqual(TOP);
     expect(names.slice(-bar.length)).toEqual(bar);

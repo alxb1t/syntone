@@ -44,7 +44,7 @@ export interface PlayerState {
   pulse: PulseStrength;
   /** 0 to 100. */
   volume: number;
-  /** The tracks of which the last change could not be saved. They show again what the server has. */
+  /** The tracks of which the last change could not be saved. They show what the server has. */
   notSaved: ReadonlySet<string>;
 }
 
@@ -262,11 +262,17 @@ export class Player {
         return true;
       } catch (error) {
         console.error('The name was not saved', error);
+        this.markNotSaved(id, true);
         return false;
       }
     });
     this.renamed = renamed;
     return renamed;
+  };
+
+  /** Whoever was told has seen it. */
+  readonly forgetNotSaved = (id: string) => {
+    this.markNotSaved(id, false);
   };
 
   /** The track leaves the library for good, so only once the server has saved it. */
