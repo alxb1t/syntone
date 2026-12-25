@@ -20,6 +20,7 @@ export const PRESETS = [
   preset('Lantern hours', 'Cinematic', 'Calm', 100),
 ];
 
+/** One that was made has a name, until it is deleted: then that is null. */
 export const track = (number: number, changes: Partial<SessionTrack> = {}): SessionTrack => {
   const { name, ...asked } = preset('Glass grid', 'Electronic', 'Steady', 120);
   return {
@@ -28,7 +29,7 @@ export const track = (number: number, changes: Partial<SessionTrack> = {}): Sess
     ...asked,
     state: 'queued',
     track: null,
-    name: null,
+    name: changes.state === 'made' ? `Track ${String(number)}` : null,
     is_new: false,
     ...changes,
   };

@@ -16,8 +16,15 @@ export interface Tone {
   length: number;
   loudness?: number | null;
   liked?: boolean;
+  /** False: it is NEW. */
+  heard?: boolean;
   category?: string;
   mood?: string;
+  tempo?: number | null;
+  /** A time in ISO form. */
+  made_at?: string;
+  /** It is not for me since then. A time in ISO form. */
+  removed_at?: string;
 }
 
 /** Gives the app these tracks and no others, without a pulse. What is said of them is taken, and not kept. */
@@ -31,22 +38,53 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
           { name: 'Cinematic', hue: 285 },
         ],
         moods: ['Calm', 'Steady', 'Driving'],
-        tracks: tones.map(
-          ({
+        tracks: tones
+          .filter(({ removed_at }) => !removed_at)
+          .map(
+            ({
+              name,
+              length,
+              loudness = null,
+              liked = false,
+              heard = true,
+              category = 'Electronic',
+              mood = 'Calm',
+              tempo = 72,
+              made_at = '2026-12-18T12:00:00Z',
+            }) => ({
+              id: name,
+              name,
+              category,
+              mood,
+              tempo,
+              length,
+              loudness,
+              made_at,
+              liked,
+              heard,
+            }),
+          ),
+        not_for_me: tones
+          .filter(({ removed_at }) => removed_at)
+          .map(({ name, category = 'Electronic', mood = 'Calm', removed_at }) => ({
+            id: name,
             name,
-            length,
-            loudness = null,
-            liked = false,
-            category = 'Electronic',
-            mood = 'Calm',
-          }) => ({ id: name, name, category, mood, length, loudness, liked }),
-        ),
+            category,
+            mood,
+            removed_at,
+          })),
         selection: { favourites: false, category: null, mood: null, ...selection },
         pulse: 'Off',
       },
     }),
   );
-  await page.route(/\/(liked|not-for-me|selection)$/, (route) => route.fulfill({ status: 204 }));
+  await page.route(/\/(liked|category|mood|not-for-me|selection)$/, (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  await page.route('/api/tracks/*', (route) => route.fulfill({ status: 204 }));
+  await page.route('/api/tracks/*/name', (route) =>
+    route.fulfill({ json: (route.request().postDataJSON() as string).trim() || GIVEN_NAME }),
+  );
   await page.route('/api/tracks/*/beats', (route) => route.fulfill({ json: [] }));
   for (const tone of tones) {
     await page.route(audioOf(tone), (route) =>
@@ -54,6 +92,9 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
     );
   }
 }
+
+/** What a track is called again when its own name is taken away. */
+export const GIVEN_NAME = 'Given Name';
 
 export const audioOf = ({ name }: Tone) => `/api/tracks/${name}/audio`;
 
@@ -305,7 +346,8 @@ export const press = (page: Page, name: string) =>
 export const track = (page: Page) => page.getByRole('heading', { level: 1 });
 
 /** The selection control on Listen. */
-export const control = (page: Page) => page.locator('button[aria-expanded]');
+export const control = (page: Page) =>
+  page.getByRole('main', { name: 'Listen' }).locator('button[aria-expanded]');
 /** The player under Library and Make. */
 export const bar = (page: Page) => page.getByRole('contentinfo', { name: 'Player' });
 

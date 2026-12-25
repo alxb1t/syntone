@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Background } from '../background/Background';
 import { classes } from '../parts/classes';
 import { Pulse, Transport, Verdicts, VolumeSlider } from '../player/Controls';
+import { Away } from '../player/NoLibrary';
 import { usePlayed, usePlayer } from '../player/PlayerProvider';
 import { clockFace } from '../player/sitting';
 import styles from './Listen.module.css';
@@ -11,16 +12,12 @@ import { Picker } from './Picker';
 import { TrackName } from './TrackName';
 
 export function Listen() {
-  const { library, isAway, track, fade, playing } = usePlayer();
+  const { library, track, fade, playing } = usePlayer();
   const [picking, setPicking] = useState(false);
   const category = library?.categories.find(({ name }) => name === track?.category);
   return (
     <main aria-label="Listen" data-surface="glass" className={styles.page}>
-      {isAway && (
-        <p role="status" className={styles.away}>
-          The library cannot be read. Trying again.
-        </p>
-      )}
+      <Away />
       {library && (
         <Background
           id={track?.id}

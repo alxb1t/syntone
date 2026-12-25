@@ -116,7 +116,9 @@ test('each track says where it is', async () => {
   fakeServer({
     session: {
       ...RUNNING,
-      tracks: states.map((state, index) => track(index + 1, { state })),
+      tracks: states.map((state, index) =>
+        track(index + 1, { state, name: state === 'made' ? 'Harbor Lamp' : null }),
+      ),
     },
   });
   open();
@@ -141,6 +143,23 @@ test('a track that was made is said to be new until it is judged', async () => {
       timeout: 4000,
     },
   );
+});
+
+test('a track that was deleted since says so in its session, and is not one to make again', async () => {
+  const deleted = track(2, { state: 'made', track: 'two', name: null });
+  const tracks = [ENDED.tracks[0] ?? deleted, deleted, track(3, { state: 'not made' })];
+  fakeServer({ session: { ...ENDED, ending: 'stopped', tracks } });
+  open();
+
+  const rows = within(await screen.findByRole('list', { name: 'Tracks' })).getAllByRole('listitem');
+  expect(rows.map((row) => row.lastElementChild?.textContent)).toEqual([
+    'new',
+    'deleted',
+    'not made',
+  ]);
+  expect(rows[1]?.textContent).toContain('Glass grid · 2 of 3');
+  await userEvent.click(screen.getByRole('button', { name: 'Make the missing 1' }));
+  expect(await glassCount()).toBe('1');
 });
 
 test('the pill has the clock and the cost of the session on every page, and says PRACTICE', async () => {
@@ -317,6 +336,7 @@ const NEW = MADE.map((track) => ({ ...track, is_new: true }));
 const RELEASED = 'Released at 14:21. Final cost $0.03.';
 const NOTHING_RENTED = 'None was rented. Nothing was charged.';
 const kept = (count: string) => `${count}, copied to the library and waiting for an audition.`;
+const DELETED = { state: 'made', name: null } as const;
 
 /** What the summary says, line by line. */
 const lines = (summary: HTMLElement) =>
@@ -330,6 +350,34 @@ test.each<[Partial<Session>, 'alert' | 'status', string[]]>([
     { ending: 'done', tracks: MADE },
     'status',
     ['Done', 'Kept', '2 tracks, copied to the library.', 'GPU', RELEASED, 'Make more'],
+  ],
+  [
+    { ending: 'done', tracks: [track(1, { state: 'made' }), track(2, DELETED)] },
+    'status',
+    ['Done', 'Kept', '1 track, copied to the library. 1 more was deleted since.', 'GPU'].concat([
+      RELEASED,
+      'Make more',
+    ]),
+  ],
+  [
+    { ending: 'stopped', tracks: [...NEW, track(3, DELETED), track(4, DELETED), track(5)] },
+    'status',
+    ['Stopped', 'Kept', `${kept('2 tracks')} 2 more were deleted since.`, 'GPU', RELEASED].concat([
+      'Audition 3 tracks',
+      'Make the missing 1',
+    ]),
+  ],
+  [
+    { ending: 'done', tracks: [track(1, DELETED)] },
+    'status',
+    ['Done', 'Kept', 'None. 1 track was made, and deleted since.', 'GPU', RELEASED, 'Make more'],
+  ],
+  [
+    { ending: 'done', tracks: [track(1, DELETED), track(2, DELETED)] },
+    'status',
+    ['Done', 'Kept', 'None. 2 tracks were made, and deleted since.', 'GPU', RELEASED].concat(
+      'Make more',
+    ),
   ],
   [
     { ending: 'done', why: 'Track 2 was not copied.' },

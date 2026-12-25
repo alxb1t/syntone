@@ -67,9 +67,11 @@ async function openAt(page: Page, address: string, { music, judge, selection }: 
     mood,
   }));
   await answerAudition(page, tracks, null, (verdicts) => {
-    const left = all
-      .filter(({ name }) => verdicts.get(name) !== 'not for me')
-      .map((tone) => ({ ...tone, liked: tone.liked ?? verdicts.get(tone.name) === 'liked' }));
+    const left = all.map((tone) => {
+      const verdict = verdicts.get(tone.name);
+      const removed_at = verdict === 'not for me' ? '2026-12-25T12:00:00Z' : undefined;
+      return { ...tone, liked: tone.liked ?? verdict === 'liked', removed_at };
+    });
     library.splice(0, library.length, ...left);
   });
   await page.goto(address);
@@ -710,4 +712,67 @@ test('of all tracks that were decoded, no more than two stay in memory', async (
   await press(page, 'Play');
   await hears(page, 0.5, 0);
   await expect.poll(inMemory).toBe(2);
+});
+
+test('a row of Library plays its track also while the music is held back, and from its start', async ({
+  page,
+}) => {
+  await openAt(page, '/listen');
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await toAudition(page);
+  await page.keyboard.press('Space');
+  await hears(page, 0, 0.5);
+  await page.keyboard.press('Space');
+  await expect.poll(stateOf(page)).toBe('suspended');
+
+  // Paused in the audition, so the music waits.
+  await link(page, 'Library');
+  await expect(bar(page)).toContainText('musicElectronic · Calm');
+  await press(page, 'Play other');
+  await hears(page, 0.4, 0);
+  await expect(bar(page)).toContainText('otherElectronic · Calm');
+
+  // A track of the audition is one of the music here: it begins at its beginning.
+  await press(page, 'Play one');
+  await hears(page, 0, 0.05);
+  await expect(bar(page)).toContainText('oneElectronic · Steady');
+  await press(page, 'Previous');
+  await hears(page, 0.4, 0);
+  await press(page, 'Previous');
+  await hears(page, 0.5, 0);
+  await wasClean(page);
+});
+
+test('Undo of a track that was deleted since says so, and the music goes on', async ({ page }) => {
+  await openAt(page, '/listen', { judge: [ONE] });
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await toAudition(page);
+  await page.keyboard.press('x');
+  await expect(panel(page)).toContainText('No track is new');
+
+  await link(page, 'Library');
+  await press(page, 'Not for me 1');
+  await press(page, 'Delete file one');
+  await press(page, 'Delete file? one');
+  await expect(page.getByRole('table', { name: 'Not for me' })).toHaveCount(0);
+  await page.route(/\/api\/tracks\/one\//, (route) =>
+    route.fulfill({ status: 404, json: { detail: 'Not Found' } }),
+  );
+  await page.route(/\/api\/audition/, (route) =>
+    route.fulfill({ json: { tracks: [], session: null } }),
+  );
+
+  await toAudition(page);
+  await page.keyboard.press('z');
+  await expect(page.getByRole('main').getByRole('alert')).toHaveText('one was deleted.');
+  await expect(panel(page)).toContainText('No track is new');
+  await expect(card(page, 'one')).toHaveCount(0);
+  await expect(panel(page).getByRole('button', { name: /^Undo/ })).toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  await expect(bar(page)).toContainText('musicElectronic · Calm');
+  await hears(page, 0.5, 0);
 });

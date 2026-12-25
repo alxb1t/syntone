@@ -1,0 +1,302 @@
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--s-5) var(--s-5) var(--s-6);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3) var(--s-5);
+  margin-bottom: var(--s-4);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.count {
+  margin-left: auto;
+  color: var(--text-2);
+  font: var(--t-body-s);
+  line-height: normal;
+}
+
+/* Narrower than its columns can be, the table scrolls by itself, and not the page. */
+.wide {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 880px;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--text-2);
+  font: var(--t-body-s);
+  line-height: normal;
+}
+
+/* A height of 48, or 36 in the head, and the line under it. */
+.table :is(td, th) {
+  box-sizing: border-box;
+  height: 49px;
+  padding: 0 var(--s-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tracks {
+  composes: table;
+}
+
+.tracks thead :is(td, th) {
+  height: 37px;
+  color: var(--text-3);
+  font: var(--t-caption);
+  line-height: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Its word is where that of the frame is, and its fill and its ring stay inside the head. */
+.heading {
+  --edge-width: 0;
+  --ink: var(--text-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--h-small);
+  margin: 0 calc(-1 * var(--s-2));
+  padding: 0 var(--s-2);
+  border-radius: var(--r-1);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.tracks [aria-sort] .heading {
+  --ink: var(--text-1);
+}
+
+.tracks [aria-sort='ascending'] .heading svg {
+  rotate: 180deg;
+}
+
+/*
+ * What the widths of frame 08 come to in the browser: its last column is a little wider than it says, for Save and
+ * Cancel. It gets what is left, and here they are the same whether a row has these or not.
+ */
+.tracks thead tr > :nth-child(1) {
+  width: 4.999%; /* play */
+}
+.tracks thead tr > :nth-child(2) {
+  width: 26.844%; /* name */
+}
+.tracks thead tr > :nth-child(3) {
+  width: 11.965%; /* category */
+}
+.tracks thead tr > :nth-child(4) {
+  width: 10.959%; /* mood */
+}
+.tracks thead tr > :nth-child(5) {
+  width: 8.974%; /* tempo */
+}
+.tracks thead tr > :nth-child(6) {
+  width: 7.985%; /* length */
+}
+.tracks thead tr > :nth-child(7) {
+  width: 9.96%; /* made */
+}
+.tracks thead tr > :nth-child(8) {
+  width: 5.992%; /* liked */
+}
+
+/* The numbers. */
+.tracks tr > :is(:nth-child(5), :nth-child(6)) {
+  text-align: right;
+}
+
+/* So that the arrow does not move its word. */
+.tracks tr > :is(:nth-child(5), :nth-child(6)) .heading {
+  flex-direction: row-reverse;
+}
+
+.tracks tbody th {
+  color: var(--text-1);
+  font-weight: 500;
+}
+
+.named {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.named > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.notSaved {
+  color: var(--danger);
+  font: var(--t-label);
+}
+
+.table tbody tr:is(:hover, [aria-current]) {
+  background: var(--bg-1);
+}
+
+.tracks [aria-current] th {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Its text is where the name was. */
+.name {
+  width: 100%;
+  margin-left: -9px;
+  font-weight: 500;
+}
+
+/* As the frame has it. */
+.name:focus-visible {
+  outline: 2px solid var(--accent-wash);
+  outline-offset: 0;
+}
+
+.save {
+  --edge: var(--accent);
+  --ink: var(--accent);
+  --ink-hover: var(--accent);
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* The question takes the place of Rename too: there is no room for both. */
+.tracks .buttons:has([data-armed]) > :first-child {
+  display: none;
+}
+
+/* Under the headings, where the names would be. */
+.nothing {
+  margin: 0;
+  padding: var(--s-4) var(--s-3) 0 calc(4.999% + var(--s-3));
+  color: var(--text-2);
+  font: var(--t-body-s);
+}
+
+.removed {
+  margin-top: var(--s-6);
+}
+
+.disclosure {
+  --edge-width: 0;
+  --ink: var(--text-3);
+
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 32px;
+  margin-bottom: var(--s-1);
+  padding: 0 var(--s-2) 0 var(--s-1);
+  border-radius: var(--r-1);
+  font: 500 13px/normal var(--font);
+}
+
+.disclosure[aria-expanded='false'] svg {
+  rotate: -90deg;
+}
+
+.list {
+  composes: table;
+
+  color: var(--text-3);
+}
+
+/* Its text is under that of the disclosure. */
+.list th {
+  width: 32%;
+  padding-left: 26px;
+  font-weight: 400;
+}
+
+.list td:nth-child(2) {
+  width: 12%;
+}
+
+.list td:nth-child(3) {
+  width: 11%;
+}
+
+.list td:nth-child(4) {
+  width: 27%;
+}
+
+.delete {
+  --edge: var(--danger);
+  --ink: var(--danger);
+  --ink-hover: var(--danger);
+}
+
+.delete[data-armed] {
+  --fill: rgb(240 138 122 / 0.14);
+  --fill-hover: rgb(240 138 122 / 0.14);
+
+  font-weight: 600;
+}
+
+/* Its text is where that of the frame is. */
+.menu {
+  height: var(--h-small);
+  margin: 0 calc(-1 * var(--s-2));
+  padding: 0 24px 0 var(--s-2);
+  border: 0;
+  border-radius: var(--r-1);
+  appearance: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.menu:is(:hover, :focus-visible) {
+  background: var(--bg-3);
+  color: var(--text-1);
+}
+
+.menu option {
+  background: var(--bg-2);
+  color: var(--text-1);
+}
+
+/* The chevron, over its right end. */
+.menu + svg {
+  margin-left: -10px;
+  vertical-align: middle;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.menu:is(:hover, :focus-visible) + svg {
+  visibility: visible;
+}

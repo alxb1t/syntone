@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { fakeTrack } from './fakeTrack';
 import { countOf, instead, isSame, labelOf, matches, thatExists } from './selection';
 
 const track = { category: 'Cinematic', mood: 'Calm', liked: false };
@@ -50,15 +51,9 @@ const LISTS = {
 const tracksOf = (counts: Record<string, number>) =>
   Object.entries(counts).flatMap(([kind, count]) => {
     const [category = '', mood = ''] = kind.split(' ');
-    return Array.from({ length: count }, (_, i) => ({
-      id: `${kind} ${String(i)}`,
-      name: kind,
-      category,
-      mood,
-      length: 300,
-      loudness: null,
-      liked: false,
-    }));
+    return Array.from({ length: count }, (_, i) =>
+      fakeTrack(`${kind} ${String(i)}`, { category, mood }),
+    );
   });
 
 test('the tracks of a selection are counted', () => {

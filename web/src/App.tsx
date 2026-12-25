@@ -3,6 +3,7 @@ import { Navigate, Outlet, Route, Routes, useMatch } from 'react-router';
 import { Audition } from './audition/Audition';
 import { AuditionProvider } from './audition/AuditionProvider';
 import { Library } from './library/Library';
+import { ViewProvider } from './library/ViewProvider';
 import { Listen } from './listen/Listen';
 import { ChoiceProvider } from './make/ChoiceProvider';
 import { Make } from './make/Make';
@@ -46,7 +47,9 @@ function Shell() {
       <ChoiceProvider>
         <AuditionProvider>
           <TopBar />
-          <Outlet />
+          <ViewProvider>
+            <Outlet />
+          </ViewProvider>
           {!isListen && <PlayerBar />}
         </AuditionProvider>
       </ChoiceProvider>

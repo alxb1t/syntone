@@ -19,6 +19,7 @@ from syntone.gpu.pretend import PRACTICE, PretendGpu
 from syntone.library import Library, NewTrack, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
 from syntone.session import Ending, Session, Sessions, StepName, TrackState, open_sessions
+from tracks import NOON, another
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
 
@@ -606,6 +607,66 @@ def test_after_a_crash_the_gpu_is_released_and_every_copied_track_counts(
     runner.start(BATCH)
     runner.quit()
     assert runner.wait(60)
+
+
+def test_a_track_that_was_deleted_before_its_session_was_over_was_made(folder: Path) -> None:
+    """It came into the library, and the process was gone before it could say so."""
+    crashed(folder)
+    second = stored(folder).tracks[1].track
+    assert second
+    with open_library(folder) as library:
+        library.add(another(2, id=second), not_for_me_at=NOON)
+        library.delete(second)
+
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert states(session) == ["made"] * 3
+    assert session.ended_at
+    with open_library(folder) as library:
+        assert [track.id for track in library.tracks()] == [session.tracks[2].track]
+
+
+def test_a_track_that_is_deleted_just_before_it_is_measured_was_made(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    crashed(folder)
+    second = stored(folder).tracks[1].track
+    assert second
+    with open_library(folder) as library:
+        library.add(another(2, id=second), not_for_me_at=NOON)
+    really = Library.track
+
+    def deleted_first(self: Library, id: str) -> object:
+        with monkeypatch.context() as patched:
+            patched.setattr(Library, "track", really)
+            if id == second and self.tracks():
+                self.delete(second)
+            return self.track(id)
+
+    monkeypatch.setattr(Library, "track", deleted_first)
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    assert states(stored(folder)) == ["made"] * 3
+
+
+def test_a_track_whose_file_is_lost_before_it_is_measured_has_failed(folder: Path) -> None:
+    """It was never in the library, so it is not one that was deleted there."""
+    crashed(folder)
+    second = stored(folder).tracks[1].track
+    (folder / "library" / f"{second}.flac").unlink()
+
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert states(session) == ["made", "failed", "made"]
+    assert session.ended_at
 
 
 def test_a_session_that_cannot_be_read_at_the_start_is_ended_later(

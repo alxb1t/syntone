@@ -1,10 +1,17 @@
 import type { PulseStrength } from '../parts';
+import { ByTrack } from './by-track';
 import {
   fetchAudio,
   fetchBeats,
   fetchLibrary,
   type Library,
+  type RemovedTrack,
+  saveBroughtBack,
+  saveCategory,
+  saveDeleted,
   saveLiked,
+  saveMood,
+  saveName,
   saveNotForMe,
   savePulse,
   saveSelection,
@@ -13,7 +20,6 @@ import {
 import type { Guest, Playable, Turns } from './guest';
 import { keep, kept } from './kept';
 import { InTurn } from './in-turn';
-import { Likes } from './likes';
 import { gainFor } from './loudness';
 import { Order, type Turn } from './order';
 import { Output } from './output';
@@ -45,9 +51,14 @@ export interface PlayerState {
   pulse: PulseStrength;
   /** 0 to 100. */
   volume: number;
-  /** Counts the verdicts given here that the server has saved, for whoever shows them too. */
+  /** The tracks of which the last change could not be saved. They show what the server has. */
+  notSaved: ReadonlySet<string>;
+  /** Counts the verdicts given here that the server has saved, and the tracks it has deleted, for whoever shows them too. */
   judged: number;
 }
+
+/** What is changed of a track with one press. It shows before it is saved. */
+type Own = Pick<Track, 'liked' | 'category' | 'mood'>;
 
 /**
  * From the press to the sound, in seconds. By then the audio thread has the voice: a track that started late would be
@@ -69,6 +80,9 @@ const isSitting = (value: unknown): value is Sitting => {
   return Number.isFinite(played) && Number.isFinite(last);
 };
 
+const without = <T extends { id: string }>(id: string, tracks: T[]) =>
+  tracks.filter((track) => track.id !== id);
+
 /** Plays the library without an end. There is one for the whole app, above its places. */
 export class Player {
   private state: PlayerState = {
@@ -82,6 +96,7 @@ export class Player {
     playing: false,
     pulse: 'Medium',
     volume: kept('volume', isVolume) ?? 100,
+    notSaved: new Set(),
     judged: 0,
   };
   private readonly listeners = new Set<() => void>();
@@ -113,19 +128,21 @@ export class Player {
   private sitting = goOn(kept('sitting', isSitting) ?? { played: 0, last: 0 }, Date.now());
   /** The time of the audio context up to which the sitting is counted. */
   private counted = 0;
-  private readonly likes = new Likes(
-    async (id, liked) => {
+  private readonly own: { [K in keyof Own]: ByTrack<Own[K]> } = {
+    liked: this.saver('liked', async (id, liked) => {
       await saveLiked(id, liked);
+      if (liked) this.showChanged(id, { heard: true }); // and it stays so when the like is taken back
       this.savedVerdict();
-    },
-    (id, liked) => {
-      this.showLiked(id, liked);
-    },
-  );
+    }),
+    category: this.saver('category', saveCategory),
+    mood: this.saver('mood', saveMood),
+  };
+  /** The last rename of each track. The next one waits for it, so that they cannot overtake each other. */
+  private readonly renamed = new Map<string, Promise<unknown>>();
   private readonly selections = new InTurn('The selection', saveSelection);
   private readonly pulses = new InTurn('The pulse', savePulse);
-  /** The library is being read. */
-  private isReading = false;
+  /** While the library is being read: whether it could be, once that is known. */
+  private reading: Promise<boolean> | undefined;
   /** Counts what may have changed it there. The answer to a read that began before the last of them is old. */
   private changes = 0;
   /** Those that another page or app took out of the library, while they may be playing here, or be gone back to. */
@@ -153,9 +170,10 @@ export class Player {
   };
 
   /** Goes on until the library is there. */
-  readonly load = async () => {
+  readonly load = () => (this.reading = this.start());
+
+  private async start() {
     let saved: Library | undefined;
-    this.isReading = true;
     for (let time = RETRY; !saved; time = Math.min(2 * time, LONGEST_RETRY)) {
       try {
         saved = await this.read();
@@ -165,31 +183,34 @@ export class Player {
         await soon(time);
       }
     }
-    this.isReading = false;
     const library = { ...saved, selection: thatExists(saved.selection, saved) };
     this.orderFrom(library);
     if (!this.music.current) this.music.forward();
     this.change({ library, isAway: false, pulse: library.pulse });
     this.setDepth(); // an audition may sound already
     this.show();
-  };
+    return true;
+  }
 
   /**
    * For whoever knows that the library has changed: takes over its tracks. The sound goes on, and the selection and the
-   * pulse stay as they are on this page. When it cannot be read everything stays, until the next call.
+   * pulse stay as they are on this page. False when it cannot be read: everything stays then, until the next call.
    */
-  readonly readAgain = async () => {
-    this.changes++;
-    if (this.isReading) return; // that read goes on until it has this too
-    this.isReading = true;
+  readonly readAgain = (): Promise<boolean> => {
+    this.changes++; // a read that is under way goes on until it has this too
+    return (this.reading ??= this.readOnce());
+  };
+
+  private async readOnce() {
     try {
       this.takeOver(await this.read());
+      return true;
     } catch (error) {
+      this.reading = undefined;
       console.error('The library cannot be read again', error);
-    } finally {
-      this.isReading = false;
+      return false;
     }
-  };
+  }
 
   readonly play = () => {
     if (!this.state.track) return;
@@ -284,6 +305,18 @@ export class Player {
     });
   };
 
+  /**
+   * Plays this one now, from its start, also when it is not in the selection. After it the selection goes on, with the
+   * track that was the next one before.
+   */
+  readonly playTrack = (id: string) => {
+    if (!this.track(id)) return;
+    this.go(() => {
+      this.music.put(id);
+    });
+    this.play();
+  };
+
   /** It goes on with another track of the new selection, unless the one that plays is the only one there. */
   readonly choose = (selection: Selection) => {
     if (!this.state.library || isSame(selection, this.state.library.selection)) return;
@@ -309,31 +342,78 @@ export class Player {
     keep('volume', volume);
   };
 
-  /** It shows at once, and shows again what the server has when that could not save it. */
   readonly setLiked = (id: string, liked: boolean) => {
-    const before = this.track(id)?.liked;
-    if (before === undefined || before === liked) return;
-    this.showLiked(id, liked);
-    void this.likes.save(id, liked, before);
+    this.setOwn(id, 'liked', liked);
   };
 
-  /** The track leaves the library for good, so only once the server has saved it. */
+  readonly setCategory = (id: string, category: string) => {
+    this.setOwn(id, 'category', category);
+  };
+
+  readonly setMood = (id: string, mood: string) => {
+    this.setOwn(id, 'mood', mood);
+  };
+
+  /**
+   * An empty name gives the track back the one it was given. It shows once the server has saved it. False when that
+   * could not: nothing has changed then.
+   */
+  readonly rename = (id: string, name: string): Promise<boolean> => {
+    this.markNotSaved(id, false);
+    const before = this.renamed.get(id) ?? Promise.resolve();
+    const renamed = before.then(async () => {
+      try {
+        const now = await saveName(id, name);
+        this.changes++;
+        this.showChanged(id, { name: now });
+        return true;
+      } catch (error) {
+        console.error('The name was not saved', error);
+        this.markNotSaved(id, true);
+        return false;
+      }
+    });
+    this.renamed.set(id, renamed);
+    return renamed;
+  };
+
+  /** Whoever was told has seen it, or says something else of the track now. */
+  readonly forgetNotSaved = (id: string) => {
+    this.markNotSaved(id, false);
+  };
+
+  /** The track leaves the library for the list of those that are not for me, once the server has saved it. */
   readonly notForMe = async (id: string) => {
-    try {
-      await saveNotForMe(id);
-      this.savedVerdict();
-    } catch (error) {
-      console.error('The track was not removed', error);
+    this.markNotSaved(id, false);
+    if (!(await this.isDone(saveNotForMe(id), 'The track was not removed'))) {
+      this.markNotSaved(id, true);
       return;
     }
-    const { library } = this.state;
-    if (!library) return;
-    this.go(() => {
-      this.music.remove(id);
-      this.change({
-        library: { ...library, tracks: library.tracks.filter((track) => track.id !== id) },
-      });
-    });
+    const track = this.track(id);
+    if (!track) return; // it was pressed twice, and has left already
+    const { name, category, mood } = track;
+    // Until the library is read again the time is the one of this page.
+    this.takeOut(id, { id, name, category, mood, removed_at: new Date().toISOString() });
+  };
+
+  /**
+   * The track that was not for me is in the library again, as it was. False when the server could not save it, or the
+   * library could not be read with it: it stays in the list then, and can be brought back once more.
+   */
+  readonly bringBack = async (id: string): Promise<boolean> => {
+    this.markNotSaved(id, false);
+    if (!(await this.isDone(saveBroughtBack(id), 'The track was not brought back'))) return false;
+    return this.readAgain();
+  };
+
+  /**
+   * The track that is not for me is deleted for good, with its audio. False when the server could not do that: nothing
+   * has changed then.
+   */
+  readonly deleteTrack = async (id: string): Promise<boolean> => {
+    if (!(await this.isDone(saveDeleted(id), 'The track was not deleted'))) return false;
+    this.takeOut(id);
+    return true;
   };
 
   /**
@@ -359,6 +439,19 @@ export class Player {
     this.tell();
   };
 
+  /** Whether the server has saved it. */
+  private async isDone(saving: Promise<void>, otherwise: string): Promise<boolean> {
+    try {
+      await saving;
+      this.changes++;
+      this.savedVerdict();
+      return true;
+    } catch (error) {
+      console.error(otherwise, error);
+      return false;
+    }
+  }
+
   /** What the server has, with all that was saved before the answer came. */
   private async read(): Promise<Library> {
     let changes: number;
@@ -367,19 +460,98 @@ export class Player {
       ({ changes } = this);
       saved = await fetchLibrary();
     } while (changes !== this.changes);
+    this.reading = undefined; // before anyone is told: who then asks for a read needs a new one
     return saved;
   }
 
   private takeOver(saved: Library) {
     const { library: before } = this.state;
     if (!before) return;
-    const tracks = saved.tracks.map((track) => ({
+    const withUnsaved = <T extends RemovedTrack | Track>(track: T): T => ({
       ...track,
-      liked: this.likes.unsaved(track.id) ?? track.liked,
+      category: this.own.category.unsaved(track.id) ?? track.category,
+      mood: this.own.mood.unsaved(track.id) ?? track.mood,
+    });
+    const tracks = saved.tracks.map((track) => ({
+      ...withUnsaved(track),
+      liked: this.own.liked.unsaved(track.id) ?? track.liked,
     }));
-    const library = { ...saved, tracks, selection: before.selection };
+    const not_for_me = saved.not_for_me.map(withUnsaved);
+    const library = { ...saved, tracks, not_for_me, selection: before.selection };
     for (const track of before.tracks) this.gone.set(track.id, track);
     for (const { id } of tracks) this.gone.delete(id);
+    this.showLibrary(library);
+  }
+
+  private saver<K extends keyof Own>(
+    what: K,
+    save: (id: string, value: Own[K]) => Promise<void>,
+  ): ByTrack<Own[K]> {
+    return new ByTrack(
+      `The ${what} of a track`,
+      async (id, value) => {
+        await save(id, value);
+        this.changes++;
+      },
+      (id, value) => {
+        this.showChanged(id, { [what]: value });
+        this.markNotSaved(id, true);
+      },
+    );
+  }
+
+  /** It shows at once, and shows again what the server has when that could not save it. */
+  private setOwn<K extends keyof Own>(id: string, what: K, value: Own[K]) {
+    const before = this.track(id)?.[what];
+    if (before === undefined || before === value) return;
+    this.markNotSaved(id, false);
+    this.showChanged(id, { [what]: value });
+    void this.own[what].save(id, value, before);
+  }
+
+  private markNotSaved(id: string, isSo: boolean) {
+    if (this.state.notSaved.has(id) === isSo) return;
+    const notSaved = new Set(this.state.notSaved);
+    if (isSo) notSaved.add(id);
+    else notSaved.delete(id);
+    this.change({ notSaved });
+  }
+
+  private showChanged(id: string, changes: Partial<Track>) {
+    if (!this.state.library) return;
+    const track = this.track(id);
+    if (track && !this.inLibrary(id)) this.gone.set(id, { ...track, ...changes });
+    const { tracks, not_for_me } = this.state.library;
+    const changed = <T extends RemovedTrack | Track>(track: T): T =>
+      track.id === id ? { ...track, ...changes } : track;
+    this.showLibrary({
+      ...this.state.library,
+      tracks: tracks.map(changed),
+      not_for_me: not_for_me.map(changed),
+    });
+  }
+
+  /**
+   * The track is no longer in the library, but in the list of those that are not for me, or `removed` is not given and
+   * it is in neither. It is not played again, and when it is the current one, the next one is now.
+   */
+  private takeOut(id: string, removed?: RemovedTrack) {
+    this.go(() => {
+      this.music.remove(id);
+      this.changeLibrary(({ tracks, not_for_me }) => ({
+        tracks: without(id, tracks),
+        not_for_me: [...(removed ? [removed] : []), ...without(id, not_for_me)],
+      }));
+    });
+  }
+
+  private changeLibrary(changes: (library: Library) => Partial<Library>) {
+    const { library } = this.state;
+    if (library) this.change({ library: { ...library, ...changes(library) } });
+  }
+
+  /** The sound goes on, also when the selection has one more now, or one less. */
+  private showLibrary(library: Library) {
     this.change({ library });
     this.go(() => {
       this.orderFrom(library);
@@ -392,22 +564,7 @@ export class Player {
   }
 
   private savedVerdict() {
-    this.changes++;
     this.change({ judged: this.state.judged + 1 });
-  }
-
-  private showLiked(id: string, liked: boolean) {
-    if (!this.state.library) return;
-    const track = this.track(id);
-    if (track && !this.inLibrary(id)) this.gone.set(id, { ...track, liked });
-    const tracks = this.state.library.tracks.map((track) =>
-      track.id === id ? { ...track, liked } : track,
-    );
-    const library = { ...this.state.library, tracks };
-    this.change({ library });
-    this.go(() => {
-      this.orderFrom(library); // under Favourites that is one more, or one less
-    });
   }
 
   /** The order chooses from the tracks of the selection. */
@@ -478,7 +635,10 @@ export class Player {
     };
 
     this.show();
-    if (this.waiting && this.waiting.turn !== this.order.next()) this.takeWaiting()?.drop();
+    // It waits for the end of the current one, so it is to come after that one too.
+    const isInPlace =
+      this.waiting?.turn === this.order.next() && this.voice?.turn === this.order.current;
+    if (!isInPlace) this.takeWaiting()?.drop();
     const { output } = this;
     if (!output) return;
 

@@ -25,7 +25,12 @@ const TRACKS = [
   track(5, 'Glass grid'),
   track(6, 'Study in D'),
 ];
-const made = (name: string): Partial<SessionTrack> => ({ state: 'made', name, is_new: true });
+const made = (name: string): Partial<SessionTrack> => ({
+  state: 'made',
+  name,
+  track: name,
+  is_new: true,
+});
 
 /** The batch, whose first tracks have come to this. */
 const tracks = (...changes: Partial<SessionTrack>[]) =>

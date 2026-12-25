@@ -1,7 +1,8 @@
 """What the player of the web app reads and saves."""
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,7 +11,15 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from syntone.library import Category, Library, NoSuchTrack, Pulse, Selection, open_library
+from syntone.library import (
+    Category,
+    Library,
+    NoSuchTrack,
+    Pulse,
+    Selection,
+    StillInLibrary,
+    open_library,
+)
 
 
 @dataclass(frozen=True)
@@ -19,9 +28,23 @@ class PlayableTrack:
     name: str
     category: str
     mood: str
+    tempo: float | None  # beats a minute; None when no beat was found
     length: float  # seconds
     loudness: float | None  # LUFS; None for silence
+    made_at: datetime
     liked: bool
+    heard: bool  # judged at least once; until then the track is new
+
+
+@dataclass(frozen=True)
+class RemovedTrack:
+    """One that is not for me. It can be brought back."""
+
+    id: str
+    name: str
+    category: str
+    mood: str
+    removed_at: datetime
 
 
 @dataclass(frozen=True)
@@ -31,8 +54,18 @@ class PlayerLibrary:
     categories: list[Category]
     moods: list[str]
     tracks: list[PlayableTrack]  # the newest first
+    not_for_me: list[RemovedTrack]  # the last removed first
     selection: Selection
     pulse: Pulse
+
+
+@contextmanager
+def refusing_what_does_not_fit() -> Generator[None]:
+    """A category that there is not, or a text with half a letter in it."""
+    try:
+        yield
+    except (sqlite3.IntegrityError, UnicodeEncodeError):
+        raise HTTPException(422) from None
 
 
 def add_player(app: FastAPI, folder: Path) -> None:
@@ -48,10 +81,12 @@ def add_player(app: FastAPI, folder: Path) -> None:
         return JSONResponse({"detail": "Not Found"}, 404)
 
     type Opened = Annotated[Library, Depends(opened)]
+    type Text = Annotated[str, Body()]
 
     @routes.get("/player")
     def player(library: Opened) -> PlayerLibrary:
         saved = library.player()
+        tracks = library.tracks(beats=False)
         return PlayerLibrary(
             categories=library.categories(),
             moods=library.moods(),
@@ -61,23 +96,35 @@ def add_player(app: FastAPI, folder: Path) -> None:
                     name=track.name,
                     category=track.category,
                     mood=track.mood,
+                    tempo=track.measured.tempo,
                     length=track.measured.length,
                     loudness=track.measured.loudness,
+                    made_at=track.made_at,
                     liked=track.liked,
+                    heard=track.heard,
                 )
-                for track in library.tracks()
+                for track in tracks
                 if track.measured and not track.not_for_me_at
             ],
+            not_for_me=sorted(
+                (
+                    RemovedTrack(
+                        track.id, track.name, track.category, track.mood, track.not_for_me_at
+                    )
+                    for track in tracks
+                    if track.not_for_me_at
+                ),
+                key=lambda track: track.removed_at,
+                reverse=True,
+            ),
             selection=saved.selection,
             pulse=saved.pulse,
         )
 
     @routes.put("/player/selection", status_code=204)
     def save_selection(library: Opened, selection: Selection) -> None:
-        try:
+        with refusing_what_does_not_fit():
             library.set_selection(selection)
-        except (sqlite3.IntegrityError, UnicodeEncodeError):
-            raise HTTPException(422) from None
 
     @routes.put("/player/pulse", status_code=204)
     def save_pulse(library: Opened, pulse: Annotated[Pulse, Body()]) -> None:
@@ -98,6 +145,23 @@ def add_player(app: FastAPI, folder: Path) -> None:
             raise HTTPException(404)
         return measured.beats
 
+    @routes.put("/tracks/{id}/name")
+    def rename(library: Opened, id: str, name: Text) -> str:
+        """Answers with the name on screen: without one of its own a track has the given one."""
+        with refusing_what_does_not_fit():
+            library.set_own_name(id, name.strip() or None)
+        return library.track(id).name
+
+    @routes.put("/tracks/{id}/category", status_code=204)
+    def set_category(library: Opened, id: str, category: Text) -> None:
+        with refusing_what_does_not_fit():
+            library.set_category(id, category)
+
+    @routes.put("/tracks/{id}/mood", status_code=204)
+    def set_mood(library: Opened, id: str, mood: Text) -> None:
+        with refusing_what_does_not_fit():
+            library.set_mood(id, mood)
+
     @routes.put("/tracks/{id}/liked", status_code=204)
     def like(library: Opened, id: str, liked: Annotated[bool, Body(strict=True)]) -> None:
         library.set_liked(id, liked)
@@ -105,5 +169,18 @@ def add_player(app: FastAPI, folder: Path) -> None:
     @routes.put("/tracks/{id}/not-for-me", status_code=204)
     def not_for_me(library: Opened, id: str) -> None:
         library.set_not_for_me(id, datetime.now(UTC))
+
+    @routes.delete("/tracks/{id}/not-for-me", status_code=204)
+    def bring_back(library: Opened, id: str) -> None:
+        """Its name, its like and whether it was heard are as they were."""
+        library.set_not_for_me(id, None)
+
+    @routes.delete("/tracks/{id}", status_code=204)
+    def delete(library: Opened, id: str) -> None:
+        """For good, with its audio, and only when it is not for me."""
+        try:
+            library.delete(id)
+        except StillInLibrary:
+            raise HTTPException(409, "Only a track that is not for me can be deleted.") from None
 
     app.include_router(routes)

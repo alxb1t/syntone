@@ -64,6 +64,24 @@ export class Order {
     this.fillPlace(NONE);
   }
 
+  /**
+   * This track is the current one now, whether it is among the tracks or not. What was the next one still is, unless it
+   * is this one, and going back leads to the track before. The current one itself begins a new turn.
+   */
+  put(id: string) {
+    if (this.turns[this.ahead]?.id === id) {
+      this.forward();
+      return;
+    }
+    // Chosen, but not played yet: it plays now instead.
+    if (this.chosen?.id === id) this.turns = this.turns.filter((turn) => turn !== this.chosen);
+    const isCurrent = this.current?.id === id;
+    if (!isCurrent) this.at = this.ahead;
+    this.turns.splice(this.at, isCurrent ? 1 : 0, { id });
+    this.goingBack = false;
+    this.round.add(id);
+  }
+
   /** False when there is none to go to. */
   back(): boolean {
     if (!this.hasPrevious) return false;

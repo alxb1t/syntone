@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections.abc import Callable
+from datetime import UTC, datetime
 from math import inf
 from pathlib import Path
 from threading import Event
@@ -270,6 +271,25 @@ def test_after_a_restart_the_session_and_the_new_tracks_are_told_as_before(
     after = get(TestClient(app, base_url="http://127.0.0.1:8787"), "/api/session")
     assert after == before
     assert (after["new_tracks"], after["session"]["seen"]) == (2, True)
+
+
+def test_a_track_that_is_deleted_stays_in_its_session_as_made_without_a_name(
+    client: TestClient, runner: Runner
+) -> None:
+    client.post("/api/session", json=BATCH)
+    assert runner.wait(60)
+    before = get(client, "/api/session")["session"]
+    first, other = before["tracks"]
+    with open_library(runner.folder) as library:
+        library.set_not_for_me(first["track"], datetime.now(UTC))
+        library.delete(first["track"])
+
+    after = get(client, "/api/session")["session"]
+
+    assert after == before | {"tracks": [first | {"name": None, "is_new": False}, other]}
+    assert client.post(f"/api/session/{after['id']}/seen").status_code == 200
+    assert client.post("/api/session", json=BATCH).status_code == 201
+    assert runner.wait(60)
 
 
 def test_the_summary_of_a_session_that_runs_cannot_be_left(

@@ -4,12 +4,6 @@
   flex-direction: column;
 }
 
-.away {
-  margin: auto;
-  color: var(--text-2);
-  font: var(--t-body);
-}
-
 .player {
   position: relative;
   box-sizing: border-box;

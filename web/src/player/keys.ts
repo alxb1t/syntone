@@ -4,10 +4,11 @@ import { PULSE_STRENGTHS } from '../parts';
 import type { Player } from './player';
 import { usePlayer } from './PlayerProvider';
 
+/** A select chooses by keys too, but for one that opens with Up, Down and Space alone and says so. */
 const TYPED_IN =
-  'textarea, select, [contenteditable], input:not([type="range"], [type="checkbox"], [type="radio"])';
+  'textarea, select:not([data-opens-only]), [contenteditable], input:not([type="range"], [type="checkbox"], [type="radio"])';
 /** Space does something to these by itself. */
-const PRESSED_BY_SPACE = 'button, summary, input:not([type="range"])';
+const PRESSED_BY_SPACE = 'button, select, summary, input:not([type="range"])';
 /** The arrows move these. */
 const MOVED_BY_ARROWS = 'input';
 
@@ -32,25 +33,33 @@ export const isForThePage = (event: KeyboardEvent) =>
 
 /**
  * What got the focus by keyboard, and not by a click. It has to be asked then: at the next key the browser shows the
- * focus also where a click has left it.
+ * focus also where a click has left it. On a select it shows it at the click itself, when that is active.
  */
-export function useReached(): RefObject<EventTarget | null> {
-  const reached = useRef<EventTarget>(null);
+export function useReached(): RefObject<Element | null> {
+  const reached = useRef<Element>(null);
   useEffect(() => {
-    const onFocus = ({ target }: FocusEvent) => {
-      const isReached = target instanceof Element && target.matches(':focus-visible');
-      reached.current = isReached ? target : null;
+    /**
+     * What has the focus. The events alone do not tell: there is one more when the window is come back to, and one that
+     * comes late from a control that another has replaced.
+     */
+    let focused: Element | null = null;
+    const onFocus = () => {
+      if (document.activeElement === focused) return;
+      focused = document.activeElement;
+      reached.current = focused?.matches(':focus-visible:not(:active)') ? focused : null;
     };
     window.addEventListener('focusin', onFocus);
+    window.addEventListener('focusout', onFocus);
     return () => {
       window.removeEventListener('focusin', onFocus);
+      window.removeEventListener('focusout', onFocus);
     };
   }, []);
   return reached;
 }
 
 /** Whether Space presses the control that shows the focus, and is no key of the page. */
-export const isPressBySpace = (event: KeyboardEvent, reached: RefObject<EventTarget | null>) =>
+export const isPressBySpace = (event: KeyboardEvent, reached: RefObject<Element | null>) =>
   event.key === ' ' && event.target === reached.current && isOn(event, PRESSED_BY_SPACE);
 
 /** The keys of the player, on every place that calls this: spec.md, sections 5.6 and 6.5. */

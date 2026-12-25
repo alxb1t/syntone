@@ -518,6 +518,10 @@ class _Run:
             try:
                 library.track(track.track)
             except NoSuchTrack:
+                # Or it is deleted since it came there: that has written here that it was made.
+                left = _in_state(TrackState.MEASURING, sessions)
+                if number not in [track.number for track in left]:
+                    return
                 try:
                     from syntone.measure import measure  # its audio packages take time to load
 

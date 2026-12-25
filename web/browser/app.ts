@@ -14,9 +14,9 @@ interface App {
   /**
    * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
    * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need; `a
-   * sample to judge` for one that changes what every track is.
+   * sample to judge` for one that changes what every track is. `500 tracks` have no audio.
    */
-  music: 'empty' | 'sample' | 'a sample to change' | 'a sample to judge';
+  music: 'empty' | 'sample' | 'a sample to change' | 'a sample to judge' | '500 tracks';
   server: Server;
 }
 
@@ -37,7 +37,9 @@ export const test = base.extend<object, App>({
     async ({ music }, use) => {
       const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
       if (music !== 'empty') {
-        await run('uv', ['run', '--locked', 'syntone', 'sample', folder], { cwd: PROJECT });
+        const maker =
+          music === '500 tracks' ? ['python', 'tests/five_hundred.py'] : ['syntone', 'sample'];
+        await run('uv', ['run', '--locked', ...maker, folder], { cwd: PROJECT });
       }
       await serve(folder, use);
       await rm(folder, { recursive: true });

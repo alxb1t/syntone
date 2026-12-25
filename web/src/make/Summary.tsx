@@ -9,7 +9,7 @@ import { type Choice, NOTHING_CHOSEN, useChoice } from './choice';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
 import { missingFrom } from './missing';
-import { brokeOff, WORDS } from './steps';
+import { brokeOff, wasDeleted, WORDS } from './steps';
 
 /**
  * How the session ended, what of it is kept, and where to go on. It stays until one of its buttons leaves it. When all
@@ -84,14 +84,7 @@ export function Summary({ session }: { session: Session }) {
         <h2 id="summary">{titleOf(session, missing)}</h2>
         <dl>
           {why && <Fact name="What failed" value={why} />}
-          <Fact
-            name="Kept"
-            value={
-              made
-                ? `${tracks(made)}, copied to the library${waitingWords(waiting, made)}.`
-                : 'No track was finished.'
-            }
-          />
+          <Fact name="Kept" value={keptWords(made, all.filter(wasDeleted).length, waiting)} />
           <Fact name="GPU" value={gpuFact(session)} />
         </dl>
       </div>
@@ -125,9 +118,19 @@ export function Summary({ session }: { session: Session }) {
 const { counts, edits, own } = NOTHING_CHOSEN;
 const NONE: Partial<Choice> = { counts, edits, own };
 
-function waitingWords(waiting: number, made: number): string {
+/** Of those that were `made`. */
+function keptWords(made: number, deleted: number, waiting: number): string {
+  const kept = made - deleted;
+  const were = deleted === 1 ? 'was' : 'were';
+  if (made === 0) return 'No track was finished.';
+  if (kept === 0) return `None. ${tracks(deleted)} ${were} made, and deleted since.`;
+  const words = `${tracks(kept)}, copied to the library${waitingWords(waiting, kept)}.`;
+  return deleted ? `${words} ${String(deleted)} more ${were} deleted since.` : words;
+}
+
+function waitingWords(waiting: number, kept: number): string {
   if (waiting === 0) return '';
-  if (waiting === made) return ' and waiting for an audition';
+  if (waiting === kept) return ' and waiting for an audition';
   return `, ${String(waiting)} of them waiting for an audition`;
 }
 

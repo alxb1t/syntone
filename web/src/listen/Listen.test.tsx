@@ -22,7 +22,14 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', (address: string) => {
     if (address === '/api/player') {
       const selection = { favourites: false, category: null, mood: null };
-      const library = { categories: [], moods: [], tracks: [TRACK], selection, pulse: 'Off' };
+      const library = {
+        categories: [],
+        moods: [],
+        tracks: [TRACK],
+        not_for_me: [],
+        selection,
+        pulse: 'Off',
+      };
       return Promise.resolve(Response.json(library));
     }
     return new Promise<Response>((resolve) => {

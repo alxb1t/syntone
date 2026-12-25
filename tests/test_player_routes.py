@@ -1,14 +1,16 @@
 """What the web app's player asks the server for, and what it saves there."""
 
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import asdict, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
 from syntone.clock import Clock
+from syntone.database import open_database
 from syntone.gpu.pretend import PretendGpu
 from syntone.library import Library, Pulse, Selection, open_library
 from syntone.runner import Runner
@@ -56,11 +58,15 @@ def test_the_player_gets_all_it_needs_to_choose_from_at_once(
                 "name": "Rain on the roof",
                 "category": "Electronic",
                 "mood": "Steady",
+                "tempo": 120.779,
                 "length": 300.0,
                 "loudness": -14.99,
+                "made_at": "2026-03-01T09:00:00Z",
                 "liked": True,
+                "heard": True,
             }
         ],
+        "not_for_me": [],
         "selection": {"favourites": False, "category": "Electronic", "mood": "Calm"},
         "pulse": "Low",
     }
@@ -78,6 +84,49 @@ def test_only_tracks_that_can_be_played_are_there_the_newest_first(
     tracks = client.get("/api/player").json()["tracks"]
 
     assert [track["id"] for track in tracks] == [another(n).id for n in (3, 2, 1)]
+
+
+def test_a_track_without_a_beat_has_no_tempo_and_one_without_a_verdict_was_not_heard(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, replace(MEASURED, tempo=None))
+
+    (track,) = client.get("/api/player").json()["tracks"]
+
+    assert track["tempo"] is None
+    assert track["heard"] is False
+
+
+def test_the_tracks_that_are_not_for_me_are_beside_the_others_the_last_removed_first(
+    client: TestClient, library: Library
+) -> None:
+    library.add(another(1), MEASURED, not_for_me_at=NOON)
+    library.add(another(2), MEASURED, not_for_me_at=NOON + timedelta(hours=1))
+    library.add(another(3), MEASURED, not_for_me_at=NOON - timedelta(hours=1))
+    library.add(another(4), MEASURED)
+    library.set_own_name(another(2).id, "Rain on the roof")
+
+    removed = client.get("/api/player").json()["not_for_me"]
+
+    assert [track["id"] for track in removed] == [another(n).id for n in (2, 1, 3)]
+    assert removed[0] == {
+        "id": another(2).id,
+        "name": "Rain on the roof",
+        "category": "Electronic",
+        "mood": "Steady",
+        "removed_at": "2026-03-02T13:00:00Z",
+    }
+
+
+def test_the_list_does_not_read_the_beats(
+    client: TestClient, library: Library, tmp_path: Path
+) -> None:
+    """With 500 tracks that took three quarters of the answer."""
+    library.add(LANTERN, MEASURED)
+    with closing(open_database(tmp_path / "music/syntone.db")) as database:
+        database.execute("UPDATE tracks SET beats = 'whoever reads this fails'")
+
+    assert len(client.get("/api/player").json()["tracks"]) == 1
 
 
 def test_what_the_other_app_writes_is_in_the_next_answer(
@@ -219,9 +268,129 @@ def test_a_track_that_is_not_for_me_leaves_the_player_and_its_file_stays(
     assert library.audio(LANTERN.id).exists()
 
 
+@pytest.mark.parametrize("heard", [True, False])
+def test_a_track_is_brought_back_as_it_was(
+    client: TestClient, library: Library, heard: bool
+) -> None:
+    library.add(LANTERN, MEASURED, liked=True, not_for_me_at=NOON)
+    library.set_own_name(LANTERN.id, "Rain on the roof")
+    library.set_heard(LANTERN.id, heard)
+
+    assert client.delete(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 204
+
+    answer = client.get("/api/player").json()
+    assert answer["not_for_me"] == []
+    (track,) = answer["tracks"]
+    assert (track["name"], track["liked"], track["heard"]) == ("Rain on the roof", True, heard)
+
+
+def test_a_track_that_is_not_for_me_is_deleted_for_good(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, MEASURED, not_for_me_at=NOON)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+
+    assert client.delete(f"/api/tracks/{LANTERN.id}").status_code == 204
+
+    answer = client.get("/api/player").json()
+    assert (answer["tracks"], answer["not_for_me"]) == ([], [])
+    assert not library.audio(LANTERN.id).exists()
+    assert client.get(f"/api/tracks/{LANTERN.id}/audio").status_code == 404
+    assert client.delete(f"/api/tracks/{LANTERN.id}").status_code == 404
+
+
+def test_a_track_that_is_in_the_library_is_not_deleted(
+    client: TestClient, library: Library
+) -> None:
+    before = library.add(LANTERN, MEASURED)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+
+    assert client.delete(f"/api/tracks/{LANTERN.id}").status_code == 409
+
+    assert library.track(LANTERN.id) == before
+    assert library.audio(LANTERN.id).exists()
+
+
+@pytest.mark.parametrize("id", ["..%2Fmine", "%2E%2E%2Fmine", "mine", "..%5Cmine", "%2E%2E"])
+def test_no_address_leads_to_a_file_that_no_track_names(
+    client: TestClient, library: Library, tmp_path: Path, id: str
+) -> None:
+    files = [tmp_path / "music/mine.flac", library.audio("mine")]
+    for file in files:
+        file.write_bytes(b"mine")
+
+    assert client.delete(f"/api/tracks/{id}").status_code in (404, 405)
+
+    assert all(file.exists() for file in files)
+
+
+def test_a_track_is_renamed_and_the_answer_is_the_name_it_has_now(
+    client: TestClient, library: Library
+) -> None:
+    given = library.add(LANTERN, MEASURED).name
+    address = f"/api/tracks/{LANTERN.id}/name"
+
+    def shown() -> str:
+        return client.get("/api/player").json()["tracks"][0]["name"]
+
+    answer = client.put(address, json="  Rain on\u00a0the roof ")
+    assert (answer.status_code, answer.json()) == (200, "Rain on\u00a0the roof")
+    assert shown() == "Rain on\u00a0the roof"
+    assert not library.track(LANTERN.id).heard
+
+    # Without a name of its own it has the given one again.
+    answer = client.put(address, json=" ")
+    assert (answer.status_code, answer.json()) == (200, given)
+    assert shown() == given
+
+
+@pytest.mark.parametrize("name", ["null", "7", '["a"]', r'"\ud800"', ""])
+def test_a_name_that_is_no_text_is_refused(client: TestClient, library: Library, name: str) -> None:
+    before = library.add(LANTERN, MEASURED)
+    as_json = {"Content-Type": "application/json"}
+
+    answer = client.put(f"/api/tracks/{LANTERN.id}/name", content=name, headers=as_json)
+
+    assert answer.status_code == 422
+    assert library.track(LANTERN.id) == before
+
+
+def test_a_track_gets_another_category_and_another_mood(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, MEASURED)
+
+    assert client.put(f"/api/tracks/{LANTERN.id}/category", json="Cinematic").status_code == 204
+    assert client.put(f"/api/tracks/{LANTERN.id}/mood", json="Calm").status_code == 204
+
+    (track,) = client.get("/api/player").json()["tracks"]
+    assert (track["category"], track["mood"]) == ("Cinematic", "Calm")
+
+
+@pytest.mark.parametrize("what", ["category", "mood"])
+@pytest.mark.parametrize("value", ['"Polka"', '""', "null", "1", r'"\ud800"'])
+def test_a_category_or_a_mood_that_there_is_not_is_refused(
+    client: TestClient, library: Library, what: str, value: str
+) -> None:
+    before = library.add(LANTERN, MEASURED)
+    as_json = {"Content-Type": "application/json"}
+
+    answer = client.put(f"/api/tracks/{LANTERN.id}/{what}", content=value, headers=as_json)
+
+    assert answer.status_code == 422
+    assert library.track(LANTERN.id) == before
+
+
+def test_a_change_of_a_track_that_is_gone_is_not_found(client: TestClient) -> None:
+    assert client.put(f"/api/tracks/{LANTERN.id}/name", json="Mine").status_code == 404
+    assert client.put(f"/api/tracks/{LANTERN.id}/category", json="Cinematic").status_code == 404
+    assert client.put(f"/api/tracks/{LANTERN.id}/mood", json="Calm").status_code == 404
+
+
 def test_a_verdict_on_a_track_that_is_gone_is_not_found(client: TestClient) -> None:
     assert client.put(f"/api/tracks/{LANTERN.id}/liked", json=True).status_code == 404
     assert client.put(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 404
+    assert client.delete(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 404
 
 
 @pytest.mark.parametrize("what", ["yes", 1, None])

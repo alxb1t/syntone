@@ -41,6 +41,8 @@ export function Like({ liked, onChange, size = 44, className, ...rest }: LikePro
 interface NotForMeProps {
   /** The id of the track it would remove. Armed for one track, it never removes the next. */
   track: string;
+  /** The name of the track, for a list of many. */
+  name?: string;
   onRemove: (track: string) => void;
   size?: Size;
   disabled?: boolean;
@@ -56,15 +58,18 @@ export function NotForMe({ track, onRemove, ...rest }: NotForMeProps) {
 /** How *not for me* looks. Pages use `NotForMe`; the sample page shows each step by itself. */
 export function NotForMeButton({
   armed,
+  name,
   size = 44,
   className,
   ...rest
-}: ComponentProps<'button'> & { armed: boolean; size?: Size }) {
+}: ComponentProps<'button'> & { armed: boolean; name?: string; size?: Size }) {
+  const says = armed ? 'Remove?' : 'Not for me';
   // One and the same button in both steps, so that it keeps the focus.
   return (
     <Control
       {...rest}
-      aria-label={armed ? undefined : 'Not for me'}
+      aria-label={name === undefined ? says : `${says} ${name}`}
+      data-armed={armed || undefined}
       style={sized(size)}
       className={classes(
         armed ? styles.armed : classes(styles.round, styles[look(size)]),
@@ -72,7 +77,7 @@ export function NotForMeButton({
       )}
     >
       <NotForMeIcon size={ICON[size]} />
-      {armed && 'Remove?'}
+      {armed && says}
     </Control>
   );
 }

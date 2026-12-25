@@ -1,7 +1,9 @@
+import { PlayTrack } from '../player/Controls';
+import { usePlayerPart } from '../player/PlayerProvider';
 import type { Session, SessionTrack } from '../session/api';
 import { Bar } from './Bar';
 import styles from './Make.module.css';
-import { progress } from './steps';
+import { progress, wasDeleted } from './steps';
 
 /** A row for each track of the batch, and where it is. */
 export function Tracks({ session }: { session: Session }) {
@@ -44,9 +46,14 @@ interface RowProps {
 
 function Row({ track, place, share }: RowProps) {
   const preset = track.preset ?? 'New prompt';
+  // Once the player has it, and no more when it has left the library.
+  const landed = usePlayerPart(({ library }) =>
+    library?.tracks.find(({ id }) => id === track.track),
+  );
   const cell = `${track.category} · ${track.mood}`;
+  const state = wasDeleted(track) ? 'deleted' : track.state;
   return (
-    <li data-state={track.state} data-new={track.is_new}>
+    <li data-state={state} data-new={track.is_new}>
       <span className={styles.number}>{track.number}</span>
       <span className={styles.track}>
         <span>{track.name ?? `${preset} · ${place}`}</span>
@@ -59,7 +66,8 @@ function Row({ track, place, share }: RowProps) {
           className={styles.progress}
         />
       )}
-      <span className={styles.state}>{track.is_new ? 'new' : track.state}</span>
+      <span className={styles.state}>{track.is_new ? 'new' : state}</span>
+      {landed && <PlayTrack id={landed.id} name={landed.name} />}
     </li>
   );
 }

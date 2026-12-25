@@ -64,7 +64,8 @@ def measured_at_once(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     """In place of `syntone.measure`, for tests that are not about it: each track is as it was asked
     for. The real one loads librosa for seconds, and serves one process at a time."""
 
-    def measure(_: Path, asked_tempo: float) -> Measurement:
+    def measure(audio: Path, asked_tempo: float) -> Measurement:
+        audio.stat()  # one that is not there cannot be measured
         return Measurement(
             length=10,
             sample_rate=48_000,

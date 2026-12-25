@@ -1,7 +1,8 @@
 /** The controls of the one player, for Listen and for the bar, which give them their places. */
 
 import { Like, Next, NotForMe, Play, Previous, PulseControl, Volume } from '../parts';
-import { usePlayer } from './PlayerProvider';
+import type { Track } from './library';
+import { usePlayer, usePlayerPart, useThePlayer } from './PlayerProvider';
 
 interface Size {
   /** As in the bar. */
@@ -28,6 +29,25 @@ export function Transport({ small }: Size) {
       />
       <Next size={skip} disabled={!track} onClick={player.next} />
     </>
+  );
+}
+
+/** For a row of a list of tracks: plays the track of this row, or when it is the current one, pauses and goes on. */
+export function PlayTrack({ id, name }: Pick<Track, 'id' | 'name'>) {
+  const player = useThePlayer();
+  const isCurrent = usePlayerPart(({ track }) => track?.id === id);
+  const isPlaying = usePlayerPart(({ track, playing }) => playing && track?.id === id);
+  return (
+    <Play
+      size={32}
+      playing={isPlaying}
+      aria-label={`${isPlaying ? 'Pause' : 'Play'} ${name}`}
+      onClick={() => {
+        if (isPlaying) player.pause();
+        else if (isCurrent) player.play();
+        else player.playTrack(id);
+      }}
+    />
   );
 }
 

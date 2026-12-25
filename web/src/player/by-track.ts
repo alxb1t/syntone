@@ -1,28 +1,29 @@
 /**
- * Saves the likes, which are on screen before that. Of one track there is one save at a time, so that quick presses
- * cannot overtake each other on their way, and the last one counts.
+ * Saves one thing about each track, which is on screen before that. Of one track there is one save at a time, so that
+ * quick changes cannot overtake each other on their way, and the last one counts.
  */
-export class Likes {
-  private readonly saves = new Map<string, { saved: boolean; wanted: boolean }>();
+export class ByTrack<T> {
+  private readonly saves = new Map<string, { saved: T; wanted: T }>();
 
   constructor(
-    private readonly send: (id: string, liked: boolean) => Promise<void>,
+    private readonly what: string,
+    private readonly send: (id: string, value: T) => Promise<void>,
     /** The save failed, and this is what the server still has. */
-    private readonly refused: (id: string, liked: boolean) => void,
+    private readonly refused: (id: string, value: T) => void,
   ) {}
 
   /** What is on screen while the server may not have it yet. Undefined when nothing of it is being saved. */
-  unsaved(id: string): boolean | undefined {
+  unsaved(id: string): T | undefined {
     return this.saves.get(id)?.wanted;
   }
 
-  async save(id: string, liked: boolean, before: boolean) {
+  async save(id: string, value: T, before: T) {
     const going = this.saves.get(id);
     if (going) {
-      going.wanted = liked;
+      going.wanted = value;
       return;
     }
-    const save = { saved: before, wanted: liked };
+    const save = { saved: before, wanted: value };
     this.saves.set(id, save);
     while (save.wanted !== save.saved) {
       const { wanted } = save;
@@ -30,7 +31,7 @@ export class Likes {
         await this.send(id, wanted);
         save.saved = wanted;
       } catch (error) {
-        console.error('The like was not saved', error);
+        console.error(`${this.what} was not saved`, error);
         if (save.wanted !== wanted) continue;
         save.wanted = save.saved;
         this.refused(id, save.saved);

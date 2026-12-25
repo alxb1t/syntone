@@ -55,7 +55,7 @@ def add_audition(app: FastAPI, folder: Path) -> None:
             prompts = {preset.name: preset.prompt for preset in library.presets()}
             tracks = [
                 track
-                for track in library.tracks()
+                for track in library.tracks(beats=False)
                 if track.is_new or track.id in batch or track.id in shown
             ]
         # Two of a batch may be made within one second.

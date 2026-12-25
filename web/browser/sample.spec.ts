@@ -151,7 +151,8 @@ test('the parts have the sizes of their places', async ({ page }) => {
         }),
       ),
     ]);
-  expect(await sizes('Pause')).toEqual(['72px 72px 1px', '48px 48px 1px', '44px 44px 1px']);
+  const play = ['72px 72px 1px', '48px 48px 1px', '44px 44px 1px', '32px 32px 0px'];
+  expect(await sizes('Pause')).toEqual(play);
   expect(await sizes('Next')).toEqual(['48px 48px 0px', '40px 40px 0px']);
   const verdict = ['44px 44px 1px', '40px 40px 0px', '32px 32px 0px'];
   expect(await sizes('Like')).toEqual(verdict);

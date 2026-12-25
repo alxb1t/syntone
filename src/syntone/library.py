@@ -124,6 +124,10 @@ class NoSuchTrack(LookupError):
     """The library has no track of this id."""
 
 
+class StillInLibrary(Exception):
+    """The track is not marked as not for me, so it is not deleted."""
+
+
 class PresetExists(Exception):
     """There is a preset of this name."""
 
@@ -168,10 +172,14 @@ class Library:
             name for (name,) in self._database.execute("SELECT name FROM moods ORDER BY position")
         ]
 
-    def tracks(self) -> list[Track]:
-        """Every track, also the ones that are not for me; the newest first."""
+    def tracks(self, *, beats: bool = True) -> list[Track]:
+        """Every track, also the ones that are not for me; the newest first.
+
+        A track has hundreds of beats, and to read them takes far longer than all the rest. Without
+        `beats` each has none.
+        """
         rows = self._database.execute(f"{_TRACKS} ORDER BY made_at DESC, id DESC")
-        return [_track(row) for row in rows]
+        return [_track(row, beats=beats) for row in rows]
 
     def track(self, id: str) -> Track:
         row = self._database.execute(f"{_TRACKS} WHERE id = ?", (id,)).fetchone()
@@ -225,10 +233,19 @@ class Library:
         return self.track(new.id)
 
     def set_measured(self, id: str, measured: Measurement) -> None:
-        columns = _measured_columns(measured)
+        self._update(id, _measured_columns(measured))
+
+    def set_category(self, id: str, category: str) -> None:
+        self._update(id, {"category": category})
+
+    def set_mood(self, id: str, mood: str) -> None:
+        self._update(id, {"mood": mood})
+
+    def _update(self, id: str, facts: dict[str, object]) -> None:
+        """Write these columns of the track, and leave the others as they are."""
         done = self._database.execute(
-            f"UPDATE tracks SET {', '.join(f'{c} = :{c}' for c in columns)} WHERE id = :id",
-            columns | {"id": id},
+            f"UPDATE tracks SET {', '.join(f'{c} = :{c}' for c in facts)} WHERE id = :id",
+            facts | {"id": id},
         )
         if not done.rowcount:
             raise NoSuchTrack(id)
@@ -276,6 +293,24 @@ class Library:
         if not done.rowcount:
             raise NoSuchTrack(id)
 
+    def delete(self, id: str) -> None:
+        """Delete a track for good, with its audio and all that is known of it. Raises
+        StillInLibrary when it is not marked as not for me, and OSError when its audio cannot be
+        removed: then all of it stays.
+
+        A session keeps what it was asked to make, and that this was made, which it may not have
+        been told yet. An id cannot lead out of `library/`: the table lets none in with a dot or a
+        slash. Of audio that is a link, only the link goes.
+        """
+        with writing(self._database):
+            if not self.track(id).not_for_me_at:
+                raise StillInLibrary(id)
+            self._database.execute("DELETE FROM tracks WHERE id = ?", (id,))
+            self._database.execute(
+                "UPDATE session_tracks SET state = 'made' WHERE track = ?", (id,)
+            )
+            self.audio(id).unlink(missing_ok=True)
+
     def presets(self) -> list[Preset]:
         rows = self._database.execute(
             "SELECT name, prompt, category, mood, tempo, length FROM presets ORDER BY rowid"
@@ -320,13 +355,13 @@ _TRACKS = """
 """
 
 
-def _track(row: sqlite3.Row) -> Track:
+def _track(row: sqlite3.Row, *, beats: bool = True) -> Track:
     asked: dict[str, Any] = {field.name: row[field.name] for field in fields(NewTrack)}
     asked["made_at"] = datetime.fromisoformat(row["made_at"])
     measured = None
     if row["length"] is not None:
         facts: dict[str, Any] = {field.name: row[field.name] for field in fields(Measurement)}
-        facts["beats"] = tuple(json.loads(row["beats"]))
+        facts["beats"] = tuple(json.loads(row["beats"])) if beats else ()
         measured = Measurement(**facts)
     return Track(
         **asked,

@@ -1,6 +1,6 @@
 import type { Guest } from '../player/guest';
 import { soon } from '../player/soon';
-import { whyNot } from '../session/api';
+import { Refused, whyNot } from '../session/api';
 import type { AuditionNews } from './api';
 import {
   type Audition,
@@ -13,6 +13,7 @@ import {
   takeBack,
   toNextNew,
   type Verdict,
+  without,
   withoutUndo,
   withUndo,
   withTracks,
@@ -85,12 +86,14 @@ export class Judging {
   private readonly saved = new Map<string, Verdict>();
   /** Those it is still to get, in the order of the presses: the first is on its way. */
   private readonly saves: Save[] = [];
-  /** The track whose verdict could not be saved last. */
+  /** The track whose verdict could not be saved last. Undefined after one that was deleted: the next press settles that. */
   private troubled: string | undefined;
   private readonly order: AuditionOrder;
 
   constructor(
     private readonly server: Server,
+    /** A verdict on this track was pressed, or taken back. */
+    private readonly onPressed: (id: string) => void,
     /** The server has saved a verdict, or may have. */
     private readonly onSaved: () => void,
     private readonly sound: Sound,
@@ -279,7 +282,10 @@ export class Judging {
     return waiting?.verdict ?? this.saved.get(id) ?? 'new';
   }
 
+  /** After a press. */
   private save(save: Save) {
+    if (!this.troubled) this.change({ trouble: undefined });
+    this.onPressed(save.track.id);
     this.saves.push(save);
     if (this.saves.length === 1) void this.send();
   }
@@ -304,6 +310,10 @@ export class Judging {
   }
 
   private refused({ track, before }: Save, wrong: unknown) {
+    if (wrong instanceof Refused && wrong.status === 404) {
+      this.deleted(track);
+      return;
+    }
     this.troubled = track.id;
     const trouble = `The verdict on ${track.name} was not saved. ${whyNot(wrong)}`;
     this.update(() => {
@@ -316,6 +326,15 @@ export class Judging {
       return { audition, trouble };
     });
     if (this.verdictOf(track.id) !== 'not for me') this.sound.putBack(track.id);
+  }
+
+  /** The track is there no more, so nothing can be said of it, or be taken back. */
+  private deleted({ id, name }: AuditionTrack) {
+    this.troubled = undefined;
+    this.update(() => ({
+      audition: without(this.state.audition, id),
+      trouble: `${name} was deleted.`,
+    }));
   }
 
   private change(changes: Partial<JudgingState>) {

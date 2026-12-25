@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
 
+import { fakeTrack } from '../player/fakeTrack';
 import { countOf, labelOf } from '../player/selection';
 import { type Cell, gridOf, startOf, step } from './grid';
 
@@ -8,15 +9,9 @@ const KINDS: [category: string, mood: string, liked: boolean][] = [
   ['Electronic', 'Driving', false],
   ['Cinematic', 'Steady', false],
 ];
-const tracks = KINDS.map(([category, mood, liked], i) => ({
-  id: String(i),
-  name: String(i),
-  category,
-  mood,
-  liked,
-  length: 300,
-  loudness: null,
-}));
+const tracks = KINDS.map(([category, mood, liked], i) =>
+  fakeTrack(String(i), { category, mood, liked }),
+);
 const library = {
   categories: ['Electronic', 'Classical', 'Cinematic'].map((name) => ({ name, hue: 0 })),
   moods: ['Calm', 'Steady', 'Driving'],

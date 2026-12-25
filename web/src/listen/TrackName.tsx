@@ -2,14 +2,14 @@ import { useState } from 'react';
 
 import { Chip } from '../parts';
 import { useReduceMotion } from '../parts/useReduceMotion';
-import type { Track } from '../player/library';
+import type { Playable } from '../player/guest';
 import styles from './TrackName.module.css';
 
 /**
  * The name and the chips of the current track. When another one comes they fade into its own, in `fade` seconds, as the
  * sound does. A third one takes the place of the first, which goes at once.
  */
-export function TrackName({ track, fade }: { track: Track; fade: number }) {
+export function TrackName({ track, fade }: { track: Playable; fade: number }) {
   const [shown, setShown] = useState([{ key: 0, track, fade: 0 }]);
   const cuts = useReduceMotion();
   const now = shown.at(-1);
@@ -55,7 +55,7 @@ export function TrackName({ track, fade }: { track: Track; fade: number }) {
 
 const lasts = ({ fade }: { fade: number }) => ({ animationDuration: `${String(fade)}s` });
 
-function Chips({ track }: { track: Track }) {
+function Chips({ track }: { track: Playable }) {
   return (
     <div className={styles.chips}>
       <Chip>{track.category}</Chip>

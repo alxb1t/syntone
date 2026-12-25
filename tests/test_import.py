@@ -194,6 +194,42 @@ def test_a_second_import_adds_nothing_and_loses_no_verdict(source: Path, music: 
     assert content(music / "library") == audio
 
 
+def delete(music: Path, id: str) -> None:
+    with open_library(music) as library:
+        library.set_not_for_me(id, datetime(2026, 12, 24, tzinfo=UTC))
+        library.delete(id)
+
+
+def test_a_track_that_was_deleted_comes_again_as_the_prototype_has_it(
+    source: Path, music: Path
+) -> None:
+    change(source, CLASSICAL, rating="like")
+    imported(source, music)
+    before = tracks(music)
+    with open_library(music) as library:
+        library.set_own_name(CLASSICAL, "Mine")
+    delete(music, CLASSICAL)
+
+    imported(source, music)
+
+    assert tracks(music) == before
+
+
+def test_a_track_deleted_from_the_music_folder_itself_does_not_come_again(
+    source: Path, music: Path
+) -> None:
+    music.mkdir()
+    place = source.rename(music / "library")
+    imported(place, music)
+    delete(music, CLASSICAL)
+
+    again = run_import(place, music)
+
+    assert again.returncode == 0, again.stderr
+    assert f"{CLASSICAL}: left out, it has no audio" in again.stdout
+    assert set(tracks(music)) == {ELECTRONIC, CINEMATIC}
+
+
 def test_in_the_music_folder_itself_the_files_stay_where_they_are(
     source: Path, music: Path
 ) -> None:

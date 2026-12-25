@@ -65,6 +65,15 @@ export function withTracks(audition: Audition, tracks: AuditionTrack[]): Auditio
   return { ...audition, tracks, current: isThere ? audition.current : tracks.find(isNew)?.id };
 }
 
+/** The track is there no more, and none of its verdicts can be taken back. */
+export const without = (audition: Audition, id: string): Audition => ({
+  ...withTracks(
+    audition,
+    audition.tracks.filter((track) => track.id !== id),
+  ),
+  given: audition.given.filter((track) => track.id !== id),
+});
+
 /** This verdict on the current track; it moves on to the next new one. */
 export function judge(audition: Audition, verdict: Verdict): Audition {
   const before = currentOf(audition);

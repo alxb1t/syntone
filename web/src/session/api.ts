@@ -112,7 +112,14 @@ export interface Practice {
 }
 
 /** The server answered, and did not do it. The message says why, to the operator. */
-class Refused extends Error {}
+export class Refused extends Error {
+  constructor(
+    why: string,
+    readonly status: number,
+  ) {
+    super(why);
+  }
+}
 
 /** Why a question to the server came to nothing, as a sentence. */
 export const whyNot = (wrong: unknown) =>
@@ -136,7 +143,10 @@ export async function ask(
   if (answer.ok) return answer.status === 204 ? null : answer.json();
   const said = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
   const why = typeof said?.detail === 'string' ? said.detail : null;
-  throw new Refused(why ?? `Syntone answered with the error ${String(answer.status)}.`);
+  throw new Refused(
+    why ?? `Syntone answered with the error ${String(answer.status)}.`,
+    answer.status,
+  );
 }
 
 export const getNews = async () => (await ask('/api/session')) as News;

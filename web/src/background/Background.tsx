@@ -31,10 +31,13 @@ export function Background({ id, hue, playing, dark }: BackgroundProps) {
   const top = pictures.at(-1);
   if (top) {
     const isOther = top.id !== id;
-    const next = isOther ? { key: top.key + 1, id, hue } : top;
-    if (cuts) {
-      if (isOther || pictures.length > 1) setPictures([next]);
-    } else if (isOther && pictures.length < MOST) {
+    const next = { key: isOther ? top.key + 1 : top.key, id, hue };
+    if (cuts && (isOther || pictures.length > 1)) {
+      setPictures([next]);
+    } else if (!isOther) {
+      // In another category it is the same picture, in the other hue.
+      if (top.hue !== hue) setPictures([...pictures.slice(0, -1), next]);
+    } else if (pictures.length < MOST) {
       setPictures([...pictures, next]);
     }
   }

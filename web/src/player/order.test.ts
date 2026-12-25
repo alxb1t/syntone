@@ -293,3 +293,79 @@ test('after going back, tracks that come wait until it is forward again where it
     expect(go(order, 2).sort()).toEqual(['d', 'e']);
   }
 });
+
+test('a track that is put in plays now, what was next still comes next, and going back leads to the one before', () => {
+  const order = orderOf(TRACKS);
+  const [first, second] = go(order, 2);
+  const next = order.next();
+  const other = TRACKS.find((id) => ![first, second, next?.id].includes(id)) ?? '';
+
+  order.put(other);
+  expect(order.current?.id).toBe(other);
+  expect(order.next()).toBe(next);
+  order.back();
+  expect(order.current?.id).toBe(second);
+  expect(go(order, 2)).toEqual([other, next?.id]);
+});
+
+test('a track that is put in has played in this round, also when it was the next one or came later', () => {
+  for (const seed of SEEDS) {
+    for (const other of TRACKS) {
+      for (let back = 0; back <= 2; back++) {
+        const order = orderOf(TRACKS, seed);
+        const played = go(order, 3);
+        order.next();
+        for (let i = 0; i < back; i++) order.back();
+        const again = order.next()?.id === other && back > 0 ? back - 1 : back;
+        order.put(other);
+        const chosen = go(order, again + 2 * TRACKS.length).slice(again); // first come those it went back from
+        // Those of this round that are left, and then a whole round without a repeat.
+        const left = TRACKS.filter((id) => ![...played, other].includes(id));
+        const which = `seed ${String(seed)}, ${other}, ${String(back)} back`;
+        expect(chosen.slice(0, left.length).sort(), which).toEqual(left);
+        expect(chosen.slice(left.length, left.length + TRACKS.length).sort(), which).toEqual(
+          TRACKS,
+        );
+      }
+    }
+  }
+});
+
+test('the next one that is put in is not played twice', () => {
+  const order = orderOf(TRACKS);
+  order.forward();
+  const next = order.next();
+  order.put(next?.id ?? '');
+  expect(order.current).toBe(next);
+  expect(order.next()?.id).not.toBe(next?.id);
+});
+
+test('the current one that is put in begins a new turn in its own place', () => {
+  const order = orderOf(TRACKS);
+  const [first, second] = go(order, 2);
+  const { current } = order;
+  const next = order.next();
+  order.put(second ?? '');
+  expect(order.current).toEqual(current);
+  expect(order.current).not.toBe(current);
+  expect(order.next()).toBe(next);
+  order.back();
+  expect(order.current?.id).toBe(first);
+});
+
+test('a track that is not among the tracks is put in too, once', () => {
+  const order = orderOf(['a', 'b']);
+  order.forward();
+  order.put('other');
+  expect(order.current?.id).toBe('other');
+  expect(go(order, 10)).not.toContain('other');
+
+  const empty = orderOf([]);
+  empty.forward();
+  empty.put('other');
+  expect(empty.current?.id).toBe('other');
+  expect(empty.hasPrevious).toBe(false);
+  expect(empty.next()).toBeUndefined();
+  empty.forward();
+  expect(empty.current).toBeUndefined();
+});

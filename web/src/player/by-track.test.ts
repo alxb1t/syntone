@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { Likes } from './likes';
+import { ByTrack } from './by-track';
 
 beforeEach(() => vi.spyOn(console, 'error').mockReturnValue());
 afterEach(() => vi.restoreAllMocks());
 
-/** Likes whose saves end when the test says so. */
+/** Likes, whose saves end when the test says so. */
 function open() {
   const sent: { id: string; liked: boolean; end: (ok: boolean) => Promise<void> }[] = [];
   const refused = vi.fn();
-  const likes = new Likes(
+  const likes = new ByTrack<boolean>(
+    'The like',
     (id, liked) =>
       new Promise<void>((resolve, reject) => {
         const end = async (ok: boolean) => {
