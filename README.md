@@ -24,6 +24,10 @@ at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another mu
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.
 
+The tracks of the prototype move in with `uv run syntone import <folder>`, the folder being the one with their `.flac` and
+`.json` files. It copies the audio, changes no file of the prototype, and can be run again: a track that is there already
+is left alone.
+
 ## Checking it
 
 With Chrome installed too:

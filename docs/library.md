@@ -9,6 +9,9 @@ Mac app needs to know of it. `tests/test_library_page.py` keeps its tables and i
 └── syntone.db     everything else: SQLite, schema version **2**
 ```
 
+The tracks are the rows of `tracks`, not the files in the folder: a file that no row names, such as one left there by the
+prototype, means nothing.
+
 | | the server | the Mac app |
 |---|---|---|
 | makes the folder, makes and upgrades the tables | yes | never |

@@ -152,8 +152,19 @@ class Library:
         """Where the audio of a track is, or has to be put."""
         return self._folder / "library" / f"{id}.flac"
 
-    def add(self, new: NewTrack, measured: Measurement | None = None) -> Track:
-        """Add a track. It gets a two-word name that no other track was given or has as its own."""
+    def add(
+        self,
+        new: NewTrack,
+        measured: Measurement | None = None,
+        *,
+        heard: bool = False,
+        liked: bool = False,
+        not_for_me_at: datetime | None = None,
+    ) -> Track:
+        """Add a track. It gets a two-word name that no other track was given or has as its own.
+
+        A track that was judged before it came here brings its verdicts along.
+        """
         row = {field.name: getattr(new, field.name) for field in fields(NewTrack)}
         row |= {"made_at": _written(new.made_at)} | _measured_columns(measured)
         with writing(self._database):
@@ -165,6 +176,12 @@ class Library:
                 f"INSERT INTO tracks ({', '.join(row)}) VALUES ({', '.join(f':{c}' for c in row)})",
                 row,
             )
+            if heard:
+                self.set_heard(new.id, True)
+            if liked:
+                self.set_liked(new.id, True)
+            if not_for_me_at:
+                self.set_not_for_me(new.id, not_for_me_at)
         return self.track(new.id)
 
     def set_measured(self, id: str, measured: Measurement) -> None:
