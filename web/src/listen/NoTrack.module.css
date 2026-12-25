@@ -22,17 +22,6 @@
   overflow-wrap: anywhere;
 }
 
-.line {
-  margin: 0;
-  color: var(--text-2);
-  font: 400 15px/22px var(--font);
-}
-
-.line a {
-  color: var(--text-1);
-  text-decoration: underline;
-}
-
 .word {
   color: var(--text-2);
   font: var(--t-label);

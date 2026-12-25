@@ -1,7 +1,6 @@
-import { Link } from 'react-router';
-
 import { Button, PlayIcon } from '../parts';
 import type { Library } from '../player/library';
+import { NoTracksYet } from '../player/NoLibrary';
 import { usePlayer } from '../player/PlayerProvider';
 import { countOf, instead, labelOf, whyNothing } from '../player/selection';
 import { inWords } from './Picker';
@@ -12,13 +11,11 @@ export function NoTrack({ library }: { library: Library }) {
   const { player } = usePlayer();
   return (
     <div className={styles.place}>
-      <h1 className={styles.title}>{whyNothing(library)}</h1>
       {library.tracks.length === 0 ? (
-        <p className={styles.line}>
-          Tracks are made in <Link to="/make">Make</Link>.
-        </p>
+        <NoTracksYet />
       ) : (
         <>
+          <h1 className={styles.title}>{whyNothing(library)}</h1>
           <div className={styles.word}>Nearest with tracks</div>
           <div data-surface="solid" className={styles.offers}>
             {instead(library).map((selection, i) => (

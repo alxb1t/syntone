@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { ChevronIcon } from '../parts';
 import { Control } from '../parts/Control';
 import type { Library as Known, Track } from '../player/library';
+import { Away, NoTracksYet } from '../player/NoLibrary';
 import { usePlayerPart } from '../player/PlayerProvider';
 import { Filters } from './Filters';
 import styles from './Library.module.css';
@@ -17,13 +18,20 @@ export function Library() {
   const tracks = library && shown(library, view);
   return (
     <main aria-label="Library" className={styles.page}>
-      {library && tracks && (
+      <Away />
+      {library?.tracks.length === 0 && (
+        <div className={styles.empty}>
+          <NoTracksYet />
+        </div>
+      )}
+      {library && library.tracks.length > 0 && tracks && (
         <>
           <Filters categories={library.categories} moods={library.moods} count={tracks.length} />
           <Tracks tracks={tracks} categories={library.categories} moods={library.moods} />
-          <Removed tracks={library.not_for_me} />
+          {tracks.length === 0 && <p className={styles.nothing}>Nothing matches</p>}
         </>
       )}
+      {library && <Removed tracks={library.not_for_me} />}
     </main>
   );
 }
