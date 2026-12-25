@@ -28,18 +28,20 @@ PRICE = 0.25  # dollars an hour
 class _Session:
     rental: Rental
     ends: float  # when it stops itself, on the clock
-    released: bool = False  # a release was called, confirmed or not
+    released: bool = False  # it makes no more tracks: a release was called, confirmed or not
     made: dict[str, bytes] = field(default_factory=dict)
 
 
 class PretendGpu:
-    """It is ready at once. `clock` counts the seconds in which a rental's time passes."""
+    """It is ready at once. `clock` counts the seconds in which a rental's time passes.
+    `rented_before`: one that an earlier process rented is still there, to be released."""
 
     def __init__(
         self,
         *,
         in_stock: bool = True,
         unconfirmed_releases: int = 0,
+        rented_before: bool = False,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._in_stock = in_stock
@@ -47,6 +49,9 @@ class PretendGpu:
         self._clock = clock
         self._lock = Lock()  # held for a moment only, so that a release never waits
         self._session: _Session | None = None  # until its release is confirmed
+        if rented_before:
+            earlier = Rental(NAME, PRICE, lasts=0, model="synthesised")
+            self._session = _Session(earlier, ends=clock(), released=True)
 
     def offers(self) -> list[Offer]:
         return [Offer(NAME, PRICE, self._in_stock)]

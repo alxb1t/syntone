@@ -8,8 +8,12 @@ A session is `rent`, then `make` and `copy` for each track, then `release`. For 
   one after the other, from any thread. `offers` and `release` come from any thread at any time,
   also while another action runs.
 - **Failures.** An action takes at most the time it names, then fails. Each failure is a `GpuError`,
-  and its text is a sentence for the page, without a secret. After `GpuFailed` and `NotRented` the
-  rental makes no more tracks: call `release`.
+  and its text is a sentence for the page, without a secret. What it leaves to do:
+  - `GpuFailed` from `rent` or `make`: the rental makes no more tracks. One made before can perhaps
+    still be copied. Then call `release`.
+  - `GpuFailed` from `copy`: the rental goes on. Copy the track again, or leave it and make the next
+    one. When the GPU itself is gone, `make` says so.
+  - `NotRented`: only `release` is left.
 - **A crash.** When the process that rented is gone, its GPU is released without it, as soon as that
   is noticed. When the whole computer is gone, the GPU stops itself before the limit is passed. A
   copied track is whole. No rental is taken up again, and what was ordered and copied is known only
@@ -120,7 +124,7 @@ class Gpu(Protocol):
         """Copy a track that was made to the file `to`: FLAC, 48 kHz, 24 bit, stereo.
 
         The file appears, or replaces the one there, only when it is whole and the same as on the
-        GPU. Can be called again for the same track.
+        GPU. Can be called again for the same track, also after it failed.
 
         At most 5 minutes. Ends with GpuFailed, also when no such track was made, or NotRented.
         """

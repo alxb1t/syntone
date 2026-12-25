@@ -1,6 +1,7 @@
 """What each GPU behind `syntone.gpu` has to do. The tests of one are a subclass with `new_gpu`."""
 
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 from threading import Event
 from typing import Protocol
@@ -25,10 +26,13 @@ LIMIT = 0.25  # dollars
 
 
 class NewGpu(Protocol):
-    """Makes a GPU for one test, with nothing rented yet."""
+    """Makes a GPU for one test, with nothing rented yet by this process."""
 
-    def __call__(self, *, in_stock: bool = True, unconfirmed_releases: int = 0) -> Gpu:
-        """`unconfirmed_releases`: how many times a release fails before one is confirmed."""
+    def __call__(
+        self, *, in_stock: bool = True, unconfirmed_releases: int = 0, rented_before: bool = False
+    ) -> Gpu:
+        """`unconfirmed_releases`: how many times a release fails before one is confirmed.
+        `rented_before`: an earlier process rented a GPU, and its release was not confirmed."""
         ...
 
 
@@ -163,6 +167,41 @@ class GpuContract:
         gpu.release()
 
         assert [file.read_text() for file in tmp_path.iterdir()] == ["an older one"]
+
+    def test_after_a_copy_that_failed_the_rental_goes_on(
+        self, new_gpu: NewGpu, tmp_path: Path
+    ) -> None:
+        gpu = new_gpu()
+        rent(gpu)
+        gpu.make(ORDER)
+        with pytest.raises(GpuFailed):
+            gpu.copy(ORDER.id, tmp_path / "later" / "track.flac")
+
+        gpu.make(replace(ORDER, id="20260301-090100-electronic"))
+        (tmp_path / "later").mkdir()
+        gpu.copy(ORDER.id, tmp_path / "later" / "track.flac")
+        gpu.copy("20260301-090100-electronic", tmp_path / "later" / "next.flac")
+        gpu.release()
+
+        assert len(list((tmp_path / "later").iterdir())) == 2
+
+    def test_the_rental_of_an_earlier_process_is_released_and_not_taken_up_again(
+        self, new_gpu: NewGpu
+    ) -> None:
+        gpu = new_gpu(rented_before=True, unconfirmed_releases=1)
+
+        with pytest.raises(NotReleased):
+            rent(gpu)
+        with pytest.raises(NotRented):
+            gpu.make(ORDER)
+        with pytest.raises(NotReleased):
+            gpu.release()
+        with pytest.raises(NotReleased):
+            rent(gpu)
+        gpu.release()
+
+        rent(gpu)
+        gpu.release()
 
     def test_a_release_ends_the_action_that_is_running(self, new_gpu: NewGpu) -> None:
         """The action may also have come to its end just before. After the release nothing works."""
