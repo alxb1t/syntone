@@ -9,10 +9,12 @@ import styles from './Library.module.css';
 import { Menu } from './Menu';
 import { useRename } from './useRename';
 
-interface RowProps extends Track {
+export interface RowProps extends Track {
   /** All that there are. New lists come only when the library is read. */
   categories: string[];
   moods: string[];
+  /** Is told while the track gets another name: until that is saved or left, the row is to stay. */
+  onNaming: (change: (ids: ReadonlySet<string>) => ReadonlySet<string>) => void;
 }
 
 /**
@@ -25,7 +27,7 @@ export const Row = memo(function Row(track: RowProps) {
   const isCurrent = usePlayerPart(({ track }) => track?.id === id);
   const isNotSaved = usePlayerPart(({ notSaved }) => notSaved.has(id));
   const row = useRef<HTMLTableRowElement>(null);
-  const rename = useRename(track, row);
+  const rename = useRename(track, row, track.onNaming);
   const form = `rename-${id}`;
   // Beside the name, whichever change of the track it was: only there is the room for it.
   const word = isNotSaved && (

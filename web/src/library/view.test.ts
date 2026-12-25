@@ -63,3 +63,9 @@ test('sorting keeps the filters', () => {
   expect(ids({ ...clicked('length', 2), category: 'Cinematic' })).toBe('ac');
   expect(sortedBy({ ...START, mood: 'Calm' }, 'name').mood).toBe('Calm');
 });
+
+test('a row that is kept is shown past every filter, in its place', () => {
+  const view = { ...START, category: 'Classical', favourites: true };
+  const kept = shown({ ...ORDERS, tracks: TRACKS }, { ...view, by: 'name' }, new Set(['d', 'a']));
+  expect(kept.map(({ id }) => id).join('')).toBe('ad');
+});

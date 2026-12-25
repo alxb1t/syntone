@@ -1,12 +1,14 @@
-import { type KeyboardEvent, type RefObject, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useLayoutEffect, useState } from 'react';
 
 import type { Track } from '../player/library';
 import { useThePlayer } from '../player/PlayerProvider';
+import type { RowProps } from './Row';
 
 /** The name of a track as a field in its row: Return saves it, Esc leaves it as it was. */
 export function useRename(
   { id, name }: Pick<Track, 'id' | 'name'>,
   row: RefObject<Element | null>,
+  onNaming: RowProps['onNaming'],
 ) {
   const player = useThePlayer();
   /** What is in the field. Null while there is none. */
@@ -14,6 +16,16 @@ export function useRename(
   const [isSaving, setIsSaving] = useState(false);
   /** Rename is to get the focus when it comes back, unless that is at work elsewhere by then. */
   const [takesFocus, setTakesFocus] = useState(false);
+
+  const isOpen = typed !== null;
+  // Before the browser draws, so that a row that is to leave then is not seen again.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    onNaming((ids) => new Set(ids).add(id));
+    return () => {
+      onNaming((ids) => new Set([...ids].filter((other) => other !== id)));
+    };
+  }, [isOpen, id, onNaming]);
 
   const close = () => {
     const at = document.activeElement;

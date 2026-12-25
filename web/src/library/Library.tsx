@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { ChevronIcon } from '../parts';
 import { Control } from '../parts/Control';
@@ -8,16 +8,19 @@ import { usePlayerPart } from '../player/PlayerProvider';
 import { Filters } from './Filters';
 import styles from './Library.module.css';
 import { Removed } from './Removed';
-import { Row } from './Row';
+import { Row, type RowProps } from './Row';
+import { useRowFocus } from './useRowFocus';
 import { type Column, shown, sortedBy, useView } from './view';
 
 /** Every track, to be found by filters and by sorting. The player has them, so that a change shows here and there at once. */
 export function Library() {
   const library = usePlayerPart(({ library }) => library);
   const { view } = useView();
-  const tracks = library && shown(library, view);
+  const [named, setNamed] = useState<ReadonlySet<string>>(new Set());
+  const focus = useRowFocus();
+  const tracks = library && shown(library, view, named);
   return (
-    <main aria-label="Library" className={styles.page}>
+    <main aria-label="Library" className={styles.page} {...focus}>
       <Away />
       {library?.tracks.length === 0 && (
         <div className={styles.empty}>
@@ -27,7 +30,12 @@ export function Library() {
       {library && library.tracks.length > 0 && tracks && (
         <>
           <Filters categories={library.categories} moods={library.moods} count={tracks.length} />
-          <Tracks tracks={tracks} categories={library.categories} moods={library.moods} />
+          <Tracks
+            tracks={tracks}
+            categories={library.categories}
+            moods={library.moods}
+            onNaming={setNamed}
+          />
           {tracks.length === 0 && <p className={styles.nothing}>Nothing matches</p>}
         </>
       )}
@@ -40,7 +48,8 @@ function Tracks({
   tracks,
   categories,
   moods,
-}: Pick<Known, 'categories' | 'moods'> & { tracks: Track[] }) {
+  onNaming,
+}: Pick<Known, 'categories' | 'moods'> & { tracks: Track[] } & Pick<RowProps, 'onNaming'>) {
   const names = useMemo(() => categories.map(({ name }) => name), [categories]);
   return (
     <div className={styles.wide}>
@@ -60,7 +69,7 @@ function Tracks({
         </thead>
         <tbody>
           {tracks.map((track) => (
-            <Row key={track.id} {...track} categories={names} moods={moods} />
+            <Row key={track.id} {...track} categories={names} moods={moods} onNaming={onNaming} />
           ))}
         </tbody>
       </table>

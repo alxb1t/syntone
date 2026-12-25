@@ -36,10 +36,14 @@ export function sortedBy(view: View, by: Column): View {
 /** As a person sorts: `Harbor 9` is before `harbor 10`. Made once, as making it is what takes long. */
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
-/** The rows of the table. Those that are equal in its order are the newest first, whichever way it goes. */
+/**
+ * The rows of the table, with those of `kept` whatever the filters say. Those that are equal in its order are the newest
+ * first, whichever way it goes.
+ */
 export function shown(
   { tracks, categories, moods }: Pick<Library, 'tracks' | 'categories' | 'moods'>,
   { category, mood, favourites, by, order }: View,
+  kept: ReadonlySet<string> = new Set(),
 ): Track[] {
   const place = (list: string[]) => (a: string, b: string) => list.indexOf(a) - list.indexOf(b);
   const byCategory = place(categories.map(({ name }) => name));
@@ -59,7 +63,8 @@ export function shown(
   return tracks
     .filter(
       (track) =>
-        matches(track, { favourites: false, category, mood }) && (track.liked || !favourites),
+        kept.has(track.id) ||
+        (matches(track, { favourites: false, category, mood }) && (track.liked || !favourites)),
     )
     .sort((a, b) => isLast(a) - isLast(b) || way * compare[by](a, b)); // the server gave the newest first
 }

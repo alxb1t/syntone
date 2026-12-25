@@ -20,6 +20,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
 | `web/src/player/` | the web app's one player, above its places; `usePlayer()` gives it to a page |
+| `web/src/library/` | the web app's Library: the table, its filters and order in `view.ts`, its focus in `useRowFocus.ts`, and the *not for me* list |
 | `web/src/background/` | the drawn background: the rule as numbers, and the picture on Listen |
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
 | `mac/` | the Mac app, once its iteration has made it |
