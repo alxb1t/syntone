@@ -1,0 +1,91 @@
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--s-5) var(--s-5) var(--s-6);
+}
+
+/* Narrower than its columns can be, the table scrolls by itself, and not the page. */
+.wide {
+  overflow-x: auto;
+}
+
+.tracks {
+  width: 100%;
+  min-width: 880px;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--text-2);
+  font: var(--t-body-s);
+  line-height: normal;
+}
+
+/* A height of 48, or 36 in the head, and the line under it. */
+.tracks :is(td, th) {
+  box-sizing: border-box;
+  height: 49px;
+  padding: 0 var(--s-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tracks thead :is(td, th) {
+  height: 37px;
+  color: var(--text-3);
+  font: var(--t-caption);
+  line-height: normal;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/*
+ * What the widths of frame 08 come to in the browser: its last column is a little wider than it says, for Save and
+ * Cancel. It gets what is left, and here they are the same whether a row has these or not.
+ */
+.tracks thead :nth-child(1) {
+  width: 4.999%; /* play */
+}
+.tracks thead :nth-child(2) {
+  width: 26.844%; /* name */
+}
+.tracks thead :nth-child(3) {
+  width: 11.965%; /* category */
+}
+.tracks thead :nth-child(4) {
+  width: 10.959%; /* mood */
+}
+.tracks thead :nth-child(5) {
+  width: 8.974%; /* tempo */
+}
+.tracks thead :nth-child(6) {
+  width: 7.985%; /* length */
+}
+.tracks thead :nth-child(7) {
+  width: 9.96%; /* made */
+}
+.tracks thead :nth-child(8) {
+  width: 5.992%; /* liked */
+}
+
+/* The numbers. */
+.tracks tr > :is(:nth-child(5), :nth-child(6)) {
+  text-align: right;
+}
+
+.tracks tbody th {
+  overflow: hidden;
+  color: var(--text-1);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.tracks tbody tr:is(:hover, [aria-current]) {
+  background: var(--bg-1);
+}
+
+.tracks [aria-current] th {
+  color: var(--accent);
+  font-weight: 600;
+}

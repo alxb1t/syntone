@@ -1,6 +1,10 @@
-import { expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 
-import { clock, dollars, timeOfDay } from './words';
+import { clock, day, dollars, timeOfDay } from './words';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 test.each([
   [0, '0:00'],
@@ -23,4 +27,13 @@ test.each([
 
 test('a time of day has 24 hours', () => {
   expect(timeOfDay(new Date(2026, 11, 25, 14, 5).toISOString())).toBe('14:05');
+});
+
+test.each([
+  [new Date(2026, 11, 18, 0, 5), '18 Dec'],
+  [new Date(2026, 0, 1), '1 Jan'],
+  [new Date(2025, 11, 31, 23, 55), '31 Dec 2025'],
+])('a day is the local one, with its year when that is not this one: %s', (time, words) => {
+  vi.setSystemTime(new Date(2026, 11, 25));
+  expect(day(time.toISOString())).toBe(words);
 });

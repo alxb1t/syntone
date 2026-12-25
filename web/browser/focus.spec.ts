@@ -92,10 +92,13 @@ for (const place of ['Library', 'Make']) {
     await expect(page.getByRole('contentinfo')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // so that there is a previous one
     const bar = ['Previous', 'Play', 'Next', 'Like', 'Not for me', ...PULSE, 'Volume'];
+    const rows = ['left', 'right'].flatMap((name) => [`Play ${name}`, `Like ${name}`]);
     const names = await walk(page);
     expect(names.slice(0, TOP.length)).toEqual(TOP);
     expect(names.slice(-bar.length)).toEqual(bar);
-    expect(names.length > TOP.length + bar.length).toBe(place === 'Make');
+    const between = names.slice(TOP.length, -bar.length);
+    if (place === 'Library') expect(between).toEqual(rows);
+    else expect(between).not.toEqual([]);
   });
 }
 

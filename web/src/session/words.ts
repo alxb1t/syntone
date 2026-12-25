@@ -1,4 +1,4 @@
-/** How times, money and counts are written, in the pill and on Make. */
+/** How times, money and counts are written, in the pill, on Make and in Library. */
 
 /** `6:14`, `1:02:09` */
 export function clock(seconds: number): string {
@@ -26,6 +26,17 @@ export const COST_NOT_KNOWN = 'cost not known';
 export function timeOfDay(time: string | null): string {
   if (time === null) return '';
   return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** `18 Dec`, of a time that the server gave; with the year when it is not this one. */
+export function day(time: string): string {
+  const date = new Date(time);
+  const isThisYear = date.getFullYear() === new Date().getFullYear();
+  return date.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: isThisYear ? undefined : 'numeric',
+  });
 }
 
 /** `1 track`, `3 tracks` */
