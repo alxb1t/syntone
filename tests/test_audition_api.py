@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from batches import BATCH
 from batches import LANTERN as LANTERN_HOURS
 from clocks import JumpingClock
+from syntone.database import open_database
 from syntone.gpu.pretend import SCENARIOS, PretendGpu
 from syntone.library import Library, Verdict, open_library
 from syntone.runner import Runner
@@ -229,3 +230,12 @@ def test_another_site_cannot_judge(client: TestClient, library: Library) -> None
 
     assert answer.status_code == 403
     assert library.track(LANTERN.id).verdict == Verdict.NEW
+
+
+def test_no_answer_reads_the_beats(client: TestClient, library: Library, tmp_path: Path) -> None:
+    """The page asks after every verdict, and with 500 tracks they take most of the time."""
+    library.add(LANTERN, MEASURED)
+    with closing(open_database(tmp_path / "syntone.db")) as database:
+        database.execute("UPDATE tracks SET beats = 'whoever reads this fails'")
+
+    assert ids(client) == [LANTERN.id]
