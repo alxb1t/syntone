@@ -80,3 +80,15 @@ test('the music plays on from place to place, and from one track to the next', a
   await expect.poll(now, { timeout: 15_000 }).toBeGreaterThan(change + 4.5); // the fade is over
   expect(longestSilence(await blocksOf(page))).toBeLessThan(0.05);
 });
+
+test('a library that could not be read at first is there a moment later', async ({ page }) => {
+  let isAway = true;
+  await page.route('/api/player', (route) =>
+    isAway ? route.fulfill({ status: 500 }) : route.continue(),
+  );
+  await page.goto('/listen');
+  await expect(page.getByText('The library cannot be read. Trying again.')).toBeVisible();
+  isAway = false;
+  await expect(page.getByRole('button', { name: 'Play' })).toBeEnabled();
+  await expect(page.getByText('cannot be read')).toHaveCount(0);
+});

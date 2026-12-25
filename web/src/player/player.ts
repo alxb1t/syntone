@@ -20,12 +20,15 @@ import { DEPTHS } from './pulse';
 import { chosen, isSame, type Selection, thatExists } from './selection';
 import { Shelf } from './shelf';
 import { goOn, isOver, type Sitting } from './sitting';
+import { soon } from './soon';
 import { type Loaded, Voice, type VoiceOptions } from './voice';
 
 /** What the pages show. */
 export interface PlayerState {
   /** Undefined until the server has answered. */
   library: Library | undefined;
+  /** The server did not answer, or not with the library. It is asked again. */
+  isAway: boolean;
   /** The one that plays, or would with a press of Play. Undefined when nothing matches the selection. */
   track: Track | undefined;
   /** How long the track before it takes to fade into this one, in seconds. */
@@ -48,6 +51,9 @@ const LEAD = 0.1;
 const FADE = 1;
 /** The fade in of a track that starts out of silence: only so that it does not click. */
 const SOFT = 0.02;
+/** From a failure to load the library to the next try, in milliseconds. It doubles each time, up to the longest. */
+const RETRY = 1000;
+const LONGEST_RETRY = 30_000;
 
 const isVolume = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 100;
@@ -60,6 +66,7 @@ const isSitting = (value: unknown): value is Sitting => {
 export class Player {
   private state: PlayerState = {
     library: undefined,
+    isAway: false,
     track: undefined,
     fade: FADE,
     hasPrevious: false,
@@ -103,12 +110,22 @@ export class Player {
     };
   };
 
+  /** Goes on until the library is there. */
   readonly load = async () => {
-    const saved = await fetchLibrary();
+    let saved: Library | undefined;
+    for (let time = RETRY; !saved; time = Math.min(2 * time, LONGEST_RETRY)) {
+      try {
+        saved = await fetchLibrary();
+      } catch (error) {
+        console.error('The library cannot be read', error);
+        this.change({ isAway: true });
+        await soon(time);
+      }
+    }
     const library = { ...saved, selection: thatExists(saved.selection, saved) };
     this.orderFrom(library);
     if (!this.order.current) this.order.forward();
-    this.change({ library, pulse: library.pulse });
+    this.change({ library, isAway: false, pulse: library.pulse });
     this.show();
   };
 

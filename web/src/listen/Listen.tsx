@@ -11,11 +11,16 @@ import { Picker } from './Picker';
 import { TrackName } from './TrackName';
 
 export function Listen() {
-  const { library, track, fade, playing } = usePlayer();
+  const { library, isAway, track, fade, playing } = usePlayer();
   const [picking, setPicking] = useState(false);
   const category = library?.categories.find(({ name }) => name === track?.category);
   return (
     <main aria-label="Listen" data-surface="glass" className={styles.page}>
+      {isAway && (
+        <p role="status" className={styles.away}>
+          The library cannot be read. Trying again.
+        </p>
+      )}
       {library && (
         <Background
           id={track?.id}
