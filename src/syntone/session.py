@@ -1,0 +1,292 @@
+"""A session of Make: one batch, one GPU. What is stored of it, step by step.
+
+`Runner` runs one; everybody else reads here how it goes. docs/library.md describes the tables.
+"""
+
+import random
+import sqlite3
+from collections.abc import Iterable
+from dataclasses import astuple, dataclass, fields
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Self
+
+from syntone.database import open_database, writing
+from syntone.library import written
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A track that is asked for."""
+
+    preset: str | None  # None for a prompt of its own
+    prompt: str
+    category: str
+    mood: str
+    tempo: float  # beats a minute
+    length: float  # seconds
+
+
+@dataclass(frozen=True, kw_only=True)
+class Batch:
+    """What the operator has confirmed."""
+
+    limit: float  # dollars, that the session never passes
+    highest_price: float  # dollars an hour
+    tracks: tuple[Asked, ...]
+
+
+class State(StrEnum):
+    """What the provider last confirmed about the session's GPU."""
+
+    WAITING = "waiting"  # nothing is rented yet
+    RUNNING = "running"
+    UNCONFIRMED = "unconfirmed"  # a release was asked for, and may not have happened
+    RELEASED = "released"  # nothing is rented any more
+
+
+class Ending(StrEnum):
+    DONE = "done"
+    STOPPED = "stopped"
+    LIMIT = "limit"
+    FAILED = "failed"
+    QUIT = "quit"
+    GIVEN_UP = "given up"
+
+
+class StepName(StrEnum):
+    WAITING = "waiting"
+    STARTING = "starting"
+    LOADING = "loading"
+    MAKING = "making"
+    COPYING = "copying"
+    RELEASING = "releasing"
+
+
+class TrackState(StrEnum):
+    QUEUED = "queued"
+    MAKING = "making"
+    COPYING = "copying"
+    MEASURING = "measuring"  # it is copied; the GPU has no more to do with it
+    MADE = "made"  # it is in the library
+    FAILED = "failed"
+    NOT_MADE = "not made"
+
+
+@dataclass(frozen=True, kw_only=True)
+class SessionStep:
+    """A stretch of the session, in seconds on its clock. Each track has its own two."""
+
+    name: StepName
+    track: int | None  # its number in the batch
+    started: float
+    ended: float | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class SessionTrack:
+    number: int  # its place in the batch, from 1
+    asked: Asked
+    seed: int
+    state: TrackState
+    track: str | None  # its id in the library, once it is there; known since its making began
+
+
+@dataclass(frozen=True, kw_only=True)
+class Session:
+    id: int
+    limit: float
+    highest_price: float
+    started_at: datetime
+    state: State
+    gpu: str | None  # None when none was rented
+    price: float | None  # dollars an hour
+    ending: Ending | None  # known as soon as nothing more is made
+    why: str | None  # what failed, as a sentence
+    released_at: datetime | None
+    ended_at: datetime | None  # when all that was copied was measured, too
+    seen: bool  # its summary was left
+    tracks: tuple[SessionTrack, ...]
+    steps: tuple[SessionStep, ...]  # the last one is the one it is in, or was in at the end
+
+    def clock(self, now: float | None = None) -> float:
+        """The seconds it took until its GPU was released; while it runs, `now` on its clock."""
+        last = self.steps[-1]
+        if last.ended is not None:
+            return last.ended
+        return last.started if now is None else max(now, last.started)
+
+    def cost(self, now: float | None = None) -> float:
+        """In dollars, so far or in the end: from when the GPU started until it was released."""
+        starting = next((step for step in self.steps if step.name == StepName.STARTING), None)
+        if not starting or self.price is None:
+            return 0
+        return (self.clock(now) - starting.started) / 3600 * self.price
+
+
+class SessionRunning(Exception):
+    """There is one that is not over yet."""
+
+
+def open_sessions(folder: Path) -> "Sessions":
+    """The sessions in the database of a music folder that is there."""
+    return Sessions(open_database(folder / "syntone.db"))
+
+
+class Sessions:
+    """One connection to them. As with `Library`, each thread opens its own.
+
+    A time `at` is in seconds on the clock of the session.
+    """
+
+    def __init__(self, database: sqlite3.Connection) -> None:
+        self._database = database
+        self._database.row_factory = sqlite3.Row
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._database.close()
+
+    def newest(self) -> Session | None:
+        self._database.execute("BEGIN")  # so that the three tables are read as of one moment
+        try:
+            return self._newest()
+        finally:
+            self._database.execute("COMMIT")
+
+    def _newest(self) -> Session | None:
+        rows = self._database.execute("SELECT * FROM sessions ORDER BY id DESC LIMIT 1").fetchall()
+        for row in rows:
+            tracks, steps = (
+                self._database.execute(
+                    f"SELECT * FROM {table} WHERE session = ? ORDER BY number", (row["id"],)
+                )
+                for table in ("session_tracks", "session_steps")
+            )
+            return _session(row, tracks, steps)
+        return None
+
+    def begin(self, batch: Batch) -> Session:
+        """A new one, in its first step. Raises SessionRunning while another is not over."""
+        with writing(self._database):
+            if self._database.execute("SELECT 1 FROM sessions WHERE ended_at IS NULL").fetchone():
+                raise SessionRunning
+            id = self._database.execute(
+                "INSERT INTO sessions (spend_limit, highest_price, started_at) VALUES (?, ?, ?)",
+                (batch.limit, batch.highest_price, _now()),
+            ).lastrowid
+            self._database.executemany(
+                "INSERT INTO session_tracks (session, number, preset, prompt, category, mood, "
+                "tempo, length, seed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (id, number, *astuple(asked), random.randrange(2**31))
+                    for number, asked in enumerate(batch.tracks, start=1)
+                ],
+            )
+            self._database.execute(
+                "INSERT INTO session_steps (session, number, name, started) VALUES (?, 1, ?, 0)",
+                (id, StepName.WAITING),
+            )
+        session = self.newest()
+        assert session
+        return session
+
+    def next_step(self, id: int, name: StepName, at: float, track: int | None = None) -> None:
+        """The step that it was in ends, and this one begins."""
+        with writing(self._database):
+            self._end_step(id, at)
+            self._database.execute(
+                "INSERT INTO session_steps (session, number, name, track, started) "
+                "SELECT :id, max(number) + 1, :name, :track, :at FROM session_steps "
+                "WHERE session = :id",
+                {"id": id, "name": name, "track": track, "at": at},
+            )
+
+    def set_rented(self, id: int, gpu: str, price: float) -> None:
+        self._change(id, state=State.RUNNING, gpu=gpu, price=price)
+
+    def set_released(self, id: int, at: float) -> None:
+        """The provider has confirmed it. The last step ends, and with it the clock and the cost."""
+        with writing(self._database):
+            self._end_step(id, at)
+            self._change(id, state=State.RELEASED, released_at=_now())
+
+    def set_ending(self, id: int, ending: Ending, why: str | None = None) -> None:
+        """Nothing more is made. What was not is marked, and the one it was at has failed."""
+        with writing(self._database):
+            self._change(id, ending=ending, why=why)
+            self._database.execute(
+                "UPDATE session_tracks SET state = CASE state WHEN 'queued' THEN 'not made' "
+                "ELSE 'failed' END WHERE session = ? AND state IN ('queued', 'making', 'copying')",
+                (id,),
+            )
+
+    def set_over(self, id: int) -> None:
+        self._change(id, ended_at=_now())
+
+    def set_seen(self, id: int) -> None:
+        self._change(id, seen=True)
+
+    def set_track(self, id: int, number: int, state: TrackState, track: str | None = None) -> None:
+        """`track` is its id in the library, for when it is there; None leaves it as it is."""
+        self._database.execute(
+            "UPDATE session_tracks SET state = ?, track = coalesce(?, track) "
+            "WHERE session = ? AND number = ?",
+            (state, track, id, number),
+        )
+
+    def _end_step(self, id: int, at: float) -> None:
+        self._database.execute(
+            "UPDATE session_steps SET ended = ? WHERE session = ? AND ended IS NULL", (at, id)
+        )
+
+    def _change(self, id: int, **columns: object) -> None:
+        changes = ", ".join(f"{column} = :{column}" for column in columns)
+        self._database.execute(
+            f"UPDATE sessions SET {changes} WHERE id = :id", columns | {"id": id}
+        )
+
+
+def _session(
+    row: sqlite3.Row, tracks: Iterable[sqlite3.Row], steps: Iterable[sqlite3.Row]
+) -> Session:
+    return Session(
+        id=row["id"],
+        limit=row["spend_limit"],
+        highest_price=row["highest_price"],
+        started_at=datetime.fromisoformat(row["started_at"]),
+        state=State(row["state"]),
+        gpu=row["gpu"],
+        price=row["price"],
+        ending=row["ending"] and Ending(row["ending"]),
+        why=row["why"],
+        released_at=row["released_at"] and datetime.fromisoformat(row["released_at"]),
+        ended_at=row["ended_at"] and datetime.fromisoformat(row["ended_at"]),
+        seen=bool(row["seen"]),
+        tracks=tuple(
+            SessionTrack(
+                number=track["number"],
+                asked=Asked(**{field.name: track[field.name] for field in fields(Asked)}),
+                seed=track["seed"],
+                state=TrackState(track["state"]),
+                track=track["track"],
+            )
+            for track in tracks
+        ),
+        steps=tuple(
+            SessionStep(
+                name=StepName(step["name"]),
+                track=step["track"],
+                started=step["started"],
+                ended=step["ended"],
+            )
+            for step in steps
+        ),
+    )
+
+
+def _now() -> str:
+    return written(datetime.now(UTC))

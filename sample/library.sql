@@ -8,7 +8,7 @@ INSERT INTO "categories" VALUES('Electronic',200,1);
 INSERT INTO "categories" VALUES('Classical',25,2);
 INSERT INTO "categories" VALUES('Cinematic',285,3);
 CREATE TABLE meta (schema_version INTEGER NOT NULL) STRICT;
-INSERT INTO "meta" VALUES(2);
+INSERT INTO "meta" VALUES(3);
 CREATE TABLE moods (
         name TEXT NOT NULL PRIMARY KEY,
         position INTEGER NOT NULL UNIQUE
@@ -33,7 +33,59 @@ CREATE TABLE presets (
         tempo REAL NOT NULL,
         length REAL NOT NULL
     ) STRICT;
+INSERT INTO "presets" VALUES('Low tide','instrumental ambient electronica, slow warm synth pads, a soft round sub bass, a sparse muted pulse, weightless, even dynamics, no vocals, no drops','Electronic','Calm',80.0,300.0);
 INSERT INTO "presets" VALUES('Glass grid','soft steady kick, warm pads, no vocals','Electronic','Steady',120.0,300.0);
+INSERT INTO "presets" VALUES('Night freight','instrumental minimal techno, dry four-on-the-floor kick, rolling bass line, short muted synth stabs, constant energy, even dynamics, no vocals, no drops','Electronic','Driving',138.0,300.0);
+INSERT INTO "presets" VALUES('Quiet study','instrumental modern classical, solo piano with a soft string ensemble, steady flowing arpeggios, minimalist, calm, even dynamics, no vocals','Classical','Calm',90.0,300.0);
+INSERT INTO "presets" VALUES('Even hands','instrumental minimalist classical, two pianos in interlocking repeated patterns, light pizzicato strings, clear and steady, even dynamics, no vocals, no drops','Classical','Steady',96.0,300.0);
+INSERT INTO "presets" VALUES('Running strings','instrumental modern classical, string orchestra in fast repeated notes, a low cello ostinato, piano on every beat, urgent but controlled, even dynamics, no vocals, no drops','Classical','Driving',120.0,300.0);
+INSERT INTO "presets" VALUES('Lantern hours','instrumental cinematic ambient score, slow evolving strings and synth pads, a soft pulsing ostinato, spacious, restrained, even dynamics, no vocals, no percussion hits','Cinematic','Calm',100.0,300.0);
+INSERT INTO "presets" VALUES('Long road','instrumental cinematic score, a steady muted string ostinato, soft low drums, warm brass swells held back, patient, even dynamics, no vocals, no drops','Cinematic','Steady',107.0,300.0);
+INSERT INTO "presets" VALUES('First light','instrumental cinematic score, driving staccato strings, deep steady toms, a pulsing synth bass, forward motion from the first bar to the last, even dynamics, no vocals, no drops','Cinematic','Driving',137.0,300.0);
+CREATE TABLE session_steps (
+        session INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+        number INTEGER NOT NULL CHECK (number > 0),
+        name TEXT NOT NULL CHECK (name IN
+            ('waiting', 'starting', 'loading', 'making', 'copying', 'releasing')),
+        track INTEGER,
+        started REAL NOT NULL,
+        ended REAL,
+        PRIMARY KEY (session, number),
+        FOREIGN KEY (session, track) REFERENCES session_tracks (session, number),
+        CHECK ((track IS NOT NULL) = (name IN ('making', 'copying')))
+    ) STRICT;
+CREATE TABLE session_tracks (
+        session INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+        number INTEGER NOT NULL CHECK (number > 0),
+        preset TEXT,
+        prompt TEXT NOT NULL,
+        category TEXT NOT NULL REFERENCES categories (name),
+        mood TEXT NOT NULL REFERENCES moods (name),
+        tempo REAL NOT NULL,
+        length REAL NOT NULL,
+        seed INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN
+            ('queued', 'making', 'copying', 'measuring', 'made', 'failed', 'not made')),
+        track TEXT UNIQUE,
+        PRIMARY KEY (session, number)
+    ) STRICT;
+CREATE TABLE sessions (
+        id INTEGER NOT NULL PRIMARY KEY,
+        spend_limit REAL NOT NULL CHECK (spend_limit > 0),
+        highest_price REAL NOT NULL,
+        started_at TEXT NOT NULL CHECK (started_at IS strftime('%Y-%m-%dT%H:%M:%SZ', started_at)),
+        state TEXT NOT NULL DEFAULT 'waiting'
+            CHECK (state IN ('waiting', 'running', 'unconfirmed', 'released')),
+        gpu TEXT,
+        price REAL,
+        ending TEXT CHECK (ending IN ('done', 'stopped', 'limit', 'failed', 'quit', 'given up')),
+        why TEXT,
+        released_at TEXT CHECK (released_at IS strftime('%Y-%m-%dT%H:%M:%SZ', released_at)),
+        ended_at TEXT CHECK (ended_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ended_at)),
+        seen INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1)),
+        CHECK ((gpu IS NULL) = (price IS NULL)),
+        CHECK (ended_at IS NULL OR (state = 'released' AND ending IS NOT NULL))
+    ) STRICT;
 CREATE TABLE tracks (
         id TEXT NOT NULL PRIMARY KEY CHECK (
             id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]-?*'

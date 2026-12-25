@@ -82,8 +82,8 @@ UPGRADES: tuple[str, ...] = (
     ) STRICT;
     INSERT INTO player (id) VALUES (1);
     """,
-    # The starter presets, here and only once, so that one that was removed stays away. Their tempos
-    # give a whole number of pulses in each beat at about 16 a second.
+    # The sessions of Make, and the starter presets: here and only once, so that one that was
+    # removed stays away. Their tempos give a whole number of pulses in each beat, about 16 a second.
     """
     INSERT OR IGNORE INTO presets (name, category, mood, tempo, length, prompt) VALUES
     ('Low tide', 'Electronic', 'Calm', 80, 300, 'instrumental ambient electronica, slow warm synth pads, a soft round sub bass, a sparse muted pulse, weightless, even dynamics, no vocals, no drops'),
@@ -95,6 +95,53 @@ UPGRADES: tuple[str, ...] = (
     ('Lantern hours', 'Cinematic', 'Calm', 100, 300, 'instrumental cinematic ambient score, slow evolving strings and synth pads, a soft pulsing ostinato, spacious, restrained, even dynamics, no vocals, no percussion hits'),
     ('Long road', 'Cinematic', 'Steady', 107, 300, 'instrumental cinematic score, a steady muted string ostinato, soft low drums, warm brass swells held back, patient, even dynamics, no vocals, no drops'),
     ('First light', 'Cinematic', 'Driving', 137, 300, 'instrumental cinematic score, driving staccato strings, deep steady toms, a pulsing synth bass, forward motion from the first bar to the last, even dynamics, no vocals, no drops');
+
+    CREATE TABLE sessions (
+        id INTEGER NOT NULL PRIMARY KEY,
+        spend_limit REAL NOT NULL CHECK (spend_limit > 0),
+        highest_price REAL NOT NULL,
+        started_at TEXT NOT NULL CHECK (started_at IS strftime('%Y-%m-%dT%H:%M:%SZ', started_at)),
+        state TEXT NOT NULL DEFAULT 'waiting'
+            CHECK (state IN ('waiting', 'running', 'unconfirmed', 'released')),
+        gpu TEXT,
+        price REAL,
+        ending TEXT CHECK (ending IN ('done', 'stopped', 'limit', 'failed', 'quit', 'given up')),
+        why TEXT,
+        released_at TEXT CHECK (released_at IS strftime('%Y-%m-%dT%H:%M:%SZ', released_at)),
+        ended_at TEXT CHECK (ended_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ended_at)),
+        seen INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1)),
+        CHECK ((gpu IS NULL) = (price IS NULL)),
+        CHECK (ended_at IS NULL OR (state = 'released' AND ending IS NOT NULL))
+    ) STRICT;
+
+    CREATE TABLE session_tracks (
+        session INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+        number INTEGER NOT NULL CHECK (number > 0),
+        preset TEXT,
+        prompt TEXT NOT NULL,
+        category TEXT NOT NULL REFERENCES categories (name),
+        mood TEXT NOT NULL REFERENCES moods (name),
+        tempo REAL NOT NULL,
+        length REAL NOT NULL,
+        seed INTEGER NOT NULL,
+        state TEXT NOT NULL DEFAULT 'queued' CHECK (state IN
+            ('queued', 'making', 'copying', 'measuring', 'made', 'failed', 'not made')),
+        track TEXT UNIQUE,
+        PRIMARY KEY (session, number)
+    ) STRICT;
+
+    CREATE TABLE session_steps (
+        session INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+        number INTEGER NOT NULL CHECK (number > 0),
+        name TEXT NOT NULL CHECK (name IN
+            ('waiting', 'starting', 'loading', 'making', 'copying', 'releasing')),
+        track INTEGER,
+        started REAL NOT NULL,
+        ended REAL,
+        PRIMARY KEY (session, number),
+        FOREIGN KEY (session, track) REFERENCES session_tracks (session, number),
+        CHECK ((track IS NOT NULL) = (name IN ('making', 'copying')))
+    ) STRICT;
     """,  # noqa: E501
 )
 

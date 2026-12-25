@@ -6,7 +6,7 @@ Mac app needs to know of it. `tests/test_library_page.py` keeps its tables and i
 ```
 ~/Music/syntone/
 ├── library/       only music: <id>.flac, 48 kHz, 24 bit, stereo
-└── syntone.db     everything else: SQLite, schema version **2**
+└── syntone.db     everything else: SQLite, schema version **3**
 ```
 
 The tracks are the rows of `tracks`, not the files in the folder: a file that no row names, such as one left there by the
@@ -42,7 +42,7 @@ When there is no file, the library is empty.
 | a length, a beat | seconds from the start of the audio, as a real number |
 | a tempo | beats a minute |
 | yes or no | 1 or 0 |
-| a track's id | when and as what it was made: `20261221-192507-electronic`; the time in it is the local one. Digits, small letters and `-` only. It never changes, names the file, and is the seed of the drawn background |
+| a track's id | when and as what it was made: `20261221-192507-electronic`; the time in it is the local one, and a track of a batch has its place in it at the end: `20261225-141907-electronic-3`. Digits, small letters and `-` only. It never changes, names the file, and is the seed of the drawn background |
 | beats | a JSON array of numbers, rising: `[0.2064, 0.8785, 1.3782]`; `[]` when none was found |
 
 ## The tables
@@ -113,6 +113,8 @@ means the same as a row of zeros and empty columns.
 
 ### `presets`
 
+A new library has nine, one for each category and mood.
+
 | column | type | holds |
 |---|---|---|
 | `name` | text | its name |
@@ -136,6 +138,59 @@ meanwhile does not follow.
 | `pulse` | text | `Off`, `Low`, `Medium` or `High` |
 
 So 0 with both empty is *Everything*, which a new library starts with, at `Medium`.
+
+### `sessions`
+
+Each time a GPU was rented, or was to be, to make a batch of tracks. This table and the two after it are the server's own:
+the Mac app needs none of them.
+
+| column | type | holds |
+|---|---|---|
+| `id` | integer | rising: the newest session has the highest |
+| `spend_limit` | real | what it may cost at most, in dollars |
+| `highest_price` | real | what its GPU may cost at most, in dollars an hour |
+| `started_at` | text | when it was confirmed |
+| `state` | text | what the provider last confirmed: `waiting` for a GPU, `running`, `released`, or `unconfirmed`: a release was asked for and may not have happened |
+| `gpu` | text? | the GPU that was rented; empty when none was |
+| `price` | real? | what it costs, in dollars an hour |
+| `ending` | text? | how it ended: `done`, `stopped`, `limit`, `failed`, `quit` or `given up`. Empty while it makes tracks |
+| `why` | text? | what failed, as a sentence |
+| `released_at` | text? | when the release was confirmed |
+| `ended_at` | text? | when all was over: the GPU released, and each track that was copied measured |
+| `seen` | integer | 1: its summary was left |
+
+### `session_tracks`
+
+Each track of the batch, with all that was asked for: what was not made can be asked for again.
+
+| column | type | holds |
+|---|---|---|
+| `session` | integer | the `id` of the session |
+| `number` | integer | its place in the batch, from 1 |
+| `preset` | text? | as in `tracks` |
+| `prompt` | text | what the model is told |
+| `category` | text | one of `categories` |
+| `mood` | text | one of `moods` |
+| `tempo` | real | the tempo asked for |
+| `length` | real | the length asked for |
+| `seed` | integer | the model's seed |
+| `state` | text | `queued`, `making`, `copying`, `measuring`, `made`, `failed` or `not made`. Once it is `made` it is in `tracks` |
+| `track` | text? | its `id` in `tracks` and the name of its file, known since its making began |
+
+### `session_steps`
+
+The session's steps, one after the other. Making and copying are two steps for each track.
+
+| column | type | holds |
+|---|---|---|
+| `session` | integer | the `id` of the session |
+| `number` | integer | their order, from 1 |
+| `name` | text | `waiting`, `starting`, `loading`, `making`, `copying` or `releasing` |
+| `track` | integer? | the `number` of the track that is made or copied; empty for the other steps |
+| `started` | real | in seconds since the session began. In practice mode these pass quicker than real ones |
+| `ended` | real? | the same; empty while it goes on |
+
+The session costs its `price` from when `starting` started until `releasing` ended.
 
 ## What the Mac app reads and writes
 

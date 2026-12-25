@@ -170,7 +170,7 @@ class Library:
         A track that was judged before it came here brings its verdicts along.
         """
         row = {field.name: getattr(new, field.name) for field in fields(NewTrack)}
-        row |= {"made_at": _written(new.made_at)} | _measured_columns(measured)
+        row |= {"made_at": written(new.made_at)} | _measured_columns(measured)
         with writing(self._database):
             taken = self._database.execute(
                 "SELECT name FROM tracks UNION SELECT own_name FROM verdicts"
@@ -204,7 +204,7 @@ class Library:
         """Mark the track as not for me since `at`, or with None bring it back. No file moves."""
         self._judge(
             id,
-            {"not_for_me_at": _written(at), "heard": True} if at else {"not_for_me_at": None},
+            {"not_for_me_at": written(at), "heard": True} if at else {"not_for_me_at": None},
         )
 
     def set_heard(self, id: str, heard: bool) -> None:
@@ -293,7 +293,7 @@ def _measured_columns(measured: Measurement | None) -> dict[str, object]:
     return asdict(measured) | {"beats": json.dumps(measured.beats)}
 
 
-def _written(time: datetime) -> str:
+def written(time: datetime) -> str:
     """The one form of a time in the database: UTC, to the second."""
     if time.tzinfo is None:
         raise ValueError(f"{time} has no time zone")
