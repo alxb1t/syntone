@@ -353,6 +353,25 @@ test('an undo that cannot be saved can be made again', async () => {
   expect(judging.getState().trouble).toBeUndefined();
 });
 
+test('undos that cannot be saved go back to where they were among the verdicts', async () => {
+  const { judging, ends } = await open();
+  judging.judge('liked');
+  judging.judge('kept');
+  await ends[0]?.();
+  await ends[1]?.();
+  judging.takeBack();
+  judging.takeBack();
+  judging.goTo('c');
+  judging.judge('not for me');
+  await ends[2]?.(false);
+  await ends[3]?.(false);
+  await ends[4]?.();
+
+  expect(judging.getState().audition.given.map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+  judging.takeBack();
+  expect(shown(judging)).toEqual(['a liked', 'b kept', 'c new', 'c']);
+});
+
 test('when both the verdict and its undo cannot be saved, nothing is left to take back', async () => {
   const { judging, ends } = await open();
   judging.judge('liked');
@@ -403,6 +422,21 @@ test('judged tracks stay until the page is left; what can be taken back stays af
   expect(shown(judging)).toEqual(['b new', 'c new', 'b']);
 
   judging.takeBack();
+  await ends[1]?.();
+  expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
+});
+
+test('undo before the first answer of a new visit stays at its track', async () => {
+  const { judging, ends } = await open();
+  judging.judge('liked');
+  await ends[0]?.();
+  judging.close();
+  judging.open();
+  judging.takeBack();
+  expect(shown(judging)).toEqual(['a new', 'a']);
+
+  await pass(); // the answer to a question from before the undo comes first
+  expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
   await ends[1]?.();
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
 });

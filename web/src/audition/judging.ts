@@ -14,6 +14,7 @@ import {
   toNextNew,
   type Verdict,
   withoutUndo,
+  withUndo,
   withTracks,
   withVerdict,
 } from './audition';
@@ -53,8 +54,8 @@ interface Sound {
 interface Save {
   track: AuditionTrack;
   verdict: Verdict;
-  /** It takes a verdict back. */
-  isUndo: boolean;
+  /** When it takes a verdict back: those that were given before that one, and could be taken back too. */
+  before?: readonly AuditionTrack[];
 }
 
 /** From a question that the server did not answer to the next one, in milliseconds. */
@@ -157,15 +158,17 @@ export class Judging {
     const track = currentOf(this.state.audition);
     if (!track) return;
     this.press(judge(this.state.audition, verdict));
-    this.save({ track, verdict, isUndo: false });
+    this.save({ track, verdict });
   };
 
   /** Takes back the last verdict of this audition, and goes to its track. */
   readonly takeBack = () => {
     const track = this.state.audition.given.at(-1);
     if (!track) return;
-    this.press(takeBack(this.state.audition));
-    this.save({ track, verdict: track.verdict, isUndo: true });
+    this.changes++; // an answer that is on its way may be one without this track
+    const audition = takeBack(this.state.audition);
+    this.press(audition);
+    this.save({ track, verdict: track.verdict, before: audition.given });
   };
 
   readonly toNextNew = () => {
@@ -282,15 +285,15 @@ export class Judging {
     }
   }
 
-  private refused({ track, isUndo }: Save, wrong: unknown) {
+  private refused({ track, before }: Save, wrong: unknown) {
     this.troubled = track.id;
     const trouble = `The verdict on ${track.name} was not saved. ${whyNot(wrong)}`;
     this.update(() => {
       let audition = withVerdict(this.state.audition, track.id, this.verdictOf(track.id));
-      if (!isUndo) audition = withoutUndo(audition, track);
+      if (!before) audition = withoutUndo(audition, track);
       // It is still to be taken back, unless the verdict itself was not saved either.
       else if (this.saved.get(track.id) !== track.verdict) {
-        audition = { ...audition, given: [...audition.given, track] };
+        audition = withUndo(audition, track, before);
       }
       return { audition, trouble };
     });

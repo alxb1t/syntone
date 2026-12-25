@@ -102,6 +102,16 @@ export const withVerdict = (audition: Audition, id: string, verdict: Verdict): A
   tracks: audition.tracks.map((track) => (track.id === id ? { ...track, verdict } : track)),
 });
 
+/** One can be taken back again, after those that were given `before` it. */
+export function withUndo(
+  audition: Audition,
+  one: AuditionTrack,
+  before: readonly AuditionTrack[],
+): Audition {
+  const place = audition.given.findLastIndex((other) => before.includes(other)) + 1;
+  return { ...audition, given: audition.given.toSpliced(place, 0, one) };
+}
+
 /** One of `given` can be taken back no more: it could not be saved. */
 export const withoutUndo = (audition: Audition, one: AuditionTrack): Audition => ({
   ...audition,
