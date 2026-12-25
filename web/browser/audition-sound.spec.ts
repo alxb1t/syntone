@@ -10,6 +10,7 @@ import {
   bar,
   blocksOf,
   CLICK,
+  clockOf,
   comesTo,
   fromOutside,
   gate,
@@ -43,7 +44,8 @@ const fresh = (name: string, level: number): Tone => ({
 const ONE = fresh('one', 0.5);
 const TWO = fresh('two', 0.4);
 const THREE = fresh('three', 0.3);
-const short = (name: string, level: number): Tone => ({ name, level: [0, level], length: 2.5 });
+/** One that ends soon: the next one takes its turn after half of it. */
+const short = (name: string, level: number): Tone => ({ name, level: [0, level], length: 6 });
 
 interface Given {
   music?: Tone[];
@@ -96,10 +98,31 @@ async function plays(page: Page, name: string) {
   await expect(panel(page).getByRole('button', { name: 'Pause' })).toBeVisible();
   await expect(bar(page)).toContainText(`${name}Audition · Electronic`);
 }
+const placeOf = async (page: Page) => Number(await scrub(page).inputValue());
+/** The bar has gone on from this place with the sound, and no further than that can have come since then. */
+async function goesOn(page: Page, from: number, since: number) {
+  await expect.poll(() => placeOf(page)).toBeGreaterThan(from);
+  const gone = (await placeOf(page)) - from;
+  expect(gone).toBeLessThanOrEqual((await clockOf(page)) - since);
+}
 const timeOf = async (page: Page) => (await blocksOf(page)).at(-1)?.time ?? NaN;
 /** Nothing clicked. */
 async function wasClean(page: Page) {
   expect(largestStep(await blocksOf(page))).toBeLessThan(CLICK);
+}
+/**
+ * The music is back after this time without a click, and past its first second, which is softer. It has to be fetched and
+ * decoded again, so when it comes depends on the machine. Then it only fades in so that it does not click.
+ */
+async function isBack(page: Page, after: number) {
+  await hears(page, 0.5, 0);
+  const since = (blocks: Awaited<ReturnType<typeof blocksOf>>, from: number) =>
+    blocks.filter(({ time }) => time > from);
+  const begins = since(await blocksOf(page), after).find(({ left }) => left > 0.01)?.time ?? NaN;
+  await comesTo(page, begins + 0.5);
+  const blocks = since(await blocksOf(page), after);
+  expect(Math.min(...since(blocks, begins + 0.05).map(({ left }) => left))).toBeGreaterThan(0.4);
+  expect(largestStep(blocks)).toBeLessThan(CLICK);
 }
 /** Nothing clicked, and the sound never stopped. */
 async function wentOn(page: Page) {
@@ -123,19 +146,21 @@ test('the music goes on until a press; then the new tracks sound, each from 0:45
   await expect(panel(page)).toContainText('the next new track, which starts 45 seconds in.');
   expect(await levelOf(page)()).toEqual([0.5, 0]);
 
+  let pressed = await clockOf(page);
   await page.keyboard.press('Space');
   await plays(page, 'one');
   await hears(page, 0, 0.5);
-  await expect(scrub(page)).toHaveValue(/4[678]/);
+  await goesOn(page, 45, pressed);
   await expect(bar(page)).toContainText('oneAudition · Electronic · Steady');
 
   await page.keyboard.press('k');
   await plays(page, 'two');
   await hears(page, 0, 0.4);
+  pressed = await clockOf(page);
   await page.keyboard.press('ArrowRight');
   await plays(page, 'three');
   await hears(page, 0, 0.3);
-  await expect(scrub(page)).toHaveValue(/4[56]/);
+  await goesOn(page, 45, pressed);
   await page.keyboard.press('ArrowLeft');
   await plays(page, 'two');
   await bar(page).getByRole('button', { name: 'Previous' }).click();
@@ -155,16 +180,18 @@ test('the music goes on until a press; then the new tracks sound, each from 0:45
 
 test('Space and both big buttons pause the audition and go on with it', async ({ page }) => {
   await openAt(page, '/make/audition');
+  const pressed = await clockOf(page);
   await panel(page).getByRole('button', { name: 'Play' }).click();
   await hears(page, 0, 0.5);
   await page.keyboard.press('Space');
   await expect.poll(stateOf(page)).toBe('suspended');
   await expect(page.getByText('playing', { exact: true })).toHaveCount(0);
-  const place = Number(await scrub(page).inputValue());
+  const place = await placeOf(page);
   await page.keyboard.press('Space');
   await plays(page, 'one');
   await hears(page, 0, 0.5);
-  expect(Number(await scrub(page).inputValue())).toBeLessThan(place + 2);
+  expect(await placeOf(page)).toBeGreaterThanOrEqual(place);
+  await goesOn(page, 45, pressed); // the clock stood still in the pause
   await bar(page).getByRole('button', { name: 'Pause' }).click();
   await expect(panel(page).getByRole('button', { name: 'Play' })).toBeVisible();
 
@@ -186,14 +213,15 @@ test('afterwards the music goes on with the same track at the same place', async
   await toAudition(page);
   const before = await timeOf(page);
   await page.keyboard.press('n');
+  const pressed = await clockOf(page);
   await hears(page, 0, 0.4);
   await comesTo(page, before + 6); // longer than it takes to that place
 
   await link(page, 'Listen');
   await expect(onListen(page)).toHaveText('music');
-  await hears(page, 0.5, 0);
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
-  await hears(page, 0.2, 0);
+  // It has to come back first, and then some seconds are left until there.
+  await expect.poll(levelOf(page), { intervals: [50], timeout: 15_000 }).toEqual([0.2, 0]);
   await expect(page.getByRole('button', { name: 'Previous' })).toBeEnabled();
 
   const blocks = await blocksOf(page);
@@ -201,9 +229,9 @@ test('afterwards the music goes on with the same track at the same place', async
   const start = blocks.find(({ left }) => left > 0.42)?.time ?? NaN;
   const back = blocks.find(({ time, left }) => time > before + 5 && left > 0.42)?.time ?? NaN;
   const there = blocks.find(({ time, left }) => time > back + 0.1 && left < 0.21)?.time ?? NaN;
-  const heard = before - start + (there - back);
-  expect(heard).toBeGreaterThan(3.7); // it has faded in since, and played on until the other was there
-  expect(heard).toBeLessThan(5.1);
+  // It was interrupted between those two, however long the press took, and played on until the other was there.
+  expect(before - start + (there - back)).toBeLessThan(5.1);
+  expect(pressed - start + (there - back)).toBeGreaterThan(4.9);
   // Nothing of the audition is left.
   const after = blocks.filter(({ time }) => time > back + 0.1);
   expect(Math.max(...after.map(({ right }) => right))).toBe(0);
@@ -220,7 +248,7 @@ test('music that was paused is paused afterwards, at its place', async ({ page }
   await hears(page, 0.5, 0);
   await press(page, 'Pause');
   await expect.poll(stateOf(page)).toBe('suspended');
-  const paused = (await blocksOf(page)).length;
+  const paused = await clockOf(page);
   await toAudition(page);
   await page.keyboard.press('Space');
   await hears(page, 0, 0.5);
@@ -228,19 +256,12 @@ test('music that was paused is paused afterwards, at its place', async ({ page }
   await expect(onListen(page)).toHaveText('music');
   await expect(page.getByText('paused')).toBeVisible();
   await expect.poll(stateOf(page)).toBe('suspended');
-  const later = (await blocksOf(page)).slice(paused + 8);
+  const later = (await blocksOf(page)).filter(({ time }) => time > paused + 0.03);
   expect(Math.max(...later.map(({ left }) => left))).toBe(0);
 
-  const from = await timeOf(page);
+  const from = await clockOf(page);
   await press(page, 'Play');
-  await hears(page, 0.5, 0);
-  await comesTo(page, from + 0.5);
-  const blocks = (await blocksOf(page)).filter(({ time }) => time > from + 0.2);
-  // It was past its first second, which is softer.
-  expect(
-    Math.min(...blocks.filter(({ left }) => left > 0).map(({ left }) => left)),
-  ).toBeGreaterThan(0.4);
-  expect(largestStep(blocks)).toBeLessThan(CLICK);
+  await isBack(page, from);
 });
 
 test('an audition that was paused when it is left leaves the music paused, at its place', async ({
@@ -256,7 +277,7 @@ test('an audition that was paused when it is left leaves the music paused, at it
   await hears(page, 0, 0.5);
   await page.keyboard.press('Space');
   await expect.poll(stateOf(page)).toBe('suspended');
-  const paused = await timeOf(page);
+  const paused = await clockOf(page);
 
   await link(page, 'Listen');
   await expect(onListen(page)).toHaveText('music');
@@ -266,14 +287,7 @@ test('an audition that was paused when it is left leaves the music paused, at it
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
 
   await press(page, 'Play');
-  await hears(page, 0.5, 0);
-  await comesTo(page, paused + 0.5);
-  const after = (await blocksOf(page)).filter(({ time }) => time > paused + 0.2);
-  // It was past its first second, which is softer.
-  expect(Math.min(...after.map(({ left }) => left).filter((left) => left > 0))).toBeGreaterThan(
-    0.4,
-  );
-  expect(largestStep(after)).toBeLessThan(CLICK);
+  await isBack(page, paused);
 });
 
 test('left at a track that cannot be played, which nobody paused, the music goes on', async ({
@@ -414,6 +428,11 @@ test('while it is dragged the bar starts nothing; then the track goes on there',
     };
   });
   const places = () => page.evaluate(() => (window as unknown as { places: number[] }).places);
+  // The thumb rests when the test says so, and not when the machine is slow.
+  await page.clock.install();
+  const holdTime = async () => {
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 10_000);
+  };
   const one = { ...ONE, later: { from: 60, level: [0, 0.5] as [number, number] } };
   await openAt(page, '/make/audition', { judge: [one] });
   await page.keyboard.press('Space');
@@ -424,20 +443,31 @@ test('while it is dragged the bar starts nothing; then the track goes on there',
   if (!box) throw new Error('there is no bar');
   const at = (share: number) => [box.x + box.width * share, box.y + box.height / 2] as const;
   await page.mouse.move(...at(0.46));
+  await holdTime();
   await page.mouse.down();
-  for (let share = 0.46; share < 0.8; share += 0.01) await page.mouse.move(...at(share));
+  for (let share = 0.46; share < 0.8; share += 0.01) {
+    await page.mouse.move(...at(share));
+    await page.clock.runFor(10);
+  }
   await expect(panel(page)).toContainText(/1:(19|20|18)1:40/);
+  expect(await places()).toHaveLength(2);
+  const dropped = await clockOf(page);
   await page.mouse.up();
+  await page.clock.resume();
   await hears(page, 0, 0.5);
   await expect.poll(async () => (await places()).length).toBe(4);
-  expect((await places())[2]).toBeGreaterThan(76);
-  await expect(scrub(page)).toHaveValue(/(79|8[0-3])/);
+  const [, , sought = NaN] = await places();
+  expect(sought).toBeGreaterThan(76);
+  expect(sought).toBeLessThan(82);
+  await goesOn(page, sought, dropped);
   await plays(page, 'one');
 
   // Its arrows are its own, and Space is not.
   await scrub(page).focus();
-  const before = Number(await scrub(page).inputValue());
+  await holdTime();
+  const before = await placeOf(page);
   for (let time = 0; time < 5; time++) await page.keyboard.press('ArrowLeft');
+  await page.clock.resume();
   await expect.poll(async () => (await places()).length).toBe(6);
   expect(Math.abs((await places())[4] ?? NaN) - before).toBeLessThan(0);
   await page.keyboard.press('Space');
@@ -446,13 +476,13 @@ test('while it is dragged the bar starts nothing; then the track goes on there',
   // Sought in the pause it stays paused, at the new place.
   await scrub(page).fill('10');
   await expect(panel(page)).toContainText('0:101:40');
-  await page.waitForTimeout(300); // the thumb has rested
+  await page.clock.runFor(300); // the thumb has rested
   await expect(panel(page).getByRole('button', { name: 'Play' })).toBeVisible();
   await expect.poll(stateOf(page)).toBe('suspended');
-  const paused = await timeOf(page);
+  const paused = await clockOf(page);
   await page.keyboard.press('Space');
   await hears(page, 0, 0.05);
-  await expect(scrub(page)).toHaveValue(/1[0-3]/);
+  await goesOn(page, 10, paused);
   const after = (await blocksOf(page)).filter(({ time }) => time > paused + 0.1);
   expect(Math.max(...after.map(({ right }) => right))).toBeLessThan(0.06);
   await wasClean(page);
@@ -462,10 +492,11 @@ test('sought at its end, a track goes on into the next new one', async ({ page }
   await openAt(page, '/make/audition');
   await page.keyboard.press('Space');
   await hears(page, 0, 0.5);
+  const pressed = await clockOf(page);
   await scrub(page).fill('100');
   await plays(page, 'two');
   await hears(page, 0, 0.4);
-  await expect(scrub(page)).toHaveValue(/4[5-8]/);
+  await goesOn(page, 45, pressed);
   await wentOn(page);
 });
 
@@ -666,8 +697,9 @@ test('of all tracks that were decoded, no more than two stay in memory', async (
   await expect.poll(inMemory).toBe(2);
   await page.keyboard.press('k');
   await hears(page, 0, 0.4);
+  const pressed = await clockOf(page);
   await scrub(page).fill('80');
-  await expect(scrub(page)).toHaveValue('81');
+  await goesOn(page, 80, pressed);
   await expect.poll(inMemory).toBe(2);
   await page.keyboard.press('Space');
   await expect.poll(stateOf(page)).toBe('suspended');
