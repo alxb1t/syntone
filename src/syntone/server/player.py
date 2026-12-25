@@ -67,7 +67,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
     @routes.get("/player")
     def player(library: Opened) -> PlayerLibrary:
         saved = library.player()
-        tracks = library.tracks()
+        tracks = library.tracks(beats=False)
         return PlayerLibrary(
             categories=library.categories(),
             moods=library.moods(),

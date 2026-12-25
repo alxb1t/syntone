@@ -108,6 +108,18 @@ def test_a_track_is_still_there_when_the_library_is_opened_again(tmp_path: Path)
         assert library.track(LANTERN.id) == added
 
 
+def test_a_list_of_the_tracks_can_leave_their_beats_out(library: Library) -> None:
+    library.add(another(1), MEASURED, liked=True)
+    library.add(another(2))
+
+    whole = library.tracks()
+
+    assert library.tracks(beats=False) == [
+        whole[0],
+        replace(whole[1], measured=replace(MEASURED, beats=())),
+    ]
+
+
 def test_no_track_gets_a_name_that_another_was_given_or_has_as_its_own(library: Library) -> None:
     first = name_for(LANTERN.seed, [])
     second = name_for(LANTERN.seed, [first])

@@ -145,10 +145,14 @@ class Library:
             name for (name,) in self._database.execute("SELECT name FROM moods ORDER BY position")
         ]
 
-    def tracks(self) -> list[Track]:
-        """Every track, also the ones that are not for me; the newest first."""
+    def tracks(self, *, beats: bool = True) -> list[Track]:
+        """Every track, also the ones that are not for me; the newest first.
+
+        A track has hundreds of beats, and to read them takes far longer than all the rest. Without
+        `beats` each has none.
+        """
         rows = self._database.execute(f"{_TRACKS} ORDER BY made_at DESC, id DESC")
-        return [_track(row) for row in rows]
+        return [_track(row, beats=beats) for row in rows]
 
     def track(self, id: str) -> Track:
         row = self._database.execute(f"{_TRACKS} WHERE id = ?", (id,)).fetchone()
@@ -276,13 +280,13 @@ _TRACKS = """
 """
 
 
-def _track(row: sqlite3.Row) -> Track:
+def _track(row: sqlite3.Row, *, beats: bool = True) -> Track:
     asked: dict[str, Any] = {field.name: row[field.name] for field in fields(NewTrack)}
     asked["made_at"] = datetime.fromisoformat(row["made_at"])
     measured = None
     if row["length"] is not None:
         facts: dict[str, Any] = {field.name: row[field.name] for field in fields(Measurement)}
-        facts["beats"] = tuple(json.loads(row["beats"]))
+        facts["beats"] = tuple(json.loads(row["beats"])) if beats else ()
         measured = Measurement(**facts)
     return Track(
         **asked,
