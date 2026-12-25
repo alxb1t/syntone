@@ -6,8 +6,19 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The web app** plays the library, and makes new tracks: pick presets, see the price, confirm, listen, judge.
 - **The Mac app** only plays: one small window and a menu-bar item.
 
-Work in progress: nothing to install yet. The [iterations](.factory/iterations/) say what comes, the
+Work in progress: nothing to use yet. The [iterations](.factory/iterations/) say what comes, the
 [design](docs/design/) what it will look like.
+
+## Checking it
+
+With [uv](https://docs.astral.sh/uv/) and `make` installed, in a clone:
+
+```
+make check
+```
+
+It checks the lock file, format, lint, types and tests, stops at the first that is red, and changes no file. uv fetches
+Python and the tools by itself. GitHub runs the same command on every push. To repair the format: `uv run ruff format`.
 
 ## How it is built
 
