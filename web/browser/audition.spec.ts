@@ -4,7 +4,7 @@ import type { AuditionTrack, Verdict } from '../src/audition/audition';
 import { test } from './app';
 import { bar } from './music';
 
-test.use({ music: 'a sample to change' });
+test.use({ music: 'a sample to judge' });
 
 const card = (page: Page, name: string) =>
   page.getByRole('group', { name: 'Tracks' }).getByRole('button', { name });

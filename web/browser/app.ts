@@ -13,9 +13,10 @@ const run = promisify(execFile);
 interface App {
   /**
    * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
-   * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need.
+   * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need; `a
+   * sample to judge` for one that changes what every track is.
    */
-  music: 'empty' | 'sample' | 'a sample to change';
+  music: 'empty' | 'sample' | 'a sample to change' | 'a sample to judge';
   server: Server;
 }
 
