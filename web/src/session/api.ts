@@ -50,6 +50,8 @@ export interface SessionTrack extends Omit<Preset, 'name'> {
   track: string | null;
   /** Its name, once it is in the library. */
   name: string | null;
+  /** It is there, and was not judged yet. */
+  is_new: boolean;
 }
 
 export interface Session {
@@ -72,6 +74,8 @@ export interface Session {
   released_at: string | null;
   /** The GPU is released, and each track that was copied is measured. */
   over: boolean;
+  /** Its summary was left. */
+  seen: boolean;
   /** As of now, or of the release. */
   clock: number;
   cost: number;
@@ -88,8 +92,10 @@ export interface News {
     /** The provider is being asked now. */
     asking: boolean;
   };
-  /** The newest one, until its summary was left. */
+  /** The newest one, unless it was given up before anything was rented. */
   session: Session | null;
+  /** So many tracks of the library were not judged yet, of whatever session. */
+  new_tracks: number;
 }
 
 export interface Batch {
@@ -160,6 +166,6 @@ export const releaseAgain = async () => (await ask('/api/release', 'POST')) as N
 export const choosePractice = async (chosen: string) =>
   (await ask('/api/practice', 'PUT', { chosen })) as Practice;
 
-export async function leaveSummary({ id }: Session): Promise<void> {
-  await ask(`/api/session/${String(id)}/seen`, 'POST');
-}
+/** Its summary is not shown any more. */
+export const leaveSummary = async ({ id }: Session) =>
+  (await ask(`/api/session/${String(id)}/seen`, 'POST')) as News;

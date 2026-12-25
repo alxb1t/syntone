@@ -1,18 +1,30 @@
 import { type ReactNode, useEffect, useLayoutEffect } from 'react';
+import { useNavigate } from 'react-router';
 
 import { useKeptFocus } from '../make/useKeptFocus';
-import { Chip, HeartIcon, KeyCap, NewTag, NotForMeIcon, Play, ScrubBar, TickIcon } from '../parts';
+import {
+  Button,
+  Chip,
+  HeartIcon,
+  KeyCap,
+  NewTag,
+  NotForMeIcon,
+  Play,
+  ScrubBar,
+  TickIcon,
+} from '../parts';
 import { Control } from '../parts/Control';
 import { usePlayer } from '../player/PlayerProvider';
-import { clock } from '../session/words';
+import { clock, COST_NOT_KNOWN, dollars, timeOfDay, tracks as countOf } from '../session/words';
 import styles from './Audition.module.css';
+import type { AuditionNews } from './api';
 import { type AuditionTrack, currentOf, heardOf, toNextNew, type Verdict } from './audition';
 import { useAudition, useAuditionPlace, useHearing } from './AuditionProvider';
 import { useAuditionKeys } from './keys';
 
 /** The new tracks, judged one after another: spec.md, section 6.4. */
 export function Audition() {
-  const { judging, audition, isThere, isAway, trouble } = useAudition();
+  const { judging, audition, session, isThere, isAway, trouble } = useAudition();
   const { library, judged } = usePlayer();
   const { isPlaying, toggle } = useHearing();
   const kept = useKeptFocus();
@@ -37,6 +49,7 @@ export function Audition() {
         {tracks.length > 0 && (
           <span>{`${String(heardOf(audition))} of ${String(tracks.length)} heard`}</span>
         )}
+        {session && <span className={styles.session}>{factsOf(session)}</span>}
       </header>
       {isAway && (
         <p role="alert">Syntone does not answer. {isThere && 'This is what it said last.'}</p>
@@ -58,6 +71,13 @@ export function Audition() {
       {trouble && <p role="alert">{trouble}</p>}
     </main>
   );
+}
+
+/** What the summary would have said, when all of the batch was made. */
+function factsOf({ made, clock: ran, cost, released_at }: NonNullable<AuditionNews['session']>) {
+  const price = cost === null ? `, ${COST_NOT_KNOWN}` : ` for ${dollars(cost)}`;
+  const released = released_at === null ? '' : ` GPU released at ${timeOfDay(released_at)}.`;
+  return `${countOf(made)} made in ${clock(ran)}${price}.${released}`;
 }
 
 interface CardProps {
@@ -106,7 +126,9 @@ function Current() {
   const { judging, audition } = useAudition();
   const { isAudition, isBroken } = usePlayer();
   const { isPlaying, toggle } = useHearing();
+  const navigate = useNavigate();
   const track = currentOf(audition);
+  const isDone = heardOf(audition) === audition.tracks.length;
   const isAlone = toNextNew(audition).current === audition.current;
   return (
     <section aria-label="Now auditioning" className={styles.current}>
@@ -126,6 +148,11 @@ function Current() {
           )}
         </div>
         {track && <Position track={track} />}
+        {isDone && (
+          <Button kind="primary" onClick={() => void navigate('/make')}>
+            Make more
+          </Button>
+        )}
       </div>
       <div className={styles.buttons}>
         <Large
@@ -171,7 +198,7 @@ function Current() {
           Next new
         </Large>
       </div>
-      <p>A verdict moves on to the next new track, which starts 45 seconds in.</p>
+      {!isDone && <p>A verdict moves on to the next new track, which starts 45 seconds in.</p>}
       {track && isAudition && isBroken && <p role="alert">{track.name} cannot be played.</p>}
     </section>
   );

@@ -1,6 +1,7 @@
 import { createContext, type ReactNode, use, useState, useSyncExternalStore } from 'react';
 
 import { usePlace, usePlayer } from '../player/PlayerProvider';
+import { useSession } from '../session/useSession';
 import { getAudition, saveVerdict } from './api';
 import { Judging, type JudgingState } from './judging';
 
@@ -9,12 +10,14 @@ const AuditionContext = createContext<Judging | undefined>(undefined);
 /** Holds the one audition. It stands above the places, so that what can be taken back stays when the place changes. */
 export function AuditionProvider({ children }: { children: ReactNode }) {
   const { player } = usePlayer();
+  const { read } = useSession();
   const [judging] = useState(
     () =>
       new Judging(
         { read: getAudition, save: saveVerdict },
         () => {
           void player.readAgain();
+          void read(); // the pill goes by what is new
         },
         player,
       ),

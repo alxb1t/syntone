@@ -6,14 +6,14 @@ import type { AuditionTrack, Verdict } from './audition';
 export interface AuditionNews {
   /** Every new one, the oldest first, and beside them those of the newest session and those that were asked for. */
   tracks: AuditionTrack[];
-  /** The newest one, once it is over and has made something. */
+  /** The newest one, once it is over, and while one that it made is among them. */
   session: {
     /** So many tracks. */
     made: number;
     /** Seconds, until its GPU was released. */
     clock: number;
-    /** In dollars. */
-    cost: number;
+    /** In dollars; null when it is not known. */
+    cost: number | null;
     released_at: string | null;
   } | null;
 }

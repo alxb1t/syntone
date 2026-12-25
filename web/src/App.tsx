@@ -13,6 +13,7 @@ import { PlayerProvider } from './player/PlayerProvider';
 import { Sample } from './sample/Sample';
 import { SessionProvider } from './session/SessionProvider';
 import { TopBar } from './shell/TopBar';
+import { usePlaceFocus } from './shell/usePlaceFocus';
 
 /**
  * The three places behind one top bar, which stays when the place changes, as the player does; and the sample page,
@@ -37,6 +38,7 @@ export function App() {
 
 function Shell() {
   useKeys();
+  usePlaceFocus();
   const isListen = useMatch('/listen');
   return (
     <SessionProvider>

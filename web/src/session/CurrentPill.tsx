@@ -1,4 +1,5 @@
 import { SessionPill } from '../parts';
+import type { Session } from './api';
 import { useSession } from './useSession';
 import { clock, COST_NOT_KNOWN, dollars } from './words';
 
@@ -14,7 +15,11 @@ export function CurrentPill() {
     return <SessionPill state="unknown" detail={detail} practice={practice} />;
   }
   // When none was rented, there is none to be released.
-  if (!session || (session.ending && !session.maybe_rented)) {
+  if (
+    !session ||
+    (session.ending && !session.maybe_rented) ||
+    isDoneWith(session, news.new_tracks)
+  ) {
     return <SessionPill state="idle" practice={practice} />;
   }
   if (session.state === 'waiting' && session.ending) {
@@ -37,4 +42,10 @@ export function CurrentPill() {
     default:
       return <SessionPill state={session.state} practice={practice} />;
   }
+}
+
+/** After the release: every track is judged. When it made none, its summary was left. */
+function isDoneWith({ over, seen, tracks }: Session, newTracks: number): boolean {
+  const hasMade = tracks.some(({ state }) => state === 'made');
+  return over && newTracks === 0 && (hasMade || seen);
 }

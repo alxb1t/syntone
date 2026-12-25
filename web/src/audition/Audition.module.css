@@ -40,6 +40,11 @@
   font: 400 13px/normal var(--font);
 }
 
+.session {
+  margin-left: auto;
+  color: var(--text-2);
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
@@ -169,6 +174,4 @@
 
 .large[data-quiet='true'] {
   --fill: transparent;
-
-  font-weight: 500;
 }
