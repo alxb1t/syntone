@@ -2,8 +2,6 @@
 the signals it gets."""
 
 import signal
-import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -12,20 +10,10 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from copies import clean_environment
-from servers import until_it_serves
+from servers import App, apps
 from session_scenarios import states, stored, until
 
-# The server without a built web app, and with a clock so quick that a session takes seconds. A
-# release that is never confirmed is no scenario: `{}` can make one.
-SERVER = """
-import sys
-from pathlib import Path
-from syntone import __main__ as app
-{}
-app.BUILT = Path(sys.argv.pop(1))
-app.main()
-"""
+# A release that is never confirmed is no scenario.
 NEVER_CONFIRMED = """
 from dataclasses import replace
 from syntone.gpu import pretend
@@ -36,61 +24,15 @@ from syntone.gpu import choose
 choose.SCENARIOS = pretend.SCENARIOS
 """
 
-type Start = Callable[..., "App"]
-
-
-class App:
-    """A running server."""
-
-    def __init__(self, process: subprocess.Popen[str]) -> None:
-        self.process = process
-        self.address, self.said = until_it_serves(process)
-
-    def session(self) -> dict:
-        return httpx2.get(f"{self.address}/api/session").json()["session"]
-
-    def post(self, address: str, **asked: object) -> None:
-        assert httpx2.post(self.address + address, json=asked).is_success
-
-    def signal(self, number: int) -> None:
-        self.process.send_signal(number)
-
-    def ended(self, seconds: float = 20) -> str:
-        """All that it said, once it has ended."""
-        rest, _ = self.process.communicate(timeout=seconds)
-        return self.said + rest
+type Start = Callable[..., App]
 
 
 @pytest.fixture
 def start(tmp_path: Path) -> Iterator[Start]:
-    (tmp_path / "dist/assets").mkdir(parents=True)
-    (tmp_path / "dist/index.html").touch()
-    started: list[App] = []
-
-    def start(change: str = "", port: str = "0") -> App:
-        app = App(
-            subprocess.Popen(
-                [sys.executable, "-c", SERVER.format(change), str(tmp_path / "dist"), "start"],
-                env=clean_environment()
-                | {
-                    "SYNTONE_FOLDER": str(tmp_path / "music"),
-                    "SYNTONE_PORT": port,
-                    "SYNTONE_PRACTICE": "1",
-                    "SYNTONE_PRACTICE_SPEED": "300",
-                },
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-            )
-        )
-        started.append(app)
-        return app
-
-    yield start
-    for app in started:
-        if app.process.poll() is None:
-            app.process.kill()
-        app.process.communicate()
+    """In practice, with a clock so quick that a session takes seconds."""
+    quick = {"SYNTONE_PRACTICE": "1", "SYNTONE_PRACTICE_SPEED": "300"}
+    with apps(tmp_path) as start:
+        yield lambda change="", port="0": start(change, SYNTONE_PORT=port, **quick)
 
 
 @pytest.fixture
