@@ -28,6 +28,13 @@ const test = base.extend<object, { folder: string }>({
   ],
 });
 
+/**
+ * So long a session may take until its last track is measured. The clock does not quicken that: it takes a moment, but
+ * where other work has the processor it takes most of a minute.
+ */
+const SESSION = { timeout: 90_000 };
+test.describe.configure({ timeout: 120_000 });
+
 test('a batch is ticked, reviewed, confirmed and made, and the GPU is released', async ({
   page,
   folder,
@@ -57,11 +64,14 @@ test('a batch is ticked, reviewed, confirmed and made, and the GPU is released',
   await expect(page.getByRole('heading', { name: 'Session' })).toBeFocused();
   await expect(pill).toHaveText(/GPU running/);
   const facts =
-    /^Audition0 of 3 heard3 tracks made in \d+:\d\d for \$0\.0\d\. GPU released at \d\d:\d\d\.$/;
-  await expect(auditioned(page).locator('header')).toHaveText(facts, { timeout: 30_000 });
+    /^Audition0 of 3 heard3 tracks made in \d+:\d\d for \$0\.\d\d\. GPU released at \d\d:\d\d\.$/;
+  await expect(auditioned(page).locator('header')).toHaveText(facts, SESSION);
   await expect(page).toHaveURL(/make\/audition$/);
   await expect(auditioned(page).getByRole('heading', { name: 'Audition' })).toBeFocused();
-  await expect(pill).toHaveText(/GPU released.*spent/);
+  // Its price goes by the quick clock, so it depends on how long the machine took. The pill says the same one.
+  const [cost = 'none'] =
+    /\$0\.\d\d/.exec(await auditioned(page).locator('header').innerText()) ?? [];
+  await expect(pill).toContainText(`GPU released ${cost} spent`);
   const made = database.prepare('SELECT name FROM tracks ORDER BY id').all();
   expect(made).toHaveLength(3);
   const cards = page.getByRole('group', { name: 'Tracks' });
@@ -113,7 +123,7 @@ test('six tracks are asked for, auditioned and judged without the mouse, and mor
   await press(page.getByRole('button', { name: /^Rent now/ }));
 
   const heard = auditioned(page).locator('header');
-  await expect(heard).toContainText('0 of 6 heard', { timeout: 30_000 });
+  await expect(heard).toContainText('0 of 6 heard', SESSION);
   for (const [index, key] of ['l', 'k', 'x', 'l', 'k'].entries()) {
     await page.keyboard.press(key);
     await expect(heard).toContainText(`${String(index + 1)} of 6 heard`);
@@ -193,9 +203,7 @@ test('closing the tab changes nothing, and Stop now ends it', async ({ page, fol
 test('at the spend limit that was typed the session ends itself', async ({ page, folder }) => {
   await rent(page, folder, 'The spend limit', { count: 2, limit: '0.05' });
 
-  await expect(end(page, 'The spend limit was reached')).toContainText('GPUReleased at', {
-    timeout: 30_000,
-  });
+  await expect(end(page, 'The spend limit was reached')).toContainText('GPUReleased at', SESSION);
   await expect(pill(page, /GPU released \$0\.0[45] spent/)).toBeVisible();
   await leave(page);
 });
@@ -231,7 +239,7 @@ test('given up after a reload, the batch is there again too', async ({ page, fol
 test('once there is stock again it goes on by itself', async ({ page, folder }) => {
   await rent(page, folder, 'No stock, then a GPU');
 
-  await expect(auditioned(page)).toContainText('1 track made in', { timeout: 30_000 });
+  await expect(auditioned(page)).toContainText('1 track made in', SESSION);
   await judgeAll(page);
 });
 
@@ -243,9 +251,7 @@ test('after a failed batch the track that was made is auditioned, and the missin
   await page.goto('/make');
   await judgeAll(page);
   await rent(page, folder, 'A track fails', { count: 3 });
-  await expect(end(page, 'Failed on track 2 of 3')).toContainText('Kept1 track,', {
-    timeout: 30_000,
-  });
+  await expect(end(page, 'Failed on track 2 of 3')).toContainText('Kept1 track,', SESSION);
   await page.reload(); // the summary stays until it is left
   await page.getByRole('button', { name: 'Audition 1 track' }).click();
   await expect(auditioned(page)).toContainText('0 of 1 heard1 track made in');
@@ -279,7 +285,7 @@ test('what a failure left out is chosen again as it was asked for, also after a 
   await confirm(page);
 
   const failed = end(page, 'Failed on track 2 of 4');
-  await expect(failed).toContainText('The model ran out of memory.', { timeout: 30_000 });
+  await expect(failed).toContainText('The model ran out of memory.', SESSION);
   await expect(failed).toContainText('Kept1 track,');
   await expect(pill(page, /GPU released/)).toBeVisible();
   const rows = page.getByRole('list', { name: 'Tracks' }).getByRole('listitem');
@@ -308,7 +314,7 @@ test('a release that fails is said on every page until Release again works', asy
   await page.getByRole('button', { name: 'Release again' }).click();
 
   await expect(pill(page, /GPU released/)).toBeVisible();
-  await expect(auditioned(page)).toContainText('1 track made in', { timeout: 30_000 });
+  await expect(auditioned(page)).toContainText('1 track made in', SESSION);
   await judgeAll(page);
 });
 
@@ -322,7 +328,7 @@ test('a track that was made is counted on Listen, without a reload', async ({ pa
   await page.evaluate(() => Object.assign(window, { isSame: true }));
   await page.getByRole('link', { name: 'Listen' }).click();
 
-  await expect.poll(count, { timeout: 30_000 }).toBe(before + 2);
+  await expect.poll(count, SESSION).toBe(before + 2);
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
   expect(await page.evaluate(() => 'isSame' in window)).toBe(true);
   await page.getByRole('link', { name: 'Make', exact: true }).click();
