@@ -61,14 +61,28 @@ export const savePulse = (strength: PulseStrength) => save('player/pulse', stren
 
 export const saveLiked = (id: string, liked: boolean) => save(`tracks/${id}/liked`, liked);
 
+export const saveCategory = (id: string, category: string) =>
+  save(`tracks/${id}/category`, category);
+
+export const saveMood = (id: string, mood: string) => save(`tracks/${id}/mood`, mood);
+
+/** Gives the name that the track has now: after an empty one, the one it was given. */
+export async function saveName(id: string, name: string): Promise<string> {
+  return (await (await send(`tracks/${id}/name`, name)).json()) as string;
+}
+
 /** The track leaves the library. Its file stays. */
 export const saveNotForMe = (id: string) => save(`tracks/${id}/not-for-me`);
 
 /** The track is in the library again, as it was. */
 export const saveBroughtBack = (id: string) => save(`tracks/${id}/not-for-me`, undefined, 'DELETE');
 
-async function save(address: string, value?: unknown, method = 'PUT'): Promise<void> {
-  await ask(address, {
+async function save(address: string, value?: unknown, method?: string): Promise<void> {
+  await send(address, value, method);
+}
+
+function send(address: string, value?: unknown, method = 'PUT'): Promise<Response> {
+  return ask(address, {
     method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(value),
