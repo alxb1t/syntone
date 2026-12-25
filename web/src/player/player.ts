@@ -4,6 +4,7 @@ import {
   fetchBeats,
   fetchLibrary,
   type Library,
+  saveBroughtBack,
   saveLiked,
   saveNotForMe,
   savePulse,
@@ -191,6 +192,18 @@ export class Player {
     });
   };
 
+  /**
+   * Plays this one now, from its start, also when it is not in the selection. After it the selection goes on, with the
+   * track that was the next one before.
+   */
+  readonly playTrack = (id: string) => {
+    if (!this.track(id)) return;
+    this.go(() => {
+      this.order.put(id);
+    });
+    this.play();
+  };
+
   /** It goes on with another track of the new selection, unless the one that plays is the only one there. */
   readonly choose = (selection: Selection) => {
     if (!this.state.library || isSame(selection, this.state.library.selection)) return;
@@ -241,6 +254,21 @@ export class Player {
         library: { ...library, tracks: library.tracks.filter((track) => track.id !== id) },
       });
     });
+  };
+
+  /**
+   * The track that was not for me is in the library again, as it was. False when the server could not save it: nothing
+   * has changed then.
+   */
+  readonly bringBack = async (id: string): Promise<boolean> => {
+    try {
+      await saveBroughtBack(id);
+    } catch (error) {
+      console.error('The track was not brought back', error);
+      return false;
+    }
+    await this.readAgain();
+    return true;
   };
 
   /**
@@ -355,7 +383,10 @@ export class Player {
     };
 
     this.show();
-    if (this.waiting && this.waiting.turn !== this.order.next()) this.takeWaiting()?.drop();
+    // It waits for the end of the current one, so it is to come after that one too.
+    const isInPlace =
+      this.waiting?.turn === this.order.next() && this.voice?.turn === this.order.current;
+    if (!isInPlace) this.takeWaiting()?.drop();
     const { output } = this;
     if (!output) return;
 

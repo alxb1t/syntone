@@ -1,26 +1,16 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import type { Library, Track } from './library';
+import { fakeTrack as track } from './fakeTrack';
+import type { Library } from './library';
 import { Player } from './player';
 
 const ALL = { favourites: false, category: null, mood: null };
 const CLASSICAL = { ...ALL, category: 'Classical' };
 
-const track = (id: string, changes: Partial<Track> = {}): Track => ({
-  id,
-  name: id.toUpperCase(),
-  category: 'Electronic',
-  mood: 'Calm',
-  length: 300,
-  loudness: null,
-  liked: false,
-  ...changes,
-});
-
 /** What the server has now. */
 let saved: Library;
 /** Every request that waits for its answer, the oldest first. A read is answered with what the server had at its time. */
-let open: { address: string; answer: (status?: number) => Promise<void> }[];
+let open: { address: string; method: string; answer: (status?: number) => Promise<void> }[];
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockReturnValue();
@@ -28,11 +18,12 @@ beforeEach(() => {
     categories: ['Electronic', 'Classical'].map((name) => ({ name, hue: 0 })),
     moods: ['Calm', 'Steady'],
     tracks: [track('a')],
+    not_for_me: [],
     selection: ALL,
     pulse: 'Low',
   };
   open = [];
-  vi.stubGlobal('fetch', (address: string) => {
+  vi.stubGlobal('fetch', (address: string, { method = 'GET' }: RequestInit = {}) => {
     const body = JSON.stringify(saved);
     return new Promise<Response>((resolve) => {
       const answer = async (status = 200) => {
@@ -40,7 +31,7 @@ beforeEach(() => {
         resolve(new Response(address === '/api/player' ? body : null, { status }));
         await settle();
       };
-      open.push({ address, answer });
+      open.push({ address, method, answer });
     });
   });
 });
@@ -206,3 +197,32 @@ test.each([false, true])(
     expect(ids(player)).toEqual(['b']);
   },
 );
+
+test('a track that is brought back is there once the server has saved it, and the sound goes on', async () => {
+  const back = track('b', { liked: true });
+  const removed = { id: 'b', name: 'B', category: 'Electronic', mood: 'Calm', removed_at: '' };
+  saved = { ...saved, not_for_me: [removed] };
+  const player = await loaded();
+  const isBack = player.bringBack('b');
+  expect(open).toMatchObject([{ address: '/api/tracks/b/not-for-me', method: 'DELETE' }]);
+  expect(ids(player)).toEqual(['a']);
+
+  saved = { ...saved, tracks: [back, ...saved.tracks], not_for_me: [] };
+  await answer('/api/tracks/b/not-for-me');
+  await answer('/api/player');
+  expect(await isBack).toBe(true);
+  const { library, track: current } = player.getState();
+  expect(library?.tracks[0]).toEqual(back);
+  expect(library?.not_for_me).toEqual([]);
+  expect(current?.id).toBe('a');
+});
+
+test('one that cannot be brought back stays where it is, and that is said', async () => {
+  const player = await loaded();
+  const before = player.getState();
+  const isBack = player.bringBack('b');
+  await answer('/api/tracks/b/not-for-me', 500);
+  expect(await isBack).toBe(false);
+  expect(player.getState()).toBe(before);
+  expect(waiting()).toEqual([]);
+});

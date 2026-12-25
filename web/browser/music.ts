@@ -16,6 +16,9 @@ export interface Tone {
   liked?: boolean;
   category?: string;
   mood?: string;
+  tempo?: number | null;
+  /** A time in ISO form. */
+  made_at?: string;
 }
 
 /** Gives the app these tracks and no others, without a pulse. What is said of them is taken, and not kept. */
@@ -37,8 +40,22 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
             liked = false,
             category = 'Electronic',
             mood = 'Calm',
-          }) => ({ id: name, name, category, mood, length, loudness, liked }),
+            tempo = 72,
+            made_at = '2026-12-18T12:00:00Z',
+          }) => ({
+            id: name,
+            name,
+            category,
+            mood,
+            tempo,
+            length,
+            loudness,
+            made_at,
+            liked,
+            heard: true,
+          }),
         ),
+        not_for_me: [],
         selection: { favourites: false, category: null, mood: null, ...selection },
         pulse: 'Off',
       },

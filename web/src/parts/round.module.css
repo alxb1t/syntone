@@ -35,7 +35,8 @@
     --ink: var(--text-1);
   }
 
-  .like[aria-pressed='true'] {
+  .like[aria-pressed='true'],
+  .playing {
     --ink: var(--accent);
     --ink-hover: var(--accent);
   }

@@ -7,7 +7,8 @@ import styles from './round.module.css';
 
 type Press = Omit<ComponentProps<'button'>, 'children'>;
 
-const PLAY_ICON = { 72: 32, 48: 22, 44: 20 };
+/** 32 is the one in a row of tracks: it has no edge, and is in accent while its track plays. */
+const PLAY_ICON = { 72: 32, 48: 22, 44: 20, 32: 16 };
 const SKIP_ICON = { 48: 26, 40: 20 };
 
 /** `playing` is what goes on now; the icon and the name say what a press does. */
@@ -18,13 +19,14 @@ export function Play({
   ...rest
 }: Press & { playing: boolean; size?: keyof typeof PLAY_ICON }) {
   const Icon = playing ? PauseIcon : PlayIcon;
+  const inRow = size === 32;
   return (
     <RoundButton
       aria-label={playing ? 'Pause' : 'Play'}
       {...rest}
       size={size}
-      look="edged"
-      className={classes(styles.play, className)}
+      look={inRow ? 'bare' : 'edged'}
+      className={classes(inRow ? playing && styles.playing : styles.play, className)}
     >
       <Icon size={PLAY_ICON[size]} />
     </RoundButton>

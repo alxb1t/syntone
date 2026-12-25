@@ -9,11 +9,23 @@ export interface Track {
   name: string;
   category: string;
   mood: string;
+  /** In beats a minute; null when no beat was found. */
+  tempo: number | null;
   /** In seconds. */
   length: number;
   /** In LUFS; null for silence. */
   loudness: number | null;
+  /** A time in ISO form. */
+  made_at: string;
   liked: boolean;
+  /** Judged at least once. Until then it is new. */
+  heard: boolean;
+}
+
+/** A track that is not for me. */
+export interface RemovedTrack extends Pick<Track, 'id' | 'name' | 'category' | 'mood'> {
+  /** A time in ISO form. */
+  removed_at: string;
 }
 
 export interface Library {
@@ -22,6 +34,8 @@ export interface Library {
   moods: string[];
   /** Those that can be played, the newest first. */
   tracks: Track[];
+  /** The last removed first. */
+  not_for_me: RemovedTrack[];
   /** The last ones, of either app. */
   selection: Selection;
   pulse: PulseStrength;
@@ -50,9 +64,12 @@ export const saveLiked = (id: string, liked: boolean) => save(`tracks/${id}/like
 /** The track leaves the library. Its file stays. */
 export const saveNotForMe = (id: string) => save(`tracks/${id}/not-for-me`);
 
-async function save(address: string, value?: unknown): Promise<void> {
+/** The track is in the library again, as it was. */
+export const saveBroughtBack = (id: string) => save(`tracks/${id}/not-for-me`, undefined, 'DELETE');
+
+async function save(address: string, value?: unknown, method = 'PUT'): Promise<void> {
   await ask(address, {
-    method: 'PUT',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(value),
     keepalive: true, // it arrives also when the page is closed right after the press

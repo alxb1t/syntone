@@ -239,6 +239,8 @@ function Beyond() {
         <Play playing size={48} />
         <Next size={40} />
         <Play playing size={44} />
+        <Play playing={false} size={32} />
+        <Play playing size={32} />
         {([40, 32] as const).map((size) => (
           <Verdicts key={size} size={size} />
         ))}
