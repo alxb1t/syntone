@@ -151,3 +151,21 @@ def test_the_gpu_is_released_when_a_track_fails_and_what_was_made_is_kept(tmp_pa
     assert [track.state for track in session.tracks] == ["made", "made", "failed"]
     with pytest.raises(NotRented):
         gpu.make(Order(id="x", prompt="", tempo=120, length=1, seed=1))
+
+
+def test_a_track_that_cannot_be_measured_has_failed_and_the_others_are_made(tmp_path: Path) -> None:
+    class CopiesNoise(PretendGpu):
+        def copy(self, id: str, to: Path) -> None:
+            super().copy(id, to)
+            if id.endswith("-2"):
+                to.write_text("no audio")
+
+    open_library(tmp_path).close()
+    run(Runner(tmp_path, CopiesNoise(), JumpingClock()))
+
+    session = stored(tmp_path)
+    assert (session.state, session.ending) == ("released", "done")
+    assert session.ended_at
+    assert [track.state for track in session.tracks] == ["made", "failed", "made"]
+    with open_library(tmp_path) as library:
+        assert len(library.tracks()) == 2

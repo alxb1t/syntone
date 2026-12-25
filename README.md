@@ -6,8 +6,8 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The web app** plays the library, and makes new tracks: pick presets, see the price, confirm, listen, judge.
 - **The Mac app** only plays: one small window and a menu-bar item.
 
-Work in progress: the web app starts, its three pages are still empty. The [iterations](.factory/iterations/) say what comes, the
-[design](docs/design/) what it will look like.
+Work in progress: the web app starts, and Make runs on a pretend GPU; Listen and Library are still empty. The
+[iterations](.factory/iterations/) say what comes, the [design](docs/design/) what it will look like.
 
 ## Starting it
 
@@ -20,6 +20,11 @@ make start
 It builds the web app, makes the music folder `~/Music/syntone` with its database when there is none, and serves the app
 at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
 `SYNTONE_FOLDER=/tmp/syntone make start`. Ctrl-C stops it.
+
+`make practice` starts it with a pretend GPU: Make goes through a whole session, about 30 times as fast as a real one, and
+nothing costs money. Its tracks are synthesised and land in a music folder of their own beside the real one,
+`~/Music/syntone-practice`; the real one is not opened. The pill at the top right says `PRACTICE`. Outside practice nothing
+can be rented yet.
 
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.
