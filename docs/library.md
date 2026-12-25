@@ -151,10 +151,13 @@ the Mac app needs none of them.
 | `highest_price` | real | what its GPU may cost at most, in dollars an hour |
 | `started_at` | text | when it was confirmed |
 | `state` | text | what the provider last confirmed: `waiting` for a GPU, `running`, `released`, or `unconfirmed`: a release was asked for and may not have happened |
-| `gpu` | text? | the GPU that was rented; empty when none was |
+| `tries` | integer | how often it was told that no GPU is free |
+| `gpu` | text? | the GPU that was rented; empty, as are the next three, when none was |
 | `price` | real? | what it costs, in dollars an hour |
+| `model` | text? | what makes the tracks on it |
+| `rented_at` | real? | since when it costs money, in seconds since the session began, as in `session_steps` |
 | `ending` | text? | how it ended: `done`, `stopped`, `limit`, `failed`, `quit` or `given up`. Empty while it makes tracks |
-| `why` | text? | what failed, as a sentence |
+| `why` | text? | what failed, as a sentence; also when only one track did and the session went on |
 | `released_at` | text? | when the release was confirmed |
 | `ended_at` | text? | when all was over: the GPU released, and each track that was copied measured |
 | `seen` | integer | 1: its summary was left |
@@ -190,7 +193,7 @@ The session's steps, one after the other. Making and copying are two steps for e
 | `started` | real | in seconds since the session began. In practice mode these pass quicker than real ones |
 | `ended` | real? | the same; empty while it goes on |
 
-The session costs its `price` from when `starting` started until `releasing` ended.
+The session costs its `price` from `rented_at` until its last step ended.
 
 ## What the Mac app reads and writes
 

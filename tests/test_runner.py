@@ -3,16 +3,18 @@
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from batches import BATCH, GLASS, LANTERN
 from clocks import JumpingClock
-from syntone.gpu import GpuFailed, NotRented, Order
-from syntone.gpu.pretend import PRACTICE, PretendGpu
+from session_scenarios import NewGpu, SessionScenarios, stored
+from syntone.gpu import Gpu, GpuFailed, NotRented, Order
+from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
 from syntone.library import open_library
 from syntone.runner import Runner
-from syntone.session import Session, SessionRunning, open_sessions
+from syntone.session import SessionRunning
 
 type NewRunner = Callable[[JumpingClock], Runner]
 
@@ -23,17 +25,23 @@ def new_runner(tmp_path: Path) -> NewRunner:
     return lambda clock: Runner(tmp_path, PretendGpu(takes=PRACTICE, clock=clock), clock)
 
 
-def stored(folder: Path) -> Session:
-    """The newest session, read as another process would."""
-    with open_sessions(folder) as sessions:
-        session = sessions.newest()
-    assert session
-    return session
-
-
 def run(runner: Runner) -> None:
     runner.start(BATCH)
     assert runner.wait(60)
+
+
+class TestOnThePretendGpu(SessionScenarios):
+    @pytest.fixture
+    def new_gpu(self) -> NewGpu:
+        def new_gpu(clock: JumpingClock, *, rented_before: bool = False, **plays: Any) -> Gpu:
+            beforehand = plays["unconfirmed_releases"] if rented_before else 0
+            gpu = PretendGpu(
+                clock=clock, rented_before=rented_before, unconfirmed_releases=beforehand
+            )
+            gpu.play(Scenario(takes=PRACTICE, **plays))
+            return gpu
+
+        return new_gpu
 
 
 def test_a_session_goes_through_its_steps_in_order_and_ends_released(
@@ -165,6 +173,7 @@ def test_a_track_that_cannot_be_measured_has_failed_and_the_others_are_made(tmp_
 
     session = stored(tmp_path)
     assert (session.state, session.ending) == ("released", "done")
+    assert session.why == "Track 2 could not be measured."
     assert session.ended_at
     assert [track.state for track in session.tracks] == ["made", "failed", "made"]
     with open_library(tmp_path) as library:

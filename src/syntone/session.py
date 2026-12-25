@@ -10,7 +10,7 @@ from dataclasses import astuple, dataclass, fields
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
 
 from syntone.database import open_database, writing
 from syntone.library import written
@@ -100,8 +100,11 @@ class Session:
     highest_price: float
     started_at: datetime
     state: State
-    gpu: str | None  # None when none was rented
+    tries: int  # how often no GPU was free
+    gpu: str | None  # None when none was rented, as the next three
     price: float | None  # dollars an hour
+    model: str | None  # what makes the tracks on it
+    rented_at: float | None  # since when it costs money, on the session's clock
     ending: Ending | None  # known as soon as nothing more is made
     why: str | None  # what failed, as a sentence
     released_at: datetime | None
@@ -119,14 +122,17 @@ class Session:
 
     def cost(self, now: float | None = None) -> float:
         """In dollars, so far or in the end: from when the GPU started until it was released."""
-        starting = next((step for step in self.steps if step.name == StepName.STARTING), None)
-        if not starting or self.price is None:
+        if self.rented_at is None or self.price is None:
             return 0
-        return (self.clock(now) - starting.started) / 3600 * self.price
+        return max(0, self.clock(now) - self.rented_at) / 3600 * self.price
 
 
 class SessionRunning(Exception):
     """There is one that is not over yet."""
+
+
+class SessionEnding(Exception):
+    """It has an ending: it takes no further step."""
 
 
 def open_sessions(folder: Path) -> "Sessions":
@@ -195,34 +201,67 @@ class Sessions:
         return session
 
     def next_step(self, id: int, name: StepName, at: float, track: int | None = None) -> None:
-        """The step that it was in ends, and this one begins."""
+        """The step that it was in ends, and this one begins. Raises SessionEnding once the session
+        has an ending, so that no step follows the release."""
         with writing(self._database):
-            self._end_step(id, at)
-            self._database.execute(
-                "INSERT INTO session_steps (session, number, name, track, started) "
-                "SELECT :id, max(number) + 1, :name, :track, :at FROM session_steps "
-                "WHERE session = :id",
-                {"id": id, "name": name, "track": track, "at": at},
-            )
+            if self._read(id, "ending"):
+                raise SessionEnding
+            self._next_step(id, name, at, track)
 
-    def set_rented(self, id: int, gpu: str, price: float) -> None:
-        self._change(id, state=State.RUNNING, gpu=gpu, price=price)
+    def add_try(self, id: int) -> None:
+        """No GPU was free."""
+        self._database.execute("UPDATE sessions SET tries = tries + 1 WHERE id = ?", (id,))
+
+    def set_rented(self, id: int, gpu: str, price: float, model: str, at: float) -> None:
+        """It costs money from now on, whatever else is known of it. Said again, it changes
+        nothing."""
+        self._database.execute(
+            "UPDATE sessions SET gpu = ?, price = ?, model = ?, rented_at = ?, "
+            "state = CASE state WHEN 'unconfirmed' THEN state ELSE 'running' END "
+            "WHERE id = ? AND gpu IS NULL",
+            (gpu, price, model, at, id),
+        )
+
+    def set_ending(self, id: int, ending: Ending, why: str | None, at: float) -> None:
+        """Nothing more is to be made, and its GPU is to be released. The first ending stays."""
+        with writing(self._database):
+            if self._read(id, "ending"):
+                return
+            self._change(id, ending=ending, why=why or self._read(id, "why"))
+            if self._read(id, "gpu"):
+                self._next_step(id, StepName.RELEASING, at)
+
+    def set_unconfirmed(self, id: int) -> None:
+        """A release was asked for, and the provider has not confirmed it. Once it did, that stays:
+        the session itself has no GPU any more."""
+        self._database.execute(
+            "UPDATE sessions SET state = 'unconfirmed' WHERE id = ? AND state <> 'released'", (id,)
+        )
 
     def set_released(self, id: int, at: float) -> None:
         """The provider has confirmed it. The last step ends, and with it the clock and the cost."""
         with writing(self._database):
-            self._end_step(id, at)
-            self._change(id, state=State.RELEASED, released_at=_now())
+            if self._read(id, "state") != State.RELEASED:
+                self._database.execute(
+                    "UPDATE session_steps SET ended = :at WHERE session = :id AND "
+                    "number = (SELECT max(number) FROM session_steps WHERE session = :id)",
+                    {"id": id, "at": at},
+                )
+                self._change(id, state=State.RELEASED, released_at=_now())
 
-    def set_ending(self, id: int, ending: Ending, why: str | None = None) -> None:
-        """Nothing more is made. What was not is marked, and the one it was at has failed."""
-        with writing(self._database):
-            self._change(id, ending=ending, why=why)
-            self._database.execute(
-                "UPDATE session_tracks SET state = CASE state WHEN 'queued' THEN 'not made' "
-                "ELSE 'failed' END WHERE session = ? AND state IN ('queued', 'making', 'copying')",
-                (id,),
-            )
+    def add_failure(self, id: int, why: str) -> None:
+        """Something failed that does not end the session. The first one is kept."""
+        self._database.execute("UPDATE sessions SET why = coalesce(why, ?) WHERE id = ?", (why, id))
+
+    def set_not_made(self, id: int, number: int) -> None:
+        """The session ended before this track was copied. It is what failed when it was being made
+        in a session that failed."""
+        self._database.execute(
+            "UPDATE session_tracks SET state = CASE WHEN state <> 'queued' AND EXISTS "
+            "(SELECT 1 FROM sessions WHERE id = session AND ending = 'failed') THEN 'failed' "
+            "ELSE 'not made' END WHERE session = ? AND number = ?",
+            (id, number),
+        )
 
     def set_over(self, id: int) -> None:
         self._change(id, ended_at=_now())
@@ -237,6 +276,21 @@ class Sessions:
             "WHERE session = ? AND number = ?",
             (state, track, id, number),
         )
+
+    def _next_step(self, id: int, name: StepName, at: float, track: int | None = None) -> None:
+        self._end_step(id, at)
+        self._database.execute(
+            "INSERT INTO session_steps (session, number, name, track, started) "
+            "SELECT :id, max(number) + 1, :name, :track, :at FROM session_steps "
+            "WHERE session = :id",
+            {"id": id, "name": name, "track": track, "at": at},
+        )
+
+    def _read(self, id: int, column: str) -> Any:
+        (value,) = self._database.execute(
+            f"SELECT {column} FROM sessions WHERE id = ?", (id,)
+        ).fetchone()
+        return value
 
     def _end_step(self, id: int, at: float) -> None:
         self._database.execute(
@@ -259,8 +313,11 @@ def _session(
         highest_price=row["highest_price"],
         started_at=datetime.fromisoformat(row["started_at"]),
         state=State(row["state"]),
+        tries=row["tries"],
         gpu=row["gpu"],
         price=row["price"],
+        model=row["model"],
+        rented_at=row["rented_at"],
         ending=row["ending"] and Ending(row["ending"]),
         why=row["why"],
         released_at=row["released_at"] and datetime.fromisoformat(row["released_at"]),

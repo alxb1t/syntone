@@ -14,8 +14,8 @@ class JumpingClock(Clock):
 
     `at_wait` is called at the start of each, on the waiting thread, with the time that has not
     passed yet: a look at what is there meanwhile. When it says True, it has done something that
-    ends this wait, and no time passes until then. What was to be called `at` a moment is called when
-    a wait comes to it, and ends that wait too.
+    ends this wait, and no time passes until then. What was to be called `at` a moment is called
+    when a wait comes to it, and ends that wait too.
     """
 
     def __init__(self, at_wait: Callable[[], object] = lambda: None) -> None:

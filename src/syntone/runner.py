@@ -1,22 +1,29 @@
 """Runs a session: rents a GPU, makes the batch, copies and measures it, and gives the GPU back.
 
-A session has two threads. One goes from step to step with the GPU. The other measures each track as
-it lands, so that the GPU, which costs money, never waits for that.
+A session has three threads. The *maker* goes from step to step with the GPU. The *measurer*
+measures each track as it lands, so that the GPU, which costs money, never waits for that. The
+*keeper* waits for the session's end, whatever brings it: the maker is done or has failed, Stop now,
+the limit, quit. It alone releases the GPU, which also ends what the maker is at, and goes on until
+the provider has confirmed it. So nothing that goes wrong elsewhere keeps a GPU rented.
 """
 
 import logging
-from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+import sqlite3
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
-from threading import Lock, Thread
+from queue import SimpleQueue
+from threading import Event, Lock, Thread
 
 from syntone.clock import Clock
-from syntone.gpu import Gpu, GpuError, Offer, Order, Rental, Step
-from syntone.library import NewTrack, open_library
+from syntone.gpu import Gpu, GpuError, GpuFailed, NoStock, Offer, Order, Rental, Step
+from syntone.library import NewTrack, NoSuchTrack, open_library
 from syntone.session import (
     Batch,
     Ending,
     Session,
+    SessionEnding,
     Sessions,
     SessionTrack,
     StepName,
@@ -27,6 +34,26 @@ from syntone.session import (
 log = logging.getLogger(__name__)
 
 STEPS = {Step.STARTING: StepName.STARTING, Step.LOADING: StepName.LOADING}
+
+# Seconds on the clock of the session.
+NEXT_TRY = 30  # for a GPU, while there is none
+RELEASE_TAKES = 70  # a minute at most, as `Gpu` says, and some to come to it
+NEXT_RELEASE = 5  # when quitting, after one that was not confirmed
+
+RELEASES_WHEN_QUITTING = 3  # so many are tried; the next start goes on
+NEXT_WRITE = 5.0  # real seconds, after the database could not be written
+
+ID_TIME = "%Y%m%d-%H%M%S"  # what the id of a track begins with: when it was made, as a local time
+
+CRASHED = "Syntone ended without releasing the GPU. The cost is the most it can have been."
+
+
+class Quitting(Exception):
+    """No session begins any more."""
+
+
+class NotGivenBack(Exception):
+    """An earlier GPU is not confirmed as released. The text says so, to the operator."""
 
 
 class Runner:
@@ -39,112 +66,413 @@ class Runner:
         self.folder = folder
         self._gpu = gpu
         self._clock = clock
-        self._lock = Lock()  # held while a session is begun
-        self._run: _Run | None = None  # the newest session of this process
+        self._lock = Lock()  # held while a run begins
+        self._run: _Run | None = None  # the newest of this process
+        self._quitting = False
+
+    def recover(self) -> None:
+        """Release what an earlier process may have rented, and bring its session to an end. To be
+        called before anything else. It returns at once, and goes on by itself."""
+        with self._lock:
+            self._run = _Run(self.folder, self._gpu, self._clock)
+            self._run.start()
 
     def offers(self) -> list[Offer]:
         return self._gpu.offers()
 
     def start(self, batch: Batch) -> Session:
-        """Begin a session, which then runs by itself. Raises SessionRunning while one does."""
+        """Begin a session, which then runs by itself. Raises SessionRunning while one does,
+        NotGivenBack and Quitting."""
         with self._lock:
+            if self._quitting:
+                raise Quitting
+            if self._run and not self._run.session:  # what an earlier process left
+                if self.unconfirmed:
+                    raise NotGivenBack("The release of the GPU before is not confirmed.")
+                if self.releasing:
+                    raise NotGivenBack("The GPU before is still being released. Try again soon.")
             began = self._clock.now()
             with open_sessions(self.folder) as sessions:
                 session = sessions.begin(batch)
-            self._run = _Run(self.folder, self._gpu, self._clock, began, session)
+            self._run = _Run(self.folder, self._gpu, self._clock, session, began)
             self._run.start()
             return session
+
+    def stop(self, id: int) -> None:
+        """End the session: stop it now, or give up waiting for a GPU. One that has ended already
+        stays as it is. Raises LookupError when it is not the newest one."""
+        run = self._run
+        if not run or not run.session or run.session.id != id:
+            raise LookupError(id)
+        run.stop()
+
+    def release_again(self) -> None:
+        """Ask for the release once more, after one that was not confirmed."""
+        if self._run:
+            self._run.again.set()
+
+    @property
+    def unconfirmed(self) -> bool:
+        """Whether the last release was not confirmed, and none has been since."""
+        return bool(self._run and self._run.unconfirmed)
+
+    @property
+    def releasing(self) -> bool:
+        """Whether the provider is being asked for a release now."""
+        return bool(self._run and self._run.releasing)
+
+    def quit(self) -> None:
+        """End the session, and begin none any more. It returns at once: see `given_back`."""
+        with self._lock:
+            self._quitting = True
+            if self._run:
+                self._run.quit()
+
+    def given_back(self, seconds: float) -> bool:
+        """Block until the GPU is released, or after `quit` until that was tried often enough; at
+        most so many real seconds. Says whether that is so; `unconfirmed` says which."""
+        return not self._run or self._run.given_back.wait(seconds)
 
     def clock(self, session: Session) -> float:
         """The session's clock, now or as it was at the end."""
         run = self._run
-        return session.clock(run.now() if run and run.session.id == session.id else None)
+        ours = run and run.session and run.session.id == session.id
+        return session.clock(run.now() if run and ours else None)
 
     def wait(self, seconds: float | None = None) -> bool:
         """Block until no session runs, at most so many real seconds. Says whether none does."""
         if not self._run:
             return True
-        self._run.join(seconds)
-        return not self._run.is_alive()
+        self._run.keeper.join(seconds)
+        return not self._run.keeper.is_alive()
 
 
-class _Run(Thread):
-    """One session, from its first step to its last track measured."""
+class _Run:
+    """One session, from its first step to its last track measured; or without one that `began`,
+    what is left of an earlier process."""
 
     def __init__(
-        self, folder: Path, gpu: Gpu, clock: Clock, began: float, session: Session
+        self,
+        folder: Path,
+        gpu: Gpu,
+        clock: Clock,
+        session: Session | None = None,
+        began: float | None = None,
     ) -> None:
-        super().__init__(name=f"session {session.id}", daemon=True)
         self.session = session
+        self.again = Event()  # the release is to be tried once more
+        self.unconfirmed = False
+        self.releasing = began is None
+        self.given_back = Event()
+        self.keeper = Thread(target=self._keep, name="keeper", daemon=True)
         self._folder = folder
         self._gpu = gpu
         self._clock = clock
         self._began = began
+        self._lock = Lock()  # held while the ending is set
+        self._ending: tuple[Ending, str | None] | None = None  # the first one stays
+        self._ended = Event()  # nothing more is to be made
+        self._quitting = Event()
+        self._rental: tuple[Rental, float] | None = None  # and since when, on the session's clock
+        self._no_alarm: Callable[[], None] = lambda: None  # takes back the one for the limit
+        self._copied: SimpleQueue[SessionTrack | None] = SimpleQueue()  # to be measured
+        self._maker = Thread(target=self._make, name="maker", daemon=True)
+        self._measurer = Thread(target=self._measure_all, name="measurer", daemon=True)
+
+    def start(self) -> None:
+        self.keeper.start()
 
     def now(self) -> float:
-        return self._clock.now() - self._began
+        """The session's clock."""
+        if self._began is not None:
+            return self._clock.now() - self._began
+        # Of an earlier process: when it ended is not known, nor when its GPU did.
+        session = self.session
+        assert session
+        if session.rented_at is None or session.price is None:
+            return session.clock()
+        most = session.rented_at + session.limit / session.price * 3600
+        return max(session.clock(), min(self._clock.since(session.started_at), most))
 
-    def run(self) -> None:
-        with open_sessions(self._folder) as sessions:
-            with ThreadPoolExecutor(1, "measuring") as measuring:
-                try:
-                    self._make_all(sessions, measuring)
-                    sessions.set_ending(self.session.id, Ending.DONE)
-                except Exception as wrong:
-                    if not isinstance(wrong, GpuError):  # it has no sentence for the page
-                        log.exception("session %d", self.session.id)
-                    sessions.set_ending(self.session.id, Ending.FAILED, str(wrong) or repr(wrong))
-                finally:  # whatever happened: until this has returned, it costs money
-                    self._release(sessions)
-            sessions.set_over(self.session.id)
+    def stop(self) -> None:
+        self._end(Ending.STOPPED if self._rental else Ending.GIVEN_UP)
 
-    def _make_all(self, sessions: Sessions, measuring: ThreadPoolExecutor) -> None:
-        id = self.session.id
+    def quit(self) -> None:
+        self._quitting.set()
+        self._end(Ending.QUIT)
+        self.again.set()
+
+    def _end(self, ending: Ending, why: str | None = None) -> None:
+        with self._lock:
+            if not self._ending:
+                self._ending = ending, why
+        self._ended.set()
+
+    # The keeper
+
+    def _keep(self) -> None:
+        try:
+            if self._began is None:
+                self._try_to(self._find_earlier)
+                self._end(Ending.QUIT)
+            else:
+                for thread in self._measurer, self._maker:
+                    try:
+                        thread.start()
+                    except RuntimeError as wrong:  # there are no more threads to have
+                        self._end(Ending.FAILED, _sentence(wrong))
+            self._ended.wait()
+            self._no_alarm()
+            self.releasing = True
+            if self.session:
+                self._try_to(self._write_ending)
+            self._give_back()
+        finally:
+            self.given_back.set()
+        if not self.unconfirmed and self._began is None and not self.session:
+            self._until_done(self._find_earlier)  # it could not be read before
+            if self.session:
+                self._until_done(self._write_released)
+        if not self.unconfirmed and self.session:
+            self._until_done(self._sort_tracks)
+        self._copied.put(None)
+        if self._measurer.is_alive():
+            self._measurer.join()
+        if not self.unconfirmed and self.session:
+            self._until_done(self._measure_rest)
+
+    def _find_earlier(self, sessions: Sessions) -> None:
+        newest = sessions.newest()
+        if newest and not newest.ended_at:
+            self.session = newest
+
+    def _give_back(self) -> None:
+        """Release the GPU, until the provider has confirmed it. When quitting, only a few times."""
+        tries = 0
+        while True:
+            # A release that came just before the maker called `rent` has released nothing.
+            making, quitting = self._maker.is_alive(), self._quitting.is_set()
+            if self._release():
+                if not making:
+                    if self.session:
+                        self._until_done(self._write_released)
+                    return
+                if self.session:
+                    self._try_to(self._write_released)
+                self._maker.join(1)
+            elif quitting:
+                tries += 1
+                if tries == RELEASES_WHEN_QUITTING:
+                    return
+                self._clock.wait(NEXT_RELEASE, until=Event())
+            elif not self._quitting.is_set():
+                self.again.wait()
+
+    def _release(self) -> bool:
+        self.again.clear()
+        self.releasing = True
+        try:
+            self._gpu.release()
+        except Exception as wrong:
+            if not isinstance(wrong, GpuError):
+                log.exception("releasing")
+            self.unconfirmed = True
+            if self.session:
+                self._try_to(self._write_unconfirmed)
+            return False
+        else:
+            self.unconfirmed = False
+            return True
+        finally:
+            self.releasing = False
+
+    def _write_ending(self, sessions: Sessions) -> None:
+        assert self.session and self._ending
+        self._write_rental(sessions)
+        if self._began is None and self.session.gpu and self.session.steps[-1].ended is None:
+            sessions.add_failure(self.session.id, CRASHED)
+        sessions.set_ending(self.session.id, *self._ending, self.now())
+
+    def _write_unconfirmed(self, sessions: Sessions) -> None:
+        assert self.session
+        self._write_ending(sessions)
+        sessions.set_unconfirmed(self.session.id)
+
+    def _write_released(self, sessions: Sessions) -> None:
+        assert self.session
+        self._write_ending(sessions)
+        sessions.set_released(self.session.id, self.now())
+
+    def _write_rental(self, sessions: Sessions) -> None:
+        if self.session and self._rental:
+            rental, at = self._rental
+            sessions.set_rented(self.session.id, rental.gpu, rental.price, rental.model, at)
+
+    def _measure_rest(self, sessions: Sessions) -> None:
+        """Measure what is left, and end the session. When quitting, the next start does that."""
+        assert self.session
+        for track in _in_state(TrackState.MEASURING, sessions):
+            if self._quitting.is_set():
+                return
+            self._measure(sessions, track)
+        sessions.set_over(self.session.id)
+
+    def _sort_tracks(self, sessions: Sessions) -> None:
+        """What was copied is to be measured, and the rest is not made. A file there is whole: it
+        counts, also when the maker did not come to say so."""
+        assert self.session
+        with open_library(self._folder) as library:
+            for state in TrackState.QUEUED, TrackState.MAKING, TrackState.COPYING:
+                for track in _in_state(state, sessions):
+                    if track.track and library.audio(track.track).is_file():
+                        sessions.set_track(self.session.id, track.number, TrackState.MEASURING)
+                    else:
+                        sessions.set_not_made(self.session.id, track.number)
+
+    def _try_to(self, write: Callable[[Sessions], None]) -> bool:
+        """Write it, if that can be done now. Says whether it was."""
+        try:
+            with open_sessions(self._folder) as sessions:
+                write(sessions)
+        except Exception:  # whatever it is, the GPU comes first
+            log.exception("the session could not be written")
+            return False
+        return True
+
+    def _until_done(self, write: Callable[[Sessions], None]) -> None:
+        """Write it, as often as it takes: the disk may be full for a while, the database busy. When
+        quitting there is no time for that, and the next start does it."""
+        while not self._try_to(write):
+            if self._quitting.wait(NEXT_WRITE):
+                self._try_to(write)
+                return
+
+    # The maker
+
+    def _make(self) -> None:
+        try:
+            with open_library(self._folder) as library, open_sessions(self._folder) as sessions:
+                if self._rent(sessions):
+                    assert self.session
+                    for track in self.session.tracks:
+                        self._make_track(sessions, track, library.audio)
+            self._end(Ending.DONE)
+        except SessionEnding:  # it was ended meanwhile, and that is what counts
+            self._end(Ending.QUIT)
+        except GpuError as wrong:
+            self._end(Ending.FAILED, str(wrong))
+        except BaseException as wrong:
+            log.exception("making")
+            self._end(Ending.FAILED, _sentence(wrong))
+
+    def _rent(self, sessions: Sessions) -> bool:
+        """Try until there is a GPU. Says whether there is one, or the session has ended first."""
+        session = self.session
+        assert session
 
         def report(step: Step, rental: Rental) -> None:
+            at = self.now()
             if step == Step.STARTING:
-                sessions.set_rented(id, rental.gpu, rental.price)
-            sessions.next_step(id, STEPS[step], self.now())
+                self._rental = rental, at
+                if not self._ended.is_set():
+                    self._no_alarm = self._clock.at(
+                        self._clock.now() + rental.lasts - RELEASE_TAKES,
+                        lambda: self._end(Ending.LIMIT),
+                    )
+            try:
+                self._write_rental(sessions)
+                sessions.next_step(session.id, STEPS[step], at)
+            except SessionEnding:
+                pass
+            except Exception as wrong:  # `rent` wants none
+                log.exception("renting")
+                self._end(Ending.FAILED, _sentence(wrong))
 
-        rental = self._gpu.rent(self.session.highest_price, self.session.limit, report)
-        with open_library(self._folder) as library:
-            for track in self.session.tracks:
-                new = _new_track(track, rental.model)
-                sessions.set_track(id, track.number, TrackState.MAKING, new.id)
-                sessions.next_step(id, StepName.MAKING, self.now(), track.number)
-                self._gpu.make(_order(new))
-                sessions.set_track(id, track.number, TrackState.COPYING)
-                sessions.next_step(id, StepName.COPYING, self.now(), track.number)
-                self._gpu.copy(new.id, library.audio(new.id))
-                sessions.set_track(id, track.number, TrackState.MEASURING)
-                measuring.submit(self._measure, track.number, new)
+        while not self._ended.is_set():
+            try:
+                self._gpu.rent(session.highest_price, session.limit, report)
+                return True
+            except NoStock:
+                sessions.add_try(session.id)
+                self._clock.wait(NEXT_TRY, until=self._ended)
+        return False
 
-    def _measure(self, number: int, new: NewTrack) -> None:
+    def _make_track(
+        self, sessions: Sessions, track: SessionTrack, audio: Callable[[str], Path]
+    ) -> None:
+        assert self.session and self._rental
+        session, number = self.session.id, track.number
+        now = datetime.now().astimezone()
+        # Its place in the batch is in the id: two may be made within one second.
+        id = f"{now:{ID_TIME}}-{track.asked.category.lower()}-{number}"
+        sessions.next_step(session, StepName.MAKING, self.now(), number)
+        sessions.set_track(session, number, TrackState.MAKING, id)
+        self._gpu.make(
+            Order(
+                id=id,
+                prompt=track.asked.prompt,
+                tempo=track.asked.tempo,
+                length=track.asked.length,
+                seed=track.seed,
+            )
+        )
+        sessions.next_step(session, StepName.COPYING, self.now(), number)
+        sessions.set_track(session, number, TrackState.COPYING)
+        try:
+            try:
+                self._gpu.copy(id, audio(id))
+            except GpuFailed:
+                self._gpu.copy(id, audio(id))
+        except GpuFailed as wrong:  # the rental goes on
+            sessions.set_track(session, number, TrackState.FAILED)
+            sessions.add_failure(session, f"Track {number} was not copied. {wrong}")
+        else:
+            sessions.set_track(session, number, TrackState.MEASURING)
+            self._copied.put(replace(track, track=id))
+
+    # The measurer
+
+    def _measure_all(self) -> None:
+        while (track := self._copied.get()) and not self._quitting.is_set():
+            # What cannot be written now is found again at the end.
+            self._try_to(lambda sessions, track=track: self._measure(sessions, track))
+
+    def _measure(self, sessions: Sessions, track: SessionTrack) -> None:
         """Its audio is there: measure it, and give it a name and a place in the library."""
         from syntone.measure import measure  # its audio packages take time to load
 
-        with open_library(self._folder) as library, open_sessions(self._folder) as sessions:
+        assert self.session and track.track
+        id, number = self.session.id, track.number
+        model = self._rental[0].model if self._rental else self.session.model
+        with open_library(self._folder) as library:
             try:
-                library.add(new, measure(library.audio(new.id), new.asked_tempo))
-            except Exception:
-                log.exception("measuring %s", new.id)
-                sessions.set_track(self.session.id, number, TrackState.FAILED)
-            else:
-                sessions.set_track(self.session.id, number, TrackState.MADE)
+                library.track(track.track)
+            except NoSuchTrack:
+                try:
+                    from syntone.measure import measure  # its audio packages take time to load
 
-    def _release(self, sessions: Sessions) -> None:
-        try:
-            sessions.next_step(self.session.id, StepName.RELEASING, self.now())
-        finally:
-            self._gpu.release()
-        sessions.set_released(self.session.id, self.now())
+                    measured = measure(library.audio(track.track), track.asked.tempo)
+                    library.add(_new_track(track, track.track, model or "unknown"), measured)
+                except sqlite3.OperationalError:  # the database is busy, or the disk is full
+                    raise
+                except Exception:
+                    log.exception("measuring %s", track.track)
+                    sessions.set_track(id, number, TrackState.FAILED)
+                    sessions.add_failure(id, f"Track {number} could not be measured.")
+                    return
+        sessions.set_track(id, number, TrackState.MADE)
 
 
-def _new_track(track: SessionTrack, model: str) -> NewTrack:
-    now, asked = datetime.now(UTC), track.asked
+def _in_state(state: TrackState, sessions: Sessions) -> list[SessionTrack]:
+    """These tracks of the newest session, which is the one that runs."""
+    newest = sessions.newest()
+    return [track for track in newest.tracks if track.state == state] if newest else []
+
+
+def _new_track(track: SessionTrack, id: str, model: str) -> NewTrack:
+    asked = track.asked
     return NewTrack(
-        # Its place in the batch is in the id: two may be made within one second.
-        id=f"{now.astimezone():%Y%m%d-%H%M%S}-{asked.category.lower()}-{track.number}",
+        id=id,
         category=asked.category,
         mood=asked.mood,
         preset=asked.preset,
@@ -153,11 +481,9 @@ def _new_track(track: SessionTrack, model: str) -> NewTrack:
         model=model,
         asked_tempo=asked.tempo,
         asked_length=asked.length,
-        made_at=now,
+        made_at=datetime.strptime(id[:15], ID_TIME).astimezone(),
     )
 
 
-def _order(new: NewTrack) -> Order:
-    return Order(
-        id=new.id, prompt=new.prompt, tempo=new.asked_tempo, length=new.asked_length, seed=new.seed
-    )
+def _sentence(wrong: BaseException) -> str:
+    return f"Something went wrong in Syntone: {str(wrong) or type(wrong).__name__}."

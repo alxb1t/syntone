@@ -76,14 +76,18 @@ CREATE TABLE sessions (
         started_at TEXT NOT NULL CHECK (started_at IS strftime('%Y-%m-%dT%H:%M:%SZ', started_at)),
         state TEXT NOT NULL DEFAULT 'waiting'
             CHECK (state IN ('waiting', 'running', 'unconfirmed', 'released')),
+        tries INTEGER NOT NULL DEFAULT 0,
         gpu TEXT,
         price REAL,
+        model TEXT,
+        rented_at REAL,
         ending TEXT CHECK (ending IN ('done', 'stopped', 'limit', 'failed', 'quit', 'given up')),
         why TEXT,
         released_at TEXT CHECK (released_at IS strftime('%Y-%m-%dT%H:%M:%SZ', released_at)),
         ended_at TEXT CHECK (ended_at IS strftime('%Y-%m-%dT%H:%M:%SZ', ended_at)),
         seen INTEGER NOT NULL DEFAULT 0 CHECK (seen IN (0, 1)),
-        CHECK ((gpu IS NULL) = (price IS NULL)),
+        CHECK ((gpu IS NULL) = (price IS NULL) AND (gpu IS NULL) = (model IS NULL)
+            AND (gpu IS NULL) = (rented_at IS NULL)),
         CHECK (ended_at IS NULL OR (state = 'released' AND ending IS NOT NULL))
     ) STRICT;
 CREATE TABLE tracks (

@@ -4,7 +4,9 @@ import pytest
 
 from copies import copy_project
 
-pytest.register_assert_rewrite("gpu_contract")  # its asserts are to say what was wrong, too
+pytest.register_assert_rewrite(
+    "gpu_contract", "session_scenarios"
+)  # their asserts are to say what was wrong, too
 
 
 @pytest.fixture
