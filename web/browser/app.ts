@@ -1,22 +1,36 @@
-import { type ChildProcess, spawn } from 'node:child_process';
+import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 import { test as base } from '@playwright/test';
 
+const PROJECT = join(import.meta.dirname, '../..');
+const run = promisify(execFile);
+
+interface App {
+  /** What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. */
+  music: 'empty' | 'sample';
+  app: string;
+}
+
 /**
  * `test` with the real app behind it: the built web app on its own server, on a free port and a new
- * music folder. The tests of one worker share it. `page.goto('/make')` is an address of the app.
+ * music folder. The tests of one worker share it, and what they save there. `page.goto('/make')` is an
+ * address of the app.
  */
-export const test = base.extend<object, { app: string }>({
+export const test = base.extend<object, App>({
+  music: ['empty', { option: true, scope: 'worker' }],
   app: [
-    // eslint-disable-next-line no-empty-pattern -- Playwright reads the names a fixture needs here
-    async ({}, use) => {
+    async ({ music }, use) => {
       const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
+      if (music === 'sample') {
+        await run('uv', ['run', '--locked', 'syntone', 'sample', folder], { cwd: PROJECT });
+      }
       const server = spawn('uv', ['run', '--locked', 'syntone', 'start'], {
-        cwd: join(import.meta.dirname, '../..'),
+        cwd: PROJECT,
         env: { ...process.env, SYNTONE_FOLDER: folder, SYNTONE_PORT: '0' },
         stdio: ['ignore', 'pipe', 'pipe'],
       });

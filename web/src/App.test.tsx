@@ -1,11 +1,14 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { App } from './App';
 
 const PLACES = ['Listen', 'Library', 'Make'];
+
+// A server that has not answered yet: the places are there without it.
+beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
 
 afterEach(cleanup);
 

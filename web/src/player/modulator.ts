@@ -1,0 +1,57 @@
+/**
+ * The pulse of one playing track. It runs in the browser's audio thread, as an `AudioWorklet`, so the page cannot
+ * delay it; the build makes a file of its own of it. The rule is in `pulse.ts`.
+ */
+
+import { gainAt, SmoothDepth } from './pulse';
+
+export interface ModulatorOptions {
+  beats: readonly number[];
+  /** The time of the audio context at which the track's audio is at 0. */
+  start: number;
+  depth: number;
+}
+
+/** A change of depth while the track plays, or that the track is over. */
+export type ToModulator = { depth: number } | 'over';
+
+// What the audio thread has, and TypeScript's own types do not.
+declare const currentFrame: number;
+declare const sampleRate: number;
+declare class AudioWorkletProcessor {
+  readonly port: MessagePort;
+}
+declare function registerProcessor(name: string, processor: typeof Modulator): void;
+
+class Modulator extends AudioWorkletProcessor {
+  private readonly beats: readonly number[];
+  private readonly start: number;
+  private readonly depth: SmoothDepth;
+  private over = false;
+
+  constructor({ processorOptions }: { processorOptions: ModulatorOptions }) {
+    super();
+    this.beats = processorOptions.beats;
+    this.start = processorOptions.start;
+    this.depth = new SmoothDepth(processorOptions.depth, sampleRate);
+    this.port.onmessage = ({ data }: MessageEvent<ToModulator>) => {
+      if (data === 'over') this.over = true;
+      else this.depth.target = data.depth;
+    };
+  }
+
+  /** Called for each 128 samples. Once it gives false, the browser lets go of the processor. */
+  process([input]: Float32Array[][], [output]: Float32Array[][]): boolean {
+    for (let i = 0; i < (output?.[0]?.length ?? 0); i++) {
+      const time = (currentFrame + i) / sampleRate - this.start;
+      const gain = gainAt(this.beats, time, this.depth.next());
+      // Before the track starts and after it ends, the input has no channel.
+      output?.forEach((samples, channel) => {
+        samples[i] = (input?.[channel]?.[i] ?? 0) * gain;
+      });
+    }
+    return !this.over;
+  }
+}
+
+registerProcessor('modulator', Modulator);

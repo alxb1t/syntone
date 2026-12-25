@@ -1,0 +1,28 @@
+.player {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  align-items: center;
+  width: 360px;
+  margin: 20vh auto 0;
+}
+
+.player h1 {
+  min-height: 28px;
+  margin: 0;
+  font: var(--t-title);
+  letter-spacing: -0.01em;
+}
+
+.pulse {
+  display: flex;
+  gap: var(--s-4);
+  align-items: center;
+  width: 100%;
+  color: var(--text-2);
+  font: var(--t-label);
+}
+
+.pulse > :last-child {
+  flex: 1;
+}
