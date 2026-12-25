@@ -21,8 +21,8 @@ interface App {
 
 interface Server {
   url: string;
-  /** Stops it and starts it again, on the same music folder and at the same address. */
-  restart: () => Promise<void>;
+  /** Stops it and starts it again, on the same music folder and at the same address. `between` is while it is away. */
+  restart: (between?: () => Promise<void>) => Promise<void>;
 }
 
 /**
@@ -54,9 +54,13 @@ export const test = base.extend<object, App>({
       };
       let running = await start('0');
       const { url } = running;
-      const restart = async () => {
+      const restart: Server['restart'] = async (between) => {
         await running.stop();
-        running = await start(new URL(url).port);
+        try {
+          await between?.();
+        } finally {
+          running = await start(new URL(url).port);
+        }
       };
       try {
         await use({ url, restart });

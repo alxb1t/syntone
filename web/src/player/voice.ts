@@ -3,9 +3,14 @@ import type { Turn } from './order';
 import modulatorUrl from './modulator.ts?worker&url';
 import type { ModulatorOptions, ToModulator } from './modulator';
 
-/** Once for each audio context, before its first `Voice`. */
-export function addModulator(context: BaseAudioContext): Promise<void> {
-  return context.audioWorklet.addModule(modulatorUrl);
+/**
+ * Once for each audio context, before its first `Voice`. A file that could not be loaded is not asked for again by the
+ * browser, so another try, counted in `tries`, needs another address.
+ */
+export function addModulator(context: BaseAudioContext, tries: number): Promise<void> {
+  const address = new URL(modulatorUrl, location.href);
+  if (tries > 0) address.searchParams.set('try', String(tries));
+  return context.audioWorklet.addModule(address);
 }
 
 /** What it takes to play a track, in memory. */
@@ -132,6 +137,7 @@ export class Voice {
   drop() {
     this.source.onended = null;
     this.source.stop();
+    this.source.buffer = null; // while paused the browser would keep it
     this.tell('over');
     this.leaving.disconnect();
     this.onEnded(this);

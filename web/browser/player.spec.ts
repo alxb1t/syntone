@@ -7,7 +7,9 @@ import {
   BOTH,
   CLICK,
   comesTo,
+  control,
   fadeOf,
+  fromOutside,
   give,
   hears,
   hold,
@@ -330,4 +332,157 @@ test('when no track can be played, the player stands paused, and Play tries agai
   await press(page, 'Play');
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
   await expect.poll(async () => Math.max(...(await levelOf(page)()))).toBeGreaterThan(0.29);
+});
+
+test('of all tracks that were decoded, the current and the next one stay in memory', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const decoded: WeakRef<AudioBuffer>[] = [];
+    Object.assign(window, { decoded });
+    const decode = Reflect.get(BaseAudioContext.prototype, 'decodeAudioData');
+    BaseAudioContext.prototype.decodeAudioData = async function (file) {
+      const audio = await decode.call(this, file);
+      decoded.push(new WeakRef(audio));
+      return audio;
+    };
+  });
+  const tones = Array.from({ length: 9 }, (_, i) => ({ ...LEFT, name: `t${String(i)}` }));
+  await open(page, tones);
+  const decoded = () =>
+    page.evaluate(() => {
+      const { decoded } = window as unknown as { decoded: WeakRef<AudioBuffer>[] };
+      return [decoded.length, decoded.filter((audio) => audio.deref()).length];
+    });
+  const inMemory = async () => {
+    await page.requestGC();
+    return (await decoded())[1];
+  };
+  await press(page, 'Play');
+  await expect.poll(async () => (await decoded())[0]).toBe(2);
+  for (let presses = 1; presses <= 4; presses++) {
+    await press(page, 'Next');
+    await expect.poll(async () => (await decoded())[0]).toBe(2 + presses); // the next one waits
+  }
+  await expect.poll(inMemory).toBe(2);
+
+  // The time of the sound stands still now.
+  await press(page, 'Pause');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await press(page, 'Next');
+  await press(page, 'Next');
+  await expect.poll(async () => (await decoded())[0]).toBe(7);
+  await expect.poll(inMemory).toBeLessThanOrEqual(2);
+});
+
+test('when the file of the pulse could not be loaded, the next press of Play loads it', async ({
+  page,
+  server,
+}) => {
+  await open(page, [LEFT]);
+  // `page.route` does not see this file, so the server itself is away. The track does not come from there.
+  await server.restart(async () => {
+    for (let presses = 0; presses < 2; presses++) {
+      const failed = page.waitForEvent('console', (line) => line.text().includes('cannot be'));
+      await press(page, 'Play');
+      await failed;
+      await expect.poll(stateOf(page)).toBe('suspended');
+      await expect(page.getByText('paused')).toBeVisible();
+    }
+  });
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+});
+
+test('when the new selection cannot be played, the track before it is not heard under its name', async ({
+  page,
+}) => {
+  const steady = { ...RIGHT, mood: 'Steady' };
+  await open(page, [LEFT, steady], { mood: 'Calm' });
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  let isThere = false;
+  await page.route(audioOf(steady), (route) =>
+    isThere ? route.fallback() : route.fulfill({ status: 404 }),
+  );
+  await control(page).click();
+  await page.getByRole('button', { name: 'Any, Steady, 1 track' }).click();
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await expect(track(page)).toHaveText('right');
+  const { time = NaN } = (await blocksOf(page)).at(-1) ?? {};
+
+  isThere = true;
+  const right = await hold(page, steady);
+  await press(page, 'Play');
+  await right.asked;
+  await comesTo(page, time + 0.5);
+  right.letGo();
+  await hears(page, 0, 0.5);
+  const blocks = await blocksOf(page);
+  const after = blocks.filter((block) => block.time > time);
+  expect(Math.max(...after.map(({ left }) => left))).toBeLessThan(CLICK);
+  expect(largestStep(blocks)).toBeLessThan(CLICK);
+});
+
+test('when the browser stops the sound, the player stands paused, and Play brings it back', async ({
+  page,
+}) => {
+  await open(page, [LEFT, RIGHT]);
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  // As when the computer goes to sleep.
+  const stopped = await fromOutside(page, 'suspend');
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect(page.getByText('paused')).toBeVisible();
+
+  // Some browsers go on by themselves when it wakes up. The player is still paused, and its clock stands.
+  await fromOutside(page, 'resume');
+  await comesTo(page, stopped + 0.02);
+  await expect.poll(stateOf(page)).toBe('suspended');
+  const after = (await blocksOf(page)).filter(({ time }) => time > stopped);
+  expect(Math.max(...after.map(({ left }) => left))).toBe(0);
+
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(track(page)).toHaveText('left');
+});
+
+test('when the browser refuses to start the sound, the player stands paused', async ({ page }) => {
+  await open(page, [LEFT]);
+  await page.evaluate(() => {
+    AudioContext.prototype.resume = () => {
+      Reflect.deleteProperty(AudioContext.prototype, 'resume'); // the recorder's class has its own only now
+      return Promise.reject(new Error('not now'));
+    };
+  });
+  await press(page, 'Play');
+  await expect(page.getByText('paused')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+});
+
+test('Play right after Pause plays on, however late the browser says that it had stopped', async ({
+  page,
+}) => {
+  await open(page, [LEFT]);
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  // Play comes at the very moment in which the sound is stopped.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        AudioContext.prototype.suspend = function () {
+          Reflect.deleteProperty(AudioContext.prototype, 'suspend');
+          const stopped = this.suspend();
+          document.querySelector<HTMLElement>('[aria-label="Play"]')?.click();
+          resolve();
+          return stopped;
+        };
+        document.querySelector<HTMLElement>('[aria-label="Pause"]')?.click();
+      }),
+  );
+  await hears(page, 0.5, 0);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
 });

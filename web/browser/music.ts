@@ -189,6 +189,14 @@ export const swingOf = (page: Page) => async () => {
 export const stateOf = (page: Page) => () =>
   page.evaluate(() => (window as unknown as Recorded).recorded?.context.state);
 
+/** What the browser does to the sound by itself, and not the app. Says at which time of the audio context. */
+export const fromOutside = (page: Page, what: 'suspend' | 'resume') =>
+  page.evaluate(async (what) => {
+    const { context } = (window as unknown as Recorded).recorded ?? {};
+    await context?.[what]();
+    return context?.currentTime ?? NaN;
+  }, what);
+
 /** The longest time without a sound between the first and the last one, in seconds. */
 export function longestSilence(blocks: Block[]) {
   const heard = blocks.filter(({ left, right }) => Math.max(left, right) > 0.01);

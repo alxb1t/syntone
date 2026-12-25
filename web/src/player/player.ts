@@ -78,6 +78,8 @@ export class Player {
   private voice: Voice | undefined;
   /** The next one, which starts by the audio clock when the current one ends. */
   private waiting: Voice | undefined;
+  /** Calls off the timer for that start. */
+  private callOff: (() => void) | undefined;
   /** Counts the calls of `arrange`, so that one still waiting for a track knows that there was another since. */
   private arrangement = 0;
   private sitting = goOn(kept('sitting', isSitting) ?? { played: 0, last: 0 }, Date.now());
@@ -114,7 +116,9 @@ export class Player {
     if (!this.state.track) return;
     this.change({ playing: true });
     // Not before a press: browsers block the sound of a page until then.
-    this.output ??= new Output(this.state.volume);
+    this.output ??= new Output(this.state.volume, () => {
+      this.change({ playing: false });
+    });
     this.output.play();
     void this.arrange();
   };
@@ -235,7 +239,8 @@ export class Player {
     if (context && !this.state.playing && this.order.current !== current) {
       // Play is to start with the new track, not with the rest of the old one. That may still be heard for a moment
       // when Pause was only just pressed.
-      this.voice = this.waiting = undefined;
+      this.voice = undefined;
+      this.takeWaiting();
       const heard = context.state === 'running';
       for (const voice of this.voices) {
         if (heard) voice.hush();
@@ -266,11 +271,7 @@ export class Player {
     };
 
     this.show();
-    if (this.waiting && this.waiting.turn !== this.order.next()) {
-      const { waiting } = this;
-      this.waiting = undefined;
-      waiting.drop();
-    }
+    if (this.waiting && this.waiting.turn !== this.order.next()) this.takeWaiting()?.drop();
     const { output } = this;
     if (!output) return;
 
@@ -281,7 +282,9 @@ export class Player {
         this.order.forward();
         this.show();
         this.change({ playing: false });
-        output.pause(FADE);
+        this.voice = undefined;
+        for (const voice of this.voices) voice.leave(output.context.currentTime + LEAD, FADE);
+        output.pause(LEAD + FADE);
         return;
       }
       const loaded = await load(turn);
@@ -312,21 +315,27 @@ export class Player {
       const soonest = output.context.currentTime + LEAD;
       const when =
         endsFrom > soonest ? { at: endsFrom, fadeIn: fadeOut } : { at: soonest, fadeIn: FADE };
-      const waiting = this.sound(output, turn, loaded, when);
-      this.waiting = waiting;
-      output.at(when.at, () => {
-        if (this.waiting === waiting) this.turnOver();
+      this.waiting = this.sound(output, turn, loaded, when);
+      this.callOff = output.at(when.at, () => {
+        this.turnOver();
       });
     }
   }
 
   /** The next track has started: it is the current one now. */
   private turnOver() {
-    this.voice = this.waiting;
-    this.waiting = undefined;
+    this.voice = this.takeWaiting();
     this.order.forward();
     this.show(this.voice?.fadeIn);
     void this.arrange();
+  }
+
+  /** It waits no longer, and its timer goes too: that would keep the audio in memory. */
+  private takeWaiting(): Voice | undefined {
+    const { waiting } = this;
+    this.callOff?.();
+    this.waiting = this.callOff = undefined;
+    return waiting;
   }
 
   private sound(
@@ -364,7 +373,7 @@ export class Player {
       signal.throwIfAborted(); // to decode is what costs
       return output.context.decodeAudioData(file);
     };
-    const [audio, beats] = await Promise.all([decode(), fetchBeats(id, signal), output.ready]);
+    const [audio, beats] = await Promise.all([decode(), fetchBeats(id, signal), output.ready()]);
     return { audio, beats };
   }
 
