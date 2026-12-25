@@ -446,7 +446,8 @@ class TestWithAGpuThatAnEarlierProcessRented:
         assert "not confirmed" in refused.json()["detail"]
 
         client.post("/api/release")
-        until(lambda: not get(client, "/api/session")["release"]["unconfirmed"])
+        given_back = {"unconfirmed": False, "asking": False}
+        until(lambda: get(client, "/api/session")["release"] == given_back)
         assert client.post("/api/session", json=BATCH).status_code == 201
         assert runner.wait(60)
 

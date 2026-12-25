@@ -211,9 +211,6 @@ def test_another_start_while_it_runs_says_so_and_leaves_its_gpu_alone(
 
 def test_with_nothing_rented_it_quits_at_once_and_says_nothing_of_a_gpu(start: Start) -> None:
     app = start()
-    # Each start asks for a release, too: that is to be over.
-    until(lambda: not httpx2.get(f"{app.address}/api/session").json()["release"]["asking"])
-
     app.signal(signal.SIGINT)
 
     said = app.ended(5)
