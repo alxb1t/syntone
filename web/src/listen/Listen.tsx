@@ -1,3 +1,4 @@
+import { Background } from '../background/Background';
 import { Chip, SelectionControl } from '../parts';
 import { classes } from '../parts/classes';
 import { Pulse, Transport, Verdicts, VolumeSlider } from '../player/Controls';
@@ -7,10 +8,12 @@ import { clockFace } from '../player/sitting';
 import styles from './Listen.module.css';
 
 export function Listen() {
-  const { library, track } = usePlayer();
+  const { library, track, playing } = usePlayer();
   const count = library && chosen(library).length;
+  const category = library?.categories.find(({ name }) => name === track?.category);
   return (
     <main aria-label="Listen" data-surface="glass" className={styles.page}>
+      {library && <Background id={track?.id} hue={category?.hue ?? 0} playing={playing} />}
       {library && (
         <div className={styles.player}>
           <div className={styles.columns}>

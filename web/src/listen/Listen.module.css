@@ -1,9 +1,11 @@
 .page {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
 
 .player {
+  position: relative;
   box-sizing: border-box;
   display: flex;
   flex: 1;
@@ -117,10 +119,4 @@
 .volume {
   justify-self: end;
   width: 220px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .clock > [role='timer'] {
-    transition: none;
-  }
 }

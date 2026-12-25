@@ -21,7 +21,11 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
   await page.route('/api/player', (route) =>
     route.fulfill({
       json: {
-        categories: [{ name: 'Electronic', hue: 200 }],
+        categories: [
+          { name: 'Electronic', hue: 200 },
+          { name: 'Classical', hue: 25 },
+          { name: 'Cinematic', hue: 285 },
+        ],
         moods: ['Calm'],
         tracks: tones.map(
           ({ name, length, loudness = null, liked = false, category = 'Electronic' }) => ({

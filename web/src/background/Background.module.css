@@ -1,0 +1,91 @@
+/* The sway and the fades are of `translate`, `transform` and `opacity` alone, so the browser draws nothing anew. */
+
+.background,
+.picture,
+.scrim {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.background {
+  transition: filter var(--fade-state);
+}
+
+.paused {
+  filter: saturate(0.25) brightness(0.7);
+}
+
+.picture {
+  background: var(--bg-0);
+}
+
+/* The new one comes over the old one, which stays as it is: at no time does the ground show through both. */
+.picture + .picture {
+  animation: appear var(--fade-track) linear;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.field,
+.ring {
+  position: absolute;
+  translate: -50% -50%;
+}
+
+.field {
+  animation:
+    across ease-in-out infinite alternate,
+    down ease-in-out infinite alternate;
+}
+
+.paused .field {
+  animation-play-state: paused;
+}
+
+.field > div {
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes across {
+  from {
+    translate: -56% -50%;
+  }
+
+  to {
+    translate: -44% -50%;
+  }
+}
+
+@keyframes down {
+  from {
+    transform: translateY(-6%);
+  }
+
+  to {
+    transform: translateY(6%);
+  }
+}
+
+.ring {
+  box-sizing: border-box;
+  aspect-ratio: 1;
+  border: 1px solid rgb(242 236 228 / 0.06);
+  border-radius: 50%;
+}
+
+.scrim {
+  background: var(--bg-0);
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field {
+    animation: none;
+  }
+}
