@@ -67,6 +67,8 @@ class FakeSound {
   removed: readonly string[] = [];
   /** So many times the music went on. */
   ends = 0;
+  /** The last time that was by a press. */
+  byPress = false;
 
   readonly audition = (guest: Guest, change: () => void) => {
     this.guest = guest;
@@ -76,10 +78,11 @@ class FakeSound {
   readonly changeAudition = (change: () => void) => {
     change();
   };
-  readonly endAudition = (removed: readonly string[]) => {
+  readonly endAudition = (removed: readonly string[], byPress: boolean) => {
+    this.removed = removed;
     if (!this.guest) return;
     this.guest = undefined;
-    this.removed = removed;
+    this.byPress = byPress;
     this.ends++;
   };
 
@@ -176,6 +179,7 @@ test('what is pressed on the last new track: a verdict lets the music go on, und
   judging.judge('not for me');
   expect(sound.heard).toBeUndefined();
   expect(sound.removed).toEqual(['a', 'c']);
+  expect(sound.byPress).toBe(true);
   expect(shown(judging).at(-1)).toBeUndefined();
   judging.hear();
   judging.toNextNew();
@@ -255,6 +259,7 @@ test('news from the server does not touch the track that sounds, unless it is th
   await pass();
   expect(sound.heard).toBeUndefined();
   expect(sound.ends).toBe(1);
+  expect(sound.byPress).toBe(false);
 });
 
 test('when the page is left the music goes on, without the tracks that are not for me', async () => {
@@ -264,6 +269,7 @@ test('when the page is left the music goes on, without the tracks that are not f
   judging.close();
   expect(sound.heard).toBeUndefined();
   expect(sound.removed).toEqual(['a']);
+  expect(sound.byPress).toBe(false);
 
   judging.open();
   await pass();

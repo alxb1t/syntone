@@ -242,6 +242,98 @@ test('music that was paused is paused afterwards, at its place', async ({ page }
   expect(largestStep(blocks)).toBeLessThan(CLICK);
 });
 
+test('an audition that was paused when it is left leaves the music paused, at its place', async ({
+  page,
+}) => {
+  const music = { ...MUSIC, level: [0.2, 0] as [number, number] };
+  music.later = { from: 1, level: [0.5, 0] };
+  await openAt(page, '/listen', { music: [music] });
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await toAudition(page);
+  await page.keyboard.press('Space');
+  await hears(page, 0, 0.5);
+  await page.keyboard.press('Space');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  const paused = await timeOf(page);
+
+  await link(page, 'Listen');
+  await expect(onListen(page)).toHaveText('music');
+  await expect(page.getByText('paused')).toBeVisible();
+  await page.waitForTimeout(300); // longer than it takes to go on
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await comesTo(page, paused + 0.5);
+  const after = (await blocksOf(page)).filter(({ time }) => time > paused + 0.2);
+  // It was past its first second, which is softer.
+  expect(Math.min(...after.map(({ left }) => left).filter((left) => left > 0))).toBeGreaterThan(
+    0.4,
+  );
+  expect(largestStep(after)).toBeLessThan(CLICK);
+});
+
+test('left at a track that cannot be played, which nobody paused, the music goes on', async ({
+  page,
+}) => {
+  await openAt(page, '/listen');
+  await page.route(audioOf(ONE), (route) => route.fulfill({ status: 404 }));
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await toAudition(page);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('alert')).toHaveText('one cannot be played.');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await link(page, 'Listen');
+  await hears(page, 0.5, 0);
+});
+
+test('after the last verdict the music goes on also from a pause, and again after an Undo', async ({
+  page,
+}) => {
+  await openAt(page, '/listen', { judge: [ONE] });
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await toAudition(page);
+  await page.keyboard.press('Space');
+  await hears(page, 0, 0.5);
+  await page.keyboard.press('Space');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await page.keyboard.press('k');
+  await isAt(page, 'No track is new');
+  await hears(page, 0.5, 0);
+
+  await page.keyboard.press('z');
+  await plays(page, 'one');
+  await hears(page, 0, 0.5);
+  await link(page, 'Listen');
+  await expect(onListen(page)).toHaveText('music');
+  await hears(page, 0.5, 0);
+  await wasClean(page);
+});
+
+test('the only new track, not for me at the first press, stops as music too', async ({ page }) => {
+  await openAt(page, '/listen', { music: [OTHER], judge: [ONE] });
+  await press(page, 'Play');
+  await hears(page, 0.4, 0);
+  await press(page, 'Next');
+  await expect(onListen(page)).toHaveText('one');
+  await hears(page, 0, 0.05);
+  await toAudition(page);
+  await page.keyboard.press('x');
+  await isAt(page, 'No track is new');
+  await expect(bar(page)).toContainText('otherElectronic · Calm');
+  await hears(page, 0.4, 0);
+  await wentOn(page);
+
+  // Nor does Previous go back to it.
+  await bar(page).getByRole('button', { name: 'Previous' }).click();
+  await expect(bar(page).getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await expect(bar(page)).toContainText('otherElectronic · Calm');
+});
+
 test('an audition before the first press of Play leaves the player as it was', async ({ page }) => {
   await openAt(page, '/make/audition');
   await expect(bar(page)).toContainText('music');
@@ -537,6 +629,8 @@ test('of all tracks that were decoded, no more than two stay in memory', async (
   await scrub(page).fill('60');
   await expect.poll(inMemory).toBe(2);
   await link(page, 'Listen');
+  await expect(onListen(page)).toHaveText('music');
+  await press(page, 'Play');
   await hears(page, 0.5, 0);
   await expect.poll(inMemory).toBe(2);
 });

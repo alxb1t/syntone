@@ -46,8 +46,8 @@ interface Sound {
   audition: (guest: Guest, change: () => void) => void;
   /** For what changes the guest and does not start it. */
   changeAudition: (change: () => void) => void;
-  /** The music goes on where it was, without the tracks that were removed. */
-  endAudition: (removed: readonly string[]) => void;
+  /** The music goes on where it was, without the tracks that were removed. After a pause it does so only `byPress`. */
+  endAudition: (removed: readonly string[], byPress: boolean) => void;
 }
 
 interface Save {
@@ -195,7 +195,7 @@ export class Judging {
       });
     } else {
       this.change({ audition });
-      this.end();
+      this.end(true);
     }
   }
 
@@ -204,10 +204,13 @@ export class Judging {
     this.change({ from: this.order.current?.from ?? 0 });
   }
 
-  private end() {
+  private end(byPress = false) {
     const { tracks } = this.state.audition;
     const removed = tracks.filter(({ verdict }) => verdict === 'not for me');
-    this.sound.endAudition(removed.map(({ id }) => id));
+    this.sound.endAudition(
+      removed.map(({ id }) => id),
+      byPress,
+    );
   }
 
   private async read() {

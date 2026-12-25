@@ -221,16 +221,27 @@ export class Player {
     else change();
   };
 
-  /** The music goes on where it was, if it played. Of the tracks that were `removed` meanwhile it plays none. */
-  readonly endAudition = (removed: readonly string[]) => {
-    if (!this.guest) return;
+  /**
+   * The music goes on where it was, if it played. When the audition was paused it stays silent, unless it ends `byPress`:
+   * a verdict makes sound. Of the tracks that were `removed` the music plays none, also when no audition had begun.
+   */
+  readonly endAudition = (removed: readonly string[], byPress: boolean) => {
+    const remove = () => {
+      for (const id of removed) this.music.remove(id);
+    };
+    if (!this.guest) {
+      if (removed.length > 0) this.go(remove);
+      return;
+    }
+    const { playing, isBroken } = this.state;
+    const isPaused = !playing && !isBroken; // one that cannot be played was not silenced by anyone
     this.pause();
     this.follow(() => {
       this.guest = undefined;
       this.order = this.music;
-      for (const id of removed) this.music.remove(id);
+      remove();
     });
-    if (this.goesOn) this.play();
+    if (this.goesOn && (byPress || !isPaused)) this.play();
   };
 
   // Without a track there is nothing to skip, though there may be a history: spec.md, section 5.3.
