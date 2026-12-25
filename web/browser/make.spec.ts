@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
+import type { AuditionNews } from '../src/audition/api';
 import { serve, test as base } from './app';
 
 /** The app in practice mode, with a clock so quick that a session takes seconds. */
@@ -55,23 +56,84 @@ test('a batch is ticked, reviewed, confirmed and made, and the GPU is released',
   await expect(page.getByRole('list', { name: 'Session' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Session' })).toBeFocused();
   await expect(pill).toHaveText(/GPU running/);
-  await expect(end(page, 'Done')).toContainText('Kept3 tracks, copied to the library', {
-    timeout: 30_000,
-  });
-  await expect(end(page, 'Done')).toContainText(/GPUReleased at \d\d:\d\d\. Final cost \$0\.0/);
+  const facts =
+    /^Audition0 of 3 heard3 tracks made in \d+:\d\d for \$0\.0\d\. GPU released at \d\d:\d\d\.$/;
+  await expect(auditioned(page).locator('header')).toHaveText(facts, { timeout: 30_000 });
+  await expect(page).toHaveURL(/make\/audition$/);
+  await expect(auditioned(page).getByRole('heading', { name: 'Audition' })).toBeFocused();
   await expect(pill).toHaveText(/GPU released.*spent/);
   const made = database.prepare('SELECT name FROM tracks ORDER BY id').all();
   expect(made).toHaveLength(3);
-  const rows = page.getByRole('list', { name: 'Tracks' });
-  for (const { name } of made) await expect(rows).toContainText(String(name));
+  const cards = page.getByRole('group', { name: 'Tracks' });
+  for (const { name } of made) await expect(cards).toContainText(String(name));
   database.close();
   expect(await readdir(folder)).toEqual(['music-practice']);
 
-  await page.getByRole('button', { name: 'Open Listen' }).click();
-  await expect(page).toHaveURL(/listen$/);
-  await expect(pill).toHaveText(/GPU idle/);
   await page.getByRole('navigation').getByRole('link', { name: 'Make' }).click();
   await expect(page.getByRole('checkbox', { name: 'Glass grid' })).not.toBeChecked();
+  await expect(page.getByRole('region', { name: '3 tracks are new' })).toBeVisible();
+  await expect(pill).toHaveText(/GPU released/);
+  await judgeAll(page);
+  await expect(pill).toHaveText(/GPU idle/);
+  await expect(page.getByRole('region', { name: '3 tracks are new' })).toHaveCount(0);
+});
+
+const auditioned = (page: Page) => page.getByRole('main', { name: 'Audition' });
+
+/** As another page would. */
+async function judgeAll(page: Page) {
+  const answer = await page.request.get('/api/audition');
+  for (const { id } of ((await answer.json()) as AuditionNews).tracks) {
+    const headers = { 'Content-Type': 'application/json' };
+    await page.request.put(`/api/tracks/${id}/verdict`, { data: '"kept"', headers });
+  }
+}
+
+/** Goes there with Tab. */
+async function reach(page: Page, part: Locator) {
+  const isThere = () => part.evaluate((element) => element === document.activeElement);
+  for (let time = 0; time < 100 && !(await isThere()); time++) await page.keyboard.press('Tab');
+  await expect(part).toBeFocused();
+}
+
+test('six tracks are asked for, auditioned and judged without the mouse, and more are made', async ({
+  page,
+  folder,
+}) => {
+  const database = new DatabaseSync(join(folder, 'music-practice/syntone.db'));
+  database.exec('UPDATE presets SET length = 10');
+  database.close();
+  await page.goto('/make');
+  await judgeAll(page);
+  await page.request.put('/api/practice', { data: { chosen: 'A normal run' } });
+  const press = async (part: Locator, key = 'Enter') => {
+    await reach(page, part);
+    await page.keyboard.press(key);
+  };
+  await press(page.getByRole('checkbox', { name: 'Glass grid' }), 'Space');
+  const glass = page.getByRole('article', { name: 'Glass grid' });
+  for (let more = 1; more < 5; more++) await press(glass.getByRole('button', { name: 'One more' }));
+  await press(page.getByRole('checkbox', { name: 'Lantern hours' }), 'Space');
+  await press(page.getByRole('button', { name: 'Review and rent' }));
+  await press(page.getByRole('button', { name: /^Rent now/ }));
+
+  const heard = auditioned(page).locator('header');
+  await expect(heard).toContainText('0 of 6 heard', { timeout: 30_000 });
+  for (const [index, key] of ['l', 'k', 'x', 'l', 'k'].entries()) {
+    await page.keyboard.press(key);
+    await expect(heard).toContainText(`${String(index + 1)} of 6 heard`);
+  }
+  await expect(pill(page, /GPU released/)).toBeVisible();
+  await page.keyboard.press('l');
+  await expect(pill(page, /GPU idle/)).toBeVisible();
+  await page.keyboard.press('z');
+  await expect(pill(page, /GPU released/)).toBeVisible();
+  await page.keyboard.press('x');
+  await expect(pill(page, /GPU idle/)).toBeVisible();
+
+  await press(page.getByRole('button', { name: 'Make more' }));
+  await expect(page.getByRole('heading', { name: 'Presets' })).toBeFocused();
+  await expect(page.getByRole('complementary')).toContainText('Tick a preset');
 });
 
 /** Chooses so many tracks of one preset, each as long as said, and a scenario of practice. */
@@ -113,6 +175,7 @@ const end = (page: Page, title: string) => page.getByRole('region', { name: titl
 /** Leaves the summary, so that the next test of this worker begins as this one did. */
 async function leave(page: Page) {
   await page.getByRole('button', { name: /^Make (more|the missing)/ }).click();
+  await judgeAll(page);
   await expect(pill(page, /GPU idle/)).toBeVisible();
 }
 
@@ -173,8 +236,38 @@ test('given up after a reload, the batch is there again too', async ({ page, fol
 test('once there is stock again it goes on by itself', async ({ page, folder }) => {
   await rent(page, folder, 'No stock, then a GPU');
 
-  await expect(end(page, 'Done')).toContainText('Kept1 track,', { timeout: 30_000 });
-  await leave(page);
+  await expect(auditioned(page)).toContainText('1 track made in', { timeout: 30_000 });
+  await judgeAll(page);
+});
+
+test('after a failed batch the track that was made is auditioned, and the missing ones are chosen', async ({
+  page,
+  folder,
+  server,
+}) => {
+  await page.goto('/make');
+  await judgeAll(page);
+  await rent(page, folder, 'A track fails', { count: 3 });
+  await expect(end(page, 'Failed on track 2 of 3')).toContainText('Kept1 track,', {
+    timeout: 30_000,
+  });
+  await page.reload(); // the summary stays until it is left
+  await page.getByRole('button', { name: 'Audition 1 track' }).click();
+  await expect(auditioned(page)).toContainText('0 of 1 heard1 track made in');
+
+  // Left halfway, it is there to go on with, also after a restart.
+  await page.getByRole('link', { name: 'Listen' }).click();
+  await server.restart();
+  await expect(pill(page, /GPU released/)).toBeVisible();
+  await page.getByRole('navigation').getByRole('link', { name: 'Make' }).click();
+  await expect(page.getByRole('complementary')).toContainText('Glass grid2 tracks');
+  await page.getByRole('button', { name: 'Audition 1 track' }).click();
+  await page.keyboard.press('l');
+  await expect(pill(page, /GPU idle/)).toBeVisible();
+  await page.getByRole('button', { name: 'Make more' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Presets' })).toBeFocused();
+  await expect(page.getByRole('complementary')).toContainText('Glass grid2 tracks');
 });
 
 test('what a failure left out is chosen again as it was asked for, also after a reload', async ({
@@ -205,6 +298,7 @@ test('what a failure left out is chosen again as it was asked for, also after a 
   await expect(page.getByRole('complementary')).toContainText(
     'Glass grid, edited2 tracksNew prompt 11 track',
   );
+  await judgeAll(page);
   await expect(pill(page, /GPU idle/)).toBeVisible();
 });
 
@@ -218,8 +312,8 @@ test('a release that fails is said on every page until Release again works', asy
   await page.getByRole('button', { name: 'Release again' }).click();
 
   await expect(pill(page, /GPU released/)).toBeVisible();
-  await expect(end(page, 'Done')).toContainText('Kept1 track,', { timeout: 30_000 });
-  await leave(page);
+  await expect(auditioned(page)).toContainText('1 track made in', { timeout: 30_000 });
+  await judgeAll(page);
 });
 
 test('a track that was made is counted on Listen, without a reload', async ({ page, folder }) => {
@@ -236,8 +330,8 @@ test('a track that was made is counted on Listen, without a reload', async ({ pa
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
   expect(await page.evaluate(() => 'isSame' in window)).toBe(true);
   await page.getByRole('link', { name: 'Make', exact: true }).click();
-  await expect(end(page, 'Done')).toContainText('Kept2 tracks');
-  await leave(page);
+  await expect(auditioned(page)).toContainText('2 tracks made in');
+  await judgeAll(page);
 });
 
 test('a preset is saved with a new prompt, and removed again', async ({ page }) => {
