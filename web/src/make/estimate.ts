@@ -5,7 +5,7 @@ import { toCent } from '../session/words';
 import { inMinutes } from './numbers';
 
 export const SETUP_MINUTES = 5;
-const LENGTH_MADE_IN_A_MINUTE = 300; // seconds
+export const LENGTH_MADE_IN_A_MINUTE = 300; // seconds
 
 export function estimate(batch: { length: number; count: number }[], price: number) {
   const length = batch.reduce((sum, asked) => sum + asked.length * asked.count, 0);

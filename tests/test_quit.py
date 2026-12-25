@@ -107,13 +107,7 @@ def folder(tmp_path: Path) -> Path:
 
 def until_the_second_track_is_made(app: App) -> None:
     """The first is made in a moment, the second would take a while."""
-    track = {
-        "preset": None,
-        "prompt": "soft kick",
-        "category": "Electronic",
-        "mood": "Steady",
-        "tempo": 120,
-    }
+    track = {name: value for name, value in ASKED.items() if name != "length"}
     httpx2.put(f"{app.address}/api/practice", json={"chosen": "Quit mid-batch"})
     app.post(
         "/api/session",
@@ -124,6 +118,14 @@ def until_the_second_track_is_made(app: App) -> None:
     until(lambda: app.session()["steps"][-1] | {"started": 0} == MAKING_THE_SECOND)
 
 
+ASKED = {
+    "preset": None,
+    "prompt": "soft kick",
+    "category": "Electronic",
+    "mood": "Steady",
+    "tempo": 120,
+    "length": 600,
+}
 MAKING_THE_SECOND = {"name": "making", "track": 2, "started": 0, "ended": None}
 
 
@@ -170,6 +172,8 @@ def test_quitting_mid_batch_releases_and_the_next_start_says_how_many_were_made(
     assert (shown["state"], shown["ending"], shown["why"]) == ("released", "quit", None)
     assert [track["state"] for track in shown["tracks"]] == ["made", "not made", "not made"]
     assert shown["tracks"][0]["name"]
+    # What is missing can be asked for again, as it was.
+    assert {name: shown["tracks"][2][name] for name in ASKED} == ASKED
 
 
 def test_after_a_crash_the_next_start_releases_and_says_how_many_were_made(

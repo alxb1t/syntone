@@ -1,4 +1,4 @@
-/* The measures of frames 09 to 11. */
+/* The measures of frames 09 to 13. */
 
 .page {
   box-sizing: border-box;
@@ -383,7 +383,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--s-4) 40px;
+  gap: 20px 40px;
 }
 
 .buttons {
@@ -398,51 +398,9 @@
 
 /* The session */
 
-.notice {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-4);
-  width: 100%;
-  padding: 20px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-3);
-  background: var(--bg-1);
-}
-
-.page .notice h2 {
-  color: var(--text-1);
-  font: var(--t-title);
-  letter-spacing: -0.01em;
-  text-transform: none;
-}
-
-.notice[data-kind='accent'] {
-  border-color: var(--accent);
-  background: var(--accent-wash);
-}
-
-.notice[data-kind='danger'] {
-  border-color: var(--danger);
-}
-
-.page .notice[data-kind='danger'] h2 {
-  color: var(--danger);
-}
-
-.stop {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--s-2);
-}
-
-.lost {
-  width: 100%;
-}
-
 .steps {
   flex: 1 1 300px;
+  gap: var(--s-4);
   max-width: 380px;
   padding: 20px;
 }
@@ -452,12 +410,13 @@
   align-items: center;
   gap: var(--s-3);
   min-height: 44px;
+  border-top: 1px solid var(--line);
   color: var(--text-2);
-  font: var(--t-body);
+  font: 400 14px/normal var(--font);
 }
 
-.steps li + li {
-  border-top: 1px solid var(--line);
+.steps li:first-child {
+  border-color: transparent;
 }
 
 .steps li[data-state='now'] {
@@ -467,6 +426,10 @@
 
 .steps li:is([data-state='to come'], [data-state='left out']) {
   color: var(--text-3);
+}
+
+.steps li[data-state='failed'] {
+  color: var(--danger);
 }
 
 .sign {
@@ -480,6 +443,10 @@
   border-radius: 50%;
 }
 
+.sign svg {
+  stroke-width: 3.4;
+}
+
 [data-state='done'] .sign {
   border-color: var(--ok);
   color: var(--ok);
@@ -491,13 +458,17 @@
   box-shadow: 0 0 0 4px var(--accent-wash);
 }
 
+[data-state='failed'] .sign {
+  border-color: var(--danger);
+}
+
 .words {
   flex: 1;
 }
 
-.seconds {
+.took {
   color: var(--text-2);
-  font: 400 12px/16px var(--mono);
+  font: 400 12px/normal var(--mono);
 }
 
 .session {
@@ -508,14 +479,112 @@
   min-width: 0;
 }
 
+.measure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.measure + .measure {
+  min-width: 240px;
+}
+
 .big {
   font: var(--t-figure-l);
   letter-spacing: -0.03em;
 }
 
+.cost {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
 .of {
   color: var(--text-2);
-  font: 400 15px/20px var(--mono);
+  font: 400 15px/normal var(--mono);
+}
+
+.bar,
+.progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-3);
+}
+
+.bar > div,
+.progress > div {
+  height: 100%;
+  background: var(--accent);
+}
+
+.stop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.page .stop p {
+  font: 400 12px/normal var(--font);
+}
+
+.notice {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  width: 100%;
+  padding: 20px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+
+.notice[data-kind='accent'] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.notice[data-kind='danger'] {
+  border-color: var(--danger);
+}
+
+/* What a screen reader reads out: all but the buttons. */
+.said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.page .said h2 {
+  color: var(--text-1);
+  font: var(--t-title);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.page .notice[data-kind='danger'] h2 {
+  color: var(--danger);
+}
+
+.page .said :is(p, dl) {
+  color: var(--text-1);
+  font: var(--t-body);
+}
+
+.page .said dl {
+  gap: var(--s-2) 20px;
+}
+
+.page .said dd {
+  text-align: left;
+}
+
+.lost {
+  width: 100%;
 }
 
 .session .over {
@@ -527,6 +596,7 @@
   align-items: center;
   gap: var(--s-3);
   min-height: 48px;
+  padding-right: 44px; /* where a track that landed will have its play button */
   border-top: 1px solid var(--line);
   color: var(--text-2);
 }
@@ -534,24 +604,31 @@
 .number {
   width: 20px;
   color: var(--text-3);
-  font: 400 12px/16px var(--mono);
+  font: 400 12px/normal var(--mono);
 }
 
 .track {
   display: flex;
-  flex: 1;
+  flex: 1 1 200px;
   flex-direction: column;
-  font: 400 14px/17px var(--font);
+  min-width: 0;
+  font: 400 14px/normal var(--font);
 }
 
 .track > :last-child {
   color: var(--text-3);
-  font: 400 12px/15px var(--font);
+  font: 400 12px/normal var(--font);
+}
+
+.progress {
+  width: 160px;
 }
 
 .state {
+  min-width: 72px;
   color: var(--text-3);
-  font: var(--t-label);
+  font: 500 12px/normal var(--font);
+  text-align: right;
 }
 
 [data-state='made'] .track > :first-child {
@@ -564,7 +641,8 @@
   font-weight: 600;
 }
 
-[data-state='making'] :is(.state, .track > :first-child) {
+:is([data-state='making'], [data-state='copying'], [data-state='measuring'])
+  :is(.state, .track > :first-child) {
   color: var(--text-1);
 }
 

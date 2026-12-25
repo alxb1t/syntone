@@ -9,12 +9,23 @@ from pydantic import BaseModel, Field, StringConstraints
 from syntone.gpu import CannotRent
 from syntone.library import NoSuchTrack, Preset, PresetExists, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
-from syntone.session import Asked, Batch, Session, SessionRunning, State, open_sessions
+from syntone.session import (
+    Asked,
+    Batch,
+    Ending,
+    Session,
+    SessionRunning,
+    State,
+    open_sessions,
+)
 
 type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 type Tempo = Annotated[float, Field(ge=40, le=180)]  # beats a minute
 # The page has the same bounds, in web/src/make/numbers.ts.
 type Dollars = Annotated[float, Field(ge=0.05, allow_inf_nan=False)]
+
+# Seconds. With nothing rented it is over in a moment as a rule, and the page can go on at once.
+GIVING_UP = 1
 
 NO_SUCH_KIND = "There is no such category or mood."
 
@@ -100,11 +111,11 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
 
     @app.get("/api/session")
     def news() -> dict[str, Any]:
-        """The newest session, until its summary was left, and whether an earlier GPU, of any
-        session, may still be rented. The page reads it every 2 seconds."""
+        """The newest session, until its summary was left or it was given up, and whether an
+        earlier GPU, of any session, may still be rented. The page reads it every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
-        shown = newest if newest and not newest.seen else None
+        shown = newest if newest and _has_something_to_say(newest) else None
         return {
             "practice": practice,
             "release": {
@@ -137,6 +148,10 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             runner.stop(id)
         except LookupError:
             raise HTTPException(409, "This session does not run.") from None
+        with open_sessions(runner.folder) as sessions:
+            newest = sessions.newest()
+        if newest and newest.gpu is None:
+            runner.wait(GIVING_UP)
         return news()
 
     @app.post("/api/release", status_code=202)
@@ -154,6 +169,12 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             if not newest or newest.id != id or not newest.ended_at:
                 raise HTTPException(409, "The newest session is another one, or not over.")
             sessions.set_seen(id)
+
+
+def _has_something_to_say(session: Session) -> bool:
+    """Not once its summary was left. One that was given up before anything was rented has none."""
+    given_up = session.ending == Ending.GIVEN_UP and session.gpu is None and session.ended_at
+    return not session.seen and not given_up
 
 
 def _shown(session: Session, runner: Runner) -> dict[str, Any]:

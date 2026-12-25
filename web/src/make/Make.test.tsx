@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import { App } from '../App';
+import type { Session } from '../session/api';
 import { fakeServer, session, track } from './fakeServer';
 
 afterEach(() => {
@@ -73,7 +74,41 @@ test('a session that runs is shown in place of the presets', async () => {
     '1Harbor LampGlass grid · Electronic · Steadynew',
     '2Glass grid · 2 of 2Electronic · Steadymaking',
   ]);
+  expect(screen.getByText('1 of 2 landed')).toBeDefined();
   expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+test('bars show the share of the limit, and how far the track that is made will be', async () => {
+  fakeServer({ session: { ...RUNNING, cost: 0.02, clock: 380 } });
+  open();
+
+  const spent = await screen.findByRole('img', { name: '$0.02 of the $0.25 limit' });
+  expect(spent.querySelector('div')?.style.width).toBe('8%');
+  const making = screen.getByRole('img', { name: 'Making, about 25% done' });
+  expect(making.querySelector('div')?.style.width).toBe('25%');
+  expect(making.closest('li')?.textContent).toContain('2 of 2');
+});
+
+test('each track says where it is', async () => {
+  const states = [
+    'made',
+    'measuring',
+    'copying',
+    'making',
+    'queued',
+    'failed',
+    'not made',
+  ] as const;
+  fakeServer({
+    session: {
+      ...RUNNING,
+      tracks: states.map((state, index) => track(index + 1, { state })),
+    },
+  });
+  open();
+
+  const rows = within(await screen.findByRole('list', { name: 'Tracks' })).getAllByRole('listitem');
+  expect(rows.map((row) => row.lastElementChild?.textContent)).toEqual(['new', ...states.slice(1)]);
 });
 
 test('the pill has the clock and the cost of the session on every page, and says PRACTICE', async () => {
@@ -82,25 +117,6 @@ test('the pill has the clock and the cost of the session on every page, and says
 
   const name = 'PRACTICE GPU running 6:14 · $0.03 of $0.25';
   expect(await screen.findByRole('link', { name })).toBeDefined();
-});
-
-test('once all is over the summary says what was made, for how much', async () => {
-  fakeServer({
-    session: session({
-      ...RUNNING,
-      state: 'released',
-      ending: 'done',
-      over: true,
-      released_at: new Date(2026, 11, 25, 14, 21).toISOString(),
-      tracks: [track(1, { state: 'made', name: 'Harbor Lamp' }), track(2, { state: 'made' })],
-    }),
-  });
-  open();
-
-  const status = '2 tracks made in 6:14 for $0.03. GPU released at 14:21.';
-  expect(await screen.findByText(status)).toBeDefined();
-  expect(screen.getByRole('button', { name: 'Make more' })).toBeDefined();
-  expect(screen.getByRole('link', { name: 'GPU released $0.03 spent' })).toBeDefined();
 });
 
 const stateOf = (name: string) => screen.findByRole('link', { name });
@@ -121,11 +137,38 @@ test('while there is no stock it says since when it tries, and can be given up',
     'Nothing is rented and nothing is charged while waiting.';
   expect(screen.getByText(words)).toBeDefined();
   expect(await stateOf('Waiting for a GPU nothing rented')).toBeDefined();
+  expect(screen.getByText('waiting')).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
 
   await userEvent.click(screen.getByRole('button', { name: 'Give up' }));
 
   expect(asked).toEqual(['POST /api/session/1/stop']);
+});
+
+/** Ticks Glass grid and rents for it: this is the session then. */
+async function rent(session: Session) {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true; // jsdom has none
+  };
+  const { said } = fakeServer();
+  open();
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Glass grid' }));
+  await userEvent.click(review());
+  said.session = session;
+  await userEvent.click(screen.getByRole('button', { name: /^Rent now/ }));
+  expect(document.activeElement).toBe(await screen.findByRole('heading', { name: 'Session' }));
+  return said;
+}
+
+test('given up, it is back at choosing, with the batch as it was', async () => {
+  const said = await rent(session({ tries: 1 }));
+
+  said.session = null;
+  await userEvent.click(screen.getByRole('button', { name: 'Give up' }));
+
+  const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Glass grid' });
+  expect(box.checked).toBe(true);
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Presets' }));
 });
 
 test('a session that runs is stopped with one press, until it has its ending', async () => {
@@ -139,6 +182,8 @@ test('a session that runs is stopped with one press, until it has its ending', a
 
   expect(asked).toEqual(['POST /api/session/1/stop']);
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
+  expect(screen.getByText('Releasing the GPU.')).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Session' }));
 });
 
 test('when the server does not take the stop, that is said and it can be pressed again', async () => {
@@ -150,7 +195,10 @@ test('when the server does not take the stop, that is said and it can be pressed
   await userEvent.click(stop);
 
   expect(await screen.findByText('Syntone did not answer. Press it again.')).toBeDefined();
-  expect(stop.disabled).toBe(false);
+  expect(document.activeElement).toBe(stop);
+  said.gone = false;
+  await userEvent.keyboard('{Enter}');
+  expect(screen.queryByText('Syntone did not answer. Press it again.')).toBeNull();
 });
 
 const ENDED = session({
@@ -160,44 +208,163 @@ const ENDED = session({
   released_at: new Date(2026, 11, 25, 14, 21).toISOString(),
   tracks: [track(1, { state: 'made', name: 'Harbor Lamp' }), track(2, { state: 'not made' })],
 });
-const SOME = '1 of 2 tracks made in 6:14 for $0.03. GPU released at 14:21.';
+const MADE = [track(1, { state: 'made', name: 'Harbor Lamp' }), track(2, { state: 'made' })];
+const RELEASED = 'Released at 14:21. Final cost $0.03.';
+const NOTHING_RENTED = 'None was rented. Nothing was charged.';
+const kept = (count: string) => `${count}, copied to the library and waiting for an audition.`;
 
-test.each([
-  [{ ending: 'stopped' as const }, 'Stopped', SOME],
-  [{ ending: 'limit' as const }, 'The spend limit was reached', SOME],
-  [{ ending: 'quit' as const }, 'Syntone was quit', SOME],
+/** What the summary says, line by line. */
+const lines = (summary: HTMLElement) =>
+  [...summary.querySelectorAll('h2, dt, dd, button')].map((line) => line.textContent);
+
+test.each<[Partial<Session>, 'alert' | 'status', string[]]>([
+  [
+    { ending: 'done', tracks: MADE },
+    'status',
+    ['Done', 'Kept', kept('2 tracks'), 'GPU', RELEASED, 'Open Listen', 'Make more'],
+  ],
+  [
+    { ending: 'done', why: 'Track 2 was not copied.' },
+    'alert',
+    [
+      'Done, but for 1 track',
+      'What failed',
+      'Track 2 was not copied.',
+      'Kept',
+      kept('1 track'),
+    ].concat(['GPU', RELEASED, 'Open Listen', 'Make the missing 1']),
+  ],
+  [
+    { ending: 'stopped' },
+    'status',
+    ['Stopped', 'Kept', kept('1 track'), 'GPU', RELEASED, 'Open Listen', 'Make the missing 1'],
+  ],
+  [
+    { ending: 'limit', tracks: [track(1, { state: 'not made' })] },
+    'status',
+    ['The spend limit was reached', 'Kept', 'No track was finished.', 'GPU', RELEASED].concat(
+      'Make the missing 1',
+    ),
+  ],
+  [
+    { ending: 'quit' },
+    'status',
+    ['Syntone was quit', 'Kept', kept('1 track'), 'GPU', RELEASED].concat([
+      'Open Listen',
+      'Make the missing 1',
+    ]),
+  ],
   [
     {
-      ending: 'failed' as const,
+      ending: 'failed',
+      why: 'The model ran out of memory.',
       tracks: [track(1, { state: 'made' }), track(2, { state: 'failed' })],
     },
-    'Failed on track 2 of 2',
-    SOME,
+    'alert',
+    ['Failed on track 2 of 2', 'What failed', 'The model ran out of memory.', 'Kept'].concat([
+      kept('1 track'),
+      'GPU',
+      RELEASED,
+      'Open Listen',
+      'Make the missing 1',
+    ]),
   ],
   [
-    { ending: 'failed' as const, price: null, gpu: null, released_at: null, tracks: [track(1)] },
-    'Failed',
-    '0 of 1 track made. Nothing was rented and nothing was charged.',
+    {
+      ending: 'failed',
+      why: 'The key is wrong.',
+      price: null,
+      gpu: null,
+      steps: [{ name: 'waiting', track: null, started: 0, ended: 1 }],
+      tracks: [track(1, { state: 'not made' })],
+    },
+    'alert',
+    ['Failed while waiting for a GPU', 'What failed', 'The key is wrong.', 'Kept'].concat([
+      'No track was finished.',
+      'GPU',
+      NOTHING_RENTED,
+      'Make the missing 1',
+    ]),
   ],
-  [
-    { ending: 'given up' as const, price: null, gpu: null, tracks: [track(1), track(2)] },
-    'Given up',
-    '0 of 2 tracks made. Nothing was rented and nothing was charged.',
-  ],
-])('the summary says how it ended: %o', async (changes, title, words) => {
+])('the summary says how it ended, and what is left to do: %o', async (changes, role, words) => {
   fakeServer({ session: { ...ENDED, ...changes } });
   open();
 
-  const summary = within(await screen.findByRole('region', { name: title }));
-  expect(summary.getByText(words)).toBeDefined();
-  expect(summary.getByRole('button', { name: 'Make more' })).toBeDefined();
+  const summary = await screen.findByRole('region', { name: words[0] });
+  expect(lines(summary)).toEqual(words);
+  expect(within(summary).getByRole(role).textContent).toContain(words[0]);
 });
 
-test('what failed is said', async () => {
-  fakeServer({ session: { ...ENDED, ending: 'failed', why: 'The model ran out of memory.' } });
+test('Open Listen leaves the summary: the pill is idle, and the focus on the place', async () => {
+  const { asked } = fakeServer({ session: { ...ENDED, ending: 'stopped' } });
   open();
+  expect(await stateOf('GPU released $0.03 spent')).toBeDefined();
+  await userEvent.click(await screen.findByRole('button', { name: 'Open Listen' }));
 
-  expect(await screen.findByText('The model ran out of memory.')).toBeDefined();
+  expect(asked).toEqual(['POST /api/session/1/seen']);
+  expect(await stateOf('GPU idle nothing rented')).toBeDefined();
+  expect(screen.getByRole('main', { name: 'Listen' })).toBeDefined();
+  expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Listen' }));
+});
+
+const glassCount = async () =>
+  within(await screen.findByRole('group', { name: 'Tracks of Glass grid' })).getByRole('status')
+    .textContent;
+
+test('Make the missing goes back to choosing with just these, as they were asked for', async () => {
+  const missing = { state: 'not made' as const, prompt: 'brighter' };
+  fakeServer({
+    session: {
+      ...ENDED,
+      ending: 'failed',
+      tracks: [
+        track(1, { state: 'made' }),
+        track(2, { ...missing, state: 'failed' }),
+        track(3, missing),
+        track(4, { ...missing, preset: null, prompt: 'rain on a roof', length: 120 }),
+      ],
+    },
+  });
+  open();
+  await userEvent.click(await screen.findByRole('button', { name: 'Make the missing 3' }));
+
+  expect(await glassCount()).toBe('2');
+  const prompt = screen.getByLabelText<HTMLTextAreaElement>('Prompt for Glass grid, this run only');
+  expect(prompt.value).toBe('brighter');
+  const own = screen.getByRole('article', { name: 'New prompt 1' });
+  expect(own.textContent).toContain('rain on a roof');
+  expect(own.textContent).toContain('2 min');
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Presets' }));
+});
+
+test('after a session that made all of it nothing is chosen any more', async () => {
+  await rent({ ...ENDED, ending: 'done', tracks: MADE });
+  await userEvent.click(screen.getByRole('button', { name: 'Make more' }));
+
+  const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Glass grid' });
+  expect(box.checked).toBe(false);
+});
+
+test('after another end what was chosen still is', async () => {
+  await rent({ ...ENDED, ending: 'stopped' });
+  await userEvent.click(screen.getByRole('button', { name: 'Open Listen' }));
+  await userEvent.click(await screen.findByRole('link', { name: 'Make' }));
+
+  const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Glass grid' });
+  expect(box.checked).toBe(true);
+});
+
+test('when the summary cannot be left, it says why and stays', async () => {
+  const { said } = fakeServer({ session: { ...ENDED, ending: 'stopped' }, refusal: 'Not now.' });
+  open();
+  const more = await screen.findByRole('button', { name: 'Make the missing 1' });
+  await userEvent.click(more);
+
+  expect(await screen.findByText('The summary was not left. Not now.')).toBeDefined();
+  expect(document.activeElement).toBe(more);
+  said.refusal = null;
+  await userEvent.click(more);
+  expect(await screen.findByRole('checkbox', { name: 'Glass grid' })).toBeDefined();
 });
 
 test('a release that is not confirmed is said on every page, and asked for again on Make', async () => {
@@ -209,13 +376,16 @@ test('a release that is not confirmed is said on every page, and asked for again
   await userEvent.click(await stateOf('Release not confirmed'));
 
   const notice = within(screen.getByRole('region', { name: 'Release not confirmed' }));
+  expect(notice.getByRole('alert').textContent).toContain('Release not confirmed');
   expect(notice.getByText(/It may still be rented and cost money\./)).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
   said.release = { unconfirmed: true, asking: true };
   await userEvent.click(notice.getByRole('button', { name: 'Release again' }));
 
   expect(asked).toEqual(['POST /api/release']);
-  expect(notice.getByRole<HTMLButtonElement>('button').disabled).toBe(true);
+  await userEvent.keyboard('{Enter}');
+  expect(asked).toHaveLength(1); // it waits, and keeps the focus
+  expect(document.activeElement).toBe(notice.getByRole('button', { name: 'Release again' }));
   expect(notice.getByText('Asking the provider.')).toBeDefined();
 });
 

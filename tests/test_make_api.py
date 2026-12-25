@@ -1,5 +1,6 @@
 """What the page Make asks of the server: the presets, the price, and the session that runs."""
 
+from math import inf
 from pathlib import Path
 from typing import Any
 
@@ -265,29 +266,28 @@ def test_a_session_is_stopped(client: TestClient, clock: JumpingClock, runner: R
     assert [track["state"] for track in session["tracks"]] == ["not made"] * 2
 
 
-def test_waiting_for_a_gpu_is_given_up(client: TestClient, gpu: Gpu, clock: JumpingClock) -> None:
+def test_once_waiting_was_given_up_there_is_nothing_to_sum_up(
+    client: TestClient, gpu: Gpu, clock: JumpingClock, runner: Runner
+) -> None:
     assert isinstance(gpu, PretendGpu)
-    gpu.play(Scenario(tries_without_stock=100))
+    gpu.play(Scenario(tries_without_stock=inf))
     seen: list[dict] = []
-
-    def give_up() -> bool:
-        seen.append(get(client, "/api/session")["session"])
-        if len(seen) < 3:
-            return False
-        client.post("/api/session/1/stop")
-        return True
-
-    clock.at_wait = give_up
+    clock.at_wait = lambda: seen.append(get(client, "/api/session")["session"])
     client.post("/api/session", json=BATCH)
-    until(lambda: get(client, "/api/session")["session"]["over"])
+    until(lambda: len(seen) > 2)
 
-    assert [(session["state"], session["tries"], session["cost"]) for session in seen] == [
+    given_up = client.post("/api/session/1/stop")
+
+    assert [(session["state"], session["tries"], session["cost"]) for session in seen[:3]] == [
         ("waiting", 1, 0),
         ("waiting", 2, 0),
         ("waiting", 3, 0),
     ]
-    session = get(client, "/api/session")["session"]
-    assert (session["state"], session["ending"], session["price"]) == ("released", "given up", None)
+    assert (given_up.status_code, given_up.json()["session"]) == (200, None)
+    assert get(client, "/api/session")["session"] is None
+    gpu.play(SCENARIOS[0])
+    assert client.post("/api/session", json=BATCH).status_code == 201
+    assert runner.wait(60)
 
 
 def test_only_the_newest_session_can_be_stopped(client: TestClient) -> None:

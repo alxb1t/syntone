@@ -61,7 +61,7 @@ interface Said extends News, Offers {
   presets: Preset[];
   /** It is quit. */
   gone: boolean;
-  /** Why it refuses to save or remove a preset. */
+  /** Why it refuses to save or remove a preset, or to leave a summary. */
   refusal: string | null;
 }
 
@@ -94,7 +94,9 @@ export function fakeServer(changes: Partial<Said> = {}) {
     'GET /api/kinds': () => KINDS,
     'GET /api/practice': () => PRACTICE,
     'PUT /api/practice': (body) => ({ ...PRACTICE, ...(body as object) }),
+    'POST /api/session': news,
     'POST /api/session/1/stop': news,
+    'POST /api/session/1/seen': () => (said.session = null),
     'POST /api/release': news,
   };
   vi.stubGlobal('fetch', (address: string, options?: RequestInit) => {
@@ -103,7 +105,7 @@ export function fakeServer(changes: Partial<Said> = {}) {
     if (options?.method) asked.push(question);
     const answer = answers[question];
     const body: unknown = options?.body ? JSON.parse(options.body as string) : null;
-    if (said.refusal !== null && question.includes('/presets') && options?.method) {
+    if (said.refusal !== null && /presets|seen/.test(question) && options?.method) {
       return Promise.resolve(Response.json({ detail: said.refusal }, { status: 409 }));
     }
     return Promise.resolve(

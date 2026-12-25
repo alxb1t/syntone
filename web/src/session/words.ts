@@ -19,8 +19,9 @@ export function dollars(cost: number): string {
   return `$${toCent(cost).toFixed(2)}`;
 }
 
-/** `14:21`, of a time that the server gave. */
-export function timeOfDay(time: string): string {
+/** `14:21`, of a time that the server gave; nothing when it gave none. */
+export function timeOfDay(time: string | null): string {
+  if (time === null) return '';
   return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 

@@ -7,6 +7,7 @@ export const HIGHEST_PRICE = '0.30';
 
 export const TEMPO = { least: 40, most: 180 }; // beats a minute
 export const MINUTES = { least: 1, most: 10 };
+export const MOST_TRACKS = 5; // of one prompt; the control `Count` ends there
 
 /** The dollars that were typed, in whole cents and never more; nothing when they are no amount to spend. */
 export function amount(typed: string): number | null {
