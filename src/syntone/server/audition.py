@@ -27,11 +27,11 @@ class AuditionTrack:
 
 @dataclass(frozen=True)
 class MadeIn:
-    """The newest session, once it is over and has made something."""
+    """The newest session, once it is over, and while a track that it made is there."""
 
     made: int  # tracks
     clock: float  # seconds, until its GPU was released
-    cost: float  # dollars
+    cost: float | None  # dollars; None when it is not known
     released_at: datetime | None
 
 
@@ -77,7 +77,7 @@ def add_audition(app: FastAPI, folder: Path) -> None:
                 for track in tracks
                 if track.measured
             ],
-            session=_made_in(newest) if newest else None,
+            session=_made_in(newest) if newest and any(t.id in batch for t in tracks) else None,
         )
 
     @app.put("/api/tracks/{id}/verdict", status_code=204)
@@ -91,4 +91,5 @@ def _made_in(session: Session) -> MadeIn | None:
     made = sum(track.state == TrackState.MADE for track in session.tracks)
     if not made or not session.ended_at:
         return None
-    return MadeIn(made, session.clock(), session.cost(), session.released_at)
+    cost = None if session.price is None else session.cost()
+    return MadeIn(made, session.clock(), cost, session.released_at)

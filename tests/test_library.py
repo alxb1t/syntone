@@ -308,6 +308,24 @@ def test_a_verdict_given_elsewhere_is_one_of_the_audition_too(library: Library) 
     assert verdicts == [Verdict.LIKED, Verdict.NOT_FOR_ME, Verdict.NOT_FOR_ME, Verdict.KEPT]
 
 
+def test_the_new_tracks_are_counted_until_they_are_judged(library: Library) -> None:
+    assert library.new_tracks() == 0
+    for number in range(6):
+        library.add(another(number), MEASURED)
+    library.add(another(6))  # it is measured still, and cannot be judged yet
+    library.set_heard(another(0).id, True)
+    library.set_liked(another(1).id, True)
+    library.set_not_for_me(another(2).id, NOON)
+    library.set_own_name(another(3).id, "Thin Wire")
+    assert library.new_tracks() == 3
+
+    library.set_liked(another(1).id, False)
+    library.set_not_for_me(another(2).id, None)
+    assert library.new_tracks() == 3
+    library.set_verdict(another(0).id, Verdict.NEW, NOON)
+    assert library.new_tracks() == 4
+
+
 def test_an_own_name_is_shown_in_place_of_the_given_one(library: Library) -> None:
     given = library.add(LANTERN).name
 

@@ -174,6 +174,15 @@ class Library:
             raise NoSuchTrack(id)
         return _track(row)
 
+    def new_tracks(self) -> int:
+        """How many tracks are to be judged: those that the audition has. It is asked for every 2
+        seconds, and reads no beats."""
+        (count,) = self._database.execute(
+            f"SELECT count(*) FROM ({_TRACKS}) WHERE length IS NOT NULL"
+            " AND NOT heard AND NOT liked AND not_for_me_at IS NULL"
+        ).fetchone()
+        return count
+
     def audio(self, id: str) -> Path:
         """Where the audio of a track is, or has to be put."""
         return self._folder / "library" / f"{id}.flac"

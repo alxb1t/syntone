@@ -1,6 +1,8 @@
 """What the audition asks the server for, and the verdicts it saves there."""
 
+import sqlite3
 from collections.abc import Iterator
+from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +18,7 @@ from syntone.gpu.pretend import SCENARIOS, PretendGpu
 from syntone.library import Library, Verdict, open_library
 from syntone.runner import Runner
 from syntone.server import create_app
-from syntone.session import Batch
+from syntone.session import Batch, Sessions, open_sessions
 from tracks import LANTERN, MEASURED, NOON, another
 
 
@@ -156,6 +158,35 @@ def test_the_newest_session_says_what_it_made_and_cost(client: TestClient, runne
     assert before <= datetime.fromisoformat(session.pop("released_at")) <= datetime.now(UTC)
     news = client.get("/api/session").json()["session"]
     assert session == {"made": 3, "clock": news["clock"], "cost": news["cost"]}
+
+
+@pytest.mark.usefixtures("measured_at_once")
+def test_a_cost_that_is_not_known_is_not_said_to_be_none(
+    client: TestClient, runner: Runner, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner.start(BATCH)
+    assert runner.wait(60)
+    with open_sessions(runner.folder) as sessions:
+        session = sessions.newest()
+    assert session
+    monkeypatch.setattr(Sessions, "newest", lambda _: replace(session, price=None))
+
+    assert audition(client)["session"]["cost"] is None
+
+
+@pytest.mark.usefixtures("measured_at_once")
+def test_a_session_of_which_no_track_is_there_is_not_told(
+    client: TestClient, library: Library, runner: Runner, tmp_path: Path
+) -> None:
+    runner.start(BATCH)
+    assert runner.wait(60)
+    with closing(sqlite3.connect(tmp_path / "syntone.db", autocommit=True)) as database:
+        database.execute("DELETE FROM verdicts")
+        database.execute("DELETE FROM tracks")
+    library.add(LANTERN, MEASURED)
+
+    assert ids(client) == [LANTERN.id]
+    assert audition(client)["session"] is None
 
 
 @pytest.mark.parametrize("verdict", Verdict)
