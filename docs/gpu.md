@@ -4,8 +4,9 @@ For the operator at the MacBook: what to prepare, the five rentals of
 [iteration 9](../.factory/iterations/09-test-together.md), and what to do when a GPU does not go away.
 `tests/test_gpu_page.py` keeps the settings, the limits and the commands here true to the code.
 
-**Nothing on this page was done with the real RunPod yet.** All of it is tested against a fake one, from the session in Make
-down to each call that RunPod gets. What the first run meets for the first time is [at the end](#not-tried-yet).
+**Nothing on this page was done with the real RunPod yet.** All of it is tested against a fake one, from the presets
+on Make to the last verdict, and down to each call that RunPod gets. What the first run meets for the first time is
+[at the end](#not-tried-yet).
 
 ```
 Syntone ──▶ the helper, a process of its own ──gpunit──▶ RunPod: a GPU with our image
