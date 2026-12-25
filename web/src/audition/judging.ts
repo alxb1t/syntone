@@ -49,6 +49,8 @@ interface Sound {
   changeAudition: (change: () => void) => void;
   /** The music goes on where it was, without the tracks that were removed. After a pause it does so only `byPress`. */
   endAudition: (removed: readonly string[], byPress: boolean) => void;
+  /** One of those that were removed is still there: the server did not take the verdict. */
+  putBack: (id: string) => void;
 }
 
 interface Save {
@@ -174,13 +176,15 @@ export class Judging {
   /**
    * The browser leaves the app, and what waits here would go with it. The last verdict of each track is enough, and those
    * of different tracks need no order. One whose track has another on its way might overtake that: then it is as if it
-   * had not been sent. Should the browser come back to the page, everything goes on in its order.
+   * had not been sent. Only these wait on, should the browser come back to the page or let it run a little longer: one
+   * that was replaced may not come after the last.
    */
   readonly sendWaiting = () => {
-    const waiting = this.saves.slice(1);
+    const waiting = this.saves.splice(1);
     const isLast = (save: Save) =>
       save === waiting.findLast(({ track }) => track.id === save.track.id);
-    for (const { track, verdict } of waiting.filter(isLast)) {
+    this.saves.push(...waiting.filter(isLast));
+    for (const { track, verdict } of this.saves.slice(1)) {
       this.server.save(track.id, verdict).catch(() => undefined); // nobody is there to be told
     }
   };
@@ -311,6 +315,7 @@ export class Judging {
       }
       return { audition, trouble };
     });
+    if (this.verdictOf(track.id) !== 'not for me') this.sound.putBack(track.id);
   }
 
   private change(changes: Partial<JudgingState>) {

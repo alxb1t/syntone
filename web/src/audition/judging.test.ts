@@ -86,6 +86,10 @@ class FakeSound {
     this.ends++;
   };
 
+  readonly putBack = (id: string) => {
+    this.removed = this.removed.filter((other) => other !== id);
+  };
+
   /** The track, and the place where it starts. */
   get heard() {
     const { current } = this.guest ?? {};
@@ -338,6 +342,20 @@ test('a verdict that cannot be saved is said, and the card shows what the server
   expect(judging.getState().trouble).toBeUndefined();
 });
 
+test('of the tracks that were not for me the music gets back the one whose verdict was refused', async () => {
+  const { judging, ends, sound } = await open();
+  for (let time = 0; time < 3; time++) judging.judge('not for me');
+  expect(sound.removed).toEqual(['a', 'b', 'c']);
+  await ends[0]?.(false);
+  await ends[1]?.();
+  await ends[2]?.();
+  expect(sound.removed).toEqual(['b', 'c']);
+
+  judging.takeBack();
+  await ends[3]?.(false); // c is still not for me
+  expect(sound.removed).toEqual(['b', 'c']);
+});
+
 test('an undo that cannot be saved can be made again', async () => {
   const { judging, ends } = await open();
   judging.judge('not for me');
@@ -459,11 +477,9 @@ test('when the browser leaves the app, what waits is sent at once: the last verd
     ['b', 'new'],
   ]);
 
-  // The browser may come back to the page as it was: all goes on in the order of the presses.
+  // The browser may come back to the page as it was: no verdict that was replaced is sent after the last.
   for (let end = 0; end < ends.length; end++) await ends[end]?.(end !== 1);
   expect(sent.slice(3)).toEqual([
-    ['b', 'liked'],
-    ['c', 'kept'],
     ['c', 'new'],
     ['b', 'new'],
   ]);

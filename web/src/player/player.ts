@@ -95,6 +95,8 @@ export class Player {
   private interrupted: { turn: Turn; from: number } | undefined;
   /** Whether the music plays again after the audition. */
   private goesOn = false;
+  /** Silence was asked for last: by Pause, or by the browser. A track that cannot be played was silenced by nobody. */
+  private isSilenced = false;
   private output: Output | undefined;
   /** Only the current track and the next one stay there: a decoded one is large. */
   private readonly shelf = new Shelf((id, signal) => this.fetch(id, signal));
@@ -191,9 +193,11 @@ export class Player {
 
   readonly play = () => {
     if (!this.state.track) return;
+    this.isSilenced = false;
     this.change({ playing: true, isBroken: false });
     // Not before a press: browsers block the sound of a page until then.
     this.output ??= new Output(this.state.volume, () => {
+      this.isSilenced = true;
       this.change({ playing: false });
     });
     this.output.play();
@@ -201,6 +205,7 @@ export class Player {
   };
 
   readonly pause = () => {
+    this.isSilenced = true;
     this.change({ playing: false });
     this.output?.pause();
   };
@@ -233,15 +238,27 @@ export class Player {
       if (removed.length > 0) this.go(remove);
       return;
     }
-    const { playing, isBroken } = this.state;
-    const isPaused = !playing && !isBroken; // one that cannot be played was not silenced by anyone
+    const { isSilenced } = this;
     this.pause();
     this.follow(() => {
       this.guest = undefined;
       this.order = this.music;
       remove();
     });
-    if (this.goesOn && (byPress || !isPaused)) this.play();
+    if (this.goesOn && (byPress || !isSilenced)) this.play();
+  };
+
+  /** The server did not take it that this one was removed: the music may play it again, if the library here has it. */
+  readonly putBack = (id: string) => {
+    const { library } = this.state;
+    if (!library) return;
+    const known = new Set([...this.music.tracks, id]);
+    this.go(() => {
+      this.music.tracks = chosen(library)
+        .map((track) => track.id)
+        .filter((other) => known.has(other));
+      if (!this.music.current) this.music.forward(); // it was the only one
+    });
   };
 
   // Without a track there is nothing to skip, though there may be a history: spec.md, section 5.3.

@@ -12,6 +12,7 @@ import {
   CLICK,
   comesTo,
   fromOutside,
+  gate,
   give,
   hears,
   hold,
@@ -290,6 +291,32 @@ test('left at a track that cannot be played, which nobody paused, the music goes
   await hears(page, 0.5, 0);
 });
 
+test('paused before its track turned out not to be playable, it leaves the music paused', async ({
+  page,
+}) => {
+  await openAt(page, '/listen');
+  const { free, letGo } = gate();
+  await page.route(audioOf(ONE), async (route) => {
+    await free;
+    await route.fulfill({ status: 404 });
+  });
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  await toAudition(page);
+  await page.keyboard.press('Space');
+  await expect(panel(page).getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(panel(page).getByRole('button', { name: 'Play' })).toBeVisible();
+  letGo();
+  await expect(page.getByRole('alert')).toHaveText('one cannot be played.');
+
+  await link(page, 'Listen');
+  await expect(onListen(page)).toHaveText('music');
+  await page.waitForTimeout(300); // longer than it takes to go on
+  await expect(page.getByText('paused')).toBeVisible();
+  await expect.poll(stateOf(page)).toBe('suspended');
+});
+
 test('after the last verdict the music goes on also from a pause, and again after an Undo', async ({
   page,
 }) => {
@@ -332,6 +359,24 @@ test('the only new track, not for me at the first press, stops as music too', as
   await bar(page).getByRole('button', { name: 'Previous' }).click();
   await expect(bar(page).getByRole('button', { name: 'Previous' })).toBeDisabled();
   await expect(bar(page)).toContainText('otherElectronic · Calm');
+});
+
+test('a track whose not for me was refused can be played as music again', async ({ page }) => {
+  await openAt(page, '/listen', { music: [], judge: [ONE] });
+  await press(page, 'Play');
+  await hears(page, 0, 0.05);
+  await toAudition(page);
+  for (const address of ['/api/player', '/api/tracks/*/verdict']) {
+    await page.route(address, (route) => route.fulfill({ status: 500 }));
+  }
+  await page.keyboard.press('x');
+  await expect(page.getByRole('alert')).toContainText('The verdict on one was not saved.');
+  await expect(card(page, 'one')).toContainText('NEW');
+
+  await link(page, 'Listen');
+  await expect(onListen(page)).toHaveText('one');
+  await press(page, 'Play');
+  await hears(page, 0, 0.05);
 });
 
 test('an audition before the first press of Play leaves the player as it was', async ({ page }) => {
