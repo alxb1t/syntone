@@ -254,13 +254,17 @@ class Library:
         StillInLibrary when it is not marked as not for me, and OSError when its audio cannot be
         removed: then all of it stays.
 
-        A session keeps what it was asked to make. An id cannot lead out of `library/`: the table
-        lets none in with a dot or a slash. Of audio that is a link, only the link goes.
+        A session keeps what it was asked to make, and that this was made, which it may not have
+        been told yet. An id cannot lead out of `library/`: the table lets none in with a dot or a
+        slash. Of audio that is a link, only the link goes.
         """
         with writing(self._database):
             if not self.track(id).not_for_me_at:
                 raise StillInLibrary(id)
             self._database.execute("DELETE FROM tracks WHERE id = ?", (id,))
+            self._database.execute(
+                "UPDATE session_tracks SET state = 'made' WHERE track = ?", (id,)
+            )
             self.audio(id).unlink(missing_ok=True)
 
     def presets(self) -> list[Preset]:

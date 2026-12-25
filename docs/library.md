@@ -80,7 +80,8 @@ are the measured ones. Of the others only `category` and `mood` change: the web 
 measuring a track again leaves them alone.
 
 A track that is *not for me* can be deleted in the web app's Library, for good: its row here, its row in `verdicts` and its
-audio go together. No other track is ever deleted.
+audio go together. No other track is ever deleted. One of the prototype's comes back when its folder is imported again.
+Of files in `library/rejected/`, where the prototype's folder was this one, none is removed.
 
 | column | type | holds |
 |---|---|---|

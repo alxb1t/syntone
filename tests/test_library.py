@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from batches import BATCH
 from syntone.database import UPGRADES, open_database
 from syntone.library import (
     Category,
@@ -27,6 +28,7 @@ from syntone.library import (
     open_library,
 )
 from syntone.names import name_for
+from syntone.session import TrackState, open_sessions
 from tracks import LANTERN, MEASURED, NOON, another
 
 
@@ -422,6 +424,26 @@ def test_a_track_that_is_deleted_is_gone_with_its_audio_and_all_that_was_said_of
     assert list(removed.parent.iterdir()) == [library.audio(other.id)]
     with closing(open_database(tmp_path / "syntone.db")) as database:
         assert database.execute("SELECT track FROM verdicts").fetchall() == [(other.id,)]
+
+
+def test_of_a_track_that_is_deleted_only_its_session_still_knows_it_and_that_it_was_made(
+    library: Library, removed: Path, tmp_path: Path
+) -> None:
+    with open_sessions(tmp_path) as sessions:
+        session = sessions.begin(BATCH).id
+        sessions.set_track(session, 2, TrackState.MEASURING, LANTERN.id)  # the last word of a crash
+        library.delete(LANTERN.id)
+        after = sessions.newest()
+
+    assert after and [track.state for track in after.tracks] == ["queued", "made", "queued"]
+    with closing(open_database(tmp_path / "syntone.db")) as database:
+        tables = database.execute("SELECT name FROM sqlite_schema WHERE type = 'table'").fetchall()
+        assert [
+            table
+            for (table,) in tables
+            if any(LANTERN.id in row for row in database.execute(f"SELECT * FROM {table}"))
+        ] == ["session_tracks"]
+    assert [path for path in tmp_path.rglob("*") if LANTERN.id in path.name] == []
 
 
 @pytest.mark.parametrize("brought_back", [False, True])

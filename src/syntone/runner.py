@@ -518,10 +518,9 @@ class _Run:
             try:
                 library.track(track.track)
             except NoSuchTrack:
-                # What was copied is whole and there, unless it came into the library, was not for
-                # its listener, and is deleted.
-                if not library.audio(track.track).is_file():
-                    sessions.set_track(id, number, TrackState.MADE)
+                # Or it is deleted since it came there: that has written here that it was made.
+                left = _in_state(TrackState.MEASURING, sessions)
+                if number not in [track.number for track in left]:
                     return
                 try:
                     from syntone.measure import measure  # its audio packages take time to load
