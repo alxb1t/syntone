@@ -14,7 +14,7 @@ import pytest
 from fake_runpod import KEY, Card, FakeRunPod
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
 from other_process import helper_of, wait_until
-from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Offer
+from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.gpu.runpod.__main__ import _free_port
 
@@ -25,14 +25,15 @@ def test_the_offers_are_the_three_gpus_with_their_price_and_stock_now(
     runpod: FakeRunPod, gpu: RunPodGpu
 ) -> None:
     runpod.cards[A5000].in_stock = False
-    assert gpu.offers() == [
-        Offer(A4500, 0.25, True),
-        Offer(A5000, 0.27, False),
-        Offer(ADA, 0.28, True),
+    assert [(offer.gpu, offer.price, offer.in_stock) for offer in gpu.offers()] == [
+        (A4500, 0.25, True),
+        (A5000, 0.27, False),
+        (ADA, 0.28, True),
     ]
 
     runpod.cards[A4500] = Card(0.31, 20, in_stock=False)
-    assert gpu.offers()[0] == Offer(A4500, 0.31, False)
+    first = gpu.offers()[0]
+    assert (first.gpu, first.price, first.in_stock) == (A4500, 0.31, False)
 
 
 def test_a_gpu_that_runpod_has_no_more_is_not_offered(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
@@ -218,8 +219,8 @@ def test_a_track_that_the_model_cannot_make_says_why(gpu: RunPodGpu) -> None:
 def test_a_model_that_does_not_load_says_why_and_the_log_of_the_gpu_is_kept(
     runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
 ) -> None:
-    runpod.faults.model_breaks = "there is no GPU here"
-    with pytest.raises(GpuFailed, match="there is no GPU here"):
+    runpod.faults.model_breaks = "there is no GPU here."  # some programs say it with a full stop
+    with pytest.raises(GpuFailed, match=r"^The model failed: there is no GPU here\.$"):
         rent(gpu)
     gpu.release()
     assert not runpod.pods

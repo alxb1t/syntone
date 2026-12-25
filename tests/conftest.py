@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -8,6 +9,7 @@ import pytest
 
 from copies import copy_project
 from fake_runpod import KEY, FakeRunPod
+from syntone.gpu import GpuError
 from syntone.gpu.runpod import RunPodGpu
 from syntone.library import Measurement
 
@@ -34,6 +36,8 @@ def runpod(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[FakeRunPod]:
     place = tmp_path_factory.mktemp("runpod")
+    failures: list[GpuError] = []
+    monkeypatch.setattr(GpuError, "__init__", lambda failure, *_: failures.append(failure))
     monkeypatch.setenv("HOME", str(place))  # gpunit writes a ledger there
     for name in ("HTTPS_PROXY", "https_proxy"):  # nothing reaches the real one, by mistake either
         monkeypatch.setenv(name, "http://127.0.0.1:9")
@@ -42,6 +46,8 @@ def runpod(
     with FakeRunPod(place / "fake") as fake:
         monkeypatch.setenv("PATH", f"{fake.tools}{os.pathsep}{os.environ['PATH']}")
         yield fake
+    for failure in failures:  # Make shows it as it is
+        assert re.fullmatch(r"[A-Z][^\n]*[^.]\.", str(failure)), failure
 
 
 @pytest.fixture

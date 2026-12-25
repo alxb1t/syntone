@@ -231,16 +231,16 @@ class RunPodGpu:
         event = session.helper.event(end - time.monotonic())
         if session.released.is_set():
             raise NotRented("The GPU was released.")
-        why = f"{event.get('why', 'the reason is in the log')}."
+        why = event.get("why", "the reason is in the log")
         match event.get("ended"):
             case "NoStock":
-                raise NoStock(why)
+                raise NoStock(_sentence(why))
             case "CannotRent":
-                raise CannotRent(f"No GPU can be rented: {why}")
+                raise CannotRent(_sentence(f"No GPU can be rented: {why}"))
             case "NotReleased":
-                raise NotReleased(why[0].upper() + why[1:] if "why" in event else NOT_CONFIRMED)
+                raise NotReleased(_sentence(why) if "why" in event else NOT_CONFIRMED)
             case "GpuFailed":
-                raise GpuFailed(f"The GPU failed: {why}")
+                raise GpuFailed(_sentence(f"The GPU failed: {why}"))
         if not event:
             if session.helper.ended(1):
                 raise GpuFailed("The GPU is lost: the program that holds it has ended.")
@@ -285,7 +285,7 @@ class RunPodGpu:
             if answer.get("state") == done:
                 return
             if "why" in answer:
-                why = f"The model failed: {answer['why']}."
+                why = _sentence(f"The model failed: {answer['why']}")
             elif time.monotonic() > end:
                 why = late
             elif time.monotonic() > heard + SILENCE:
@@ -296,3 +296,9 @@ class RunPodGpu:
             assert session.helper
             session.helper.keep_log()
             raise GpuFailed(why)
+
+
+def _sentence(said: str) -> str:
+    """What gpunit or the model has said, as the page shows it."""
+    line = " ".join(said.split())
+    return f"{line[0].upper()}{line[1:].rstrip('.')}."
