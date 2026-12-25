@@ -1,5 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useMatch } from 'react-router';
 
+import { Audition } from './audition/Audition';
+import { AuditionProvider } from './audition/AuditionProvider';
 import { Library } from './library/Library';
 import { Listen } from './listen/Listen';
 import { ChoiceProvider } from './make/ChoiceProvider';
@@ -24,6 +26,7 @@ export function App() {
           <Route path="/listen" element={<Listen />} />
           <Route path="/library" element={<Library />} />
           <Route path="/make" element={<Make />} />
+          <Route path="/make/audition" element={<Audition />} />
         </Route>
         <Route path="/sample" element={<Sample />} />
         <Route path="*" element={<Navigate to="/listen" replace />} />
@@ -39,9 +42,11 @@ function Shell() {
     <SessionProvider>
       <NewTracks />
       <ChoiceProvider>
-        <TopBar />
-        <Outlet />
-        {!isListen && <PlayerBar />}
+        <AuditionProvider>
+          <TopBar />
+          <Outlet />
+          {!isListen && <PlayerBar />}
+        </AuditionProvider>
       </ChoiceProvider>
     </SessionProvider>
   );

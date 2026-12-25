@@ -1,0 +1,182 @@
+import { type ReactNode, useEffect } from 'react';
+
+import { useKeptFocus } from '../make/useKeptFocus';
+import { Chip, HeartIcon, KeyCap, NewTag, NotForMeIcon, TickIcon } from '../parts';
+import { Control } from '../parts/Control';
+import { usePlayer } from '../player/PlayerProvider';
+import { clock } from '../session/words';
+import styles from './Audition.module.css';
+import { type AuditionTrack, currentOf, heardOf, toNextNew, type Verdict } from './audition';
+import { useAudition } from './AuditionProvider';
+import { useAuditionKeys } from './keys';
+
+/** The new tracks, judged one after another: spec.md, section 6.4. */
+export function Audition() {
+  const { judging, audition, isThere, isAway, trouble } = useAudition();
+  const { library, judged } = usePlayer();
+  const kept = useKeptFocus();
+  useAuditionKeys(judging);
+
+  useEffect(() => {
+    judging.open();
+    return judging.close;
+  }, [judging]);
+
+  // The player reads the library again when there is another track, and when the page is seen again.
+  useEffect(() => {
+    judging.readAgain();
+  }, [judging, library, judged]);
+
+  const { tracks } = audition;
+  return (
+    <main aria-label="Audition" className={styles.page} {...kept}>
+      <header className={styles.header}>
+        <h1 tabIndex={-1}>Audition</h1>
+        {tracks.length > 0 && (
+          <span>{`${String(heardOf(audition))} of ${String(tracks.length)} heard`}</span>
+        )}
+      </header>
+      {isAway && (
+        <p role="alert">Syntone does not answer. {isThere && 'This is what it said last.'}</p>
+      )}
+      {tracks.length > 0 && (
+        <div role="group" aria-label="Tracks" className={styles.cards}>
+          {tracks.map((track) => (
+            <Card
+              key={track.id}
+              track={track}
+              isCurrent={track.id === audition.current}
+              onChoose={judging.goTo}
+            />
+          ))}
+        </div>
+      )}
+      {isThere && <Current />}
+      {trouble && <p role="alert">{trouble}</p>}
+    </main>
+  );
+}
+
+interface CardProps {
+  track: AuditionTrack;
+  isCurrent: boolean;
+  onChoose: (id: string) => void;
+}
+
+function Card({ track, isCurrent, onChoose }: CardProps) {
+  const { id, name, category, mood, tempo, length, verdict } = track;
+  return (
+    <Control
+      aria-current={isCurrent}
+      data-verdict={verdict}
+      className={styles.card}
+      onClick={() => {
+        onChoose(id);
+      }}
+    >
+      <span className={styles.name}>{name}</span>
+      <span className={styles.fact}>{`${category} · ${mood}`}</span>
+      <span className={styles.fact}>
+        {[tempo !== null && bpm(tempo), clock(length)].filter(Boolean).join(' · ')}
+      </span>
+      <span className={styles.verdict}>
+        {VERDICTS[verdict]}
+        {verdict !== 'new' && verdict}
+      </span>
+    </Control>
+  );
+}
+
+const VERDICTS: Record<Verdict, ReactNode> = {
+  new: <NewTag />,
+  liked: <HeartIcon size={14} filled />,
+  kept: <TickIcon size={14} />,
+  'not for me': <NotForMeIcon size={14} />,
+};
+
+const bpm = (tempo: number) => `${String(Math.round(tempo))} bpm`;
+
+/** The current track, and all that can be said of it. Its buttons stay when there is none, so that none loses the focus. */
+function Current() {
+  const { judging, audition } = useAudition();
+  const track = currentOf(audition);
+  return (
+    <section aria-label="Now auditioning" className={styles.current}>
+      <div aria-live="polite" className={styles.track}>
+        <h2>{track ? track.name : 'No track is new'}</h2>
+        {track && (
+          <div className={styles.chips}>
+            <Chip>{track.category}</Chip>
+            <Chip>{track.mood}</Chip>
+            {track.tempo !== null && <Chip>{bpm(track.tempo)}</Chip>}
+            {track.preset && <Chip>{`from ${track.preset}${track.edited ? ', edited' : ''}`}</Chip>}
+          </div>
+        )}
+      </div>
+      <div className={styles.buttons}>
+        <Large
+          keyCap="L"
+          isIdle={!track}
+          onPress={() => {
+            judging.judge('liked');
+          }}
+        >
+          <HeartIcon size={20} />
+          Like
+        </Large>
+        <Large
+          keyCap="K"
+          isIdle={!track}
+          onPress={() => {
+            judging.judge('kept');
+          }}
+        >
+          <TickIcon size={20} />
+          Keep
+        </Large>
+        <Large
+          keyCap="X"
+          isIdle={!track}
+          onPress={() => {
+            judging.judge('not for me');
+          }}
+        >
+          <NotForMeIcon size={20} />
+          Not for me
+        </Large>
+        <span className={styles.space} />
+        <Large keyCap="Z" isQuiet isIdle={!audition.given.length} onPress={judging.takeBack}>
+          Undo
+        </Large>
+        <Large
+          keyCap="N"
+          isQuiet
+          isIdle={toNextNew(audition).current === audition.current}
+          onPress={judging.toNextNew}
+        >
+          Next new
+        </Large>
+      </div>
+      <p>A verdict moves on to the next new track.</p>
+    </section>
+  );
+}
+
+interface LargeProps {
+  keyCap: string;
+  /** It judges nothing. */
+  isQuiet?: boolean;
+  /** There is nothing that it could do. It keeps the focus: a disabled one would lose it. */
+  isIdle: boolean;
+  onPress: () => void;
+  children: ReactNode;
+}
+
+/** A large button, with the key that does the same. */
+function Large({ keyCap, isQuiet = false, isIdle, onPress, children }: LargeProps) {
+  return (
+    <Control aria-disabled={isIdle} data-quiet={isQuiet} className={styles.large} onClick={onPress}>
+      {children} <KeyCap>{keyCap}</KeyCap>
+    </Control>
+  );
+}

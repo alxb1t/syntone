@@ -1,0 +1,162 @@
+/* The measures of frame 14. */
+
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--s-5) var(--s-5) var(--s-6);
+}
+
+.page :is(h1, h2, p) {
+  margin: 0;
+}
+
+.page h1 {
+  color: var(--text-3);
+  font: var(--t-caption);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.page p {
+  color: var(--text-2);
+  font: 400 12px/18px var(--font);
+}
+
+.page p[role='alert'] {
+  color: var(--danger);
+  font: var(--t-body-s);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2) var(--s-5);
+  font: 400 13px/normal var(--font);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: var(--s-3);
+}
+
+.card {
+  --edge: var(--line);
+  --fill: var(--bg-1);
+  --fill-hover: var(--bg-2);
+  --ink: var(--text-1);
+
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  min-height: 132px;
+  padding: 14px;
+  border-radius: var(--r-3);
+  text-align: left;
+}
+
+.card[aria-current='true'] {
+  --edge: var(--accent);
+  --fill: var(--bg-2);
+  --fill-hover: var(--bg-3);
+
+  box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+.name {
+  font: var(--t-control);
+  overflow-wrap: anywhere;
+}
+
+.fact {
+  color: var(--text-2);
+  font: 400 12px/16px var(--font);
+}
+
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  color: var(--text-2);
+  font: 600 12px/normal var(--font);
+}
+
+.card[data-verdict='liked'] .verdict {
+  color: var(--accent);
+}
+
+.card[data-verdict='not for me'] :is(.name, .fact, .verdict) {
+  color: var(--text-3);
+}
+
+.current {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding: 28px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-4);
+  background: var(--bg-1);
+}
+
+/* As high as the play button beside it, also without chips. */
+.track {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--s-2);
+  min-height: var(--h-play);
+}
+
+.track h2 {
+  font: var(--t-title);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.space {
+  flex: 1;
+}
+
+.large {
+  --fill: var(--bg-2);
+  --ink: var(--text-1);
+
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 56px;
+  padding: 0 16px 0 18px;
+  border-radius: var(--r-3);
+  font: var(--t-control);
+  line-height: normal;
+}
+
+.large[data-quiet='true'] {
+  --fill: transparent;
+
+  font-weight: 500;
+}

@@ -1,0 +1,260 @@
+import { expect, type Page } from '@playwright/test';
+
+import type { AuditionTrack, Verdict } from '../src/audition/audition';
+import { test } from './app';
+import { bar } from './music';
+
+test.use({ music: 'a sample to change' });
+
+const card = (page: Page, name: string) =>
+  page.getByRole('group', { name: 'Tracks' }).getByRole('button', { name });
+const cards = (page: Page) => page.getByRole('group', { name: 'Tracks' }).getByRole('button');
+const panel = (page: Page) => page.getByRole('region', { name: 'Now auditioning' });
+const current = (page: Page) => page.locator('[aria-current="true"]');
+const heard = (page: Page, count: string) =>
+  expect(page.getByRole('main').locator('header')).toHaveText(`Audition${count} heard`);
+const key = (page: Page, name: string) =>
+  panel(page).getByRole('button', { name: new RegExp(`^${name}`) });
+
+const judge = (page: Page, id: string, verdict: Verdict) =>
+  page.request.put(`/api/tracks/${id}/verdict`, {
+    data: JSON.stringify(verdict),
+    headers: JSON_TYPE,
+  });
+const JSON_TYPE = { 'Content-Type': 'application/json' };
+
+/** What the server says of these tracks. */
+async function read(page: Page, ids: string[] = []) {
+  const asked = new URLSearchParams(ids.map((id) => ['shown', id])).toString();
+  const answer = await page.request.get(`/api/audition?${asked}`);
+  return ((await answer.json()) as { tracks: AuditionTrack[] }).tracks;
+}
+const saved = (page: Page, tracks: AuditionTrack[]) => async () =>
+  (
+    await read(
+      page,
+      tracks.map(({ id }) => id),
+    )
+  ).map(({ verdict }) => verdict);
+
+/** The audition with the first six tracks of the sample library, all new. The tests of a worker share it. */
+async function open(page: Page) {
+  for (const id of SAMPLE) await judge(page, id, 'new');
+  const [last] = (await read(page)).slice(-1);
+  if (last) await judge(page, last.id, 'kept');
+  const tracks = await read(page);
+  expect(tracks).toHaveLength(6);
+  await page.goto('/make/audition');
+  await expect(cards(page)).toHaveCount(6);
+  return tracks;
+}
+const SAMPLE = [
+  '20260301-090000-electronic',
+  '20260301-090100-electronic',
+  '20260301-090200-classical',
+  '20260301-090300-classical',
+  '20260301-090400-electronic',
+  '20260301-090500-cinematic',
+  '20260301-090600-cinematic',
+];
+
+test('six tracks are judged by key, and Z takes back every verdict in turn', async ({ page }) => {
+  const tracks = await open(page);
+  const names = tracks.map(({ name }) => name);
+  const [first = '', second = '', third = ''] = names;
+  await expect(page.getByRole('link', { name: 'Make', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await heard(page, '0 of 6');
+  await expect(cards(page)).toContainText(names);
+  await expect(card(page, first)).toContainText('Electronic · Steady120 bpm · 0:12NEW');
+  await expect(panel(page)).toContainText(`${first}ElectronicSteady120 bpmfrom Glass grid, edited`);
+
+  const verdicts: Verdict[] = [];
+  for (const [pressed, verdict] of [
+    ['l', 'liked'],
+    ['k', 'kept'],
+    ['x', 'not for me'],
+    ['X', 'not for me'], // with Caps Lock
+    ['k', 'kept'],
+    ['l', 'liked'],
+  ] as const) {
+    await expect(current(page)).toContainText(names[verdicts.length] ?? '');
+    await page.keyboard.press(pressed);
+    verdicts.push(verdict);
+    await expect(cards(page)).toContainText(names.map((_, i) => verdicts[i] ?? 'NEW'));
+    await heard(page, `${String(verdicts.length)} of 6`);
+  }
+  await expect.poll(saved(page, tracks)).toEqual(verdicts);
+  await expect(panel(page).getByRole('heading')).toHaveText('No track is new');
+  await expect(current(page)).toHaveCount(0);
+  await expect(bar(page)).not.toContainText(third); // it left the library
+
+  for (const name of names.toReversed()) {
+    await page.keyboard.press('z');
+    verdicts.pop();
+    await expect(cards(page)).toContainText(names.map((_, i) => verdicts[i] ?? 'NEW'));
+    await expect(current(page)).toContainText(name);
+  }
+  await expect.poll(saved(page, tracks)).toEqual(names.map(() => 'new'));
+  await page.keyboard.press('z');
+  await expect(current(page)).toContainText(first);
+
+  // As quick as can be: it ends as it was pressed.
+  for (const pressed of ['x', 'z', 'x', 'k', 'z']) await page.keyboard.press(pressed);
+  await expect.poll(saved(page, tracks)).toEqual(['not for me', 'new', 'new', 'new', 'new', 'new']);
+  await expect(current(page)).toContainText(second);
+});
+
+test('after leaving halfway and a restart, the tracks that were not judged are still new', async ({
+  page,
+  server,
+}) => {
+  const names = (await open(page)).map(({ name }) => name);
+  await page.keyboard.press('l');
+  await page.keyboard.press('x');
+  await page.keyboard.press('k');
+  await expect.poll(async () => (await read(page)).length).toBe(3);
+
+  await page.getByRole('link', { name: 'Listen' }).click();
+  await server.restart();
+  await page.goto('/make/audition');
+
+  await expect(cards(page)).toContainText(names.slice(3));
+  await expect(cards(page)).toContainText(['NEW', 'NEW', 'NEW']);
+  await expect(current(page)).toContainText(names[3] ?? '');
+  await expect(key(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+});
+
+test('a card and Next new choose the track, and a visit to another page leaves the undo', async ({
+  page,
+}) => {
+  const [first = '', second = '', third = ''] = (await open(page)).map(({ name }) => name);
+  await card(page, third).click();
+  await expect(panel(page).getByRole('heading')).toHaveText(third);
+  await key(page, 'Not for me').click();
+  await page.keyboard.press('n');
+  await page.keyboard.press('n');
+  await expect(current(page)).not.toContainText(third);
+
+  await page.getByRole('link', { name: 'Library' }).click();
+  await expect(page.getByRole('main', { name: 'Library' })).toBeAttached();
+  await page.keyboard.press('z'); // it is a key of the audition only
+  await page.goBack();
+  await expect(cards(page)).toHaveCount(5); // it was judged before this visit
+  await expect(current(page)).toContainText(first);
+  await key(page, 'Next new').click();
+  await expect(current(page)).toContainText(second);
+
+  await key(page, 'Undo').click();
+  await expect(cards(page)).toHaveCount(6);
+  await expect(current(page)).toContainText(third);
+  await expect(current(page)).toContainText('NEW');
+});
+
+test('its keys win over those of the player, wherever the focus is', async ({ page }) => {
+  await open(page);
+  const like = bar(page).getByRole('button', { name: 'Like' });
+  const places = [
+    like,
+    page.getByRole('slider', { name: 'Volume' }),
+    page.getByRole('link', { name: 'Listen' }),
+    key(page, 'Keep'),
+    cards(page).last(),
+  ];
+  for (const [index, place] of places.entries()) {
+    await place.focus();
+    await page.keyboard.press('l');
+    await heard(page, `${String(index + 1)} of 6`);
+    await expect(place).toBeFocused();
+  }
+  for (const pressed of 'zzzzz') await page.keyboard.press(pressed);
+  await heard(page, '0 of 6');
+  await expect(like).toHaveAttribute('aria-pressed', 'false');
+  // The others are still the player's.
+  await page.keyboard.press('2');
+  await expect(bar(page).getByRole('button', { name: 'Low' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('with a modifier, held down, in a text field or behind a dialog they are no press', async ({
+  page,
+}) => {
+  await open(page);
+  for (const pressed of ['Control+l', 'Meta+k', 'Alt+x', 'Shift+K']) {
+    await page.keyboard.press(pressed);
+  }
+  await heard(page, '0 of 6');
+  await page.keyboard.down('k');
+  await page.keyboard.down('k');
+  await page.keyboard.up('k');
+  await heard(page, '1 of 6');
+
+  await page.getByRole('main').evaluate((main) => {
+    main.append(document.createElement('textarea'), document.createElement('dialog'));
+  });
+  await page.getByRole('textbox').pressSequentially('lkxzn');
+  await expect(page.getByRole('textbox')).toHaveValue('lkxzn');
+  await page.locator('dialog').evaluate((dialog: HTMLDialogElement) => {
+    dialog.showModal();
+  });
+  for (const pressed of 'lkxzn') await page.keyboard.press(pressed);
+  await heard(page, '1 of 6');
+});
+
+test('no press loses the focus', async ({ page }) => {
+  await open(page);
+  const isLost = () => page.evaluate(() => document.activeElement === document.body);
+  await key(page, 'Like').focus();
+  for (let time = 0; time < 7; time++) await page.keyboard.press('Enter');
+  await heard(page, '6 of 6');
+  await expect(key(page, 'Like')).toBeFocused();
+  await expect(key(page, 'Like')).toHaveAttribute('aria-disabled', 'true');
+  await key(page, 'Undo').focus();
+  for (let time = 0; time < 7; time++) await page.keyboard.press('Enter');
+  await heard(page, '0 of 6');
+  await expect(key(page, 'Undo')).toBeFocused();
+  await cards(page).nth(3).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('x');
+  await heard(page, '1 of 6');
+  await expect(cards(page).nth(3)).toBeFocused();
+  expect(await isLost()).toBe(false);
+});
+
+test('a verdict that is given in the bar shows on its card, and is not one to undo', async ({
+  page,
+}) => {
+  await open(page);
+  const name = (await bar(page).locator('div').nth(1).locator('div').first().textContent()) ?? '';
+  const here = (await current(page).textContent()) ?? '';
+  await bar(page).getByRole('button', { name: 'Like' }).click();
+  await expect(card(page, name)).toContainText('liked');
+  await expect(key(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+  await expect(current(page)).toContainText(here.slice(0, 5)); // it does not move on
+
+  await bar(page).getByRole('button', { name: 'Like' }).click();
+  await expect(card(page, name)).toContainText('kept');
+  await bar(page).getByRole('button', { name: 'Not for me' }).click();
+  await bar(page).getByRole('button', { name: 'Remove?' }).click();
+  await expect(card(page, name)).toContainText('not for me');
+});
+
+test('a verdict that cannot be saved is said, and its card is new again', async ({ page }) => {
+  const [first = ''] = (await open(page)).map(({ name }) => name);
+  await page.route('/api/tracks/*/verdict', (route) => route.fulfill({ status: 500 }));
+  await page.keyboard.press('l');
+  await expect(page.getByRole('alert')).toHaveText(
+    `The verdict on ${first} was not saved. Syntone answered with the error 500.`,
+  );
+  await expect(card(page, first)).toContainText('NEW');
+
+  await page.unroute('/api/tracks/*/verdict');
+  await card(page, first).click();
+  await page.keyboard.press('l');
+  await expect(card(page, first)).toContainText('liked');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
