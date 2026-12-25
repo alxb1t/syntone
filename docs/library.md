@@ -183,8 +183,8 @@ The pulse:
 UPDATE player SET pulse = :pulse
 ```
 
-A verdict on a track that the server has deleted meanwhile fails on its foreign key: the track is gone, read the tracks
-again.
+A like and a *not for me* on a track that the server has deleted meanwhile fail on the foreign key. *Take the like back*
+does not fail: it changes no row (`sqlite3_changes()` is 0). In both cases the track may be gone: read the tracks again.
 
 ## A library to test with
 

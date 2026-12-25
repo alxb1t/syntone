@@ -92,6 +92,18 @@ def test_its_not_for_me_does_what_the_server_does_and_leaves_a_like(
     assert (track.liked, track.heard) == (True, True)
 
 
+def test_a_verdict_on_a_deleted_track_does_what_the_page_says(
+    library: Library, tmp_path: Path
+) -> None:
+    for title in ("Like", "Not for me"):
+        with pytest.raises(sqlite3.IntegrityError, match="FOREIGN KEY"):
+            run(tmp_path, title, track="20260301-090000-deleted")
+    run(tmp_path, "Take the like back", track="20260301-090000-deleted")
+
+    with closing(sqlite3.connect(tmp_path / "syntone.db")) as database:
+        assert database.execute("SELECT count(*) FROM verdicts").fetchone() == (0,)
+
+
 def test_its_selection_and_pulse_are_the_ones_the_server_reads(
     library: Library, tmp_path: Path
 ) -> None:
