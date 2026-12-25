@@ -23,6 +23,7 @@ from syntone.library import (
     PresetExists,
     Pulse,
     Selection,
+    StillInLibrary,
     open_library,
 )
 from syntone.names import name_for
@@ -335,6 +336,7 @@ def test_a_track_that_is_not_there_is_said(library: Library) -> None:
         lambda: library.set_mood("20260301-090000-none", "Calm"),
         lambda: library.set_liked("20260301-090000-none", True),
         lambda: library.set_not_for_me("20260301-090000-none", None),
+        lambda: library.delete("20260301-090000-none"),
     ):
         with pytest.raises(NoSuchTrack, match="20260301-090000-none"):
             ask()
@@ -397,16 +399,98 @@ def test_the_pulse_strength_is_kept(library: Library, pulse: Pulse) -> None:
     assert library.player() == Player(Selection(mood="Calm"), pulse)
 
 
-def test_nothing_is_left_of_what_was_said_of_a_track_that_is_deleted(
-    library: Library, tmp_path: Path
+# Deleting a track for good
+
+
+@pytest.fixture
+def removed(library: Library) -> Path:
+    """LANTERN is not for me, and liked. Gives its audio."""
+    library.add(LANTERN, MEASURED, liked=True, not_for_me_at=NOON)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+    return library.audio(LANTERN.id)
+
+
+def test_a_track_that_is_deleted_is_gone_with_its_audio_and_all_that_was_said_of_it(
+    library: Library, removed: Path, tmp_path: Path
 ) -> None:
-    library.add(LANTERN)
-    library.set_liked(LANTERN.id, True)
+    other = library.add(another(1), MEASURED, liked=True, not_for_me_at=NOON)
+    library.audio(other.id).write_bytes(b"another one")
 
+    library.delete(LANTERN.id)
+
+    assert library.tracks() == [other]
+    assert list(removed.parent.iterdir()) == [library.audio(other.id)]
     with closing(open_database(tmp_path / "syntone.db")) as database:
-        database.execute("DELETE FROM tracks")
+        assert database.execute("SELECT track FROM verdicts").fetchall() == [(other.id,)]
 
-        assert database.execute("SELECT count(*) FROM verdicts").fetchone() == (0,)
+
+@pytest.mark.parametrize("brought_back", [False, True])
+def test_a_track_that_is_in_the_library_cannot_be_deleted(
+    library: Library, brought_back: bool
+) -> None:
+    library.add(LANTERN, MEASURED, not_for_me_at=NOON if brought_back else None)
+    library.set_not_for_me(LANTERN.id, None)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+    before = library.track(LANTERN.id)
+
+    with pytest.raises(StillInLibrary, match=LANTERN.id):
+        library.delete(LANTERN.id)
+
+    assert library.track(LANTERN.id) == before
+    assert library.audio(LANTERN.id).read_bytes() == b"fLaC and so on"
+
+
+def test_a_track_whose_audio_is_gone_already_can_be_deleted(
+    library: Library, removed: Path
+) -> None:
+    removed.unlink()
+
+    library.delete(LANTERN.id)
+
+    assert library.tracks() == []
+
+
+def test_a_track_whose_audio_cannot_be_removed_stays_as_it_was(
+    library: Library, removed: Path
+) -> None:
+    before = library.track(LANTERN.id)
+    removed.unlink()
+    removed.mkdir()  # root, as in a cloud session, may remove every file, but no folder this way
+
+    with pytest.raises(OSError, match=LANTERN.id):
+        library.delete(LANTERN.id)
+
+    assert library.track(LANTERN.id) == before
+    removed.rmdir()
+    library.delete(LANTERN.id)  # and nothing is left half done
+    assert library.tracks() == []
+
+
+def test_of_audio_that_is_a_link_only_the_link_is_deleted(
+    library: Library, removed: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    outside = tmp_path_factory.mktemp("elsewhere") / "mine.flac"
+    removed.rename(outside)
+    removed.symlink_to(outside)
+
+    library.delete(LANTERN.id)
+
+    assert not removed.is_symlink()
+    assert outside.read_bytes() == b"fLaC and so on"
+
+
+@pytest.mark.parametrize("id", ["../mine", "../library/mine", "/{}/mine", "mine", "", ".."])
+def test_a_file_that_no_track_names_is_never_deleted(
+    library: Library, removed: Path, tmp_path: Path, id: str
+) -> None:
+    files = [tmp_path / "mine.flac", removed.with_name("mine.flac"), removed]
+    for file in files:
+        file.write_bytes(b"mine")
+
+    with pytest.raises(NoSuchTrack):
+        library.delete(id.format(tmp_path))
+
+    assert [file.read_bytes() for file in files] == [b"mine"] * 3
 
 
 # Two apps on one file, and the threads of one of them

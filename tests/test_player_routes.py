@@ -284,6 +284,46 @@ def test_a_track_is_brought_back_as_it_was(
     assert (track["name"], track["liked"], track["heard"]) == ("Rain on the roof", True, heard)
 
 
+def test_a_track_that_is_not_for_me_is_deleted_for_good(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, MEASURED, not_for_me_at=NOON)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+
+    assert client.delete(f"/api/tracks/{LANTERN.id}").status_code == 204
+
+    answer = client.get("/api/player").json()
+    assert (answer["tracks"], answer["not_for_me"]) == ([], [])
+    assert not library.audio(LANTERN.id).exists()
+    assert client.get(f"/api/tracks/{LANTERN.id}/audio").status_code == 404
+    assert client.delete(f"/api/tracks/{LANTERN.id}").status_code == 404
+
+
+def test_a_track_that_is_in_the_library_is_not_deleted(
+    client: TestClient, library: Library
+) -> None:
+    before = library.add(LANTERN, MEASURED)
+    library.audio(LANTERN.id).write_bytes(b"fLaC and so on")
+
+    assert client.delete(f"/api/tracks/{LANTERN.id}").status_code == 409
+
+    assert library.track(LANTERN.id) == before
+    assert library.audio(LANTERN.id).exists()
+
+
+@pytest.mark.parametrize("id", ["..%2Fmine", "%2E%2E%2Fmine", "mine", "..%5Cmine", "%2E%2E"])
+def test_no_address_leads_to_a_file_that_no_track_names(
+    client: TestClient, library: Library, tmp_path: Path, id: str
+) -> None:
+    files = [tmp_path / "music/mine.flac", library.audio("mine")]
+    for file in files:
+        file.write_bytes(b"mine")
+
+    assert client.delete(f"/api/tracks/{id}").status_code in (404, 405)
+
+    assert all(file.exists() for file in files)
+
+
 def test_a_track_is_renamed_and_the_answer_is_the_name_it_has_now(
     client: TestClient, library: Library
 ) -> None:

@@ -2,6 +2,7 @@
 
 import sqlite3
 from collections.abc import Callable
+from datetime import UTC, datetime
 from math import inf
 from pathlib import Path
 from threading import Event
@@ -218,6 +219,25 @@ def test_once_its_summary_was_left_a_session_is_gone(client: TestClient, runner:
     assert client.post(f"/api/session/{id}/seen").status_code == 204
 
     assert get(client, "/api/session")["session"] is None
+
+
+def test_a_track_that_is_deleted_stays_in_its_session_as_made_without_a_name(
+    client: TestClient, runner: Runner
+) -> None:
+    client.post("/api/session", json=BATCH)
+    assert runner.wait(60)
+    before = get(client, "/api/session")["session"]
+    first, other = before["tracks"]
+    with open_library(runner.folder) as library:
+        library.set_not_for_me(first["track"], datetime.now(UTC))
+        library.delete(first["track"])
+
+    after = get(client, "/api/session")["session"]
+
+    assert after == before | {"tracks": [first | {"name": None}, other]}
+    assert client.post(f"/api/session/{after['id']}/seen").status_code == 204
+    assert client.post("/api/session", json=BATCH).status_code == 201
+    assert runner.wait(60)
 
 
 def test_the_summary_of_a_session_that_runs_cannot_be_left(

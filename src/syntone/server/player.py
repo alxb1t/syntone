@@ -11,7 +11,15 @@ from typing import Annotated
 from fastapi import APIRouter, Body, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from syntone.library import Category, Library, NoSuchTrack, Pulse, Selection, open_library
+from syntone.library import (
+    Category,
+    Library,
+    NoSuchTrack,
+    Pulse,
+    Selection,
+    StillInLibrary,
+    open_library,
+)
 
 
 @dataclass(frozen=True)
@@ -166,5 +174,13 @@ def add_player(app: FastAPI, folder: Path) -> None:
     def bring_back(library: Opened, id: str) -> None:
         """Its name, its like and whether it was heard are as they were."""
         library.set_not_for_me(id, None)
+
+    @routes.delete("/tracks/{id}", status_code=204)
+    def delete(library: Opened, id: str) -> None:
+        """For good, with its audio, and only when it is not for me."""
+        try:
+            library.delete(id)
+        except StillInLibrary:
+            raise HTTPException(409, "Only a track that is not for me can be deleted.") from None
 
     app.include_router(routes)

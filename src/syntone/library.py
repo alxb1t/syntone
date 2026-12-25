@@ -101,6 +101,10 @@ class NoSuchTrack(LookupError):
     """The library has no track of this id."""
 
 
+class StillInLibrary(Exception):
+    """The track is not marked as not for me, so it is not deleted."""
+
+
 class PresetExists(Exception):
     """There is a preset of this name."""
 
@@ -244,6 +248,20 @@ class Library:
         )
         if not done.rowcount:
             raise NoSuchTrack(id)
+
+    def delete(self, id: str) -> None:
+        """Delete a track for good, with its audio and all that is known of it. Raises
+        StillInLibrary when it is not marked as not for me, and OSError when its audio cannot be
+        removed: then all of it stays.
+
+        A session keeps what it was asked to make. An id cannot lead out of `library/`: the table
+        lets none in with a dot or a slash. Of audio that is a link, only the link goes.
+        """
+        with writing(self._database):
+            if not self.track(id).not_for_me_at:
+                raise StillInLibrary(id)
+            self._database.execute("DELETE FROM tracks WHERE id = ?", (id,))
+            self.audio(id).unlink(missing_ok=True)
 
     def presets(self) -> list[Preset]:
         rows = self._database.execute(

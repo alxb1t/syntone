@@ -31,7 +31,8 @@ When there is no file, the library is empty.
 - **On each connection:** `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 5000`.
 - **The write-ahead log** is on, and the file keeps that by itself: `syntone.db-wal` and `syntone.db-shm` beside it belong
   to it. Nobody who reads or writes waits for a reader; a write waits for another write, up to the 5 seconds. So a write
-  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question.
+  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question. The
+  one exception is the server's: it removes the audio of a track inside the transaction that deletes the track.
 - **What the other app wrote** shows in the next read. `PRAGMA data_version` changes when another connection wrote.
 
 ## Forms
@@ -78,6 +79,9 @@ What was asked for and what was measured in the audio, also for the tracks of th
 are the measured ones. Of the others only `category` and `mood` change: the web app's Library can put them right, and
 measuring a track again leaves them alone.
 
+A track that is *not for me* can be deleted in the web app's Library, for good: its row here, its row in `verdicts` and its
+audio go together. No other track is ever deleted.
+
 | column | type | holds |
 |---|---|---|
 | `id` | text | see *Forms* |
@@ -108,7 +112,7 @@ means the same as a row of zeros and empty columns.
 |---|---|---|
 | `track` | text | the `id` of the track |
 | `liked` | integer | 1: it is one of the Favourites |
-| `not_for_me_at` | text? | since when it is *not for me*; empty: it is in the library. The file does not move |
+| `not_for_me_at` | text? | since when it is *not for me*; empty: it is in the library. The file does not move, and stays until the track is deleted |
 | `heard` | integer | 1: it was judged, by a like, a *not for me*, or a *keep* in the audition. 0: it is NEW. Listening does not count, and taking a verdict back leaves it at 1 |
 | `own_name` | text? | the name given by hand, shown in place of `tracks.name`; two tracks may have the same |
 
@@ -179,7 +183,7 @@ Each track of the batch, with all that was asked for: what was not made can be a
 | `tempo` | real | the tempo asked for |
 | `length` | real | the length asked for |
 | `seed` | integer | the model's seed |
-| `state` | text | `queued`, `making`, `copying`, `measuring`, `made`, `failed` or `not made`. Once it is `made` it is in `tracks` |
+| `state` | text | `queued`, `making`, `copying`, `measuring`, `made`, `failed` or `not made`. Once it is `made` it is in `tracks`, until it is deleted there; it stays `made` then |
 | `track` | text? | its `id` in `tracks` and the name of its file, known since its making began |
 
 ### `session_steps`
