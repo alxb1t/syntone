@@ -1,4 +1,4 @@
-import type { Session, SessionStep } from '../session/api';
+import type { Session, SessionStep, SessionTrack } from '../session/api';
 import { clock, timeOfDay, tracks } from '../session/words';
 import { LENGTH_MADE_IN_A_MINUTE } from './estimate';
 
@@ -101,3 +101,6 @@ export function progress({ steps, tracks, clock }: Session): number | null {
   const minutes = (clock - step.started) / 60;
   return Math.min(0.95, (minutes * LENGTH_MADE_IN_A_MINUTE) / track.length);
 }
+
+/** One that was made has its name for as long as it is not deleted. */
+export const wasDeleted = ({ state, name }: SessionTrack) => state === 'made' && name === null;

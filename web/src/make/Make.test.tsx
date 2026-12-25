@@ -128,7 +128,7 @@ test('each track says where it is', async () => {
 });
 
 test('a track that was made is said to be new until it is judged', async () => {
-  const made = track(1, { state: 'made', name: 'Harbor Lamp', is_new: true });
+  const made = track(1, { state: 'made', is_new: true });
   const { said } = fakeServer({ session: { ...RUNNING, tracks: [made, track(2)] } });
   open();
   const rows = within(await screen.findByRole('list', { name: 'Tracks' })).getAllByRole('listitem');
@@ -146,7 +146,7 @@ test('a track that was made is said to be new until it is judged', async () => {
 });
 
 test('a track that was deleted since says so in its session, and is not one to make again', async () => {
-  const deleted = track(2, { state: 'made', track: 'two' });
+  const deleted = track(2, { state: 'made', track: 'two', name: null });
   const tracks = [ENDED.tracks[0] ?? deleted, deleted, track(3, { state: 'not made' })];
   fakeServer({ session: { ...ENDED, ending: 'stopped', tracks } });
   open();
@@ -336,6 +336,7 @@ const NEW = MADE.map((track) => ({ ...track, is_new: true }));
 const RELEASED = 'Released at 14:21. Final cost $0.03.';
 const NOTHING_RENTED = 'None was rented. Nothing was charged.';
 const kept = (count: string) => `${count}, copied to the library and waiting for an audition.`;
+const DELETED = { state: 'made', name: null } as const;
 
 /** What the summary says, line by line. */
 const lines = (summary: HTMLElement) =>
@@ -349,6 +350,34 @@ test.each<[Partial<Session>, 'alert' | 'status', string[]]>([
     { ending: 'done', tracks: MADE },
     'status',
     ['Done', 'Kept', '2 tracks, copied to the library.', 'GPU', RELEASED, 'Make more'],
+  ],
+  [
+    { ending: 'done', tracks: [track(1, { state: 'made' }), track(2, DELETED)] },
+    'status',
+    ['Done', 'Kept', '1 track, copied to the library. 1 more was deleted since.', 'GPU'].concat([
+      RELEASED,
+      'Make more',
+    ]),
+  ],
+  [
+    { ending: 'stopped', tracks: [...NEW, track(3, DELETED), track(4, DELETED), track(5)] },
+    'status',
+    ['Stopped', 'Kept', `${kept('2 tracks')} 2 more were deleted since.`, 'GPU', RELEASED].concat([
+      'Audition 3 tracks',
+      'Make the missing 1',
+    ]),
+  ],
+  [
+    { ending: 'done', tracks: [track(1, DELETED)] },
+    'status',
+    ['Done', 'Kept', 'None. 1 track was made, and deleted since.', 'GPU', RELEASED, 'Make more'],
+  ],
+  [
+    { ending: 'done', tracks: [track(1, DELETED), track(2, DELETED)] },
+    'status',
+    ['Done', 'Kept', 'None. 2 tracks were made, and deleted since.', 'GPU', RELEASED].concat(
+      'Make more',
+    ),
   ],
   [
     { ending: 'done', why: 'Track 2 was not copied.' },
@@ -484,11 +513,7 @@ test('once it is given up it does not wait any more, and nothing was rented', as
 const audition = () => screen.findByRole('main', { name: 'Audition' });
 
 test('of the tracks that were kept it says how many are not judged yet', async () => {
-  const tracks = [
-    ...NEW,
-    track(3, { state: 'made', name: 'Thin Wire' }),
-    track(4, { state: 'failed' }),
-  ];
+  const tracks = [...NEW, track(3, { state: 'made' }), track(4, { state: 'failed' })];
   fakeServer({ session: { ...ENDED, ending: 'failed', tracks }, new_tracks: 2 });
   open();
 

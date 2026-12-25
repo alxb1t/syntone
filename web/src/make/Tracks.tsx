@@ -3,7 +3,7 @@ import { usePlayerPart } from '../player/PlayerProvider';
 import type { Session, SessionTrack } from '../session/api';
 import { Bar } from './Bar';
 import styles from './Make.module.css';
-import { progress } from './steps';
+import { progress, wasDeleted } from './steps';
 
 /** A row for each track of the batch, and where it is. */
 export function Tracks({ session }: { session: Session }) {
@@ -51,8 +51,7 @@ function Row({ track, place, share }: RowProps) {
     library?.tracks.find(({ id }) => id === track.track),
   );
   const cell = `${track.category} · ${track.mood}`;
-  // One that was made has its name for as long as it is not deleted.
-  const state = track.state === 'made' && track.name === null ? 'deleted' : track.state;
+  const state = wasDeleted(track) ? 'deleted' : track.state;
   return (
     <li data-state={state} data-new={track.is_new}>
       <span className={styles.number}>{track.number}</span>
