@@ -6,19 +6,33 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The web app** plays the library, and makes new tracks: pick presets, see the price, confirm, listen, judge.
 - **The Mac app** only plays: one small window and a menu-bar item.
 
-Work in progress: nothing to use yet. The [iterations](.factory/iterations/) say what comes, the
+Work in progress: the web app starts, its three pages are still empty. The [iterations](.factory/iterations/) say what comes, the
 [design](docs/design/) what it will look like.
+
+## Starting it
+
+With [uv](https://docs.astral.sh/uv/), `make` and Node 22 installed, in a clone:
+
+```
+make start
+```
+
+It builds the web app, makes the music folder `~/Music/syntone` with its database when there is none, and serves the app
+at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
+`SYNTONE_FOLDER=/tmp/syntone make start`. Ctrl-C stops it.
 
 ## Checking it
 
-With [uv](https://docs.astral.sh/uv/) and `make` installed, in a clone:
+With Chrome installed too:
 
 ```
 make check
 ```
 
-It checks the lock file, format, lint, types and tests, stops at the first that is red, and changes no file. uv fetches
-Python and the tools by itself. GitHub runs the same command on every push. To repair the format: `uv run ruff format`.
+It checks the lock files, format, lint, types and tests of the Python code and of the web app, and the app in Chrome. It
+stops at the first that is red, and changes no file in git. uv fetches Python and the tools by itself, npm the packages of
+the web app. GitHub runs the same command on every push. To repair the format: `uv run ruff format`, and
+`npm --prefix web run format -- --write`.
 
 ## How it is built
 

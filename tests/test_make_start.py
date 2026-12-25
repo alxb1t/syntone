@@ -1,0 +1,100 @@
+"""`make start` is the one command that starts the app. It is run on a copy of the project."""
+
+import os
+import re
+import signal
+import socket
+import sqlite3
+import subprocess
+from collections.abc import Callable, Iterator
+from contextlib import closing
+from pathlib import Path
+
+import httpx2
+import pytest
+
+from copies import clean_environment
+from syntone.database import UPGRADES
+
+type Start = Callable[..., subprocess.Popen[str]]
+
+
+@pytest.fixture
+def start(copy: Path) -> Iterator[Start]:
+    """Runs `make start`, with a music folder and a port, and stops it after the test."""
+    started: list[subprocess.Popen[str]] = []
+
+    def start(folder: Path, port: str = "0") -> subprocess.Popen[str]:
+        run = subprocess.Popen(
+            ["make", "start"],
+            cwd=copy,
+            env=clean_environment() | {"SYNTONE_FOLDER": str(folder), "SYNTONE_PORT": port},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        started.append(run)
+        return run
+
+    yield start
+    for run in started:
+        if run.poll() is None:
+            os.killpg(run.pid, signal.SIGTERM)
+        run.communicate(timeout=20)
+
+
+def address(run: subprocess.Popen[str]) -> str:
+    """Where the app says it is, once it is there."""
+    assert run.stdout
+    said = ""
+    for line in run.stdout:
+        said += line
+        if found := re.search(r"http://127\.0\.0\.1:\d+", line):
+            return found[0]
+    pytest.fail(f"it ended without saying where it is:\n{said}")
+
+
+def test_one_command_builds_the_app_makes_the_library_and_serves_both(
+    start: Start, tmp_path: Path
+) -> None:
+    folder = tmp_path / "music/syntone"
+
+    app = address(start(folder))
+
+    page = httpx2.get(f"{app}/library")
+    assert page.status_code == 200
+    script = re.search(r'src="(/assets/[^"]+\.js)"', page.text)
+    assert script, page.text
+    assert "Places" in httpx2.get(app + script[1]).text
+
+    assert sorted(entry.name for entry in folder.iterdir()) == ["library", "syntone.db"]
+    assert list((folder / "library").iterdir()) == []
+    with closing(sqlite3.connect(folder / "syntone.db")) as database:
+        assert database.execute("SELECT * FROM meta").fetchall() == [(len(UPGRADES),)]
+
+
+def test_it_listens_on_127_0_0_1_only(start: Start, tmp_path: Path) -> None:
+    port = int(address(start(tmp_path / "music")).rsplit(":", 1)[1])
+
+    socket.create_connection(("127.0.0.1", port), timeout=2).close()
+    with pytest.raises(OSError):  # an address of this machine too, which "everywhere" would hold
+        socket.create_connection(("127.0.0.2", port), timeout=2).close()
+
+
+def test_a_database_it_cannot_use_is_named_and_nothing_starts(start: Start, tmp_path: Path) -> None:
+    (tmp_path / "syntone.db").write_text("no database\n" * 100)
+
+    said, _ = start(tmp_path).communicate(timeout=60)
+
+    assert f"{tmp_path / 'syntone.db'} is not a Syntone library" in said
+    assert "Traceback" not in said
+    assert "http://" not in said
+
+
+def test_a_wrong_setting_is_named_and_nothing_is_made(start: Start, tmp_path: Path) -> None:
+    said, _ = start(tmp_path / "music", port="many").communicate(timeout=60)
+
+    assert "SYNTONE_PORT is 'many'" in said
+    assert "Traceback" not in said
+    assert not (tmp_path / "music").exists()

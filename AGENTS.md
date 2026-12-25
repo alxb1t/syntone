@@ -12,11 +12,13 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `.factory/seed/` | the prototype's code, as reference; read it, never import it, never change it |
 | `docs/design/` | the design; `README.md` there says how to read it and what wins |
 | `src/syntone/` | the Python server and core |
-| `web/` · `mac/` | the web app · the Mac app, once their iterations have made them |
+| `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
+| `mac/` | the Mac app, once its iteration has made it |
 
 ## Rules
 
 - **`make check` is the one answer to "is it done".** A new kind of check is added to it.
+- **`make start` runs the app.** A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
 - **No GPU is rented** by a session, a test or a script. Only the operator rents, by hand, in iteration 9.
 - **No audio in git.** Tests synthesise their tracks.
