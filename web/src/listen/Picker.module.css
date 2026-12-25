@@ -19,7 +19,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-4);
   outline: none;
-  background: rgb(28 24 22 / 0.94); /* bg-1 */
+  background: var(--bg-1); /* nothing shows through: here the clock is behind it */
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
   scroll-margin: 8px;
 }

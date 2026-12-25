@@ -46,6 +46,7 @@ export function Picker({ library, open, onOpen }: PickerProps) {
   return (
     <div
       ref={place}
+      data-surface={open ? 'solid' : undefined}
       className={styles.place}
       onKeyDown={(event) => {
         if (open && event.key === 'Escape') close();
@@ -90,7 +91,7 @@ function Panel({ library, onChoose }: PanelProps) {
   const [at, setAt] = useState(start);
   const isAt = (cell: Cell) => at !== undefined && isSame(cell.selection, at);
 
-  /** The focus is where the arrows are, also when a change of the tracks has drawn the cells anew. */
+  /** The buttons stand in the order of the cells. */
   const focusOn = (target: Selection | undefined) => {
     const place = grid.flat().findIndex((cell) => target && isSame(cell.selection, target));
     panel.current?.querySelectorAll('button')[place]?.focus();
@@ -134,7 +135,6 @@ function Panel({ library, onChoose }: PanelProps) {
       ref={panel}
       role="dialog"
       aria-label="Selection"
-      data-surface="solid"
       // A click between the cells leaves the focus in here.
       tabIndex={-1}
       className={styles.panel}

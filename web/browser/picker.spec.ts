@@ -330,6 +330,8 @@ test('the picker is the one of frame 03, to the pixel, over a darker background'
     expect(Math.abs((after[i] ?? NaN) - (base + ((value - base) * 0.32) / 0.6))).toBeLessThan(2);
   }
 
+  await expect(control(page)).toHaveCSS('background-color', 'rgb(39, 34, 32)');
+  await expect(control(page)).toHaveCSS('border-color', 'rgb(115, 105, 96)');
   const place = await picker(page).boundingBox();
   expect(place).toEqual({
     x: (box?.x ?? NaN) - 8,
