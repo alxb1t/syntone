@@ -1,6 +1,7 @@
 """`make start` is the one command that starts the app. It is run on a copy of the project."""
 
 import os
+import pty
 import re
 import signal
 import socket
@@ -30,6 +31,8 @@ def start(copy: Path) -> Iterator[Start]:
     """Runs `make start`, or another command, with a music folder and a port, and stops it after the
     test."""
     started: list[subprocess.Popen[str]] = []
+    # Without a terminal, uv passes Ctrl-C on to an app that has it already, as if pressed twice.
+    keyboard, terminal = pty.openpty()
 
     def start(
         folder: Path, port: str = "0", command: str = "start", **settings: str
@@ -40,6 +43,7 @@ def start(copy: Path) -> Iterator[Start]:
             env=clean_environment()
             | {"SYNTONE_FOLDER": str(folder), "SYNTONE_PORT": port}
             | settings,
+            stdin=terminal,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -53,6 +57,8 @@ def start(copy: Path) -> Iterator[Start]:
         if run.poll() is None:
             os.killpg(run.pid, signal.SIGTERM)
         run.communicate(timeout=20)
+    os.close(terminal)
+    os.close(keyboard)
 
 
 def address(run: subprocess.Popen[str]) -> str:
