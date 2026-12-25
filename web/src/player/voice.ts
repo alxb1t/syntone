@@ -1,3 +1,4 @@
+import { ease, SILENT_IN } from './ease';
 import type { Turn } from './order';
 import modulatorUrl from './modulator.ts?worker&url';
 import type { ModulatorOptions, ToModulator } from './modulator';
@@ -24,6 +25,8 @@ export interface VoiceOptions {
 }
 
 const FADE = 4; // seconds, at the end of a track
+/** The audio thread may be so far ahead of the time that the page reads, in seconds. */
+const AHEAD = 0.05;
 
 /** Two of them, one up and one down, are as loud together as each alone: their powers add up to 1. */
 const UP = Float32Array.from({ length: 257 }, (_, i) => Math.sin((Math.PI / 2) * (i / 256)));
@@ -45,6 +48,8 @@ export class Voice {
   private readonly context: BaseAudioContext;
   private readonly source: AudioBufferSourceNode;
   private readonly modulator: AudioWorkletNode;
+  /** The gain that brings the track to the loudness all have. */
+  private readonly level: GainNode;
   private readonly leaving: GainNode;
   private left = false;
 
@@ -76,10 +81,11 @@ export class Voice {
     starting.gain.setValueCurveAtTime(UP, at, this.fadeIn);
     const ending = new GainNode(context);
     ending.gain.setValueCurveAtTime(DOWN, this.endsFrom, this.fadeOut);
+    this.level = new GainNode(context, { gain });
     this.leaving = new GainNode(context);
     this.source
       .connect(this.modulator)
-      .connect(new GainNode(context, { gain }))
+      .connect(this.level)
       .connect(starting)
       .connect(ending)
       .connect(this.leaving)
@@ -98,15 +104,27 @@ export class Voice {
     this.tell({ depth });
   }
 
-  /** Fades out in this many seconds, from `at` on. One that has not started yet never does. */
+  /** Fades out in this many seconds, from `at` on, which is still to come. One that has not started yet never does. */
   leave(at: number, seconds: number) {
     if (this.left) return;
     this.left = true;
-    if (!this.startsBy(this.context.currentTime)) {
+    if (!this.startsBy(this.context.currentTime + AHEAD)) {
       this.drop();
     } else {
       this.leaving.gain.setValueCurveAtTime(DOWN, at, seconds);
       this.source.stop(at + seconds);
+    }
+  }
+
+  /** Falls silent now, without a click, also in the middle of a fade. */
+  hush() {
+    this.left = true;
+    const silent = this.context.currentTime + SILENT_IN;
+    if (!this.startsBy(silent)) {
+      this.drop();
+    } else {
+      ease(this.level, 0);
+      this.source.stop(silent);
     }
   }
 

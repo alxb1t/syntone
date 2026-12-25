@@ -211,7 +211,7 @@ export class Player {
       this.voice = this.waiting = undefined;
       const heard = context.state === 'running';
       for (const voice of this.voices) {
-        if (heard) voice.leave(context.currentTime, SOFT);
+        if (heard) voice.hush();
         else voice.drop();
       }
     }

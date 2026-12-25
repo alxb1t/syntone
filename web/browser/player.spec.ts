@@ -268,7 +268,18 @@ test('Next while paused stays paused, and the old track is not heard again', asy
   expect(Math.max(...after.map(({ left }) => left))).toBeLessThan(CLICK);
 });
 
-test('Next in the moment after Pause does not click', async ({ page }) => {
+test('Next in the moment after Pause does not click, however late the page is', async ({
+  page,
+}) => {
+  // On a busy machine the sound is this far ahead of the time that the page reads.
+  await page.addInitScript(() => {
+    const time = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'currentTime');
+    Object.defineProperty(BaseAudioContext.prototype, 'currentTime', {
+      get(this: BaseAudioContext) {
+        return Math.max(0, (time?.get?.call(this) as number) - 0.015);
+      },
+    });
+  });
   await open(page, [LEFT, RIGHT]);
   await press(page, 'Play');
   await hears(page, 0.5, 0);

@@ -1,9 +1,5 @@
+import { ease, SILENT_IN } from './ease';
 import { addModulator } from './voice';
-
-/** The gain follows with this time constant, in seconds: quick, and still without a click. */
-const EASE = 0.01;
-/** After so many time constants it is silent, or as good as. */
-const QUIET = 6;
 
 /** What the slider's 0 to 100 does to the gain. Squared, a step sounds about as large anywhere on it. */
 const gainOf = (volume: number) => (volume / 100) ** 2;
@@ -29,20 +25,20 @@ export class Output {
   play() {
     this.presses++;
     void this.context.resume();
-    this.ease(this.input, 1);
+    ease(this.input, 1);
   }
 
   /** At once, or fading out over `seconds`. */
-  pause(seconds = QUIET * EASE) {
+  pause(seconds = SILENT_IN) {
     const press = ++this.presses;
-    this.ease(this.input, 0, seconds / QUIET);
+    ease(this.input, 0, seconds);
     this.at(this.context.currentTime + seconds, () => {
       if (press === this.presses) void this.context.suspend();
     });
   }
 
   setVolume(volume: number) {
-    this.ease(this.volume, gainOf(volume));
+    ease(this.volume, gainOf(volume));
   }
 
   /** Calls `then` when the time of the context has come to `time`, never before it. */
@@ -56,10 +52,5 @@ export class Output {
     };
     timer.start();
     timer.stop(time);
-  }
-
-  /** From where the gain is now, also when it is still on its way to somewhere else. */
-  private ease({ gain }: GainNode, to: number, timeConstant = EASE) {
-    gain.setTargetAtTime(to, this.context.currentTime, timeConstant);
   }
 }
