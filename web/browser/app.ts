@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 
 import { test as base } from '@playwright/test';
 
-const PROJECT = join(import.meta.dirname, '../..');
+export const PROJECT = join(import.meta.dirname, '../..');
 const run = promisify(execFile);
 
 interface App {
@@ -86,7 +86,11 @@ export async function serve(
   }
 }
 
-/** Nothing can be rented, whatever is set where the tests are run. A test may set one of the two again, never both. */
+/**
+ * Nothing can be rented, whatever is set where the tests are run. A test may set one of the two again, never both. Only
+ * `tests/rented_app.py` starts an app that has both: with the address of the fake RunPod in the place of the real one's,
+ * the fake's own key, and no way to another machine.
+ */
 const RENTS_NOTHING = { SYNTONE_RENT: '0', RUNPOD_API_KEY: '' };
 
 const spawnServer = (settings: Record<string, string>) =>
