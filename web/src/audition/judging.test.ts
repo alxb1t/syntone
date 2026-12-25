@@ -27,6 +27,7 @@ async function open() {
   const server = { has, isAway: false, asked: [] as string[][] };
   const sent: [string, Verdict][] = [];
   const ends: ((ok?: boolean, wrong?: Error) => Promise<void>)[] = [];
+  const onPressed = vi.fn();
   const onSaved = vi.fn();
   const sound = new FakeSound();
   const judging = new Judging(
@@ -52,12 +53,13 @@ async function open() {
           });
         }),
     },
+    onPressed,
     onSaved,
     sound,
   );
   judging.open();
   await pass();
-  return { judging, server, sent, ends, onSaved, sound };
+  return { judging, server, sent, ends, onPressed, onSaved, sound };
 }
 
 /** In the place of the player: it says what would be heard. */
@@ -283,21 +285,26 @@ test('when the page is left the music goes on, without the tracks that are not f
   expect(sound.ends).toBe(1);
 });
 
-test('a verdict is on screen at once, and the player hears of it once it is saved', async () => {
-  const { judging, sent, ends, onSaved } = await open();
+test('a verdict is on screen at once, and the player hears of the press, and once it is saved', async () => {
+  const { judging, sent, ends, onPressed, onSaved } = await open();
 
   judging.judge('liked');
   expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'b']);
   expect(sent).toEqual([['a', 'liked']]);
+  expect(onPressed).toHaveBeenCalledExactlyOnceWith('a');
   expect(onSaved).not.toHaveBeenCalled();
 
   await ends[0]?.();
-  expect(onSaved).toHaveBeenCalledExactlyOnceWith('a');
+  expect(onPressed).toHaveBeenCalledOnce();
+  expect(onSaved).toHaveBeenCalledOnce();
   expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'b']);
 
   judging.judge('kept');
   await ends[1]?.(false);
-  expect(onSaved).toHaveBeenLastCalledWith(undefined); // it may have been
+  expect(onSaved).toHaveBeenCalledTimes(2); // it may have been
+
+  judging.takeBack();
+  expect(onPressed.mock.calls).toEqual([['a'], ['b'], ['a']]);
 });
 
 test('saves go one after another, in the order of the presses', async () => {
@@ -397,6 +404,11 @@ test('a verdict on a track that was deleted elsewhere takes its card away, and i
   expect(judging.getState().trouble).toBe('a was deleted.');
   expect(shown(judging)).toEqual(['b kept', 'c new', 'c']);
   expect(judging.getState().audition.given.map(({ id }) => id)).toEqual(['b']);
+
+  await ends[1]?.(); // pressed before anyone could have read it
+  expect(judging.getState().trouble).toBe('a was deleted.');
+  judging.judge('liked');
+  expect(judging.getState().trouble).toBeUndefined();
 });
 
 test('the card of a track that was deleted goes when the server is asked again', async () => {

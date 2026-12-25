@@ -22,8 +22,8 @@ export function AuditionProvider({ children }: { children: ReactNode }) {
     () =>
       new Judging(
         { read: getAudition, save: saveVerdict },
-        (id) => {
-          if (id !== undefined) player.forgetNotSaved(id);
+        player.forgetNotSaved,
+        () => {
           void player.readAgain();
           void read(); // the pill goes by what is new
         },

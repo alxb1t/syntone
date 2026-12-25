@@ -5,7 +5,7 @@ import { cards, judge, panel, toJudge } from './audition';
 import { useTestFonts } from './fonts';
 import { placeOf } from './frames';
 import { goTo, names } from './libraryPage';
-import { give, LEFT, noChance, press, RIGHT } from './music';
+import { gate, give, LEFT, noChance, press, RIGHT } from './music';
 
 /** A track that was not judged yet is NEW in Library too, for as long as Make counts it. */
 
@@ -132,4 +132,27 @@ test('what the audition has saved of a track is no longer said to be not saved',
     'true',
   );
   await expect(row(page, name)).toHaveText(name);
+});
+
+test('a verdict that is saved late leaves the word on what could not be saved since', async ({
+  page,
+}) => {
+  const [name = ''] = await open(page, 1);
+  const { free, letGo } = gate();
+  await page.route('/api/tracks/*/verdict', async (route) => {
+    await free;
+    await route.fallback();
+  });
+  await page.route('/api/tracks/*/liked', (route) => route.fulfill({ status: 500 }));
+  await page.getByRole('banner').getByRole('link', { name: 'Make' }).click();
+  await press(page, 'Audition 1 track');
+  await expect(cards(page)).toHaveCount(1);
+  await page.keyboard.press('k');
+
+  await goTo(page, 'Library');
+  await press(page, `Like ${name}`);
+  await expect(row(page, name)).toHaveText(`${name}NEWNot saved`);
+  letGo();
+  await expect(tag(page)).toHaveCount(0);
+  await expect(row(page, name)).toHaveText(`${name}Not saved`);
 });

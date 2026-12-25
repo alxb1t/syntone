@@ -377,7 +377,7 @@ export class Player {
     return renamed;
   };
 
-  /** Whoever was told has seen it, or something else that was said of the track since is saved. */
+  /** Whoever was told has seen it, or says something else of the track now. */
   readonly forgetNotSaved = (id: string) => {
     this.markNotSaved(id, false);
   };

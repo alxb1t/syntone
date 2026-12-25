@@ -86,14 +86,16 @@ export class Judging {
   private readonly saved = new Map<string, Verdict>();
   /** Those it is still to get, in the order of the presses: the first is on its way. */
   private readonly saves: Save[] = [];
-  /** The track whose verdict could not be saved last. Undefined after one that was deleted: any other verdict settles that. */
+  /** The track whose verdict could not be saved last. Undefined after one that was deleted: the next press settles that. */
   private troubled: string | undefined;
   private readonly order: AuditionOrder;
 
   constructor(
     private readonly server: Server,
-    /** The server has saved the verdict on this track. Without one it answered with an error, or not at all: it may have. */
-    private readonly onSaved: (id?: string) => void,
+    /** A verdict on this track was pressed, or taken back. */
+    private readonly onPressed: (id: string) => void,
+    /** The server has saved a verdict, or may have. */
+    private readonly onSaved: () => void,
     private readonly sound: Sound,
   ) {
     this.order = new AuditionOrder({
@@ -280,7 +282,10 @@ export class Judging {
     return waiting?.verdict ?? this.saved.get(id) ?? 'new';
   }
 
+  /** After a press. */
   private save(save: Save) {
+    if (!this.troubled) this.change({ trouble: undefined });
+    this.onPressed(save.track.id);
     this.saves.push(save);
     if (this.saves.length === 1) void this.send();
   }
@@ -289,19 +294,17 @@ export class Judging {
   private async send() {
     for (let save = this.saves[0]; save; save = this.saves[0]) {
       const { track, verdict } = save;
-      let saved: string | undefined;
       try {
         await this.server.save(track.id, verdict);
         this.saves.shift();
         this.saved.set(track.id, verdict);
-        if (!this.troubled || this.troubled === track.id) this.change({ trouble: undefined });
-        saved = track.id;
+        if (this.troubled === track.id) this.change({ trouble: undefined });
       } catch (error) {
         console.error('The verdict was not saved', error);
         this.saves.shift();
         this.refused(save, error);
       }
-      this.onSaved(saved);
+      this.onSaved();
       this.readAgain();
     }
   }
