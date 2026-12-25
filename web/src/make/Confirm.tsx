@@ -37,6 +37,13 @@ export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmP
     back.current?.focus();
   }, []);
 
+  // Gives the focus back, and is gone at once: the browser tells of the closing only later, and a Return meanwhile, on
+  // the button that opened it, would be lost.
+  const close = () => {
+    dialog.current?.close();
+    onClose();
+  };
+
   const highestPrice = amount(choice.highestPrice);
   const offer = highestPrice === null ? undefined : offerFor(offers, highestPrice);
   const about = estimate(batch, offer?.price ?? 0);
@@ -62,9 +69,12 @@ export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmP
       ref={dialog}
       aria-labelledby="confirm"
       className={styles.confirm}
-      onClose={onClose}
+      onClose={() => {
+        if (dialog.current) onClose(); // the browser closed it by itself
+      }}
       onCancel={(event) => {
-        if (asking) event.preventDefault();
+        event.preventDefault();
+        if (!asking) close();
       }}
     >
       <h2 id="confirm">Rent a GPU and make {tracks(about.tracks)}</h2>
@@ -101,12 +111,7 @@ export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmP
       {wrong && <p role="status">{wrong}</p>}
       {refusal && <p role="alert">The session was not started. {refusal}</p>}
       <div className={styles.buttons}>
-        <Button
-          kind="secondary"
-          ref={back}
-          disabled={asking}
-          onClick={() => dialog.current?.close()}
-        >
+        <Button kind="secondary" ref={back} disabled={asking} onClick={close}>
           Back
         </Button>
         <Button kind="primary" disabled={asking || wrong !== null} onClick={() => void rent()}>
