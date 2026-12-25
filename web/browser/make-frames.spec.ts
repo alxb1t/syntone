@@ -4,8 +4,9 @@ import { test } from './app';
 import { useTestFonts } from './fonts';
 import { differences, openFrame, type Place } from './frames';
 import { answerMake, chooseAsDrawn } from './makeServer';
+import { FAILED, NO_STOCK, RUNNING } from './sessions';
 
-test.use({ viewport: { width: 1360, height: 1180 } }); // frames 09 and 10
+test.use({ viewport: { width: 1360, height: 1180 } }); // frames 09 and 10, and high enough for the others
 
 const FOOT = 1108; // where the frames have the player bar: iteration 2 makes it, and compares it
 const TOP_BAR = { name: 'the top bar', x: 0, y: 0, width: 1360, height: 57 };
@@ -96,3 +97,48 @@ test('the confirmation looks as frame 10 draws it, to the pixel', async ({ page 
 
   expect(await differences(page, drawn, built, places)).toEqual([]);
 });
+
+for (const { name, frame, news, foot } of [
+  { name: 'the session that runs', frame: '11-web-make-session-running', news: RUNNING, foot: 828 },
+  { name: 'No stock', frame: '12-web-make-no-stock', news: NO_STOCK, foot: 828 },
+  { name: 'Failed', frame: '13-web-make-failed', news: FAILED, foot: 908 },
+]) {
+  test(`${name} looks as frame ${frame.slice(0, 2)} draws it, to the pixel`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1360, height: foot + 72 });
+    await openFrame(page, `${frame}.html`);
+    // Where spec.md, section 3, overrules the frames, a state headline is a `title`; and where frame 16, which has the
+    // parts, does: the dot of the pill and the primary button have no edge.
+    await page.addStyleTag({
+      content: `
+        .card h2 { letter-spacing: -0.01em }
+        :is([role=status] > span, .btn)[style*="background: var(--accent)"] { border: 0 !important }
+      `,
+    });
+    // Playing a track that landed needs the player of iteration 2. Its place is kept.
+    await leaveOut(page.getByRole('main').getByRole('button', { name: 'Play' }), 'hidden');
+    // Until iteration 6 there is no audition: plan 03, D13.
+    await page.getByRole('link', { name: 'Audition 3 tracks' }).evaluateAll((all) => {
+      for (const one of all) one.textContent = 'Open Listen';
+    });
+    const places = [TOP_BAR];
+    for (const [index, card] of (await page.locator('.card').all()).entries()) {
+      places.push(await placeOf(index ? 'the notice' : 'the steps', card));
+    }
+    places.push(
+      await placeOf('the tracks', page.getByRole('region', { name: 'Tracks' })),
+      // The player bar below it is made and compared by iteration 2.
+      { name: 'all of it', x: 0, y: 57, width: 1360, height: foot - 57 },
+    );
+    const drawn = await page.screenshot({ path: info.outputPath('drawn.png') });
+
+    await answerMake(page, { news });
+    await page.goto('/make');
+    await expect(page.getByRole('list', { name: 'Tracks' })).toBeVisible();
+    await useTestFonts(page);
+    const built = await page.screenshot({ path: info.outputPath('built.png') });
+
+    expect(await differences(page, drawn, built, places)).toEqual([]);
+  });
+}

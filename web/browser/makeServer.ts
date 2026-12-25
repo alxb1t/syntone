@@ -36,11 +36,17 @@ const PRESETS = [
   ),
 ];
 
+export function drawnPreset(name: string): Preset {
+  const preset = PRESETS.find((one) => one.name === name);
+  if (!preset) throw new Error(`no frame has the preset ${name}`);
+  return preset;
+}
+
 /** What Glass grid is edited to in the frames. */
 export const EDITED =
   'Minimal electronic. Soft analog arpeggio, round sub bass, steady closed hi-hat. Slightly brighter than usual, with a slow filter sweep every sixteen bars. No drops, no build-ups, no vocals.';
 
-const NEWS: News = {
+export const NEWS: News = {
   practice: false,
   release: { unconfirmed: false, asking: false },
   session: null,
