@@ -171,6 +171,20 @@ export class Judging {
     this.save({ track, verdict: track.verdict, before: audition.given });
   };
 
+  /**
+   * The browser leaves the app, and what waits here would go with it. The last verdict of each track is enough, and those
+   * of different tracks need no order. One whose track has another on its way might overtake that: then it is as if it
+   * had not been sent. Should the browser come back to the page, everything goes on in its order.
+   */
+  readonly sendWaiting = () => {
+    const waiting = this.saves.slice(1);
+    const isLast = (save: Save) =>
+      save === waiting.findLast(({ track }) => track.id === save.track.id);
+    for (const { track, verdict } of waiting.filter(isLast)) {
+      this.server.save(track.id, verdict).catch(() => undefined); // nobody is there to be told
+    }
+  };
+
   readonly toNextNew = () => {
     const audition = toNextNew(this.state.audition);
     if (audition.current === this.state.audition.current) this.hear();

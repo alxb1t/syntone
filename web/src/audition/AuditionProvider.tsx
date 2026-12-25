@@ -1,4 +1,11 @@
-import { createContext, type ReactNode, use, useState, useSyncExternalStore } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 
 import { usePlace, usePlayer } from '../player/PlayerProvider';
 import { useSession } from '../session/useSession';
@@ -22,6 +29,12 @@ export function AuditionProvider({ children }: { children: ReactNode }) {
         player,
       ),
   );
+  useEffect(() => {
+    window.addEventListener('pagehide', judging.sendWaiting);
+    return () => {
+      window.removeEventListener('pagehide', judging.sendWaiting);
+    };
+  }, [judging]);
   return <AuditionContext value={judging}>{children}</AuditionContext>;
 }
 

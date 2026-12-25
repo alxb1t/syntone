@@ -1,3 +1,7 @@
+import { once } from 'node:events';
+import { createServer, request } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import { expect, type Page } from '@playwright/test';
 
 import type { AuditionTrack, Verdict } from '../src/audition/audition';
@@ -111,6 +115,52 @@ test('after leaving halfway and a restart, the tracks that were not judged are s
   await expect(cards(page)).toContainText(['NEW', 'NEW', 'NEW']);
   await expect(current(page)).toContainText(names[3] ?? '');
   await expect(key(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+});
+
+/** Another way to the server, on which the first verdict gets no answer. */
+async function wayWithoutAnswer(url: string) {
+  const asked: string[] = [];
+  const way = createServer((from, to) => {
+    const isVerdict = from.method === 'PUT' && from.url?.endsWith('/verdict');
+    if (isVerdict) asked.push(from.url ?? '');
+    const isHeld = isVerdict && asked.length === 1;
+    const { method, headers } = from;
+    const on = request(new URL(from.url ?? '', url), { method, headers }, (answer) => {
+      if (isHeld) return;
+      to.writeHead(answer.statusCode ?? 500, answer.headers);
+      answer.pipe(to);
+    });
+    on.on('error', () => to.destroy());
+    from.pipe(on);
+  });
+  await once(way.listen(0, '127.0.0.1'), 'listening');
+  const close = () => {
+    way.closeAllConnections();
+    way.close();
+  };
+  return { url: `http://127.0.0.1:${String((way.address() as AddressInfo).port)}`, asked, close };
+}
+
+test('when the tab is closed right after some verdicts, all of them are saved', async ({
+  page,
+  context,
+  server,
+}) => {
+  const tracks = await open(page);
+  const way = await wayWithoutAnswer(server.url);
+  const other = await context.newPage();
+  await other.goto(`${way.url}/make/audition`);
+  await expect(cards(other)).toHaveCount(6);
+  for (const pressed of 'xklz') await other.keyboard.press(pressed);
+  await heard(other, '2 of 6');
+  await expect.poll(() => way.asked.length).toBe(1);
+  await other.close();
+
+  await expect
+    .poll(saved(page, tracks))
+    .toEqual(['not for me', 'kept', 'new', 'new', 'new', 'new']);
+  await expect.poll(() => way.asked.length).toBe(3);
+  way.close();
 });
 
 test('a card and Next new choose the track, and a visit to another page leaves the undo', async ({

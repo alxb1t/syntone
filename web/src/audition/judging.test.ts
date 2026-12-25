@@ -441,6 +441,36 @@ test('undo before the first answer of a new visit stays at its track', async () 
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
 });
 
+test('when the browser leaves the app, what waits is sent at once: the last verdict of each track', async () => {
+  const { judging, server, sent, ends } = await open();
+  judging.sendWaiting();
+  expect(sent).toEqual([]);
+  judging.judge('not for me');
+  judging.sendWaiting();
+  expect(sent).toEqual([['a', 'not for me']]); // it is on its way already
+
+  judging.judge('liked');
+  judging.judge('kept');
+  judging.takeBack();
+  judging.takeBack();
+  judging.sendWaiting();
+  expect(sent.slice(1)).toEqual([
+    ['c', 'new'],
+    ['b', 'new'],
+  ]);
+
+  // The browser may come back to the page as it was: all goes on in the order of the presses.
+  for (let end = 0; end < ends.length; end++) await ends[end]?.(end !== 1);
+  expect(sent.slice(3)).toEqual([
+    ['b', 'liked'],
+    ['c', 'kept'],
+    ['c', 'new'],
+    ['b', 'new'],
+  ]);
+  expect([...server.has.values()]).toEqual(['not for me', 'new', 'new']);
+  expect(judging.getState().trouble).toBeUndefined();
+});
+
 test('while the server is away the page says so, and it is asked again', async () => {
   const { judging, server } = await open();
   server.isAway = true;
