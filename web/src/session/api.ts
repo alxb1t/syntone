@@ -1,0 +1,155 @@
+/** What the server says of presets, GPUs and the session: `src/syntone/server/make.py`. */
+
+export interface Preset {
+  name: string;
+  prompt: string;
+  category: string;
+  mood: string;
+  tempo: number;
+  /** In seconds, as every length and duration here. */
+  length: number;
+}
+
+/** What a prompt chooses its category and mood from. */
+export interface Kinds {
+  categories: string[];
+  moods: string[];
+}
+
+export interface Offer {
+  gpu: string;
+  /** Dollars an hour. */
+  price: number;
+  in_stock: boolean;
+}
+
+export interface Offers {
+  offers: Offer[];
+  why_none: string | null;
+}
+
+export interface SessionStep {
+  name: 'waiting' | 'starting' | 'loading' | 'making' | 'copying' | 'releasing';
+  /** The number of the track that is made or copied. */
+  track: number | null;
+  /** On the session's clock. */
+  started: number;
+  ended: number | null;
+}
+
+export interface SessionTrack extends Omit<Preset, 'name'> {
+  /** Its place in the batch, from 1. */
+  number: number;
+  preset: string | null;
+  state: 'queued' | 'making' | 'copying' | 'measuring' | 'made' | 'failed' | 'not made';
+  /** Its id in the library. */
+  track: string | null;
+  /** Its name, once it is in the library. */
+  name: string | null;
+}
+
+export interface Session {
+  id: number;
+  limit: number;
+  highest_price: number;
+  started_at: string;
+  /** What the provider last confirmed. */
+  state: 'waiting' | 'running' | 'unconfirmed' | 'released';
+  /** In vain: no GPU was free, as a rule. */
+  tries: number;
+  /** While it waits: why the last try failed, when it was not for lack of stock. */
+  why_none: string | null;
+  /** One was asked for, and it was not said that none was rented. With no `gpu` it is not known whether one was. */
+  maybe_rented: boolean;
+  gpu: string | null;
+  price: number | null;
+  ending: 'done' | 'stopped' | 'limit' | 'failed' | 'quit' | 'given up' | null;
+  why: string | null;
+  released_at: string | null;
+  /** The GPU is released, and each track that was copied is measured. */
+  over: boolean;
+  /** As of now, or of the release. */
+  clock: number;
+  cost: number;
+  steps: SessionStep[];
+  tracks: SessionTrack[];
+}
+
+export interface News {
+  practice: boolean;
+  /** Of the GPU, in whatever session it was rented. */
+  release: {
+    /** The provider was asked for it and has not confirmed it: a GPU may still cost money. */
+    unconfirmed: boolean;
+    /** The provider is being asked now. */
+    asking: boolean;
+  };
+  /** The newest one, until its summary was left. */
+  session: Session | null;
+}
+
+export interface Batch {
+  limit: number;
+  highest_price: number;
+  tracks: (Omit<Preset, 'name'> & { preset: string | null; count: number })[];
+}
+
+/** What the pretend GPU can play. */
+export interface Practice {
+  scenarios: { name: string; says: string }[];
+  /** The name of the one it plays from the next session on. */
+  chosen: string;
+}
+
+/** The server answered, and did not do it. The message says why, to the operator. */
+class Refused extends Error {}
+
+/** Why a question to the server came to nothing, as a sentence. */
+export const whyNot = (wrong: unknown) =>
+  wrong instanceof Refused ? wrong.message : 'Syntone did not answer.';
+
+/** Asks, or with a method writes. Gives what the server says to it, if it says anything. */
+async function ask(address: string, method?: string, body?: object): Promise<unknown> {
+  const answer = await fetch(address, {
+    method,
+    ...(body && {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  });
+  if (answer.ok) return answer.status === 204 ? null : answer.json();
+  const said = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
+  const why = typeof said?.detail === 'string' ? said.detail : null;
+  throw new Refused(why ?? `Syntone answered with the error ${String(answer.status)}.`);
+}
+
+export const getNews = async () => (await ask('/api/session')) as News;
+export const getPresets = async () => (await ask('/api/presets')) as Preset[];
+export const getKinds = async () => (await ask('/api/kinds')) as Kinds;
+export const getOffers = async () => (await ask('/api/offers')) as Offers;
+export const getPractice = async () => (await ask('/api/practice')) as Practice;
+
+/** Under a name that no other has. Gives all presets, as `removePreset` does. */
+export const savePreset = async (preset: Preset) =>
+  (await ask('/api/presets', 'POST', preset)) as Preset[];
+
+export const removePreset = async (name: string) =>
+  (await ask(`/api/presets?name=${encodeURIComponent(name)}`, 'DELETE')) as Preset[];
+
+/** The one call that rents. Only the confirmation makes it. */
+export const startSession = async (batch: Batch) =>
+  (await ask('/api/session', 'POST', batch)) as News;
+
+/** Stop now, or give up waiting for a GPU. */
+export const stopSession = async ({ id }: Session) =>
+  (await ask(`/api/session/${String(id)}/stop`, 'POST')) as News;
+
+/** Ask the provider once more for a release that it has not confirmed. */
+export const releaseAgain = async () => (await ask('/api/release', 'POST')) as News;
+
+export const choosePractice = async (chosen: string) =>
+  (await ask('/api/practice', 'PUT', { chosen })) as Practice;
+
+export async function leaveSummary({ id }: Session): Promise<void> {
+  await ask(`/api/session/${String(id)}/seen`, 'POST');
+}

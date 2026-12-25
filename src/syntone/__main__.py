@@ -5,11 +5,15 @@ import os
 import sys
 from pathlib import Path
 
-import uvicorn
-
+from syntone.clock import Clock
 from syntone.database import DatabaseRefused
+from syntone.files import hold
+from syntone.gpu.choose import choose_gpu
+from syntone.gpu.pretend import PretendGpu
 from syntone.library import open_library
+from syntone.runner import Runner
 from syntone.server import create_app
+from syntone.server.process import serve
 from syntone.settings import Settings
 
 BUILT = Path(__file__).parents[2] / "web/dist"
@@ -39,8 +43,24 @@ def main() -> None:
 def start(settings: Settings, _: argparse.Namespace) -> None:
     if not (BUILT / "index.html").is_file():
         sys.exit("syntone: the web app is not built. `make start` builds it and starts the app.")
+    settings.folder.mkdir(parents=True, exist_ok=True)
+    try:
+        held = hold(settings.folder)
+    except OSError as wrong:
+        sys.exit(
+            f"syntone: the music folder {settings.folder} cannot be locked, which keeps a second "
+            f"Syntone out: {wrong.strerror}. SYNTONE_FOLDER can be one on a disk of this computer."
+        )
+    if not held:  # the other one may have a GPU, which this one would release
+        sys.exit(
+            f"syntone: another Syntone runs with the music folder {settings.folder}. Quit it first."
+        )
     open_library(settings.folder).close()
-    uvicorn.run(create_app(BUILT), host="127.0.0.1", port=settings.port, access_log=False)
+    clock = Clock(settings.practice_speed if settings.practice else 1)
+    gpu = choose_gpu(settings, clock)
+    runner = Runner(settings.folder, gpu, clock)
+    app = create_app(BUILT, runner, practice=gpu if isinstance(gpu, PretendGpu) else None)
+    serve(app, runner, settings.port)
 
 
 def sample(_: Settings, arguments: argparse.Namespace) -> None:

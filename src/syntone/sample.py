@@ -11,14 +11,12 @@ from pathlib import Path
 
 import numpy as np
 
-from syntone.library import Library, Measurement, NewTrack, Preset, Pulse, Selection, open_library
+from syntone.library import Library, Measurement, NewTrack, Pulse, Selection, open_library
 from syntone.synth import SAMPLE_RATE, synthesise, write_flac
 
 FIRST_MADE = datetime(2026, 3, 1, 9, tzinfo=UTC)
 JUDGED = datetime(2026, 3, 2, 12, tzinfo=UTC)
-PRESET = Preset(
-    "Glass grid", "soft steady kick, warm pads, no vocals", "Electronic", "Steady", 120, 300
-)
+PROMPT = "soft steady kick, warm pads, no vocals"
 
 
 @dataclass(frozen=True)
@@ -71,7 +69,6 @@ def make_sample(folder: Path) -> None:
     with open_library(folder) as library:
         for number, sample in enumerate(SAMPLES):
             _add(library, number, sample)
-        library.save_preset(PRESET)
         library.set_selection(Selection(category="Electronic"))
         library.set_pulse(Pulse.HIGH)
     with closing(sqlite3.connect(folder / "syntone.db")) as database:
@@ -85,8 +82,8 @@ def _add(library: Library, number: int, sample: Sample) -> None:
         id=f"{made_at:%Y%m%d-%H%M%S}-{sample.category.lower()}",
         category=sample.category,
         mood=sample.mood,
-        preset=PRESET.name if sample.category == PRESET.category else None,
-        prompt=PRESET.prompt,
+        preset="Glass grid" if sample.category == "Electronic" else None,
+        prompt=PROMPT,
         seed=1000 + number,
         model="synthesised",
         asked_tempo=sample.tempo,

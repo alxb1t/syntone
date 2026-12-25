@@ -1,0 +1,651 @@
+/* The measures of frames 09 to 13. */
+
+.page {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  gap: var(--s-5) var(--s-6);
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: var(--s-5) var(--s-5) var(--s-6);
+}
+
+.page :is(h1, h2, p, dl, dd, ol) {
+  margin: 0;
+}
+
+.page :is(h1, h2) {
+  color: var(--text-3);
+  font: var(--t-caption);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.page p {
+  color: var(--text-2);
+  font: var(--t-body-s);
+}
+
+.page p[role='alert'] {
+  color: var(--danger);
+}
+
+.page ol {
+  padding: 0;
+  list-style: none;
+}
+
+.page dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s-2) var(--s-4);
+  font: var(--t-body-s);
+}
+
+.page dt {
+  color: var(--text-2);
+}
+
+.page dd {
+  text-align: right;
+}
+
+/* A label, and a number at the right of it. */
+.over {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  color: var(--text-2);
+  font: 400 12px/normal var(--font);
+}
+
+/* Choosing */
+
+.presets {
+  display: flex;
+  flex: 999 1 560px;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-width: 0;
+}
+
+.card,
+.batch,
+.steps {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+
+.card p {
+  text-wrap: pretty;
+}
+
+.card[data-ticked='true'] {
+  border-color: var(--line-2);
+}
+
+.card[data-ticked='false'] .name {
+  color: var(--text-2);
+}
+
+.card[data-ticked='false'] > p:not([role]) {
+  color: var(--text-3);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+.name,
+.save {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.name {
+  font: 600 15px/normal var(--font);
+}
+
+.row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  color-scheme: light; /* an empty box is white, as the design draws it */
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  margin-left: auto;
+}
+
+.count > span {
+  color: var(--text-2);
+  font: 400 12px/normal var(--font);
+}
+
+.aside {
+  color: var(--text-2);
+  font: 400 12px/normal var(--font);
+}
+
+/* A quiet word at the right end of a card. */
+.away,
+.armed {
+  margin: -2px 0 -2px auto;
+}
+
+.away {
+  margin-right: -10px; /* its word ends where the card's text does */
+
+  --edge-width: 0;
+  --ink: var(--text-3);
+}
+
+.armed {
+  --edge: var(--danger);
+  --ink: var(--danger);
+  --ink-hover: var(--danger);
+}
+
+.text {
+  composes: field from '../parts/Field.module.css';
+
+  width: 100%;
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.edited {
+  composes: text;
+
+  border-color: var(--accent);
+}
+
+.page .new {
+  margin-top: var(--s-3);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3) var(--s-4);
+}
+
+.fields > label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  color: var(--text-2);
+  font: 400 12px/normal var(--font);
+}
+
+.fields .count {
+  gap: var(--s-2);
+  height: 32px;
+}
+
+.category,
+.mood {
+  composes: field from '../parts/Field.module.css';
+}
+
+.category {
+  width: 140px;
+}
+
+.mood {
+  width: 120px;
+}
+
+.tempo {
+  width: 96px;
+}
+
+.minutes {
+  width: 112px;
+}
+
+.save {
+  color: var(--text-2);
+  font: 400 13px/normal var(--font);
+}
+
+.preset {
+  width: 200px;
+}
+
+.add {
+  margin-left: auto;
+}
+
+.beside {
+  position: sticky;
+  top: var(--s-5);
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-width: 420px;
+}
+
+.batch {
+  gap: var(--s-4);
+  padding: 20px;
+  border-color: var(--line-2);
+}
+
+.batch hr {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--line);
+}
+
+.limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.limit label {
+  font: 600 13px/normal var(--font);
+}
+
+.amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font: 400 13px/normal var(--font);
+}
+
+.amount input {
+  width: 76px;
+  text-align: right;
+}
+
+.page .means {
+  margin-top: -8px;
+  font: 400 12px/18px var(--font);
+}
+
+.page .note {
+  font: 400 12px/normal var(--font);
+  text-align: center;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.figure {
+  font: var(--t-figure);
+  letter-spacing: -0.02em;
+}
+
+.under {
+  color: var(--text-2);
+  font: 500 12px/normal var(--font);
+}
+
+.practice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-4) 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-3);
+}
+
+.practice legend {
+  padding: 0 var(--s-2);
+  color: var(--text-3);
+  font: var(--t-caption);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.practice label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  font: var(--t-body-s);
+}
+
+.practice input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* Confirming */
+
+.confirm {
+  box-sizing: border-box;
+  width: 500px;
+  margin-top: 180px;
+  padding: 28px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-4);
+  background: var(--bg-2);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  color: var(--text-1);
+}
+
+.confirm[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.confirm::backdrop {
+  background: rgba(12, 10, 9, 0.74);
+}
+
+.page .confirm h2 {
+  color: var(--text-1);
+  font: var(--t-title);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.confirm dl {
+  align-items: center;
+}
+
+.confirm .figures > :last-child .figure {
+  color: var(--text-2);
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 20px 40px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+}
+
+.confirm .buttons {
+  justify-content: flex-end;
+}
+
+/* The session */
+
+.steps {
+  flex: 1 1 300px;
+  gap: var(--s-4);
+  max-width: 380px;
+  padding: 20px;
+}
+
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 44px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font: 400 14px/normal var(--font);
+}
+
+.steps li:first-child {
+  border-color: transparent;
+}
+
+.steps li[data-state='now'] {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.steps li:is([data-state='to come'], [data-state='left out']) {
+  color: var(--text-3);
+}
+
+.steps li[data-state='failed'] {
+  color: var(--danger);
+}
+
+.sign {
+  box-sizing: border-box;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 50%;
+}
+
+.sign svg {
+  stroke-width: 3.4;
+}
+
+[data-state='done'] .sign {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+[data-state='now'] .sign {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-wash);
+}
+
+[data-state='failed'] .sign {
+  border-color: var(--danger);
+}
+
+.words {
+  flex: 1;
+}
+
+.took {
+  color: var(--text-2);
+  font: 400 12px/normal var(--mono);
+}
+
+.session {
+  display: flex;
+  flex: 999 1 520px;
+  flex-direction: column;
+  gap: var(--s-5);
+  min-width: 0;
+}
+
+.measure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.measure + .measure {
+  min-width: 240px;
+}
+
+.big {
+  font: var(--t-figure-l);
+  letter-spacing: -0.03em;
+}
+
+.cost {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+}
+
+.of {
+  color: var(--text-2);
+  font: 400 15px/normal var(--mono);
+}
+
+.bar,
+.progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bg-3);
+}
+
+.bar > div,
+.progress > div {
+  height: 100%;
+  background: var(--accent);
+}
+
+.stop {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.page .stop p {
+  font: 400 12px/normal var(--font);
+}
+
+.notice {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  width: 100%;
+  padding: 20px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-3);
+  background: var(--bg-1);
+}
+
+.notice[data-kind='accent'] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.notice[data-kind='danger'] {
+  border-color: var(--danger);
+}
+
+/* What a screen reader reads out: all but the buttons. */
+.said {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.page .said h2 {
+  color: var(--text-1);
+  font: var(--t-title);
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+
+.page .notice[data-kind='danger'] h2 {
+  color: var(--danger);
+}
+
+.page .said :is(p, dl) {
+  color: var(--text-1);
+  font: var(--t-body);
+}
+
+.page .said dl {
+  gap: var(--s-2) 20px;
+}
+
+.page .said dd {
+  text-align: left;
+}
+
+.lost {
+  width: 100%;
+}
+
+.session .over {
+  padding-bottom: var(--s-2);
+}
+
+.tracks li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 48px;
+  padding-right: 44px; /* where a track that landed will have its play button */
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+}
+
+.number {
+  width: 20px;
+  color: var(--text-3);
+  font: 400 12px/normal var(--mono);
+}
+
+.track {
+  display: flex;
+  flex: 1 1 200px;
+  flex-direction: column;
+  min-width: 0;
+  font: 400 14px/normal var(--font);
+}
+
+.track > :last-child {
+  color: var(--text-3);
+  font: 400 12px/normal var(--font);
+}
+
+.progress {
+  width: 160px;
+}
+
+.state {
+  min-width: 72px;
+  color: var(--text-3);
+  font: 500 12px/normal var(--font);
+  text-align: right;
+}
+
+[data-state='made'] .track > :first-child {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+[data-state='made'] .state {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+:is([data-state='making'], [data-state='copying'], [data-state='measuring'])
+  :is(.state, .track > :first-child) {
+  color: var(--text-1);
+}
+
+[data-state='failed'] .state {
+  color: var(--danger);
+}

@@ -14,21 +14,32 @@ import httpx2
 import pytest
 
 from copies import clean_environment
+from servers import until_it_serves
+from session_scenarios import until
 from syntone.database import UPGRADES
+from syntone.library import open_library
+from syntone.session import open_sessions
 
 type Start = Callable[..., subprocess.Popen[str]]
+
+NOT_RENTED = {"unconfirmed": False, "asking": False}
 
 
 @pytest.fixture
 def start(copy: Path) -> Iterator[Start]:
-    """Runs `make start`, with a music folder and a port, and stops it after the test."""
+    """Runs `make start`, or another command, with a music folder and a port, and stops it after the
+    test."""
     started: list[subprocess.Popen[str]] = []
 
-    def start(folder: Path, port: str = "0") -> subprocess.Popen[str]:
+    def start(
+        folder: Path, port: str = "0", command: str = "start", **settings: str
+    ) -> subprocess.Popen[str]:
         run = subprocess.Popen(
-            ["make", "start"],
+            ["make", command],
             cwd=copy,
-            env=clean_environment() | {"SYNTONE_FOLDER": str(folder), "SYNTONE_PORT": port},
+            env=clean_environment()
+            | {"SYNTONE_FOLDER": str(folder), "SYNTONE_PORT": port}
+            | settings,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -45,14 +56,7 @@ def start(copy: Path) -> Iterator[Start]:
 
 
 def address(run: subprocess.Popen[str]) -> str:
-    """Where the app says it is, once it is there."""
-    assert run.stdout
-    said = ""
-    for line in run.stdout:
-        said += line
-        if found := re.search(r"Uvicorn running on (http://[\w.]+:\d+)", line):
-            return found[1]
-    pytest.fail(f"it ended without saying where it is:\n{said}")
+    return until_it_serves(run)[0]
 
 
 def test_one_command_builds_the_app_makes_the_library_and_serves_both(
@@ -100,3 +104,62 @@ def test_a_wrong_setting_is_named_and_nothing_is_made(start: Start, tmp_path: Pa
     assert "SYNTONE_PORT is 'many'" in said
     assert "Traceback" not in said
     assert not (tmp_path / "music").exists()
+
+
+def test_practice_makes_tracks_in_a_library_of_its_own_and_never_opens_the_real_one(
+    start: Start, tmp_path: Path
+) -> None:
+    folder = tmp_path / "music"
+    # Its packages are new, so that numba compiles librosa's functions: sooner when not optimised.
+    settings = {"SYNTONE_PRACTICE_SPEED": "6000", "NUMBA_OPT": "0"}
+    app = address(start(folder, command="practice", **settings))
+    preset = httpx2.get(f"{app}/api/presets").json()[0]
+    track = {name: value for name, value in preset.items() if name != "name"}
+    batch = {
+        "limit": 25,  # a quick clock comes to a small one while the audio packages load
+        "highest_price": 0.3,
+        "tracks": [track | {"preset": preset["name"], "length": 10, "count": 1}],
+    }
+
+    assert httpx2.post(f"{app}/api/session", json=batch).status_code == 201
+
+    until(lambda: httpx2.get(f"{app}/api/session").json()["session"]["over"], 60)
+    session = httpx2.get(f"{app}/api/session").json()["session"]
+    assert (session["ending"], session["tracks"][0]["state"]) == ("done", "made")
+    assert not folder.exists()
+    with open_library(tmp_path / "music-practice") as library:
+        assert [track.id for track in library.tracks()] == [session["tracks"][0]["track"]]
+
+
+def test_ctrl_c_ends_it_with_the_gpu_released(start: Start, tmp_path: Path) -> None:
+    """A terminal sends it to make, to uv and to the app, all at once."""
+    run = start(tmp_path / "music", command="practice", SYNTONE_PRACTICE_SPEED="100")
+    app = address(run)
+    preset = httpx2.get(f"{app}/api/presets").json()[0]
+    asked = {name: value for name, value in preset.items() if name != "name"}
+    batch = {"limit": 25, "highest_price": 0.3, "tracks": [asked | {"preset": None, "count": 1}]}
+    assert httpx2.post(f"{app}/api/session", json=batch).status_code == 201
+    until(lambda: httpx2.get(f"{app}/api/session").json()["session"]["state"] == "running")
+
+    os.killpg(run.pid, signal.SIGINT)
+
+    said, _ = run.communicate(timeout=20)
+    assert "Releasing the GPU" in said
+    assert "not confirmed" not in said
+    with open_sessions(tmp_path / "music-practice") as sessions:
+        session = sessions.newest()
+    assert session and (session.state, session.ending) == ("released", "quit")
+
+
+def test_outside_practice_nothing_can_be_rented(start: Start, tmp_path: Path) -> None:
+    app = address(start(tmp_path / "music"))
+
+    offers = httpx2.get(f"{app}/api/offers").json()
+
+    assert offers["offers"] == []
+    assert "make practice" in offers["why_none"]
+    assert httpx2.get(f"{app}/api/session").json() == {
+        "practice": False,
+        "release": NOT_RENTED,
+        "session": None,
+    }

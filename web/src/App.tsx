@@ -2,8 +2,10 @@ import { Navigate, Outlet, Route, Routes } from 'react-router';
 
 import { Library } from './library/Library';
 import { Listen } from './listen/Listen';
+import { ChoiceProvider } from './make/ChoiceProvider';
 import { Make } from './make/Make';
 import { Sample } from './sample/Sample';
+import { SessionProvider } from './session/SessionProvider';
 import { TopBar } from './shell/TopBar';
 
 /** The three places behind one top bar, which stays when the place changes; and the sample page, without it. */
@@ -23,9 +25,11 @@ export function App() {
 
 function Shell() {
   return (
-    <>
-      <TopBar />
-      <Outlet />
-    </>
+    <SessionProvider>
+      <ChoiceProvider>
+        <TopBar />
+        <Outlet />
+      </ChoiceProvider>
+    </SessionProvider>
   );
 }

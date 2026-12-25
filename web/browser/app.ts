@@ -15,19 +15,8 @@ export const test = base.extend<object, { app: string }>({
     // eslint-disable-next-line no-empty-pattern -- Playwright reads the names a fixture needs here
     async ({}, use) => {
       const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
-      const server = spawn('uv', ['run', '--locked', 'syntone', 'start'], {
-        cwd: join(import.meta.dirname, '../..'),
-        env: { ...process.env, SYNTONE_FOLDER: folder, SYNTONE_PORT: '0' },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      const ended = once(server, 'exit');
-      try {
-        await use(await address(server));
-      } finally {
-        server.kill();
-        await ended;
-        await rm(folder, { recursive: true });
-      }
+      await serve(folder, use);
+      await rm(folder, { recursive: true });
     },
     { scope: 'worker' },
   ],
@@ -35,6 +24,26 @@ export const test = base.extend<object, { app: string }>({
     await use(app);
   },
 });
+
+/** The app on a server of its own, with this music folder, for as long as `use` takes. */
+export async function serve(
+  folder: string,
+  use: (address: string) => Promise<void>,
+  settings: Record<string, string> = {},
+) {
+  const server = spawn('uv', ['run', '--locked', 'syntone', 'start'], {
+    cwd: join(import.meta.dirname, '../..'),
+    env: { ...process.env, SYNTONE_FOLDER: folder, SYNTONE_PORT: '0', ...settings },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const ended = once(server, 'exit');
+  try {
+    await use(await address(server));
+  } finally {
+    server.kill();
+    await ended;
+  }
+}
 
 /** Where the server says it is, once it is there. */
 function address(server: ChildProcess): Promise<string> {

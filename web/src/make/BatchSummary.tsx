@@ -1,0 +1,139 @@
+import { useState } from 'react';
+
+import { Button } from '../parts';
+import { getOffers, type News, type Offer, type Offers } from '../session/api';
+import { useSession } from '../session/useSession';
+import { dollars, tracks } from '../session/words';
+import { AmountField } from './AmountField';
+import { overLimit, type Part, wrongIn } from './batch';
+import { useChoice } from './choice';
+import { Confirm } from './Confirm';
+import { cheapest, estimate, limitMinutes, making, offerFor, SETUP_MINUTES } from './estimate';
+import { Fact } from './Fact';
+import styles from './Make.module.css';
+import { amount, HIGHEST_PRICE, LEAST_AMOUNT } from './numbers';
+import { SOON, useAnswer } from './useAnswer';
+
+/** After so many seconds price and stock are read again: soon, when the provider did not tell them. */
+const nextOffers = ({ why_none }: Offers) => (why_none === null ? 60 : SOON);
+
+/** What the batch will take and cost, up to which limit, and the way to the confirmation. */
+export function BatchSummary({ parts }: { parts: Part[] }) {
+  const { news } = useSession();
+  const { choice, change } = useChoice();
+  const asked = useAnswer(getOffers, nextOffers);
+  const [reviewing, setReviewing] = useState(false);
+
+  const batch = parts.map((part) => part.asked);
+  const offers = asked.answer?.offers ?? [];
+  const highestPrice = amount(choice.highestPrice) ?? Number(HIGHEST_PRICE);
+  const fitting = offerFor(offers, highestPrice);
+  // The next step can raise the highest price: until then the figures are those of the cheapest one.
+  const offer = fitting ?? cheapest(offers);
+  const about = estimate(batch, offer?.price ?? 0);
+  const limit = amount(choice.limit);
+
+  // Only for what can be changed here: the confirmation, where the highest price is, looks at the dearer GPUs.
+  const noGpu = whyNotNow(news) ?? whyNoGpu(asked);
+  const whyNot =
+    noGpu ??
+    wrongIn(parts) ??
+    (limit === null
+      ? `The spend limit is at least ${dollars(LEAST_AMOUNT)}.`
+      : overLimit(batch, limit, offer));
+  const note = fitting
+    ? 'Nothing is rented yet.'
+    : `No GPU costs ${dollars(highestPrice)} an hour or less. ` +
+      'The highest price can be changed in the next step.';
+
+  return (
+    <aside aria-label="This batch" className={styles.batch}>
+      <h2>This batch</h2>
+      <div className={styles.stack}>
+        <div className={styles.figure}>{dollars(about.tracks ? about.cost : 0)}</div>
+        {about.tracks > 0 && (
+          <div className={styles.under}>
+            {`about, for ${tracks(about.tracks)} in about ${String(Math.ceil(about.minutes))} min`}
+          </div>
+        )}
+      </div>
+      {parts.length > 0 && (
+        <dl>
+          {parts.map(({ name, edited, asked }) => (
+            <Fact
+              key={`${name} ${asked.preset === null ? 'own' : ''}`}
+              name={edited ? `${name}, edited` : name}
+              value={tracks(asked.count)}
+            />
+          ))}
+        </dl>
+      )}
+      <hr />
+      <dl>
+        <Fact name="Set-up" value={`about ${String(SETUP_MINUTES)} min`} />
+        {parts.length > 0 && <Fact name="Making" value={making(batch)} />}
+        {offer && <Fact name="GPU" value={offer.gpu} />}
+        {offer && <Fact name="Price" value={`${dollars(offer.price)} an hour`} />}
+      </dl>
+      <hr />
+      <div className={styles.limit}>
+        <label htmlFor="limit">Spend limit</label>
+        <AmountField
+          id="limit"
+          value={choice.limit}
+          onChange={(limit) => {
+            change(() => ({ limit }));
+          }}
+        />
+      </div>
+      <p className={styles.means}>{limitMeans(limit, offer)}</p>
+      <Button
+        kind="primary"
+        disabled={whyNot !== null}
+        onClick={() => {
+          setReviewing(true);
+        }}
+      >
+        Review and rent
+      </Button>
+      <p role="status" className={styles.note}>
+        {whyNot ?? note}
+      </p>
+      {reviewing && limit !== null && (
+        <Confirm
+          batch={batch}
+          limit={limit}
+          offers={offers}
+          noGpu={noGpu}
+          onClose={() => {
+            setReviewing(false);
+          }}
+        />
+      )}
+    </aside>
+  );
+}
+
+function limitMeans(limit: number | null, offer: Offer | undefined): string {
+  const always = 'The session cannot pass it.';
+  if (limit === null || !offer) return always;
+  const minutes = String(limitMinutes(limit, offer.price));
+  return (
+    `${always} At ${dollars(offer.price)} an hour it is reached after ${minutes} min, ` +
+    'and the GPU is released.'
+  );
+}
+
+/** Why nothing is rented before an earlier GPU is known to be released. */
+function whyNotNow(news: News | null): string | null {
+  if (news?.release.unconfirmed) return 'The GPU before is not confirmed as released.';
+  if (news?.release.asking) return 'Asking the provider whether the GPU before is released.';
+  return null;
+}
+
+/** Why nothing can be rented now, whatever is ticked. */
+function whyNoGpu({ answer, failed }: { answer?: Offers; failed: boolean }): string | null {
+  if (failed) return 'The price of a GPU could not be read.';
+  if (!answer) return 'Reading the price of a GPU.';
+  return answer.why_none ?? (answer.offers.length ? null : 'There is no GPU to rent.');
+}

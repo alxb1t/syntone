@@ -1,0 +1,122 @@
+/** For tests: what the server says about Make, without a server. */
+
+import { vi } from 'vitest';
+
+import type { Kinds, News, Offers, Practice, Preset, Session, SessionTrack } from '../session/api';
+
+const preset = (name: string, category: string, mood: string, tempo: number): Preset => ({
+  name,
+  prompt: `the prompt of ${name}`,
+  category,
+  mood,
+  tempo,
+  length: 300,
+});
+
+export const PRESETS = [
+  preset('Glass grid', 'Electronic', 'Steady', 120),
+  preset('Lantern hours', 'Cinematic', 'Calm', 100),
+];
+
+export const track = (number: number, changes: Partial<SessionTrack> = {}): SessionTrack => {
+  const { name, ...asked } = preset('Glass grid', 'Electronic', 'Steady', 120);
+  return { number, preset: name, ...asked, state: 'queued', track: null, name: null, ...changes };
+};
+
+/** A session that waits for a GPU, but for the changes. */
+export const session = (changes: Partial<Session> = {}): Session => ({
+  id: 1,
+  limit: 0.25,
+  highest_price: 0.3,
+  started_at: '2026-12-25T14:02:00Z',
+  state: 'waiting',
+  tries: 0,
+  why_none: null,
+  maybe_rented: false,
+  gpu: null,
+  price: null,
+  ending: null,
+  why: null,
+  released_at: null,
+  over: false,
+  clock: 0,
+  cost: 0,
+  steps: [{ name: 'waiting', track: null, started: 0, ended: null }],
+  tracks: [track(1), track(2)],
+  ...changes,
+});
+
+const KINDS: Kinds = {
+  categories: ['Electronic', 'Classical', 'Cinematic'],
+  moods: ['Calm', 'Steady', 'Driving'],
+};
+
+const PRACTICE: Practice = {
+  scenarios: [
+    { name: 'A normal run', says: 'Every track is made.' },
+    { name: 'A track fails', says: 'The second track breaks the GPU.' },
+  ],
+  chosen: 'A normal run',
+};
+
+interface Said extends News, Offers {
+  presets: Preset[];
+  /** It is quit. */
+  gone: boolean;
+  /** What it answers with an error. */
+  broken: string | null;
+  /** Why it refuses to save or remove a preset, or to leave a summary. */
+  refusal: string | null;
+}
+
+/**
+ * Answers every `fetch` of the page with what is said here, until `vi.unstubAllGlobals()`. What is said can be changed
+ * later on, and `asked` has each write.
+ */
+export function fakeServer(changes: Partial<Said> = {}) {
+  const said: Said = {
+    practice: false,
+    release: { unconfirmed: false, asking: false },
+    session: null,
+    offers: [{ gpu: 'RTX A4500', price: 0.19, in_stock: true }],
+    why_none: null,
+    presets: PRESETS,
+    gone: false,
+    broken: null,
+    refusal: null,
+    ...changes,
+  };
+  const asked: string[] = [];
+  const news = () => ({ practice: said.practice, release: said.release, session: said.session });
+  const change = (presets: Preset[]) => (said.presets = presets);
+  const answers: Record<string, (body: unknown) => unknown> = {
+    'GET /api/session': news,
+    'GET /api/offers': () => ({ offers: said.offers, why_none: said.why_none }),
+    'GET /api/presets': () => said.presets,
+    'POST /api/presets': (body) => change([...said.presets, body as Preset]),
+    'DELETE /api/presets?name=Glass%20grid': () =>
+      change(said.presets.filter(({ name }) => name !== 'Glass grid')),
+    'GET /api/kinds': () => KINDS,
+    'GET /api/practice': () => PRACTICE,
+    'PUT /api/practice': (body) => ({ ...PRACTICE, ...(body as object) }),
+    'POST /api/session': news,
+    'POST /api/session/1/stop': news,
+    'POST /api/session/1/seen': () => (said.session = null),
+    'POST /api/release': news,
+  };
+  vi.stubGlobal('fetch', (address: string, options?: RequestInit) => {
+    if (said.gone) return Promise.reject(new TypeError('Failed to fetch'));
+    if (said.broken === address) return Promise.resolve(new Response(null, { status: 500 }));
+    const question = `${options?.method ?? 'GET'} ${address}`;
+    if (options?.method) asked.push(question);
+    const answer = answers[question];
+    const body: unknown = options?.body ? JSON.parse(options.body as string) : null;
+    if (said.refusal !== null && /presets|seen/.test(question) && options?.method) {
+      return Promise.resolve(Response.json({ detail: said.refusal }, { status: 409 }));
+    }
+    return Promise.resolve(
+      answer ? Response.json(answer(body)) : new Response(null, { status: 404 }),
+    );
+  });
+  return { said, asked };
+}
