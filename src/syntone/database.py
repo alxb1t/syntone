@@ -83,7 +83,7 @@ UPGRADES: tuple[str, ...] = (
     INSERT INTO player (id) VALUES (1);
     """,
     # The sessions of Make, and the starter presets: here and only once, so that one that was
-    # removed stays away. Their tempos give a whole number of pulses in each beat, about 16 a second.
+    # removed stays away. Their tempos give each beat a whole number of pulses, about 16 a second.
     """
     INSERT OR IGNORE INTO presets (name, category, mood, tempo, length, prompt) VALUES
     ('Low tide', 'Electronic', 'Calm', 80, 300, 'instrumental ambient electronica, slow warm synth pads, a soft round sub bass, a sparse muted pulse, weightless, even dynamics, no vocals, no drops'),

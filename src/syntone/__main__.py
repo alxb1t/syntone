@@ -7,8 +7,11 @@ from pathlib import Path
 
 import uvicorn
 
+from syntone.clock import Clock
 from syntone.database import DatabaseRefused
+from syntone.gpu.choose import choose_gpu
 from syntone.library import open_library
+from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.settings import Settings
 
@@ -40,7 +43,10 @@ def start(settings: Settings, _: argparse.Namespace) -> None:
     if not (BUILT / "index.html").is_file():
         sys.exit("syntone: the web app is not built. `make start` builds it and starts the app.")
     open_library(settings.folder).close()
-    uvicorn.run(create_app(BUILT), host="127.0.0.1", port=settings.port, access_log=False)
+    clock = Clock(settings.practice_speed if settings.practice else 1)
+    runner = Runner(settings.folder, choose_gpu(settings, clock), clock)
+    app = create_app(BUILT, runner, settings.practice)
+    uvicorn.run(app, host="127.0.0.1", port=settings.port, access_log=False)
 
 
 def sample(_: Settings, arguments: argparse.Namespace) -> None:

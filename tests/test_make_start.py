@@ -6,6 +6,7 @@ import signal
 import socket
 import sqlite3
 import subprocess
+import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
@@ -15,20 +16,26 @@ import pytest
 
 from copies import clean_environment
 from syntone.database import UPGRADES
+from syntone.library import open_library
 
 type Start = Callable[..., subprocess.Popen[str]]
 
 
 @pytest.fixture
 def start(copy: Path) -> Iterator[Start]:
-    """Runs `make start`, with a music folder and a port, and stops it after the test."""
+    """Runs `make start`, or another command, with a music folder and a port, and stops it after the
+    test."""
     started: list[subprocess.Popen[str]] = []
 
-    def start(folder: Path, port: str = "0") -> subprocess.Popen[str]:
+    def start(
+        folder: Path, port: str = "0", command: str = "start", **settings: str
+    ) -> subprocess.Popen[str]:
         run = subprocess.Popen(
-            ["make", "start"],
+            ["make", command],
             cwd=copy,
-            env=clean_environment() | {"SYNTONE_FOLDER": str(folder), "SYNTONE_PORT": port},
+            env=clean_environment()
+            | {"SYNTONE_FOLDER": str(folder), "SYNTONE_PORT": port}
+            | settings,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -100,3 +107,38 @@ def test_a_wrong_setting_is_named_and_nothing_is_made(start: Start, tmp_path: Pa
     assert "SYNTONE_PORT is 'many'" in said
     assert "Traceback" not in said
     assert not (tmp_path / "music").exists()
+
+
+def test_practice_makes_tracks_in_a_library_of_its_own_and_never_opens_the_real_one(
+    start: Start, tmp_path: Path
+) -> None:
+    folder = tmp_path / "music"
+    app = address(start(folder, command="practice", SYNTONE_PRACTICE_SPEED="6000"))
+    preset = httpx2.get(f"{app}/api/presets").json()[0]
+    track = {name: value for name, value in preset.items() if name != "name"}
+    batch = {
+        "limit": 25,  # a quick clock comes to a small one while the audio packages load
+        "highest_price": 0.3,
+        "tracks": [track | {"preset": preset["name"], "length": 10, "count": 1}],
+    }
+
+    assert httpx2.post(f"{app}/api/session", json=batch).status_code == 201
+
+    give_up = time.monotonic() + 60
+    while not (session := httpx2.get(f"{app}/api/session").json()["session"])["over"]:
+        assert time.monotonic() < give_up, session
+        time.sleep(0.1)
+    assert (session["ending"], session["tracks"][0]["state"]) == ("done", "made")
+    assert not folder.exists()
+    with open_library(tmp_path / "music-practice") as library:
+        assert [track.id for track in library.tracks()] == [session["tracks"][0]["track"]]
+
+
+def test_outside_practice_nothing_can_be_rented(start: Start, tmp_path: Path) -> None:
+    app = address(start(tmp_path / "music"))
+
+    offers = httpx2.get(f"{app}/api/offers").json()
+
+    assert offers["offers"] == []
+    assert "make practice" in offers["why_none"]
+    assert httpx2.get(f"{app}/api/session").json() == {"practice": False, "session": None}
