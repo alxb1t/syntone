@@ -32,7 +32,7 @@
   overflow-x: auto;
 }
 
-.tracks {
+.table {
   width: 100%;
   min-width: 880px;
   border-spacing: 0;
@@ -43,13 +43,17 @@
 }
 
 /* A height of 48, or 36 in the head, and the line under it. */
-.tracks :is(td, th) {
+.table :is(td, th) {
   box-sizing: border-box;
   height: 49px;
   padding: 0 var(--s-3);
   border-bottom: 1px solid var(--line);
   text-align: left;
   white-space: nowrap;
+}
+
+.tracks {
+  composes: table;
 }
 
 .tracks thead :is(td, th) {
@@ -145,7 +149,7 @@
   font: var(--t-label);
 }
 
-.tracks tbody tr:is(:hover, [aria-current]) {
+.table tbody tr:is(:hover, [aria-current]) {
   background: var(--bg-1);
 }
 
@@ -178,6 +182,71 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+}
+
+/* The question takes the place of Rename too: there is no room for both. */
+.tracks .buttons:has([data-armed]) > :first-child {
+  display: none;
+}
+
+.removed {
+  margin-top: var(--s-6);
+}
+
+.disclosure {
+  --edge-width: 0;
+  --ink: var(--text-3);
+
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 32px;
+  margin-bottom: var(--s-1);
+  padding: 0 var(--s-2) 0 var(--s-1);
+  border-radius: var(--r-1);
+  font: 500 13px/normal var(--font);
+}
+
+.disclosure[aria-expanded='false'] svg {
+  rotate: -90deg;
+}
+
+.list {
+  composes: table;
+
+  color: var(--text-3);
+}
+
+/* Its text is under that of the disclosure. */
+.list th {
+  width: 32%;
+  padding-left: 26px;
+  font-weight: 400;
+}
+
+.list td:nth-child(2) {
+  width: 12%;
+}
+
+.list td:nth-child(3) {
+  width: 11%;
+}
+
+.list td:nth-child(4) {
+  width: 27%;
+}
+
+.delete {
+  --edge: var(--danger);
+  --ink: var(--danger);
+  --ink-hover: var(--danger);
+}
+
+.delete[data-armed] {
+  --fill: rgb(240 138 122 / 0.14);
+  --fill-hover: rgb(240 138 122 / 0.14);
+
+  font-weight: 600;
 }
 
 /* Its text is where that of the frame is. */

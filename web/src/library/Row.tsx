@@ -1,6 +1,6 @@
 import { memo, useRef } from 'react';
 
-import { Button, Field, Like } from '../parts';
+import { Button, Field, Like, NotForMe } from '../parts';
 import { PlayTrack } from '../player/Controls';
 import type { Track } from '../player/library';
 import { usePlayerPart, useThePlayer } from '../player/PlayerProvider';
@@ -105,15 +105,26 @@ export const Row = memo(function Row(track: RowProps) {
       <td>
         <div className={styles.buttons}>
           {rename.typed === null ? (
-            <Button
-              key="Rename" // not one of the other two: the click that brings Save would press it too
-              kind="small"
-              aria-label={`Rename ${name}`}
-              autoFocus={rename.takesFocus}
-              onClick={rename.open}
-            >
-              Rename
-            </Button>
+            <>
+              <Button
+                key="Rename" // not one of the other two: the click that brings Save would press it too
+                kind="small"
+                aria-label={`Rename ${name}`}
+                autoFocus={rename.takesFocus}
+                onClick={rename.open}
+              >
+                Rename
+              </Button>
+              <NotForMe
+                key="Not for me"
+                size={32}
+                track={id}
+                name={name}
+                onRemove={(id) => {
+                  void player.notForMe(id);
+                }}
+              />
+            </>
           ) : (
             <>
               <Button

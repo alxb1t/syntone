@@ -6,6 +6,7 @@ import type { Library as Known, Track } from '../player/library';
 import { usePlayerPart } from '../player/PlayerProvider';
 import { Filters } from './Filters';
 import styles from './Library.module.css';
+import { Removed } from './Removed';
 import { Row } from './Row';
 import { type Column, shown, sortedBy, useView } from './view';
 
@@ -20,6 +21,7 @@ export function Library() {
         <>
           <Filters categories={library.categories} moods={library.moods} count={tracks.length} />
           <Tracks tracks={tracks} categories={library.categories} moods={library.moods} />
+          <Removed tracks={library.not_for_me} />
         </>
       )}
     </main>

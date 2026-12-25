@@ -46,6 +46,12 @@ test('not for me arms on the first press and removes on the second', () => {
   expect(armed()).toBe(false);
 });
 
+test('in a list not for me says of which track, at both steps', () => {
+  render(<NotForMe track="one" name="Harbor Lamp" onRemove={vi.fn()} />);
+  press('Not for me Harbor Lamp');
+  expect(screen.getByRole('button', { name: 'Remove? Harbor Lamp' }).textContent).toBe('Remove?');
+});
+
 test('not for me disarms after 4 seconds', () => {
   render(<NotForMe track="one" onRemove={vi.fn()} />);
   press('Not for me');

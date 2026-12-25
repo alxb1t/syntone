@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './app';
 import { coloursAt } from './frames';
 import { settle } from './motion';
-import { control, give, LEFT, noChance, open, RIGHT, track } from './music';
+import { BOTH, control, give, LEFT, noChance, open, RIGHT, track } from './music';
 
 const TOP = ['Listen', 'Library', 'Make', 'GPU idle nothing rented'];
 const PULSE = ['Off', 'Low', 'Medium', 'High'];
@@ -93,18 +93,19 @@ test('the focus stays on Previous when it has led to the first track', async ({ 
 for (const place of ['Library', 'Make']) {
   test(`Tab leads to every control of the bar under ${place}`, async ({ page }) => {
     await noChance(page);
-    await give(page, [LEFT, RIGHT]);
+    await give(page, [LEFT, RIGHT, { ...BOTH, removed_at: '2026-12-09T12:00:00Z' }]);
     await page.goto(`/${place.toLowerCase()}`);
     await expect(page.getByRole('contentinfo')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // so that there is a previous one
     const bar = ['Previous', 'Play', 'Next', 'Like', 'Not for me', ...PULSE, 'Volume'];
-    const inRow = ['Play', 'Category of', 'Mood of', 'Like', 'Rename'];
+    const inRow = ['Play', 'Category of', 'Mood of', 'Like', 'Rename', 'Not for me'];
     const rows = ['left', 'right'].flatMap((name) => inRow.map((what) => `${what} ${name}`));
     const names = await walk(page);
     expect(names.slice(0, TOP.length)).toEqual(TOP);
     expect(names.slice(-bar.length)).toEqual(bar);
     const between = names.slice(TOP.length, -bar.length);
-    if (place === 'Library') expect(between).toEqual([...FILTERS, ...HEADINGS, ...rows]);
+    const table = [...FILTERS, ...HEADINGS, ...rows];
+    if (place === 'Library') expect(between).toEqual([...table, 'Not for me 1']);
     else expect(between).not.toEqual([]);
   });
 }

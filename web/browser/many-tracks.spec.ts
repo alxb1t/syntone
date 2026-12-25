@@ -6,7 +6,7 @@ import { bar } from './music';
 /**
  * Library with 500 tracks, through the server. Each time is the quickest of some tries: a machine that is busy with
  * other tests is slow now and then, and a page that is slow by itself is so each time. Measured on 4 cores of a cloud
- * machine, and hardly more with twice as many busy programs beside it: 130 ms to open, 85 to filter or sort, 10 for a
+ * machine, and hardly more with twice as many busy programs beside it: 140 ms to open, 115 to filter or sort, 12 for a
  * press in the player. The limits, in milliseconds, leave room for a machine a third as quick.
  */
 const TO_OPEN = 1000;
