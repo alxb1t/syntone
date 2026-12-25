@@ -20,6 +20,16 @@ export const hasModifier = ({
 }: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>) =>
   ctrlKey || metaKey || altKey || shiftKey;
 
+const isOn = ({ target }: Event, selector: string) =>
+  target instanceof Element && target.matches(selector);
+
+/** Whether a key can be one of the page: no text is typed with it, and no dialog keeps the page out of reach. */
+export const isForThePage = (event: KeyboardEvent) =>
+  !event.defaultPrevented &&
+  !hasModifier(event) &&
+  !document.querySelector('dialog[open]') &&
+  !isOn(event, TYPED_IN);
+
 /** The keys of the player, on every place that calls this: spec.md, sections 5.6 and 6.5. */
 export function useKeys() {
   const { player } = usePlayer();
@@ -54,22 +64,18 @@ function actionOf(
   player: Player,
   isReached: boolean,
 ): (() => void) | undefined {
-  if (event.defaultPrevented || hasModifier(event)) return undefined;
-  if (document.querySelector('dialog[open]')) return undefined; // the page behind it is out of reach
-  const isOn = (selector: string) =>
-    event.target instanceof Element && event.target.matches(selector);
-  if (isOn(TYPED_IN)) return undefined;
+  if (!isForThePage(event)) return undefined;
 
   const { library, track, playing } = player.getState();
   if (!library) return undefined;
   switch (event.key) {
     case ' ':
-      if (isReached && isOn(PRESSED_BY_SPACE)) return undefined;
+      if (isReached && isOn(event, PRESSED_BY_SPACE)) return undefined;
       return playing ? player.pause : player.play;
     case 'ArrowRight':
-      return isOn(MOVED_BY_ARROWS) ? undefined : player.next;
+      return isOn(event, MOVED_BY_ARROWS) ? undefined : player.next;
     case 'ArrowLeft':
-      return isOn(MOVED_BY_ARROWS) ? undefined : player.previous;
+      return isOn(event, MOVED_BY_ARROWS) ? undefined : player.previous;
     case 'l':
     case 'L': // with Caps Lock
       return () => {

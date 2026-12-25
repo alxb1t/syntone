@@ -40,6 +40,8 @@ export interface PlayerState {
   pulse: PulseStrength;
   /** 0 to 100. */
   volume: number;
+  /** Counts the verdicts given here that the server has saved, for whoever shows them too. */
+  judged: number;
 }
 
 /**
@@ -73,6 +75,7 @@ export class Player {
     playing: false,
     pulse: 'Medium',
     volume: kept('volume', isVolume) ?? 100,
+    judged: 0,
   };
   private readonly listeners = new Set<() => void>();
   private readonly order = new Order();
@@ -95,7 +98,7 @@ export class Player {
   private readonly likes = new Likes(
     async (id, liked) => {
       await saveLiked(id, liked);
-      this.changes++;
+      this.savedVerdict();
     },
     (id, liked) => {
       this.showLiked(id, liked);
@@ -228,7 +231,7 @@ export class Player {
   readonly notForMe = async (id: string) => {
     try {
       await saveNotForMe(id);
-      this.changes++;
+      this.savedVerdict();
     } catch (error) {
       console.error('The track was not removed', error);
       return;
@@ -292,6 +295,11 @@ export class Player {
       this.orderFrom(library);
       if (!this.order.current) this.order.forward(); // nothing matched until now
     });
+  }
+
+  private savedVerdict() {
+    this.changes++;
+    this.change({ judged: this.state.judged + 1 });
   }
 
   private showLiked(id: string, liked: boolean) {

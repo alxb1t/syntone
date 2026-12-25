@@ -113,8 +113,14 @@ export const whyNot = (wrong: unknown) =>
   wrong instanceof Refused ? wrong.message : 'Syntone did not answer.';
 
 /** Asks, or with a method writes. Gives what the server says to it, if it says anything. */
-async function ask(address: string, method?: string, body?: object): Promise<unknown> {
+export async function ask(
+  address: string,
+  method?: string,
+  body?: object | string,
+  options?: RequestInit,
+): Promise<unknown> {
   const answer = await fetch(address, {
+    ...options,
     method,
     ...(body && {
       headers: { 'Content-Type': 'application/json' },

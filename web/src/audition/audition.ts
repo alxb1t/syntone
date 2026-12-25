@@ -1,0 +1,92 @@
+/** An audition: the tracks to judge, the one it is at, and what can be taken back. Nothing here knows a page or a sound. */
+
+export type Verdict = 'new' | 'liked' | 'kept' | 'not for me';
+
+export interface AuditionTrack {
+  id: string;
+  name: string;
+  category: string;
+  mood: string;
+  /** Beats a minute; null when no beat was found. */
+  tempo: number | null;
+  /** In seconds. */
+  length: number;
+  /** Null for a prompt of its own. */
+  preset: string | null;
+  /** The prompt of the preset was edited for it. */
+  edited: boolean;
+  /** `new` until it has one. */
+  verdict: Verdict;
+}
+
+export interface Audition {
+  /** The cards of the page, the oldest first. */
+  tracks: AuditionTrack[];
+  /** The id of the one to judge. Undefined when none is new, until a card is chosen. */
+  current: string | undefined;
+  /** Each verdict of this audition that can be taken back, the last one at the end: its track as it was before it. */
+  given: AuditionTrack[];
+}
+
+export const NOTHING_YET: Audition = { tracks: [], current: undefined, given: [] };
+
+export const currentOf = ({ tracks, current }: Audition) => tracks.find(({ id }) => id === current);
+
+export const heardOf = ({ tracks }: Audition) => tracks.filter((track) => !isNew(track)).length;
+
+const isNew = ({ verdict }: AuditionTrack) => verdict === 'new';
+
+/** The new one after the current one, and after the last one the first. The current one only when no other is new. */
+function nextNew({ tracks, current }: Audition): string | undefined {
+  const after = tracks.findIndex(({ id }) => id === current) + 1;
+  return [...tracks.slice(after), ...tracks.slice(0, after)].find(isNew)?.id;
+}
+
+/** With what is known of the tracks now. It stays at the current one, or begins with the first new one. */
+export function withTracks(audition: Audition, tracks: AuditionTrack[]): Audition {
+  const isThere = tracks.some(({ id }) => id === audition.current);
+  return { ...audition, tracks, current: isThere ? audition.current : tracks.find(isNew)?.id };
+}
+
+/** This verdict on the current track; it moves on to the next new one. */
+export function judge(audition: Audition, verdict: Verdict): Audition {
+  const before = currentOf(audition);
+  if (!before) return audition;
+  const judged = withVerdict(audition, before.id, verdict);
+  return { ...judged, current: nextNew(judged), given: [...audition.given, before] };
+}
+
+/** Takes the last verdict back, and goes to its track. */
+export function takeBack(audition: Audition): Audition {
+  const before = audition.given.at(-1);
+  if (!before) return audition;
+  const { id, verdict } = before;
+  const given = audition.given.slice(0, -1);
+  if (audition.tracks.some((track) => track.id === id)) {
+    return { ...withVerdict(audition, id, verdict), current: id, given };
+  }
+  // The page was left since, and has it no more. An id begins with the time the track was made.
+  const after = audition.tracks.findIndex((track) => track.id > id);
+  const tracks = audition.tracks.toSpliced(after < 0 ? audition.tracks.length : after, 0, before);
+  return { tracks, current: id, given };
+}
+
+export const toNextNew = (audition: Audition): Audition => ({
+  ...audition,
+  current: nextNew(audition) ?? audition.current,
+});
+
+export const goTo = (audition: Audition, id: string): Audition =>
+  audition.tracks.some((track) => track.id === id) ? { ...audition, current: id } : audition;
+
+/** The track has this verdict, whoever gave it. */
+export const withVerdict = (audition: Audition, id: string, verdict: Verdict): Audition => ({
+  ...audition,
+  tracks: audition.tracks.map((track) => (track.id === id ? { ...track, verdict } : track)),
+});
+
+/** One of `given` can be taken back no more: it could not be saved. */
+export const withoutUndo = (audition: Audition, one: AuditionTrack): Audition => ({
+  ...audition,
+  given: audition.given.filter((other) => other !== one),
+});
