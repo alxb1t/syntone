@@ -1,0 +1,278 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { afterEach, expect, test, vi } from 'vitest';
+
+import { App } from '../App';
+import { fakeServer, PRESETS } from './fakeServer';
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+async function open() {
+  render(
+    <MemoryRouter initialEntries={['/make']}>
+      <App />
+    </MemoryRouter>,
+  );
+  await screen.findByRole('option', { name: 'Driving' });
+  await within(summary()).findByText(/an hour$/);
+}
+
+const summary = () => screen.getByRole('complementary', { name: 'This batch' });
+const review = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Review and rent' });
+const card = (name: string) => within(screen.getByRole('article', { name }));
+const tick = (name: string) => userEvent.click(screen.getByRole('checkbox', { name }));
+const press = (name: string) => userEvent.click(screen.getByRole('button', { name }));
+const more = async (name: string, times = 1) => {
+  for (let time = 0; time < times; time++) {
+    await userEvent.click(card(name).getByRole('button', { name: 'One more' }));
+  }
+};
+const fill = async (field: HTMLElement, words: string) => {
+  await userEvent.clear(field);
+  await userEvent.type(field, words);
+};
+const limit = () => screen.getByLabelText<HTMLInputElement>('Spend limit');
+const go = async (place: string) => {
+  await userEvent.click(screen.getByRole('link', { name: place }));
+};
+
+test('the summary has the figures of the design for six 5-minute tracks', async () => {
+  fakeServer();
+  await open();
+  await tick('Glass grid');
+  await more('Glass grid', 4);
+  await tick('Lantern hours');
+
+  expect(screen.getByText('2 of 2 ticked')).toBeDefined();
+  expect(summary().textContent).toContain('$0.04about, for 6 tracks in about 11 min');
+  expect(summary().textContent).toContain('Set-upabout 5 minMaking6 × about 1 min');
+  expect(summary().textContent).toContain('GPURTX A4500Price$0.19 an hour');
+  expect(summary().textContent).toContain('At $0.19 an hour it is reached after 79 min');
+  expect(summary().textContent).toContain('Nothing is rented yet.');
+  expect(review().disabled).toBe(false);
+});
+
+test('the limit is edited, and an estimate above it cannot be reviewed', async () => {
+  fakeServer();
+  await open();
+  await tick('Glass grid');
+  await fill(limit(), '0.5');
+  expect(summary().textContent).toContain('it is reached after 158 min');
+  expect(limit().step).toBe('0.05');
+  await userEvent.tab();
+  expect(limit().value).toBe('0.50');
+
+  await more('Glass grid', 4);
+  await tick('Lantern hours');
+  await more('Lantern hours', 4);
+  await fill(limit(), '0.05');
+  expect(review().disabled).toBe(false);
+  await fill(screen.getByLabelText('New prompt'), 'rain');
+  await press('Add to the batch');
+  expect(summary().textContent).toContain('The estimate, $0.06, is over the limit of $0.05.');
+  expect(review().disabled).toBe(true);
+});
+
+test('without a limit nothing can be reviewed', async () => {
+  fakeServer();
+  await open();
+  await tick('Glass grid');
+  await userEvent.clear(limit());
+
+  expect(summary().textContent).toContain('The spend limit is at least $0.05.');
+  expect(review().disabled).toBe(true);
+});
+
+test('a prompt is edited for this run only, and the saved one comes back', async () => {
+  fakeServer();
+  await open();
+  expect(screen.queryByRole('button', { name: 'Edit for this run' })).toBeNull();
+  await tick('Glass grid');
+  await press('Edit for this run');
+
+  const field = screen.getByLabelText<HTMLTextAreaElement>('Prompt for Glass grid, this run only');
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('the prompt of Glass grid');
+  await fill(field, 'brighter');
+  expect(card('Glass grid').getByText('Edited for this run')).toBeDefined();
+  expect(card('Glass grid').getByText('The saved preset is not changed.')).toBeDefined();
+  expect(summary().textContent).toContain('Glass grid, edited1 track');
+
+  // Without its tick the edit waits.
+  await tick('Glass grid');
+  expect(card('Glass grid').getByText('the prompt of Glass grid')).toBeDefined();
+  await tick('Glass grid');
+  expect(screen.getByDisplayValue('brighter')).toBeDefined();
+
+  await userEvent.clear(screen.getByDisplayValue('brighter'));
+  expect(summary().textContent).toContain('The prompt of Glass grid is empty.');
+  expect(review().disabled).toBe(true);
+
+  await press('Back to the saved prompt');
+  expect(card('Glass grid').getByText('the prompt of Glass grid')).toBeDefined();
+  expect(summary().textContent).toContain('Glass grid1 track');
+  expect(document.activeElement?.textContent).toBe('Edit for this run');
+});
+
+test('a preset is removed with a second press, and leaves the batch with its edit', async () => {
+  const { said, asked } = fakeServer();
+  await open();
+  await tick('Glass grid');
+  await press('Edit for this run');
+  await press('Remove Glass grid');
+  expect(asked).toEqual([]);
+  await press('Remove? Glass grid');
+
+  await waitFor(() => {
+    expect(screen.queryByRole('article', { name: 'Glass grid' })).toBeNull();
+  });
+  expect(asked).toEqual(['DELETE /api/presets?name=Glass%20grid']);
+  expect(said.presets).toEqual(PRESETS.slice(1));
+  expect(summary().textContent).toContain('Tick a preset');
+  expect(document.activeElement?.textContent).toBe('Presets');
+});
+
+test('a preset that cannot be removed stays, and it says why', async () => {
+  const { said } = fakeServer();
+  await open();
+  said.gone = true;
+  await press('Remove Glass grid');
+  await press('Remove? Glass grid');
+
+  expect(
+    await card('Glass grid').findByText('It was not removed. Syntone did not answer.'),
+  ).toBeDefined();
+});
+
+const words = () => screen.getByLabelText<HTMLTextAreaElement>('New prompt');
+const add = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Add to the batch' });
+
+test('a new prompt becomes a card of its own, and is taken out again', async () => {
+  const { asked } = fakeServer();
+  await open();
+  expect(add().disabled).toBe(true);
+  await fill(words(), 'rain on a roof');
+  await userEvent.selectOptions(screen.getByLabelText('Category'), 'Cinematic');
+  await userEvent.selectOptions(screen.getByLabelText('Mood'), 'Driving');
+  await fill(screen.getByLabelText('Tempo, bpm'), '60');
+  await fill(screen.getByLabelText('Length, minutes'), '10');
+  await press('One more');
+  await press('Add to the batch');
+
+  const own = card('New prompt 1');
+  for (const fact of ['rain on a roof', 'Cinematic', 'Driving', '60 bpm', '10 min', '2']) {
+    expect(own.getByText(fact)).toBeDefined();
+  }
+  expect(summary().textContent).toContain('New prompt 12 tracks');
+  expect(summary().textContent).toContain('Making2 × about 2 min');
+  expect(words().value).toBe('');
+  expect(document.activeElement).toBe(words());
+  expect(asked).toEqual([]);
+
+  await press('Take out New prompt 1');
+  await press('Take out? New prompt 1');
+  expect(screen.queryByRole('article', { name: 'New prompt 1' })).toBeNull();
+  expect(review().disabled).toBe(true);
+});
+
+test.each([
+  ['Tempo, bpm', '39', 'A tempo is 40 to 180 bpm.'],
+  ['Length, minutes', '11', 'A length is 1 to 10 minutes.'],
+])('a new prompt with a wrong number is not added: %s of %s', async (field, typed, why) => {
+  fakeServer();
+  await open();
+  await fill(words(), 'rain');
+  expect(add().disabled).toBe(false);
+
+  await fill(screen.getByLabelText(field), typed);
+
+  expect(screen.getByText(why)).toBeDefined();
+  expect(add().disabled).toBe(true);
+});
+
+test('a new prompt is saved as a preset, which is then ticked', async () => {
+  const { said, asked } = fakeServer();
+  await open();
+  await fill(words(), 'rain on a roof');
+  await fill(screen.getByLabelText('Preset name'), ' Rain ');
+  const save = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Save as a preset named' });
+  expect(save.checked).toBe(true);
+  await press('One more');
+  await press('Add to the batch');
+
+  expect(await screen.findByRole('article', { name: 'Rain' })).toBeDefined();
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Rain' }).checked).toBe(true);
+  expect(summary().textContent).toContain('Rain2 tracks');
+  expect(screen.queryByRole('article', { name: /New prompt/ })).toBeNull();
+  expect(asked).toEqual(['POST /api/presets']);
+  expect(said.presets.at(-1)).toEqual({
+    name: 'Rain',
+    prompt: 'rain on a roof',
+    category: 'Electronic',
+    mood: 'Calm',
+    tempo: 80,
+    length: 300,
+  });
+});
+
+test('a name that is taken is never saved over: another one has to be chosen', async () => {
+  const { said, asked } = fakeServer();
+  await open();
+  await fill(words(), 'rain');
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Save as a preset named' }));
+  expect(screen.getByText('The preset needs a name.')).toBeDefined();
+  expect(add().disabled).toBe(true);
+
+  await fill(screen.getByLabelText('Preset name'), 'Glass grid');
+  expect(screen.getByText('There is a preset named Glass grid already.')).toBeDefined();
+  expect(add().disabled).toBe(true);
+
+  // Another tab has saved one meanwhile.
+  await fill(screen.getByLabelText('Preset name'), 'Rain');
+  said.refusal = 'There is a preset named Rain already.';
+  await press('Add to the batch');
+
+  const refusal = 'It was not saved. There is a preset named Rain already.';
+  expect(await screen.findByText(refusal)).toBeDefined();
+  expect(words().value).toBe('rain');
+  expect(asked).toEqual(['POST /api/presets']);
+  expect(screen.queryByRole('article', { name: 'Rain' })).toBeNull();
+});
+
+test('all that is chosen is there again after another place was shown', async () => {
+  fakeServer();
+  await open();
+  await tick('Glass grid');
+  await more('Glass grid');
+  await press('Edit for this run');
+  await userEvent.type(screen.getByLabelText(/this run only/), ', brighter');
+  await fill(words(), 'rain');
+  await press('Add to the batch');
+  await fill(words(), 'half a pro');
+  await fill(limit(), '0.40');
+
+  await go('Library');
+  await go('Make');
+  await screen.findByRole('article', { name: 'Glass grid' });
+
+  expect(screen.getByDisplayValue('the prompt of Glass grid, brighter')).toBeDefined();
+  expect(summary().textContent).toContain('Glass grid, edited2 tracksNew prompt 11 track');
+  expect(words().value).toBe('half a pro');
+  expect(limit().value).toBe('0.40');
+});
+
+test('a GPU above the highest price is told, and the price can be raised in the next step', async () => {
+  fakeServer({ offers: [{ gpu: 'RTX 4090', price: 0.4, in_stock: true }] });
+  await open();
+  await tick('Glass grid');
+
+  const why =
+    'No GPU costs $0.30 an hour or less. The highest price can be changed in the next step.';
+  expect(summary().textContent).toContain(why);
+  expect(summary().textContent).toContain('GPURTX 4090Price$0.40 an hour');
+  expect(review().disabled).toBe(false);
+});

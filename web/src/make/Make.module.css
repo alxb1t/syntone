@@ -59,7 +59,7 @@
   align-items: baseline;
   justify-content: space-between;
   color: var(--text-2);
-  font: 400 12px/16px var(--font);
+  font: 400 12px/normal var(--font);
 }
 
 /* Choosing */
@@ -85,33 +85,46 @@
   background: var(--bg-1);
 }
 
+.card p {
+  text-wrap: pretty;
+}
+
 .card[data-ticked='true'] {
   border-color: var(--line-2);
 }
 
-.card[data-ticked='false'] :is(label, p) {
+.card[data-ticked='false'] .name {
+  color: var(--text-2);
+}
+
+.card[data-ticked='false'] > p:not([role]) {
   color: var(--text-3);
 }
 
-.head {
+.row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-3);
 }
 
-.head label {
+.name,
+.save {
   display: flex;
   align-items: center;
   gap: 10px;
-  font: 600 15px/20px var(--font);
 }
 
-.head input {
+.name {
+  font: 600 15px/normal var(--font);
+}
+
+.row input[type='checkbox'] {
   width: 16px;
   height: 16px;
   margin: 0;
   accent-color: var(--accent);
+  color-scheme: light; /* an empty box is white, as the design draws it */
 }
 
 .count {
@@ -119,18 +132,118 @@
   align-items: center;
   gap: var(--s-3);
   margin-left: auto;
+}
+
+.count > span {
   color: var(--text-2);
-  font: 400 12px/16px var(--font);
+  font: 400 12px/normal var(--font);
+}
+
+.aside {
+  color: var(--text-2);
+  font: 400 12px/normal var(--font);
+}
+
+/* A quiet word at the right end of a card. */
+.away,
+.armed {
+  margin: -2px 0 -2px auto;
+}
+
+.away {
+  margin-right: -10px; /* its word ends where the card's text does */
+
+  --edge-width: 0;
+  --ink: var(--text-3);
+}
+
+.armed {
+  --edge: var(--danger);
+  --ink: var(--danger);
+  --ink-hover: var(--danger);
+}
+
+.text {
+  composes: field from '../parts/Field.module.css';
+
+  width: 100%;
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.edited {
+  composes: text;
+
+  border-color: var(--accent);
+}
+
+.page .new {
+  margin-top: var(--s-3);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3) var(--s-4);
+}
+
+.fields > label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  color: var(--text-2);
+  font: 400 12px/normal var(--font);
+}
+
+.fields .count {
+  gap: var(--s-2);
+  height: 32px;
+}
+
+.category,
+.mood {
+  composes: field from '../parts/Field.module.css';
+}
+
+.category {
+  width: 140px;
+}
+
+.mood {
+  width: 120px;
+}
+
+.tempo {
+  width: 96px;
+}
+
+.minutes {
+  width: 112px;
+}
+
+.save {
+  color: var(--text-2);
+  font: 400 13px/normal var(--font);
+}
+
+.preset {
+  width: 200px;
+}
+
+.add {
+  margin-left: auto;
 }
 
 .beside {
   position: sticky;
   top: var(--s-5);
   display: flex;
-  flex: 1 1 300px;
+  flex: 1 1 320px;
   flex-direction: column;
   gap: var(--s-4);
-  max-width: 380px;
+  max-width: 420px;
 }
 
 .batch {
@@ -139,14 +252,52 @@
   border-color: var(--line-2);
 }
 
-.batch dl + dl {
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--line);
+.batch hr {
+  width: 100%;
+  height: 1px;
+  margin: 0;
+  border: 0;
+  background: var(--line);
+}
+
+.limit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.limit label {
+  font: 600 13px/normal var(--font);
+}
+
+.amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-2);
+  font: 400 13px/normal var(--font);
+}
+
+.amount input {
+  width: 76px;
+  text-align: right;
+}
+
+.page .means {
+  margin-top: -8px;
+  font: 400 12px/18px var(--font);
 }
 
 .page .note {
-  font: 400 12px/16px var(--font);
+  font: 400 12px/normal var(--font);
   text-align: center;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .figure {
@@ -156,7 +307,7 @@
 
 .under {
   color: var(--text-2);
-  font: var(--t-label);
+  font: 500 12px/normal var(--font);
 }
 
 .practice {
@@ -218,6 +369,10 @@
   font: var(--t-title);
   letter-spacing: -0.01em;
   text-transform: none;
+}
+
+.confirm dl {
+  align-items: center;
 }
 
 .confirm .figures > :last-child .figure {
@@ -358,7 +513,7 @@
   letter-spacing: -0.03em;
 }
 
-.limit {
+.of {
   color: var(--text-2);
   font: 400 15px/20px var(--mono);
 }

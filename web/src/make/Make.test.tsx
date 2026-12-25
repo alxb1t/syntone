@@ -22,22 +22,6 @@ function open(address = '/make') {
 const review = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Review and rent' });
 const summary = () => screen.getByRole('complementary', { name: 'This batch' });
 
-test('what is ticked, and how many tracks of it, is in the summary with its price', async () => {
-  fakeServer();
-  open();
-  await userEvent.click(await screen.findByRole('checkbox', { name: 'Glass grid' }));
-  await userEvent.click(screen.getByRole('checkbox', { name: 'Lantern hours' }));
-  const glass = screen.getByRole('article', { name: 'Glass grid' });
-  for (let more = 0; more < 4; more++) {
-    await userEvent.click(within(glass).getByRole('button', { name: 'One more' }));
-  }
-
-  expect(summary().textContent).toContain('$0.04about, for 6 tracks in about 11 min');
-  expect(summary().textContent).toContain('Glass grid5 tracksLantern hours1 track');
-  expect(summary().textContent).toContain('RTX A4500');
-  expect(review().disabled).toBe(false);
-});
-
 test('with nothing ticked there is nothing to review, and the summary says so', async () => {
   fakeServer();
   open();

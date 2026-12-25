@@ -38,7 +38,7 @@ export function Running({ session }: { session: Session }) {
           <div>
             <div>
               <span className={styles.big}>{dollars(session.cost)}</span>{' '}
-              <span className={styles.limit}>of {dollars(session.limit)}</span>
+              <span className={styles.of}>of {dollars(session.limit)}</span>
             </div>
             <div className={styles.under}>{costNote(session)}</div>
           </div>

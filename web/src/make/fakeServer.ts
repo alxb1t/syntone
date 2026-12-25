@@ -2,7 +2,7 @@
 
 import { vi } from 'vitest';
 
-import type { News, Offers, Practice, Preset, Session, SessionTrack } from '../session/api';
+import type { Kinds, News, Offers, Practice, Preset, Session, SessionTrack } from '../session/api';
 
 const preset = (name: string, category: string, mood: string, tempo: number): Preset => ({
   name,
@@ -44,6 +44,11 @@ export const session = (changes: Partial<Session> = {}): Session => ({
   ...changes,
 });
 
+const KINDS: Kinds = {
+  categories: ['Electronic', 'Classical', 'Cinematic'],
+  moods: ['Calm', 'Steady', 'Driving'],
+};
+
 const PRACTICE: Practice = {
   scenarios: [
     { name: 'A normal run', says: 'Every track is made.' },
@@ -56,6 +61,8 @@ interface Said extends News, Offers {
   presets: Preset[];
   /** It is quit. */
   gone: boolean;
+  /** Why it refuses to save or remove a preset. */
+  refusal: string | null;
 }
 
 /**
@@ -71,14 +78,20 @@ export function fakeServer(changes: Partial<Said> = {}) {
     why_none: null,
     presets: PRESETS,
     gone: false,
+    refusal: null,
     ...changes,
   };
   const asked: string[] = [];
   const news = () => ({ practice: said.practice, release: said.release, session: said.session });
+  const change = (presets: Preset[]) => (said.presets = presets);
   const answers: Record<string, (body: unknown) => unknown> = {
     'GET /api/session': news,
     'GET /api/offers': () => ({ offers: said.offers, why_none: said.why_none }),
     'GET /api/presets': () => said.presets,
+    'POST /api/presets': (body) => change([...said.presets, body as Preset]),
+    'DELETE /api/presets?name=Glass%20grid': () =>
+      change(said.presets.filter(({ name }) => name !== 'Glass grid')),
+    'GET /api/kinds': () => KINDS,
     'GET /api/practice': () => PRACTICE,
     'PUT /api/practice': (body) => ({ ...PRACTICE, ...(body as object) }),
     'POST /api/session/1/stop': news,
@@ -90,6 +103,9 @@ export function fakeServer(changes: Partial<Said> = {}) {
     if (options?.method) asked.push(question);
     const answer = answers[question];
     const body: unknown = options?.body ? JSON.parse(options.body as string) : null;
+    if (said.refusal !== null && question.includes('/presets') && options?.method) {
+      return Promise.resolve(Response.json({ detail: said.refusal }, { status: 409 }));
+    }
     return Promise.resolve(
       answer ? Response.json(answer(body)) : new Response(null, { status: 404 }),
     );

@@ -74,7 +74,7 @@ async function rent(
   page: Page,
   folder: string,
   scenario: string,
-  { count = 1, length = 10 }: { count?: number; length?: number } = {},
+  { count = 1, length = 10, limit = '0.25' } = {},
 ) {
   const database = new DatabaseSync(join(folder, 'music-practice/syntone.db'));
   database.exec(`UPDATE presets SET length = ${String(length)}`);
@@ -83,8 +83,12 @@ async function rent(
   await page.getByRole('radio', { name: scenario }).check();
   await page.getByRole('checkbox', { name: 'Glass grid' }).check();
   for (let more = 1; more < count; more++) {
-    await page.getByRole('button', { name: 'One more' }).click();
+    await page
+      .getByRole('article', { name: 'Glass grid' })
+      .getByRole('button', { name: 'One more' })
+      .click();
   }
+  await page.getByLabel('Spend limit', { exact: true }).fill(limit);
   await page.getByRole('button', { name: 'Review and rent' }).click();
   await page.getByRole('button', { name: /^Rent now/ }).click();
 }
@@ -115,8 +119,21 @@ test('closing the tab changes nothing, and Stop now ends it', async ({ page, fol
   await leave(again);
 });
 
-test('without stock it can be given up, and nothing was rented', async ({ page, folder }) => {
-  await rent(page, folder, 'No stock, given up');
+test('at the spend limit that was typed the session ends itself', async ({ page, folder }) => {
+  await rent(page, folder, 'The spend limit', { count: 2, limit: '0.05' });
+
+  await expect(end(page, 'The spend limit was reached')).toContainText('GPU released', {
+    timeout: 30_000,
+  });
+  await expect(pill(page, /GPU released \$0\.0[45] spent/)).toBeVisible();
+  await leave(page);
+});
+
+test('without stock it can be given up, nothing was rented, and the batch is there again', async ({
+  page,
+  folder,
+}) => {
+  await rent(page, folder, 'No stock, given up', { count: 3, limit: '0.40' });
   await expect(page.getByRole('heading', { name: 'No GPU in stock' })).toBeVisible();
   await expect(pill(page, /Waiting for a GPU nothing rented/)).toBeVisible();
 
@@ -125,6 +142,8 @@ test('without stock it can be given up, and nothing was rented', async ({ page, 
   await expect(end(page, 'Given up')).toContainText('Nothing was rented');
   await expect(pill(page, /GPU idle/)).toBeVisible();
   await leave(page);
+  await expect(page.getByRole('complementary')).toContainText('Glass grid3 tracks');
+  await expect(page.getByLabel('Spend limit', { exact: true })).toHaveValue('0.40');
 });
 
 test('a release that fails is said on every page until Release again works', async ({
@@ -139,4 +158,25 @@ test('a release that fails is said on every page until Release again works', asy
   await expect(pill(page, /GPU released/)).toBeVisible();
   await expect(end(page, 'Done')).toContainText('1 track made', { timeout: 30_000 });
   await leave(page);
+});
+
+test('a preset is saved with a new prompt, and removed again', async ({ page }) => {
+  await page.goto('/make');
+  await page.getByLabel('New prompt', { exact: true }).fill('rain on a roof');
+  await page.getByLabel('Category').selectOption('Cinematic');
+  await page.getByPlaceholder('Name').fill('Rain / slow?');
+  await page.getByRole('button', { name: 'Add to the batch' }).click();
+  const card = page.getByRole('article', { name: 'Rain / slow?' });
+  await expect(card.getByRole('checkbox')).toBeChecked();
+
+  await page.reload();
+  await expect(card.getByRole('checkbox')).not.toBeChecked();
+  await expect(card).toContainText('rain on a roof');
+  await card.getByRole('button', { name: 'Remove' }).click();
+  await card.getByRole('button', { name: 'Remove?' }).click();
+  await expect(card).toBeHidden();
+
+  await page.reload();
+  await expect(page.getByRole('article')).toHaveCount(9);
+  await expect(card).toBeHidden();
 });

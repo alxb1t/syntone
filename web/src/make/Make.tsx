@@ -1,5 +1,3 @@
-import { useState } from 'react';
-
 import { useSession } from '../session/useSession';
 import { Choose } from './Choose';
 import styles from './Make.module.css';
@@ -9,8 +7,6 @@ import { Running } from './Running';
 /** Choosing a batch, and the session that makes it. */
 export function Make() {
   const { news, lost } = useSession();
-  // How many tracks of each ticked preset, by its name. Kept here, so that it outlives a session.
-  const [counts, setCounts] = useState<Record<string, number>>({});
   return (
     <main aria-label="Make" className={styles.page}>
       {lost && (
@@ -19,12 +15,7 @@ export function Make() {
         </p>
       )}
       {news?.release.unconfirmed && <NotReleased release={news.release} />}
-      {news &&
-        (news.session ? (
-          <Running session={news.session} />
-        ) : (
-          <Choose counts={counts} onChange={setCounts} />
-        ))}
+      {news && (news.session ? <Running session={news.session} /> : <Choose />)}
     </main>
   );
 }

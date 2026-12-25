@@ -10,6 +10,12 @@ export interface Preset {
   length: number;
 }
 
+/** What a prompt chooses its category and mood from. */
+export interface Kinds {
+  categories: string[];
+  moods: string[];
+}
+
 export interface Offer {
   gpu: string;
   /** Dollars an hour. */
@@ -91,10 +97,19 @@ export interface Practice {
   chosen: string;
 }
 
+/** The server answered, and did not do it. The message says why, to the operator. */
+class Refused extends Error {}
+
+/** Why a question to the server came to nothing, as a sentence. */
+export const whyNot = (wrong: unknown) =>
+  wrong instanceof Refused ? wrong.message : 'Syntone did not answer.';
+
 async function ask(address: string, options?: RequestInit): Promise<Response> {
   const answer = await fetch(address, options);
-  if (!answer.ok) throw new Error(`${address} answered ${String(answer.status)}`);
-  return answer;
+  if (answer.ok) return answer;
+  const said = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
+  const why = typeof said?.detail === 'string' ? said.detail : null;
+  throw new Refused(why ?? `Syntone answered with the error ${String(answer.status)}.`);
 }
 
 export async function getNews(): Promise<News> {
@@ -103,6 +118,25 @@ export async function getNews(): Promise<News> {
 
 export async function getPresets(): Promise<Preset[]> {
   return (await (await ask('/api/presets')).json()) as Preset[];
+}
+
+/** Under a name that no other has. Gives all presets, as `removePreset` does. */
+export async function savePreset(preset: Preset): Promise<Preset[]> {
+  const answer = await ask('/api/presets', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(preset),
+  });
+  return (await answer.json()) as Preset[];
+}
+
+export async function removePreset(name: string): Promise<Preset[]> {
+  const address = `/api/presets?name=${encodeURIComponent(name)}`;
+  return (await (await ask(address, { method: 'DELETE' })).json()) as Preset[];
+}
+
+export async function getKinds(): Promise<Kinds> {
+  return (await (await ask('/api/kinds')).json()) as Kinds;
 }
 
 export async function getOffers(): Promise<Offers> {

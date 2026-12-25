@@ -1,72 +1,127 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button } from '../parts';
-import { type Batch, type Offer, startSession } from '../session/api';
+import { type Batch, type Offer, startSession, whyNot } from '../session/api';
 import { useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
-import { Fact } from './Choose';
-import type { estimate } from './estimate';
+import { AmountField } from './AmountField';
+import { overLimit } from './batch';
+import { useChoice } from './choice';
+import { cheapest, estimate, offerFor } from './estimate';
+import { Fact } from './Fact';
 import styles from './Make.module.css';
+import { amount, LEAST_AMOUNT } from './numbers';
 
 interface ConfirmProps {
-  batch: Batch;
-  about: ReturnType<typeof estimate>;
-  /** The GPU that will most likely be rented. */
-  offer: Offer;
-  onBack: () => void;
+  batch: Batch['tracks'];
+  limit: number;
+  offers: Offer[];
+  /** Why nothing is rented now: an earlier GPU may still be. */
+  notReleased: string | null;
+  onClose: () => void;
 }
 
 /** The one place of the app where a GPU is rented. */
-export function Confirm({ batch, about, offer, onBack }: ConfirmProps) {
+export function Confirm({ batch, limit, offers, notReleased, onClose }: ConfirmProps) {
   const { tell } = useSession();
+  const { choice, change } = useChoice();
   const dialog = useRef<HTMLDialogElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
 
   useEffect(() => {
-    dialog.current?.showModal(); // the focus goes to its first button: Back
+    // It keeps the focus inside, and gives it back when it is closed.
+    dialog.current?.showModal();
+    back.current?.focus();
   }, []);
 
+  const highestPrice = amount(choice.highestPrice);
+  const offer = highestPrice === null ? undefined : offerFor(offers, highestPrice);
+  const about = estimate(batch, offer?.price ?? 0);
+  const wrong = notReleased ?? wrongPrice(highestPrice, offers) ?? overLimit(about, limit);
+
   const rent = async () => {
+    if (highestPrice === null) return;
     setAsking(true);
-    setFailed(false);
+    setRefusal(null);
     try {
-      tell(await startSession(batch));
-    } catch {
-      setFailed(true);
-      setAsking(false);
+      tell(await startSession({ limit, highest_price: highestPrice, tracks: batch }));
+    } catch (wrong) {
+      flushSync(() => {
+        setRefusal(whyNot(wrong));
+        setAsking(false);
+      });
+      back.current?.focus(); // the button that had it was disabled meanwhile
     }
   };
 
-  const [cost, limit] = [dollars(about.cost), dollars(batch.limit)];
   return (
-    <dialog ref={dialog} aria-labelledby="confirm" className={styles.confirm} onClose={onBack}>
+    <dialog
+      ref={dialog}
+      aria-labelledby="confirm"
+      className={styles.confirm}
+      onClose={onClose}
+      onCancel={(event) => {
+        if (asking) event.preventDefault();
+      }}
+    >
       <h2 id="confirm">Rent a GPU and make {tracks(about.tracks)}</h2>
       <div className={styles.figures}>
-        <div>
-          <div className={styles.figure}>{cost}</div>
-          <div className={styles.under}>about, in about {Math.ceil(about.minutes)} min</div>
+        <div className={styles.stack}>
+          <div className={styles.figure}>{offer ? dollars(about.cost) : '–'}</div>
+          <div
+            className={styles.under}
+          >{`${offer ? 'about, ' : ''}in about ${String(Math.ceil(about.minutes))} min`}</div>
         </div>
-        <div>
-          <div className={styles.figure}>{limit}</div>
+        <div className={styles.stack}>
+          <div className={styles.figure}>{dollars(limit)}</div>
           <div className={styles.under}>limit, cannot be passed</div>
         </div>
       </div>
       <dl>
-        <Fact name="GPU" value={offer.gpu} />
-        <Fact name="Price" value={`${dollars(offer.price)} an hour`} />
-        <Fact name="Highest price" value={`${dollars(batch.highest_price)} an hour`} />
+        <Fact name="GPU" value={offer?.gpu ?? 'none'} />
+        <Fact name="Price" value={offer ? `${dollars(offer.price)} an hour` : '–'} />
+        <Fact
+          name={<label htmlFor="highest-price">Highest price</label>}
+          value={
+            <AmountField
+              id="highest-price"
+              value={choice.highestPrice}
+              onChange={(highestPrice) => {
+                change(() => ({ highestPrice }));
+              }}
+              after="an hour"
+            />
+          }
+        />
         <Fact name="Released" value="when the batch is done, when you stop it, or at the limit" />
       </dl>
-      {failed && <p role="alert">The session could not be started.</p>}
+      {wrong && <p role="status">{wrong}</p>}
+      {refusal && <p role="alert">The session was not started. {refusal}</p>}
       <div className={styles.buttons}>
-        <Button kind="secondary" onClick={onBack}>
+        <Button
+          kind="secondary"
+          ref={back}
+          disabled={asking}
+          onClick={() => dialog.current?.close()}
+        >
           Back
         </Button>
-        <Button kind="primary" disabled={asking} onClick={() => void rent()}>
-          Rent now, about {cost}, limit {limit}
+        <Button kind="primary" disabled={asking || wrong !== null} onClick={() => void rent()}>
+          {offer ? `Rent now, about ${dollars(about.cost)}, limit ${dollars(limit)}` : 'Rent now'}
         </Button>
       </div>
     </dialog>
   );
+}
+
+/** Why no GPU can be had for this. */
+function wrongPrice(highest: number | null, offers: Offer[]): string | null {
+  if (highest === null) return `The highest price is at least ${dollars(LEAST_AMOUNT)}.`;
+  if (offerFor(offers, highest)) return null;
+  const cheap = cheapest(offers);
+  const least = cheap ? ` The cheapest costs ${dollars(cheap.price)}.` : '';
+  return `No GPU costs ${dollars(highest)} an hour or less.${least}`;
 }

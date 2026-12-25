@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes } from 'react-router';
 
 import { Library } from './library/Library';
 import { Listen } from './listen/Listen';
+import { ChoiceProvider } from './make/ChoiceProvider';
 import { Make } from './make/Make';
 import { Sample } from './sample/Sample';
 import { SessionProvider } from './session/SessionProvider';
@@ -25,8 +26,10 @@ export function App() {
 function Shell() {
   return (
     <SessionProvider>
-      <TopBar />
-      <Outlet />
+      <ChoiceProvider>
+        <TopBar />
+        <Outlet />
+      </ChoiceProvider>
     </SessionProvider>
   );
 }
