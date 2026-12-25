@@ -120,7 +120,7 @@ class Gpu(Protocol):
         """Copy a track that was made to the file `to`: FLAC, 48 kHz, 24 bit, stereo.
 
         The file appears, or replaces the one there, only when it is whole and the same as on the
-        GPU. Its folder exists. Can be called again for the same track.
+        GPU. Can be called again for the same track.
 
         At most 5 minutes. Ends with GpuFailed, also when no such track was made, or NotRented.
         """

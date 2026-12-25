@@ -1,11 +1,23 @@
 """What each GPU behind `syntone.gpu` has to do. The tests of one are a subclass with `new_gpu`."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from typing import Protocol
 
 import pytest
 
-from syntone.gpu import Gpu, Order, Rental, Step
+from syntone.gpu import (
+    CannotRent,
+    Gpu,
+    GpuFailed,
+    NoStock,
+    NotReleased,
+    NotRented,
+    Order,
+    Rental,
+    Step,
+)
 from syntone.measure import measure
 
 ORDER = Order(id="20260301-090000-electronic", prompt="soft kick", tempo=120, length=12, seed=7)
@@ -50,3 +62,123 @@ class GpuContract:
         assert measured.sample_rate == 48_000
         assert measured.length == pytest.approx(ORDER.length, abs=1)
         assert measured.tempo == pytest.approx(ORDER.tempo, rel=0.01)
+
+    def test_no_stock_is_an_answer_and_nothing_is_rented(self, new_gpu: NewGpu) -> None:
+        gpu = new_gpu(in_stock=False)
+
+        assert not any(offer.in_stock for offer in gpu.offers())
+        for _ in range(2):  # it can be asked again at once
+            with pytest.raises(NoStock):
+                rent(gpu)
+        gpu.release()
+
+    def test_a_gpu_above_the_highest_price_is_not_rented(self, new_gpu: NewGpu) -> None:
+        gpu = new_gpu()
+        cheapest = min(offer.price for offer in gpu.offers())
+
+        with pytest.raises(NoStock):
+            gpu.rent(cheapest - 0.01, LIMIT, lambda *_: None)
+
+    def test_a_limit_that_cannot_be_kept_is_refused(self, new_gpu: NewGpu) -> None:
+        with pytest.raises(CannotRent):
+            rent(new_gpu(), limit=0)
+
+    def test_nothing_is_made_or_copied_before_renting_or_after_the_release(
+        self, new_gpu: NewGpu, tmp_path: Path
+    ) -> None:
+        gpu = new_gpu()
+
+        def nothing_works() -> None:
+            with pytest.raises(NotRented):
+                gpu.make(ORDER)
+            with pytest.raises(NotRented):
+                gpu.copy(ORDER.id, tmp_path / "track.flac")
+
+        nothing_works()
+        rent(gpu)
+        gpu.make(ORDER)
+        gpu.release()
+        nothing_works()
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_release_that_is_not_confirmed_can_be_asked_again(self, new_gpu: NewGpu) -> None:
+        gpu = new_gpu(unconfirmed_releases=2)
+        rent(gpu)
+
+        for _ in range(2):
+            with pytest.raises(NotReleased):
+                gpu.release()
+            with pytest.raises(NotRented):
+                gpu.make(ORDER)
+            with pytest.raises(NotReleased):
+                rent(gpu)
+        gpu.release()
+
+        rent(gpu)
+        gpu.release()
+
+    def test_one_gpu_is_rented_at_a_time(self, new_gpu: NewGpu) -> None:
+        gpu = new_gpu()
+        rent(gpu)
+
+        with pytest.raises(NotReleased):
+            rent(gpu)
+
+        gpu.make(ORDER)  # the first one is still there
+        gpu.release()
+
+    def test_with_nothing_rented_a_release_is_confirmed(self, new_gpu: NewGpu) -> None:
+        gpu = new_gpu()
+        gpu.release()
+        rent(gpu)
+        gpu.release()
+        gpu.release()
+
+    def test_a_track_can_be_copied_again_over_what_is_there(
+        self, new_gpu: NewGpu, tmp_path: Path
+    ) -> None:
+        gpu = new_gpu()
+        rent(gpu)
+        gpu.make(ORDER)
+        (tmp_path / "again.flac").write_text("something else")
+
+        gpu.copy(ORDER.id, tmp_path / "once.flac")
+        gpu.copy(ORDER.id, tmp_path / "again.flac")
+        gpu.release()
+
+        assert (tmp_path / "again.flac").read_bytes() == (tmp_path / "once.flac").read_bytes()
+
+    def test_a_copy_that_fails_leaves_the_file_that_was_there(
+        self, new_gpu: NewGpu, tmp_path: Path
+    ) -> None:
+        gpu = new_gpu()
+        rent(gpu)
+        gpu.make(ORDER)
+        (tmp_path / "track.flac").write_text("an older one")
+
+        with pytest.raises(GpuFailed):
+            gpu.copy("never-made", tmp_path / "track.flac")
+        with pytest.raises(GpuFailed):
+            gpu.copy(ORDER.id, tmp_path / "no such folder" / "track.flac")
+        gpu.release()
+
+        assert [file.read_text() for file in tmp_path.iterdir()] == ["an older one"]
+
+    def test_a_release_ends_the_action_that_is_running(self, new_gpu: NewGpu) -> None:
+        """The action may also have come to its end just before. After the release nothing works."""
+        gpu = new_gpu()
+        starting = Event()
+        with ThreadPoolExecutor() as threads:
+            renting = threads.submit(gpu.rent, 100, LIMIT, lambda *_: starting.set())
+            assert starting.wait(60)
+            gpu.release()
+            assert isinstance(renting.exception(60), NotRented | None)
+            with pytest.raises(NotRented):
+                gpu.make(ORDER)
+
+            rent(gpu)
+            making = threads.submit(gpu.make, ORDER)
+            gpu.release()
+            assert isinstance(making.exception(60), NotRented | None)
+        with pytest.raises(NotRented):
+            gpu.make(ORDER)
