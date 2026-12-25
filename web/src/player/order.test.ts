@@ -142,10 +142,29 @@ test('a next one that is no longer among the tracks gives its turn to another', 
   expect(order.next()?.id).not.toBe(next);
   expect(order.current).toBe(current);
 
-  // The current one plays on, and then there is none.
+  // The current one plays on, and then there is none; back it is still there.
   order.tracks = [];
   expect(order.next()).toBeUndefined();
   expect(order.current).toBe(current);
+  expect(order.forward()).toBe(false);
+  expect(order.current).toBeUndefined();
+  order.back();
+  expect(order.current).toBe(current);
+});
+
+test('a track that played is not played again until all others of its tracks have, whichever were chosen between', () => {
+  for (const seed of SEEDS) {
+    const order = orderOf(TRACKS, seed);
+    const before = go(order, 2);
+    // A choice of which some have played: first come the others. Then it goes round and round.
+    const some = [before[0] ?? '', ...TRACKS.filter((id) => !before.includes(id)).slice(0, 1)];
+    order.tracks = some;
+    expect(go(order, 1)).toEqual([some[1]]);
+    go(order, 4);
+    // Back to all: the one that was not among these has not been forgotten.
+    order.tracks = TRACKS;
+    expect(go(order, 2)).not.toContain(before[1]);
+  }
 });
 
 test('after the current one is removed the next one plays, and going back passes it by', () => {

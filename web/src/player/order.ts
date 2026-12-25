@@ -15,7 +15,7 @@ export class Order {
   private turns: Turn[] = [];
   /** The place of the current turn. It is empty at the start, and when there is no track left. */
   private at = 0;
-  /** Those chosen since the last reshuffle. */
+  /** Those chosen since the last reshuffle, also from other tracks than there are now. */
   private readonly round = new Set<string>();
   private goingBack = false;
 
@@ -45,13 +45,10 @@ export class Order {
     return this.turnAt(this.ahead, cannot);
   }
 
-  /** False when there is none to go to. */
-  forward(cannot = NONE): boolean {
-    const { ahead } = this;
-    if (!this.turnAt(ahead, cannot)) return false;
-    this.at = ahead;
-    this.goingBack = false;
-    return true;
+  /** False when there is none to go to: then none is current. */
+  forward(): boolean {
+    this.at = this.ahead;
+    return this.fillPlace(NONE);
   }
 
   /** False when there is none to go to. */
@@ -82,7 +79,7 @@ export class Order {
     return this.current ? this.at + 1 : this.at;
   }
 
-  /** The current turn was taken out, so the one ahead has its place, unless there was none yet. */
+  /** The current turn is the one that has its place now. If there is none yet, it is chosen. */
   private fillPlace(cannot: ReadonlySet<string>): boolean {
     this.goingBack = false;
     return this.turnAt(this.at, cannot) !== undefined;
@@ -111,7 +108,7 @@ export class Order {
     const from = others.length > 0 ? others : able;
     let left = from.filter((id) => !this.round.has(id));
     if (left.length === 0) {
-      this.round.clear();
+      for (const id of this.from) this.round.delete(id);
       left = from;
     }
     return left[Math.floor(this.random() * left.length)];
