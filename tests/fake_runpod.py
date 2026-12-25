@@ -2,7 +2,7 @@
 
 A pod is a process here: the image's own runner, with the synthesiser in the place of the model. The
 tools of OpenSSH that gpunit calls are stand-ins, in the folder `tools`: they check no key, and the
-tunnel of `ssh` goes straight to the runner.
+tunnel of `ssh` goes straight to the runner. A Mac's `caffeinate` is there, too.
 """
 
 import json
@@ -78,8 +78,7 @@ class Faults:
     slow: float = 0  # seconds from the call that creates a pod to its answer
     unanswered: bool = False  # the call that creates a pod gets no answer, and yet makes one
     unreachable: bool = False  # no pod has an address
-    slow_reads: float = 0  # seconds that every other answer takes, but for a delete
-    slow_deletes: float = 0  # seconds that deleting a pod takes
+    slow_reads: float = 0  # seconds that the answer to every other question takes
 
 
 class FakeRunPod:
@@ -95,9 +94,12 @@ class FakeRunPod:
         self.created: list[Pod] = []
         self.creating = Event()  # the first pod was asked for
         self.listing = Event()  # the pods were asked for
+        self.listed = Event()  # and it was looked which there are
         self.waited_for = Event()  # somebody looks whether a pod can be reached
         self.deleting = Event()  # a pod is to be deleted
         self.deletes = 0  # how often that was asked for
+        self.at_a_create: Callable[[], object] = lambda: None  # called before one goes on
+        self.at_a_delete: Callable[[], object] = lambda: None
         self._lock = Lock()
         self.cards = {
             "NVIDIA RTX A4500": Card(0.25, 20),
@@ -141,7 +143,9 @@ class FakeRunPod:
                 return _problem(500, "Internal Server Error", "Try again later")
             case "GET", "pods":
                 last = {"nextCursor": None, "hasNextPage": False}
-                return 200, {"pods": [pod.shown() for pod in self._now()], "pagination": last}
+                pods = [pod.shown() for pod in self._now()]
+                self.listed.set()
+                return 200, {"pods": pods, "pagination": last}
             case "POST", "pods":
                 if faults.unanswered:
                     Thread(target=self._create, args=(body,), daemon=True).start()
@@ -177,6 +181,12 @@ class FakeRunPod:
     def stalled(self) -> bool:
         return (self.tools / "stalled").exists()
 
+    @property
+    def awake(self) -> str:
+        """What keeps this computer awake now: the arguments of the `caffeinate` that runs."""
+        file = self.tools / "awake"
+        return file.read_text().strip() if file.exists() else ""
+
     def leave_behind(self, folder: Path, image: str) -> None:
         """A pod that an earlier process rented and did not release, as gpunit has it in its files
         in the music folder."""
@@ -195,6 +205,7 @@ class FakeRunPod:
 
     def _create(self, asked: dict[str, Any]) -> Answer:
         self.creating.set()
+        self.at_a_create()
         time.sleep(self.faults.slow)
         card = self.cards.get(asked["gpu"]["id"])
         if not card or not card.in_stock or asked["cloud"] != "SECURE":
@@ -225,7 +236,7 @@ class FakeRunPod:
 
     def _delete(self, id: str) -> Answer:
         self.deleting.set()
-        time.sleep(self.faults.slow_deletes)
+        self.at_a_delete()
         with self._lock:
             self.deletes += 1
             if self.faults.unconfirmed_releases:
@@ -240,7 +251,13 @@ def _tools(folder: Path) -> Path:
     for name in ("ssh", "ssh-keygen", "ssh-keyscan"):
         script = [sys.executable, "-I", str(TESTS / "fake_ssh.py"), str(runner.PORT), str(folder)]
         (folder / name).write_text(f'#!/bin/sh\nexec {shlex.join([*script, name])} "$@"\n')
-        (folder / name).chmod(0o755)
+    # Like the real one with `-w`, it ends when that process does: here the one that started it.
+    (folder / "caffeinate").write_text(
+        f"#!/bin/sh\nexec {shlex.join([sys.executable, '-I', str(TESTS / 'fake_caffeinate.py')])} "
+        f'{shlex.quote(str(folder))} "$@"\n'
+    )
+    for tool in folder.iterdir():
+        tool.chmod(0o755)
     return folder
 
 

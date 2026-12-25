@@ -1,5 +1,6 @@
 """The scenarios of the Make page, listed in `.factory/iterations/03-make-pretend.md`, with the code
-for the real GPU against the fake RunPod. The app that quits mid-batch is not here yet."""
+for the real GPU against the fake RunPod. The app that quits mid-batch is in
+`test_runpod_crash.py`."""
 
 import time
 from concurrent.futures import ThreadPoolExecutor

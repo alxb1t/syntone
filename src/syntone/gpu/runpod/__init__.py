@@ -6,6 +6,7 @@
 The helper releases the GPU when it is told to, and when this process is gone.
 """
 
+import sys
 import time
 from collections.abc import Callable
 from contextlib import suppress
@@ -27,14 +28,16 @@ from syntone.gpu import (
     Step,
 )
 from syntone.gpu.runpod import money, prices
-from syntone.gpu.runpod.helper import Helper, may_be_rented
+from syntone.gpu.runpod.helper import Helper
 from syntone.gpu.runpod.remote import PATIENCE, Remote, Unreachable
+from syntone.gpu.runpod.turn import at_work, may_be_rented
 
 # What the GPU runs, by its digest, and the checksum of the files in `image/` it was built from.
 # `make pin` writes both, once GitHub has built the image.
 IMAGE, BUILT_FROM = Path(__file__).with_name("image.txt").read_text().split()
 
 NOT_READY = "The GPU was not ready within 15 minutes."
+NOT_CONFIRMED = "The GPU rented before is not confirmed as released."
 
 API = "https://api.runpod.io/v2"
 MODEL = "ACE-Step 1.5 acestep-v15-turbo + acestep-5Hz-lm-1.7B"
@@ -48,6 +51,10 @@ ANSWERING = 28  # after which `rent` does not say any more that nothing was rent
 ASKING = 0.2  # from one question to the next
 SILENCE = 3 * PATIENCE  # after which a GPU that did answer is given up
 LOOKING = 30  # from one look at the GPU's log to the next; it is gone a minute after its program
+SETTLING = 30  # after which a GPU that was asked for without an answer does not appear any more
+PAUSE = 5  # from one try to release to the next, when this process is gone; they get longer
+
+KEEP_AWAKE = sys.platform == "darwin"  # a rental on a Mac: it does not fall asleep by itself
 
 
 @dataclass(eq=False)
@@ -87,12 +94,12 @@ class RunPodGpu:
         session = _Session()
         with self._lock:
             helping = self._helper and not self._helper.over
-            if self._session or helping or may_be_rented(self._folder):
-                raise NotReleased("The GPU rented before is not confirmed as released.")
+            if self._session or helping or self._in_use():
+                raise NotReleased(NOT_CONFIRMED)
             self._session = session
         try:
             rental = self._start(session, highest_price, limit, started + ANSWERING, end)
-        except (NoStock, CannotRent):
+        except (NoStock, CannotRent, NotReleased):
             with self._lock:
                 self._session = None if self._session is session else self._session
             raise
@@ -135,20 +142,20 @@ class RunPodGpu:
                 with suppress(OSError):
                     self._half.unlink()
             if not helper or helper.over:
-                if not may_be_rented(self._folder):
+                if not self._in_use():
                     return
                 try:
                     helper = self._helper = self._new_helper({})
                 except OSError as wrong:
                     raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
-        helper.let_go()
-        if not helper.ended(RELEASING) or may_be_rented(self._folder):
+        if not helper.release(RELEASING) or self._in_use():
             raise NotReleased("RunPod has not confirmed the release: the GPU may still cost money.")
 
     def _start(
         self, session: _Session, highest_price: float, limit: float, answer_by: float, end: float
     ) -> Rental:
-        """Rent a GPU. Ends with NoStock or CannotRent only when there is none, and no helper."""
+        """Rent a GPU. Ends with NoStock, CannotRent or NotReleased only when it has rented none,
+        and has no helper."""
         cards = {offer.gpu: offer.price for offer in self.offers() if offer.price <= highest_price}
         no_stock = f"No GPU up to ${highest_price:.2f} an hour is free."
         if not cards:
@@ -174,7 +181,7 @@ class RunPodGpu:
         except NoStock as none:
             helper.ended(RELEASING)
             raise NoStock(no_stock) from none
-        except CannotRent:
+        except (CannotRent, NotReleased):
             helper.ended(RELEASING)
             raise
         session.ends = self._clock() + lasts
@@ -182,8 +189,12 @@ class RunPodGpu:
 
     def _new_helper(self, task: dict[str, Any]) -> Helper:
         """Without a task it only releases."""
-        known = {"key": self._key, "api": self._api, "image": IMAGE}
-        return Helper(self._folder, known | task)
+        known = {"key": self._key, "api": self._api, "image": IMAGE, "keep_awake": KEEP_AWAKE}
+        return Helper(self._folder, known | {"settling": SETTLING, "pause": PAUSE} | task)
+
+    def _in_use(self) -> bool:
+        """Whether something may be rented, or a helper is at work, by whatever process."""
+        return may_be_rented(self._folder) or at_work(self._folder)
 
     def _told(self, session: _Session, end: float) -> dict[str, Any]:
         """The next that the helper of this session says, when it is not the end."""
@@ -197,11 +208,13 @@ class RunPodGpu:
                 raise NoStock(why)
             case "CannotRent":
                 raise CannotRent(f"No GPU can be rented: {why}")
+            case "NotReleased":
+                raise NotReleased(NOT_CONFIRMED)
             case "GpuFailed":
                 raise GpuFailed(f"The GPU failed: {why}")
         if not event:
             if session.helper.ended(1):
-                raise GpuFailed("The GPU failed: the reason is in the log.")
+                raise GpuFailed("The GPU is lost: the program that holds it has ended.")
             raise GpuFailed(NOT_READY)
         return event
 
@@ -218,7 +231,7 @@ class RunPodGpu:
             raise NotRented("No GPU is rented.")
         if self._clock() >= session.ends:
             raise NotRented("The GPU has stopped itself: the limit is spent.")
-        if session.helper and session.helper.over:
+        if session.helper and session.helper.finished:
             self._told(session, time.monotonic() + PATIENCE)
 
     def _wait(

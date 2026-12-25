@@ -7,7 +7,7 @@ import sys
 from contextlib import suppress
 from pathlib import Path
 from queue import Empty, SimpleQueue
-from threading import Thread
+from threading import Condition, Thread
 from typing import Any
 
 KEY_NAME = "RUNPOD_API_KEY"
@@ -29,25 +29,27 @@ class Helper:
                 stdout=subprocess.PIPE,
                 stderr=log,
                 env=environment,
+                bufsize=0,
                 start_new_session=True,  # Ctrl-C in the terminal is for the server alone
-                text=True,
             )
-        self._events: SimpleQueue[dict[str, Any] | None] = SimpleQueue()
+        self._events: SimpleQueue[dict[str, Any]] = SimpleQueue()
+        self._changed = Condition()  # what is below has
+        self._refusals = 0  # how many times RunPod did not confirm the release
+        self.finished = False  # it holds no GPU any more that makes tracks; the next event says why
+        self._silent = False  # it says nothing any more
         Thread(target=self._read, daemon=True).start()
-        assert self._process.stdin
-        with suppress(BrokenPipeError):  # it is over already, and its log says why
-            self._process.stdin.write(json.dumps(task | {"folder": str(folder)}) + "\n")
-            self._process.stdin.flush()
+        self._say(json.dumps(task | {"folder": str(folder)}))
 
     def event(self, seconds: float) -> dict[str, Any]:
-        """The next that it says, or nothing at all: it has ended, or the time is over."""
+        """The next that it says, or nothing at all: it has ended, or the time is over. The last,
+        why it has no GPU any more, is said again and again."""
         try:
             event = self._events.get(timeout=max(0, seconds))
         except Empty:
             return {}
-        if event is None:
-            self._events.put(None)  # for the next that asks
-        return event or {}
+        if not event or "ended" in event:
+            self._events.put(event)  # for the next that asks
+        return event
 
     @property
     def over(self) -> bool:
@@ -56,16 +58,16 @@ class Helper:
     def keep_log(self) -> None:
         """Have it write the GPU's own log into its own, before the GPU is gone. It does not wait
         for that, but a release that comes next does."""
-        assert self._process.stdin
-        with suppress(BrokenPipeError, ValueError):  # it is over, or was let go meanwhile
-            self._process.stdin.write("log\n")
-            self._process.stdin.flush()
+        self._say("log")
 
-    def let_go(self) -> None:
-        """Have it release the GPU and end. It does not wait for that."""
-        assert self._process.stdin
-        with suppress(BrokenPipeError):
-            self._process.stdin.close()
+    def release(self, seconds: float) -> bool:
+        """Have it release the GPU, and wait this long at most for RunPod to confirm that. Then it
+        ends. When it is not confirmed it waits to be told again, as long as this process lives."""
+        with self._changed:
+            before = self._refusals
+            self._say("release")
+            self._changed.wait_for(lambda: self._silent or self._refusals > before, seconds)
+            return self._silent and self.ended(1)
 
     def ended(self, seconds: float) -> bool:
         """Wait for its end, this long at most."""
@@ -75,15 +77,24 @@ class Helper:
             return False
         return True
 
+    def _say(self, line: str) -> None:
+        assert self._process.stdin
+        with suppress(BrokenPipeError):  # it is over already, and its log says why
+            self._process.stdin.write(f"{line}\n".encode())
+
     def _read(self) -> None:
         assert self._process.stdout
         with self._process.stdout as said:
             for line in said:
-                self._events.put(json.loads(line))
-        self._events.put(None)
-
-
-def may_be_rented(folder: Path) -> bool:
-    """Whether a GPU was rented and its release is not confirmed, by whatever process. gpunit writes
-    `pending` before it asks for a pod and `pod` once it has one, and removes them after the end."""
-    return any((folder / ".gpunit" / name).exists() for name in ("pending", "pod"))
+                event = json.loads(line)
+                if "released" in event:
+                    with self._changed:
+                        self._refusals += 1
+                        self._changed.notify_all()
+                    continue
+                self._events.put(event)
+                self.finished = self.finished or "ended" in event
+        self._events.put({})
+        with self._changed:
+            self.finished = self._silent = True
+            self._changed.notify_all()

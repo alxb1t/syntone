@@ -48,7 +48,8 @@ class OtherServer:
 
     def end(self, number: signal.Signals = signal.SIGKILL) -> None:
         """Send the signal as a terminal does: to the process and all of its group."""
-        os.killpg(self._process.pid, number)
+        if self._process.poll() is None:
+            os.killpg(self._process.pid, number)
         self._process.communicate(timeout=30)
 
 
