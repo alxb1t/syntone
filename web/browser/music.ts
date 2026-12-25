@@ -10,6 +10,8 @@ import type { Selection } from '../src/player/selection';
 export interface Tone {
   name: string;
   level: [left: number, right: number];
+  /** Another level from a place on, in seconds: it tells where in the track the sound is. */
+  later?: { from: number; level: [left: number, right: number] };
   /** In seconds. */
   length: number;
   loudness?: number | null;
@@ -71,7 +73,7 @@ export async function noChance(page: Page) {
   });
 }
 
-function wav({ level, length }: Tone): Buffer {
+function wav({ level, later, length }: Tone): Buffer {
   const rate = 8000;
   const frames = Math.round(length * rate);
   const file = Buffer.alloc(44 + frames * 4);
@@ -88,8 +90,9 @@ function wav({ level, length }: Tone): Buffer {
   file.write('data', 36);
   file.writeUInt32LE(frames * 4, 40);
   for (let i = 0; i < frames; i++) {
-    file.writeInt16LE(Math.round(level[0] * 32_767), 44 + i * 4);
-    file.writeInt16LE(Math.round(level[1] * 32_767), 46 + i * 4);
+    const [left, right] = later && i >= later.from * rate ? later.level : level;
+    file.writeInt16LE(Math.round(left * 32_767), 44 + i * 4);
+    file.writeInt16LE(Math.round(right * 32_767), 46 + i * 4);
   }
   return file;
 }
@@ -232,8 +235,8 @@ export async function playOffline(page: Page, length: { sampleRate: number; seco
     }
     const starts: Start[] = [];
     const start = Reflect.get(AudioBufferSourceNode.prototype, 'start');
-    AudioBufferSourceNode.prototype.start = function (when = 0) {
-      start.call(this, when);
+    AudioBufferSourceNode.prototype.start = function (when = 0, from = 0) {
+      start.call(this, when, from);
       starts.push({ when, source: this });
     };
     Object.assign(window, { AudioContext: Rendered, starts });
@@ -259,9 +262,9 @@ export async function rendered(page: Page, { starts, only }: { starts: number; o
     if (only !== undefined) {
       // While this is rendered, the app sets the ones after them to start. They are heard only if it is quick enough.
       const start = Reflect.get(AudioBufferSourceNode.prototype, 'start');
-      AudioBufferSourceNode.prototype.start = function (when) {
+      AudioBufferSourceNode.prototype.start = function (when, from) {
         this.disconnect();
-        start.call(this, when);
+        start.call(this, when, from);
       };
     }
     const audio = await (first.source.context as OfflineAudioContext).startRendering();

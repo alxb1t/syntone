@@ -2,7 +2,8 @@ import { expect, type Page } from '@playwright/test';
 
 import type { AuditionTrack, Verdict } from '../src/audition/audition';
 import { test } from './app';
-import { bar } from './music';
+import { gainOf, peaksOf } from './gains';
+import { bar, playOffline, rendered } from './music';
 
 test.use({ music: 'a sample to judge' });
 
@@ -257,4 +258,37 @@ test('a verdict that cannot be saved is said, and its card is new again', async 
   await page.keyboard.press('l');
   await expect(card(page, first)).toContainText('liked');
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a track that starts inside its audio pulses on its beats from the first moment', async ({
+  page,
+  context,
+}) => {
+  const tracks = await open(page);
+  const { id, name } = tracks.find(({ mood }) => mood === 'Driving') ?? {};
+  if (!id || !name) throw new Error('the sample library has no driving track');
+  const [from, seconds, sampleRate] = [4, 6, 44_100];
+  /** What is heard of the track from there on, with this strength of the pulse. */
+  const render = async (page: Page, strength: string) => {
+    await playOffline(page, { sampleRate, seconds: seconds + 1 });
+    await page.goto('/make/audition');
+    await bar(page).getByRole('button', { name: strength }).click();
+    await card(page, name).click();
+    await expect(page.getByRole('slider', { name: `Position in ${name}` })).toHaveValue('0');
+    // The next one waits for its end already, so that the third start is the one after this.
+    await page.waitForFunction(() => (window as { starts?: unknown[] }).starts?.length === 2);
+    await page.getByRole('slider', { name: `Position in ${name}` }).fill(String(from));
+    const { starts, left } = await rendered(page, { starts: 3, only: 2 });
+    const first = Math.round((starts[2] ?? NaN) * sampleRate);
+    return left.subarray(first, first + seconds * sampleRate);
+  };
+  const plain = await render(await context.newPage(), 'Off');
+  const pulsed = await render(page, 'High');
+  const beats = (await (await page.request.get(`/api/tracks/${id}/beats`)).json()) as number[];
+
+  const peaks = peaksOf(gainOf(pulsed, plain, sampleRate), 0.625).map((time) => from + time);
+  const heard = beats.filter((beat) => beat > from + 0.1 && beat < from + seconds - 0.1);
+  expect(heard.length).toBeGreaterThan(8);
+  const off = heard.filter((beat) => !peaks.some((peak) => Math.abs(peak - beat) < 0.002));
+  expect(off, 'beats without a peak').toEqual([]);
 });
