@@ -1,6 +1,6 @@
 import type { Guest } from '../player/guest';
 import { soon } from '../player/soon';
-import { whyNot } from '../session/api';
+import { Refused, whyNot } from '../session/api';
 import type { AuditionNews } from './api';
 import {
   type Audition,
@@ -13,6 +13,7 @@ import {
   takeBack,
   toNextNew,
   type Verdict,
+  without,
   withoutUndo,
   withUndo,
   withTracks,
@@ -85,7 +86,7 @@ export class Judging {
   private readonly saved = new Map<string, Verdict>();
   /** Those it is still to get, in the order of the presses: the first is on its way. */
   private readonly saves: Save[] = [];
-  /** The track whose verdict could not be saved last. */
+  /** The track whose verdict could not be saved last. Undefined after one that was deleted: any other verdict settles that. */
   private troubled: string | undefined;
   private readonly order: AuditionOrder;
 
@@ -292,7 +293,7 @@ export class Judging {
         await this.server.save(track.id, verdict);
         this.saves.shift();
         this.saved.set(track.id, verdict);
-        if (this.troubled === track.id) this.change({ trouble: undefined });
+        if (!this.troubled || this.troubled === track.id) this.change({ trouble: undefined });
       } catch (error) {
         console.error('The verdict was not saved', error);
         this.saves.shift();
@@ -304,6 +305,10 @@ export class Judging {
   }
 
   private refused({ track, before }: Save, wrong: unknown) {
+    if (wrong instanceof Refused && wrong.status === 404) {
+      this.deleted(track);
+      return;
+    }
     this.troubled = track.id;
     const trouble = `The verdict on ${track.name} was not saved. ${whyNot(wrong)}`;
     this.update(() => {
@@ -316,6 +321,15 @@ export class Judging {
       return { audition, trouble };
     });
     if (this.verdictOf(track.id) !== 'not for me') this.sound.putBack(track.id);
+  }
+
+  /** The track is there no more, so nothing can be said of it, or be taken back. */
+  private deleted({ id, name }: AuditionTrack) {
+    this.troubled = undefined;
+    this.update(() => ({
+      audition: without(this.state.audition, id),
+      trouble: `${name} was deleted.`,
+    }));
   }
 
   private change(changes: Partial<JudgingState>) {
