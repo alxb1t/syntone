@@ -1,123 +1,125 @@
 """`make check` answers green or red. It is run on copies of the project, never on the project."""
 
-import os
+import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-PROJECT = Path(__file__).parents[1]
+from copies import PROJECT, clean_environment
 
-# What the `make check` that runs these tests hands down, and its copies must not see.
-INHERITED = {
-    "MAKEFLAGS",
-    "MAKELEVEL",
-    "MFLAGS",
-    "PYTEST_ADDOPTS",
-    "UV_PROJECT_ENVIRONMENT",
-    "VIRTUAL_ENV",
-}
-
-# One fault for each step that reads the code: the file that holds it, and what is in it.
+# The steps in their order, and one fault for each: the file that holds it, and what is in it.
+# `web-packages` has none: it fetches what `web-lock` has checked.
 FAULTS = {
+    "lock": ("pyproject.toml", ""),
+    "web-lock": ("web/package.json", ""),
     "format": ("src/syntone/fault_format.py", "x  =  1\n"),
     "lint": ("src/syntone/fault_lint.py", "import os\n"),
     "types": ("src/syntone/fault_types.py", 'x: int = "one"\n'),
+    "web-format": ("web/src/faultFormat.ts", "export const x  =  1;\n"),
+    "web-lint": ("web/src/faultLint.ts", "export const x: any = 1;\n"),
+    "web-types": ("web/src/faultTypes.ts", "export const x: number = 'one';\n"),
+    "web-tests": (
+        "web/src/fault.test.ts",
+        "import { expect, test } from 'vitest';\n\n"
+        "test('fails', () => {\n  expect(1 + 1).toBe(3);\n});\n",
+    ),
+    "web-build": (
+        "web/index.html",
+        '<!doctype html>\n<script type="module" src="/src/nowhere.ts"></script>\n',
+    ),
+    "web-browser": (
+        "web/browser/fault.spec.ts",
+        "import { expect, test } from '@playwright/test';\n\n"
+        "test('fails', () => {\n  expect(1 + 1).toBe(3);\n});\n",
+    ),
     "tests": ("tests/test_fault.py", "def test_fails() -> None:\n    assert 1 + 1 == 3\n"),
 }
 
 
-@pytest.fixture
-def copy(tmp_path: Path) -> Path:
-    """The project as a fresh clone has it, with one passing test in place of its own tests.
-
-    Its own tests include this file, which would call itself without end.
-    """
-    listed = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=PROJECT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    for name in filter(None, listed.stdout.split("\0")):
-        source = PROJECT / name
-        if name.startswith("tests/") or not source.is_file():
-            continue
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(source, tmp_path / name)
-    (tmp_path / "tests").mkdir()
-    (tmp_path / "tests/test_passes.py").write_text("def test_passes() -> None:\n    pass\n")
-    return tmp_path
+def fault(step: str) -> tuple[str, str]:
+    """The fault of a step. For the lock files it is a project file that they no longer fit."""
+    name, content = FAULTS[step]
+    if step == "lock":
+        project = (PROJECT / name).read_text()
+        content = re.sub(r'^version = ".*"', 'version = "99.0.0"', project, flags=re.M)
+    if step == "web-lock":
+        project = json.loads((PROJECT / name).read_text())
+        project["dependencies"]["react"] = "^1.0.0"
+        content = json.dumps(project, indent=2) + "\n"
+    return name, content
 
 
 def make_check(copy: Path) -> tuple[int, str | None, str]:
-    """Run `make check`: its exit code, the step it stopped at, and all it printed."""
-    environment = {name: value for name, value in os.environ.items() if name not in INHERITED}
+    """Run `make check`: its exit code, the step it stopped at, and all it printed.
+
+    Red or green, it must leave every file as it was that git holds or would take in.
+    """
+
+    def git(*command: str) -> str:
+        run = ["git", "-c", "core.excludesFile=", *command]
+        return subprocess.run(run, cwd=copy, capture_output=True, text=True, check=True).stdout
+
+    git("init", "--quiet")
+    (copy / ".git/info/exclude").write_text("web/node_modules\n")  # a link here, not a folder
+    git("add", "--all")
     run = subprocess.run(
         ["make", "check"],
         cwd=copy,
-        env=environment | {"LC_ALL": "C"},
+        env=clean_environment(),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
     )
+    changed = git("diff", "--name-only") + git("ls-files", "--others", "--exclude-standard")
+    assert changed == "", f"make check changed files:\n{changed}\n{run.stdout}"
     stopped = re.search(r"\*\*\* \[(?:.*: )?([\w-]+)\] Error", run.stdout)
     return run.returncode, stopped and stopped[1], run.stdout
-
-
-def outdate_the_lock_file(copy: Path) -> None:
-    project = copy / "pyproject.toml"
-    changed = re.sub(r'^version = ".*"', 'version = "99.0.0"', project.read_text(), flags=re.M)
-    project.write_text(changed)
 
 
 def test_a_clean_copy_is_green(copy: Path) -> None:
     code, step, output = make_check(copy)
 
     assert (code, step) == (0, None), output
-    assert "1 passed" in output
+    # The three kinds of tests each ran the one test they have.
+    for ran in (r"Tests +1 passed", r"Running 1 test", r"collected 1 item"):
+        assert re.search(ran, output), output
 
 
-@pytest.mark.parametrize("step", FAULTS)
-def test_one_fault_is_red_at_its_step(copy: Path, step: str) -> None:
-    file, fault = FAULTS[step]
-    (copy / file).write_text(fault)
+def test_each_fault_is_red_at_its_own_step_and_the_steps_stop_in_their_order(copy: Path) -> None:
+    """Every fault at once, then one repaired after the other: the next step finds its own."""
+    sound: dict[Path, str | None] = {}
+    for step in FAULTS:
+        name, content = fault(step)
+        file = copy / name
+        sound[file] = file.read_text() if file.exists() else None
+        file.write_text(content)
 
-    code, stopped_at, output = make_check(copy)
+    for step, (file, before) in zip(FAULTS, sound.items(), strict=True):
+        code, stopped_at, output = make_check(copy)
+        assert code != 0, output
+        assert stopped_at == step, output
+        if before is None:
+            file.unlink()
+        else:
+            file.write_text(before)
 
-    assert code != 0, output
-    assert stopped_at == step, output
-    assert (copy / file).read_text() == fault, "make check changed the file"
-
-
-def test_an_outdated_lock_file_is_red_and_left_as_it_is(copy: Path) -> None:
-    outdated = (copy / "uv.lock").read_text()
-    outdate_the_lock_file(copy)
-
-    code, stopped_at, output = make_check(copy)
-
-    assert code != 0, output
-    assert stopped_at == "lock", output
-    assert (copy / "uv.lock").read_text() == outdated, "make check changed the lock file"
+    code, _, output = make_check(copy)
+    assert code == 0, output
 
 
-def test_with_every_fault_at_once_the_steps_stop_in_their_order(copy: Path) -> None:
-    project = (copy / "pyproject.toml").read_text()
-    outdate_the_lock_file(copy)
-    for file, fault in FAULTS.values():
-        (copy / file).write_text(fault)
+def test_packages_that_are_not_the_ones_of_the_lock_file_are_fetched_again(copy: Path) -> None:
+    packages = copy / "web/node_modules"
+    if packages.is_symlink():  # the project's own, which must stay
+        packages.unlink()
+    (packages / "react").mkdir(parents=True)
+    (packages / ".fetched").write_text("an older lock file")
 
-    stops = [make_check(copy)[1]]
-    (copy / "pyproject.toml").write_text(project)
-    for step in ("format", "lint", "types", "tests"):
-        stops.append(make_check(copy)[1])
-        (copy / FAULTS[step][0]).unlink()
+    code, _, output = make_check(copy)
 
-    assert stops == ["lock", "format", "lint", "types", "tests"]
-    assert make_check(copy)[0] == 0
+    assert code == 0, output
+    assert (packages / "react/index.js").is_file()
 
 
 def test_a_copy_leaves_the_environment_of_the_project_alone(
