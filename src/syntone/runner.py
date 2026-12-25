@@ -72,7 +72,9 @@ class Runner:
         self._gpu = gpu
         self._clock = clock
         self._lock = Lock()  # held while a run begins
-        self._run: _Run | None = None  # the newest of this process
+        # The newest of this process. One that cannot begin is taken back, and then it is the one
+        # before again: so without the lock it is read only once.
+        self._run: _Run | None = None
         self._quitting = False
 
     def recover(self) -> None:
@@ -101,13 +103,15 @@ class Runner:
             began = self._clock.now()
             with open_sessions(self.folder) as sessions:
                 session = sessions.begin(batch)
-                run = _Run(self.folder, self._gpu, self._clock, session, began)
+                before = self._run
+                # Its threads are at work before `start` returns, and it can be stopped by then.
+                self._run = _Run(self.folder, self._gpu, self._clock, session, began)
                 try:
-                    run.start()
+                    self._run.start()
                 except RuntimeError as wrong:  # without its keeper nothing would ever end it
                     log.exception("beginning")
+                    self._run = before
                     return _not_begun(sessions, session, _sentence(wrong))
-            self._run = run
             return session
 
     def stop(self, id: int) -> None:
@@ -120,13 +124,15 @@ class Runner:
 
     def release_again(self) -> None:
         """Ask for the release once more, after one that was not confirmed."""
-        if self._run:
-            self._run.again.set()
+        run = self._run
+        if run:
+            run.again.set()
 
     @property
     def unconfirmed(self) -> bool:
         """Whether the last release was not confirmed, and none has been since."""
-        return bool(self._run and self._run.unconfirmed)
+        run = self._run
+        return bool(run and run.unconfirmed)
 
     @property
     def releasing(self) -> bool:
@@ -144,7 +150,8 @@ class Runner:
     def given_back(self, seconds: float) -> bool:
         """Block until the GPU is released, or after `quit` until that was tried often enough; at
         most so many real seconds. Says whether that is so; `unconfirmed` says which."""
-        return not self._run or self._run.given_back.wait(seconds)
+        run = self._run
+        return not run or run.given_back.wait(seconds)
 
     def clock(self, session: Session) -> float:
         """The session's clock, now or as it was at the end."""
@@ -170,10 +177,12 @@ class Runner:
 
     def wait(self, seconds: float | None = None) -> bool:
         """Block until no session runs, at most so many real seconds. Says whether none does."""
-        if not self._run:
+        with self._lock:  # a keeper that has not begun cannot be waited for
+            run = self._run
+        if not run:
             return True
-        self._run.keeper.join(seconds)
-        return not self._run.keeper.is_alive()
+        run.keeper.join(seconds)
+        return not run.keeper.is_alive()
 
 
 class _Run:

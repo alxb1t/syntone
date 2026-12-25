@@ -133,6 +133,33 @@ def test_pressed_while_the_gpu_is_rented(folder: Path, press: str, step: StepNam
     assert nothing_is_rented(gpu)
 
 
+def test_stopped_and_waited_for_before_its_threads_have_begun(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The page can know of the session as soon as it is written."""
+    really, waited = Thread.start, []
+    waiter = Thread(target=lambda: waited.append(runner.wait(60)))
+
+    def pressed_first(self: Thread) -> None:
+        if self.name == "keeper":
+            runner.stop(1)
+            waiter.start()
+            waiter.join(0.2)  # it has to wait for longer
+        really(self)
+
+    monkeypatch.setattr(Thread, "start", pressed_first)
+    gpu = PretendGpu()
+    runner = Runner(folder, gpu, JumpingClock())
+    runner.start(BATCH)
+    waiter.join(60)
+
+    assert waited == [True]
+    session = stored(folder)
+    assert (session.state, session.ending) == ("released", "given up")
+    assert (states(session), bool(session.ended_at)) == (["not made"] * 3, True)
+    assert nothing_is_rented(gpu)
+
+
 def test_quit_while_it_waits_for_stock(folder: Path) -> None:
     clock = JumpingClock(lambda: runner.quit() or True)
     gpu = PretendGpu(in_stock=False, clock=clock)
@@ -156,7 +183,8 @@ def test_stop_as_the_last_track_lands_keeps_all_of_them(folder: Path) -> None:
                 until(lambda: stored(folder).state == "released")
 
     gpu = StoppedAtTheEnd()
-    runner = begin(folder, gpu)
+    runner = Runner(folder, gpu, JumpingClock())
+    runner.start(BATCH)
     assert runner.wait(60)
 
     session = stored(folder)
@@ -355,18 +383,29 @@ def test_once_it_waited_for_stock_a_try_that_goes_wrong_is_one_more_try(
     assert (session.steps[0].ended, states(session)) == (4 * 30, ["made"] * 3)
 
 
+@pytest.mark.parametrize("earlier", [0, 1])
 def test_a_session_that_gets_no_thread_has_failed_and_the_next_one_can_begin(
-    folder: Path, monkeypatch: pytest.MonkeyPatch
+    folder: Path, monkeypatch: pytest.MonkeyPatch, earlier: int
 ) -> None:
+    """Also when it was stopped just then. The runner is left as it was, with the `earlier` one."""
     really = Thread.start
 
     def fails(self: Thread) -> None:
         if self.name == "keeper":
+            runner.stop(earlier + 1)
             raise RuntimeError("can't start new thread")
         really(self)
 
+    def refused(*asked: object) -> Rental:
+        raise CannotRent("There is no key.")
+
     gpu = PretendGpu()
     runner = Runner(folder, gpu, JumpingClock())
+    if earlier:
+        with monkeypatch.context() as no_key:  # two that make tracks in one second share their ids
+            no_key.setattr(gpu, "rent", refused)
+            runner.start(BATCH)
+            assert runner.wait(60)
     with monkeypatch.context() as no_threads:
         no_threads.setattr(Thread, "start", fails)
         session = runner.start(BATCH)
@@ -375,6 +414,11 @@ def test_a_session_that_gets_no_thread_has_failed_and_the_next_one_can_begin(
     assert session.why == "Something went wrong in Syntone: can't start new thread."
     assert (states(session), bool(session.ended_at)) == (["not made"] * 3, True)
     assert runner.wait(1)
+    assert runner.given_back(0)
+    with pytest.raises(LookupError):
+        runner.stop(session.id)
+    if earlier:
+        runner.stop(earlier)  # it is the newest one that began
 
     runner.start(BATCH)
     assert runner.wait(60)
