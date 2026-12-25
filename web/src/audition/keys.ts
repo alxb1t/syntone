@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { isForThePage } from '../player/keys';
+import { isForThePage, isPressBySpace, useReached } from '../player/keys';
 import type { Judging } from './judging';
 
 const ACTIONS: Partial<Record<string, (judging: Judging) => void>> = {
@@ -21,12 +21,17 @@ const ACTIONS: Partial<Record<string, (judging: Judging) => void>> = {
   },
 };
 
-/** The keys of the audition: spec.md, section 6.5. One that the player has too, `L`, is the audition's here. */
-export function useAuditionKeys(judging: Judging) {
+/**
+ * The keys of the audition: spec.md, section 6.5. Those that the player has too, `L` and Space, are the audition's here;
+ * Space only while there is a track that `toggle` can play.
+ */
+export function useAuditionKeys(judging: Judging, toggle: () => void) {
+  const reached = useReached();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const action = ACTIONS[event.key.toLowerCase()]; // with Caps Lock too
-      if (!action || !isForThePage(event)) return;
+      const hasTrack = judging.getState().audition.current !== undefined;
+      const action = event.key === ' ' ? hasTrack && toggle : ACTIONS[event.key.toLowerCase()]; // with Caps Lock too
+      if (!action || !isForThePage(event) || isPressBySpace(event, reached)) return;
       event.preventDefault(); // the player leaves it alone then
       if (!event.repeat) action(judging);
     };
@@ -35,5 +40,5 @@ export function useAuditionKeys(judging: Judging) {
     return () => {
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [judging]);
+  }, [judging, toggle, reached]);
 }

@@ -1,6 +1,10 @@
 /** One playing of a track. A track that plays again has another turn. */
 export interface Turn {
   readonly id: string;
+  /** The place in the track at which it starts, in seconds. Left out, that is where the track begins. */
+  readonly from?: number;
+  /** The fade into it, in seconds, when it comes by a press: another one than after any press. */
+  readonly fade?: number;
 }
 
 const NONE: ReadonlySet<string> = new Set();

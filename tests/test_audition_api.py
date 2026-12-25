@@ -83,6 +83,7 @@ def test_each_track_has_what_its_card_says(client: TestClient, library: Library)
         "mood": "Steady",
         "tempo": 120.779,
         "length": 300.0,
+        "loudness": -14.99,
         "preset": "Glass grid",
         "edited": False,
         "verdict": "new",

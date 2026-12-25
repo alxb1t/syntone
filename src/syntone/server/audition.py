@@ -19,6 +19,7 @@ class AuditionTrack:
     mood: str
     tempo: float | None  # beats a minute, as measured; None when no beat was found
     length: float  # seconds
+    loudness: float | None  # LUFS; None for silence
     preset: str | None  # None for a prompt of its own
     edited: bool  # its prompt is not the one of the preset; not known once that is gone
     verdict: Verdict
@@ -68,6 +69,7 @@ def add_audition(app: FastAPI, folder: Path) -> None:
                     mood=track.mood,
                     tempo=track.measured.tempo,
                     length=track.measured.length,
+                    loudness=track.measured.loudness,
                     preset=track.preset,
                     edited=prompts.get(track.preset or "", track.prompt) != track.prompt,
                     verdict=track.verdict,

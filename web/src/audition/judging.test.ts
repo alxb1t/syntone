@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { Verdict } from './audition';
 import { track } from './fakeTracks';
+import type { Guest } from '../player/guest';
 import { Judging } from './judging';
 
 const pass = (time = 0) => vi.advanceTimersByTimeAsync(time);
@@ -26,6 +27,7 @@ async function open() {
   const sent: [string, Verdict][] = [];
   const ends: ((ok?: boolean) => Promise<void>)[] = [];
   const onSaved = vi.fn();
+  const sound = new FakeSound();
   const judging = new Judging(
     {
       read: (shown) => {
@@ -50,10 +52,42 @@ async function open() {
         }),
     },
     onSaved,
+    sound,
   );
   judging.open();
   await pass();
-  return { judging, server, sent, ends, onSaved };
+  return { judging, server, sent, ends, onSaved, sound };
+}
+
+/** In the place of the player: it says what would be heard. */
+class FakeSound {
+  /** Undefined while the music plays. */
+  guest: Guest | undefined;
+  playing = false;
+  removed: readonly string[] = [];
+  /** So many times the music went on. */
+  ends = 0;
+
+  readonly audition = (guest: Guest, change: () => void) => {
+    this.guest = guest;
+    change();
+    this.playing = true;
+  };
+  readonly changeAudition = (change: () => void) => {
+    change();
+  };
+  readonly endAudition = (removed: readonly string[]) => {
+    if (!this.guest) return;
+    this.guest = undefined;
+    this.removed = removed;
+    this.ends++;
+  };
+
+  /** The track, and the place where it starts. */
+  get heard() {
+    const { current } = this.guest ?? {};
+    return current && [current.id, current.from];
+  }
 }
 
 /** What the cards say, and which is the current one. */
@@ -72,6 +106,170 @@ test('the page has nothing until the server has answered', async () => {
   expect(judging.getState().isThere).toBe(false);
   await pass();
   expect(judging.getState().isThere).toBe(true);
+});
+
+test('nothing sounds before a press; then the current track does, past its intro', async () => {
+  const { judging, sound } = await open();
+  judging.readAgain();
+  await pass();
+  expect(sound.heard).toBeUndefined();
+  judging.hear();
+  expect(sound.heard).toEqual(['a', 45]);
+});
+
+test.each<[string, (judging: Judging) => void, string]>([
+  [
+    'a verdict',
+    ({ judge }) => {
+      judge('liked');
+    },
+    'b',
+  ],
+  [
+    'Next new',
+    ({ toNextNew }) => {
+      toNextNew();
+    },
+    'b',
+  ],
+  [
+    'a card',
+    ({ goTo }) => {
+      goTo('c');
+    },
+    'c',
+  ],
+  [
+    'the card of the current track',
+    ({ goTo }) => {
+      goTo('a');
+    },
+    'a',
+  ],
+])('%s begins the audition', async (_, press, id) => {
+  const { judging, sound } = await open();
+  press(judging);
+  expect(sound.heard).toEqual([id, 45]);
+  expect(shown(judging).at(-1)).toBe(id);
+});
+
+test('undo goes to its track, and the card before is gone to as well', async () => {
+  const { judging, sound } = await open();
+  judging.judge('liked');
+  judging.judge('kept');
+  judging.takeBack();
+  expect(sound.heard).toEqual(['b', 45]);
+  judging.toCardBefore();
+  expect(sound.heard).toEqual(['a', 45]);
+  const { current } = sound.guest ?? {};
+  judging.toCardBefore(); // there is none
+  expect(sound.guest?.current).toBe(current);
+});
+
+test('what is pressed on the last new track: a verdict lets the music go on, undo takes it up again', async () => {
+  const { judging, sound } = await open();
+  for (const verdict of ['not for me', 'liked'] as const) judging.judge(verdict);
+  const { current } = sound.guest ?? {};
+  judging.toNextNew(); // it is the only one
+  expect(sound.guest?.current).toBe(current);
+
+  judging.judge('not for me');
+  expect(sound.heard).toBeUndefined();
+  expect(sound.removed).toEqual(['a', 'c']);
+  expect(shown(judging).at(-1)).toBeUndefined();
+  judging.hear();
+  judging.toNextNew();
+  judging.toCardBefore();
+  judging.seek(10);
+  expect(sound.heard).toBeUndefined();
+
+  judging.takeBack();
+  expect(sound.heard).toEqual(['c', 45]);
+  expect(sound.ends).toBe(1);
+});
+
+test('with one new track Next new begins with it', async () => {
+  const { judging, server, sound } = await open();
+  server.has.set('b', 'kept').set('c', 'kept');
+  judging.readAgain();
+  await pass();
+  judging.toNextNew();
+  expect(sound.heard).toEqual(['a', 45]);
+});
+
+test('sought before the first press, the track starts there; the next one does not', async () => {
+  const { judging, sound } = await open();
+  expect(judging.getState().from).toBe(45);
+  judging.seek(130);
+  expect(judging.getState().from).toBe(130);
+  expect(sound.heard).toBeUndefined();
+  judging.hear();
+  expect(sound.heard).toEqual(['a', 130]);
+  judging.toNextNew();
+  expect(sound.heard).toEqual(['b', 45]);
+  expect(judging.getState().from).toBe(45);
+});
+
+test('when the sound goes on by itself, the page goes with it', async () => {
+  const { judging, sound } = await open();
+  judging.hear();
+  sound.guest?.forward();
+  expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'b']);
+  expect(sound.heard).toEqual(['b', 45]);
+  sound.guest?.toPrevious();
+  expect(shown(judging).at(-1)).toBe('a');
+  sound.guest?.toNext();
+  expect(shown(judging).at(-1)).toBe('b');
+});
+
+test('a verdict is on the track that was seen, also when the next one starts at that moment', async () => {
+  const { judging, sent, sound } = await open();
+  judging.hear();
+  const { audition } = sound;
+  Object.assign(sound, {
+    audition: (guest: Guest, change: () => void) => {
+      guest.forward(); // as the player does then
+      audition(guest, change);
+    },
+  });
+  judging.judge('kept');
+  expect(sent).toEqual([['a', 'kept']]);
+  expect(shown(judging)).toEqual(['a kept', 'b new', 'c new', 'b']);
+});
+
+test('news from the server does not touch the track that sounds, unless it is there no more', async () => {
+  const { judging, server, sound } = await open();
+  judging.hear();
+  const { current } = sound.guest ?? {};
+  server.has.set('a', 'kept').set('d', 'new');
+  judging.readAgain();
+  await pass();
+  expect(sound.guest?.current).toBe(current);
+  server.has.delete('a');
+  judging.readAgain();
+  await pass();
+  expect(sound.heard).toEqual(['b', 45]);
+
+  server.has.clear();
+  judging.readAgain();
+  await pass();
+  expect(sound.heard).toBeUndefined();
+  expect(sound.ends).toBe(1);
+});
+
+test('when the page is left the music goes on, without the tracks that are not for me', async () => {
+  const { judging, sound } = await open();
+  judging.judge('not for me');
+  judging.judge('kept');
+  judging.close();
+  expect(sound.heard).toBeUndefined();
+  expect(sound.removed).toEqual(['a']);
+
+  judging.open();
+  await pass();
+  expect(sound.heard).toBeUndefined();
+  judging.close();
+  expect(sound.ends).toBe(1);
 });
 
 test('a verdict is on screen at once, and the player hears of it once it is saved', async () => {

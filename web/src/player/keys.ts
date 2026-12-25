@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 import { PULSE_STRENGTHS } from '../parts';
 import type { Player } from './player';
@@ -30,47 +30,55 @@ export const isForThePage = (event: KeyboardEvent) =>
   !document.querySelector('dialog[open]') &&
   !isOn(event, TYPED_IN);
 
+/**
+ * What got the focus by keyboard, and not by a click. It has to be asked then: at the next key the browser shows the
+ * focus also where a click has left it.
+ */
+export function useReached(): RefObject<EventTarget | null> {
+  const reached = useRef<EventTarget>(null);
+  useEffect(() => {
+    const onFocus = ({ target }: FocusEvent) => {
+      const isReached = target instanceof Element && target.matches(':focus-visible');
+      reached.current = isReached ? target : null;
+    };
+    window.addEventListener('focusin', onFocus);
+    return () => {
+      window.removeEventListener('focusin', onFocus);
+    };
+  }, []);
+  return reached;
+}
+
+/** Whether Space presses the control that shows the focus, and is no key of the page. */
+export const isPressBySpace = (event: KeyboardEvent, reached: RefObject<EventTarget | null>) =>
+  event.key === ' ' && event.target === reached.current && isOn(event, PRESSED_BY_SPACE);
+
 /** The keys of the player, on every place that calls this: spec.md, sections 5.6 and 6.5. */
 export function useKeys() {
   const { player } = usePlayer();
+  const reached = useReached();
   useEffect(() => {
-    /**
-     * What got the focus by keyboard, and not by a click. It has to be asked then: at the next key the browser shows
-     * the focus also where a click has left it.
-     */
-    let reached: EventTarget | null = null;
-    const onFocus = ({ target }: FocusEvent) => {
-      reached = target instanceof Element && target.matches(':focus-visible') ? target : null;
-    };
     const onKey = (event: KeyboardEvent) => {
-      const action = actionOf(event, player, event.target === reached);
+      if (!isForThePage(event) || isPressBySpace(event, reached)) return;
+      const action = actionOf(event, player);
       if (!action) return;
       // Space would scroll the page, or press the button that was clicked last.
       event.preventDefault();
       if (!event.repeat) action();
     };
-    window.addEventListener('focusin', onFocus);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('focusin', onFocus);
       window.removeEventListener('keydown', onKey);
     };
-  }, [player]);
+  }, [player, reached]);
 }
 
 /** Undefined when the key is not the player's: it has none, or it belongs to what has the focus. */
-function actionOf(
-  event: KeyboardEvent,
-  player: Player,
-  isReached: boolean,
-): (() => void) | undefined {
-  if (!isForThePage(event)) return undefined;
-
+function actionOf(event: KeyboardEvent, player: Player): (() => void) | undefined {
   const { library, track, playing } = player.getState();
   if (!library) return undefined;
   switch (event.key) {
     case ' ':
-      if (isReached && isOn(event, PRESSED_BY_SPACE)) return undefined;
       return playing ? player.pause : player.play;
     case 'ArrowRight':
       return isOn(event, MOVED_BY_ARROWS) ? undefined : player.next;

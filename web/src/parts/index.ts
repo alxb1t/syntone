@@ -13,6 +13,7 @@ export * from './icons';
 export { KeyCap, NewTag } from './marks';
 export { PULSE_STRENGTHS, PulseControl, type PulseStrength } from './PulseControl';
 export { RoundButton } from './RoundButton';
+export { ScrubBar } from './ScrubBar';
 export { SelectionControl } from './SelectionControl';
 export { SessionPill } from './SessionPill';
 export { Next, Play, Previous } from './transport';

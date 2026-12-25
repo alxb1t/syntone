@@ -10,6 +10,7 @@ export const track = (id: string, verdict: Verdict = 'new'): AuditionTrack => ({
   mood: 'Steady',
   tempo: 96,
   length: 300,
+  loudness: null,
   preset: null,
   edited: false,
   verdict,

@@ -39,6 +39,12 @@ export function usePlayed(): number {
   return useSyncExternalStore(player.subscribe, player.getPlayed);
 }
 
+/** Where the current track is, in whole seconds from its start. */
+export function usePlace(): number {
+  const player = useThePlayer();
+  return useSyncExternalStore(player.subscribe, player.getPlace);
+}
+
 function useThePlayer(): Player {
   const player = useContext(PlayerContext);
   if (!player) throw new Error('There is no PlayerProvider above');

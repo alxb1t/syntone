@@ -90,6 +90,7 @@
   font: 600 12px/normal var(--font);
 }
 
+.playing,
 .card[data-verdict='liked'] .verdict {
   color: var(--accent);
 }
@@ -109,13 +110,24 @@
   background: var(--bg-1);
 }
 
-/* As high as the play button beside it, also without chips. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4) var(--s-5);
+}
+
 .track {
   display: flex;
+  flex: 1 1 260px;
   flex-direction: column;
   justify-content: center;
   gap: var(--s-2);
-  min-height: var(--h-play);
+  min-width: 0;
+}
+
+.position {
+  flex: 1 1 320px;
 }
 
 .track h2 {

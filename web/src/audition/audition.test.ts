@@ -2,11 +2,14 @@ import { expect, test } from 'vitest';
 
 import {
   type Audition,
+  cardBefore,
   currentOf,
   goTo,
   heardOf,
   judge,
+  nextNew,
   NOTHING_YET,
+  startOf,
   takeBack,
   toNextNew,
   type Verdict,
@@ -85,6 +88,26 @@ test('the next new one comes after this one, and is this one when no other is ne
   expect(toNextNew(toNextNew(audition)).current).toBe('a');
   expect(toNextNew(on(track('a'), track('b', 'kept'))).current).toBe('a');
   expect(toNextNew(goTo(on(track('a', 'kept')), 'a')).current).toBe('a');
+});
+
+test('the next new one is asked for without those that cannot be played', () => {
+  expect(nextNew(three(), new Set(['b']))).toBe('c');
+  expect(nextNew(three(), new Set(['b', 'c']))).toBe('a');
+  expect(nextNew(three(), new Set(['a', 'b', 'c']))).toBeUndefined();
+});
+
+test('the card before is the one beside it, judged or not, and the first has none', () => {
+  const audition = on(track('a', 'kept'), track('b'), track('c'));
+
+  expect(cardBefore(goTo(audition, 'c'))).toBe('b');
+  expect(cardBefore(audition)).toBe('a');
+  expect(cardBefore(goTo(audition, 'a'))).toBeUndefined();
+  expect(cardBefore(on(track('a', 'kept')))).toBeUndefined();
+});
+
+test('a track starts past its intro, and a short one at its start', () => {
+  expect(startOf({ ...track('a'), length: 90 })).toBe(45);
+  expect(startOf({ ...track('a'), length: 89.9 })).toBe(0);
 });
 
 test('a card that is not there is not gone to', () => {

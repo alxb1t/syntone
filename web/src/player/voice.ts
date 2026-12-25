@@ -25,11 +25,15 @@ export interface VoiceOptions {
   depth: number;
   /** The time of the audio context at which the track starts. It has to be still to come. */
   at: number;
+  /** The place in its audio at which it starts, in seconds. */
+  from: number;
   /** In seconds. */
   fadeIn: number;
 }
 
 const FADE = 4; // seconds, at the end of a track
+/** So much of a track sounds at least, in seconds, also when it is to start at its very end. */
+const SHORTEST = 1;
 /** The audio thread may be so far ahead of the time that the page reads, in seconds. */
 const AHEAD = 0.05;
 
@@ -45,6 +49,8 @@ const DOWN = UP.toReversed();
 export class Voice {
   /** When it starts. */
   readonly at: number;
+  /** The place in its audio at which it starts, in seconds. */
+  private readonly from: number;
   /** In seconds. */
   readonly fadeIn: number;
   /** The fade at its end: from when, and how long, both in seconds. The next track starts there. */
@@ -61,25 +67,27 @@ export class Voice {
   constructor(
     readonly turn: Turn,
     { audio, beats }: Loaded,
-    { gain, depth, at, fadeIn }: VoiceOptions,
+    { gain, depth, at, from, fadeIn }: VoiceOptions,
     output: AudioNode,
     private readonly onEnded: (voice: Voice) => void,
   ) {
     const { context } = output;
     this.context = context;
     this.at = at;
-    // A short track has less than that: one fade has to be over before the other starts.
-    const half = audio.duration / 2;
+    this.from = Math.min(from, Math.max(0, audio.duration - SHORTEST));
+    const length = audio.duration - this.from;
+    // What is short has less than that: one fade has to be over before the other starts.
+    const half = length / 2;
     this.fadeIn = Math.min(fadeIn, half);
     this.fadeOut = Math.min(FADE, half);
-    this.endsFrom = at + audio.duration - this.fadeOut;
+    this.endsFrom = at + length - this.fadeOut;
 
     this.source = new AudioBufferSourceNode(context, { buffer: audio });
     this.modulator = new AudioWorkletNode(context, 'modulator', {
       channelCount: 2,
       channelCountMode: 'explicit',
       outputChannelCount: [2],
-      processorOptions: { beats, start: at, depth } satisfies ModulatorOptions,
+      processorOptions: { beats, start: at, from: this.from, depth } satisfies ModulatorOptions,
     });
     // At 0 already before: the first sample may come just ahead of the fade, and would click.
     const starting = new GainNode(context, { gain: 0 });
@@ -98,11 +106,16 @@ export class Voice {
     this.source.onended = () => {
       this.drop();
     };
-    this.source.start(at);
+    this.source.start(at, this.from);
   }
 
   startsBy(time: number): boolean {
     return this.at <= time;
+  }
+
+  /** The place in its audio at this time of the audio context, in seconds. */
+  placeAt(time: number): number {
+    return this.from + Math.max(0, time - this.at);
   }
 
   setDepth(depth: number) {

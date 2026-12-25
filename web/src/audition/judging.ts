@@ -1,9 +1,11 @@
+import type { Guest } from '../player/guest';
 import { soon } from '../player/soon';
 import { whyNot } from '../session/api';
 import type { AuditionNews } from './api';
 import {
   type Audition,
   type AuditionTrack,
+  cardBefore,
   currentOf,
   goTo,
   judge,
@@ -15,10 +17,13 @@ import {
   withTracks,
   withVerdict,
 } from './audition';
+import { AuditionOrder } from './order';
 
 /** What the page shows. */
 export interface JudgingState {
   audition: Audition;
+  /** The place at which the current track starts, in seconds from its own start. */
+  from: number;
   /** What the newest session made. */
   session: AuditionNews['session'];
   /** The server has answered since the page was opened. */
@@ -33,6 +38,16 @@ interface Server {
   /** `shown` are the tracks that the page has already, by their ids: they come again, whatever their verdict. */
   read: (shown: string[]) => Promise<AuditionNews>;
   save: (id: string, verdict: Verdict) => Promise<void>;
+}
+
+/** The player: what the page is at sounds there. */
+interface Sound {
+  /** Plays the guest in the place of the music. `change` is what a press does to it. */
+  audition: (guest: Guest, change: () => void) => void;
+  /** For what changes the guest and does not start it. */
+  changeAudition: (change: () => void) => void;
+  /** The music goes on where it was, without the tracks that were removed. */
+  endAudition: (removed: readonly string[]) => void;
 }
 
 interface Save {
@@ -52,6 +67,7 @@ const RETRY = 2000;
 export class Judging {
   private state: JudgingState = {
     audition: NOTHING_YET,
+    from: 0,
     session: null,
     isThere: false,
     isAway: false,
@@ -68,12 +84,26 @@ export class Judging {
   private readonly saves: Save[] = [];
   /** The track whose verdict could not be saved last. */
   private troubled: string | undefined;
+  private readonly order: AuditionOrder;
 
   constructor(
     private readonly server: Server,
-    /** The server has saved a verdict. */
+    /** The server has saved a verdict, or may have. */
     private readonly onSaved: () => void,
-  ) {}
+    private readonly sound: Sound,
+  ) {
+    this.order = new AuditionOrder({
+      audition: () => this.state.audition,
+      goneTo: (id) => {
+        this.change({
+          audition: goTo(this.state.audition, id),
+          from: this.order.current?.from ?? 0,
+        });
+      },
+      toNextNew: this.toNextNew,
+      toCardBefore: this.toCardBefore,
+    });
+  }
 
   readonly getState = () => this.state;
 
@@ -92,11 +122,13 @@ export class Judging {
 
   /** The page is left. */
   readonly close = () => {
+    this.end();
     this.isOpen = false;
     this.changes++;
     this.troubled = undefined;
     const audition = { ...NOTHING_YET, given: this.state.audition.given };
     this.change({ audition, isThere: false, isAway: false, trouble: undefined });
+    this.order.begin();
   };
 
   /** For whoever knows that there may be other tracks, or other verdicts. */
@@ -105,11 +137,26 @@ export class Judging {
     if (!this.isReading) void this.read(); // else that read goes on until it has this too
   };
 
+  /** The current track sounds. Until the first press of the audition it does not. */
+  readonly hear = () => {
+    if (this.state.audition.current) this.sound.audition(this.order, () => undefined);
+  };
+
+  /** The current track goes on from this place, in seconds. */
+  readonly seek = (from: number) => {
+    const { audition } = this.state;
+    if (!audition.current) return;
+    this.sound.changeAudition(() => {
+      this.goBy(audition);
+      this.begin(from);
+    });
+  };
+
   /** This verdict on the current track, and on to the next new one. */
   readonly judge = (verdict: Verdict) => {
     const track = currentOf(this.state.audition);
     if (!track) return;
-    this.change({ audition: judge(this.state.audition, verdict) });
+    this.press(judge(this.state.audition, verdict));
     this.save({ track, verdict, isUndo: false });
   };
 
@@ -117,17 +164,55 @@ export class Judging {
   readonly takeBack = () => {
     const track = this.state.audition.given.at(-1);
     if (!track) return;
-    this.change({ audition: takeBack(this.state.audition) });
+    this.press(takeBack(this.state.audition));
     this.save({ track, verdict: track.verdict, isUndo: true });
   };
 
   readonly toNextNew = () => {
-    this.change({ audition: toNextNew(this.state.audition) });
+    const audition = toNextNew(this.state.audition);
+    if (audition.current === this.state.audition.current) this.hear();
+    else this.press(audition);
+  };
+
+  readonly toCardBefore = () => {
+    const before = cardBefore(this.state.audition);
+    if (before) this.goTo(before);
   };
 
   readonly goTo = (id: string) => {
-    this.change({ audition: goTo(this.state.audition, id) });
+    this.press(goTo(this.state.audition, id));
   };
+
+  /**
+   * After a press, which has made this of the audition that was on screen: the track that is current now sounds. When no
+   * track is new any more, the audition is over.
+   */
+  private press(audition: Audition) {
+    if (audition.current) {
+      this.sound.audition(this.order, () => {
+        this.goBy(audition);
+        this.begin();
+      });
+    } else {
+      this.goBy(audition);
+      this.end();
+    }
+  }
+
+  private begin(from?: number) {
+    this.order.begin(from);
+    this.change({ from: this.order.current?.from ?? 0 });
+  }
+
+  private end() {
+    const { tracks } = this.state.audition;
+    const removed = tracks.filter(({ verdict }) => verdict === 'not for me');
+    this.sound.endAudition(removed.map(({ id }) => id));
+  }
+
+  private goBy(audition: Audition) {
+    this.change({ audition });
+  }
 
   private async read() {
     this.isReading = true;
@@ -151,12 +236,21 @@ export class Judging {
   private takeOver({ tracks, session }: AuditionNews) {
     for (const { id, verdict } of tracks) this.saved.set(id, verdict);
     const shown = tracks.map((track) => ({ ...track, verdict: this.verdictOf(track.id) }));
-    this.change({
+    this.update(() => ({
       audition: withTracks(this.state.audition, shown),
       session,
       isThere: true,
       isAway: false,
+    }));
+  }
+
+  /** Not by a press: what sounds goes on, unless its track is there no more. */
+  private update(changes: () => Partial<JudgingState>) {
+    this.sound.changeAudition(() => {
+      this.change(changes());
+      if (this.state.audition.current !== this.order.current?.id) this.begin();
     });
+    if (!this.state.audition.current) this.end();
   }
 
   /** The one to show: the last that was given here and waits, or what the server has. */
@@ -179,27 +273,27 @@ export class Judging {
         this.saves.shift();
         this.saved.set(track.id, verdict);
         if (this.troubled === track.id) this.change({ trouble: undefined });
-        this.onSaved();
       } catch (error) {
         console.error('The verdict was not saved', error);
         this.saves.shift();
         this.refused(save, error);
       }
+      this.onSaved();
       this.readAgain();
     }
   }
 
   private refused({ track, isUndo }: Save, wrong: unknown) {
-    let audition = withVerdict(this.state.audition, track.id, this.verdictOf(track.id));
-    if (!isUndo) audition = withoutUndo(audition, track);
-    // It is still to be taken back, unless the verdict itself was not saved either.
-    else if (this.saved.get(track.id) !== track.verdict) {
-      audition = { ...audition, given: [...audition.given, track] };
-    }
     this.troubled = track.id;
-    this.change({
-      audition,
-      trouble: `The verdict on ${track.name} was not saved. ${whyNot(wrong)}`,
+    const trouble = `The verdict on ${track.name} was not saved. ${whyNot(wrong)}`;
+    this.update(() => {
+      let audition = withVerdict(this.state.audition, track.id, this.verdictOf(track.id));
+      if (!isUndo) audition = withoutUndo(audition, track);
+      // It is still to be taken back, unless the verdict itself was not saved either.
+      else if (this.saved.get(track.id) !== track.verdict) {
+        audition = { ...audition, given: [...audition.given, track] };
+      }
+      return { audition, trouble };
     });
   }
 

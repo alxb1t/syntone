@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, use, useState, useSyncExternalStore } from 'react';
 
-import { usePlayer } from '../player/PlayerProvider';
+import { usePlace, usePlayer } from '../player/PlayerProvider';
 import { getAudition, saveVerdict } from './api';
 import { Judging, type JudgingState } from './judging';
 
@@ -11,9 +11,13 @@ export function AuditionProvider({ children }: { children: ReactNode }) {
   const { player } = usePlayer();
   const [judging] = useState(
     () =>
-      new Judging({ read: getAudition, save: saveVerdict }, () => {
-        void player.readAgain();
-      }),
+      new Judging(
+        { read: getAudition, save: saveVerdict },
+        () => {
+          void player.readAgain();
+        },
+        player,
+      ),
   );
   return <AuditionContext value={judging}>{children}</AuditionContext>;
 }
@@ -23,4 +27,20 @@ export function useAudition(): JudgingState & { judging: Judging } {
   const judging = use(AuditionContext);
   if (!judging) throw new Error('There is no AuditionProvider above');
   return { ...useSyncExternalStore(judging.subscribe, judging.getState), judging };
+}
+
+/** Whether the current track plays, and what Play and Pause do on the page. */
+export function useHearing() {
+  const { player, isAudition, playing } = usePlayer();
+  const { judging } = useAudition();
+  if (!isAudition) return { isPlaying: false, toggle: judging.hear };
+  return { isPlaying: playing, toggle: playing ? player.pause : player.play };
+}
+
+/** Where the current track is, in whole seconds, or where it will start. */
+export function useAuditionPlace(): number {
+  const { isAudition } = usePlayer();
+  const { from } = useAudition();
+  const place = usePlace();
+  return isAudition ? place : from;
 }

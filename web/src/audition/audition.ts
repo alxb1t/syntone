@@ -11,6 +11,8 @@ export interface AuditionTrack {
   tempo: number | null;
   /** In seconds. */
   length: number;
+  /** In LUFS; null for silence. */
+  loudness: number | null;
   /** Null for a prompt of its own. */
   preset: string | null;
   /** The prompt of the preset was edited for it. */
@@ -34,13 +36,28 @@ export const currentOf = ({ tracks, current }: Audition) => tracks.find(({ id })
 
 export const heardOf = ({ tracks }: Audition) => tracks.filter((track) => !isNew(track)).length;
 
+/** Where a track starts, in seconds: past its intro, unless it is short. */
+export const startOf = ({ length }: AuditionTrack) => (length < 90 ? 0 : 45);
+
 const isNew = ({ verdict }: AuditionTrack) => verdict === 'new';
 
-/** The new one after the current one, and after the last one the first. The current one only when no other is new. */
-function nextNew({ tracks, current }: Audition): string | undefined {
+/**
+ * The new one after the current one, and after the last one the first. The current one only when no other is new, and
+ * none of those that `cannot` be played.
+ */
+export function nextNew(
+  { tracks, current }: Audition,
+  cannot: ReadonlySet<string> = new Set(),
+): string | undefined {
   const after = tracks.findIndex(({ id }) => id === current) + 1;
-  return [...tracks.slice(after), ...tracks.slice(0, after)].find(isNew)?.id;
+  return [...tracks.slice(after), ...tracks.slice(0, after)].find(
+    (track) => isNew(track) && !cannot.has(track.id),
+  )?.id;
 }
+
+/** The card beside the current one, whatever its verdict. */
+export const cardBefore = ({ tracks, current }: Audition): string | undefined =>
+  tracks[tracks.findIndex(({ id }) => id === current) - 1]?.id;
 
 /** With what is known of the tracks now. It stays at the current one, or begins with the first new one. */
 export function withTracks(audition: Audition, tracks: AuditionTrack[]): Audition {

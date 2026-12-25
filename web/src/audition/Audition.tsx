@@ -1,23 +1,25 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect } from 'react';
 
 import { useKeptFocus } from '../make/useKeptFocus';
-import { Chip, HeartIcon, KeyCap, NewTag, NotForMeIcon, TickIcon } from '../parts';
+import { Chip, HeartIcon, KeyCap, NewTag, NotForMeIcon, Play, ScrubBar, TickIcon } from '../parts';
 import { Control } from '../parts/Control';
 import { usePlayer } from '../player/PlayerProvider';
 import { clock } from '../session/words';
 import styles from './Audition.module.css';
 import { type AuditionTrack, currentOf, heardOf, toNextNew, type Verdict } from './audition';
-import { useAudition } from './AuditionProvider';
+import { useAudition, useAuditionPlace, useHearing } from './AuditionProvider';
 import { useAuditionKeys } from './keys';
 
 /** The new tracks, judged one after another: spec.md, section 6.4. */
 export function Audition() {
   const { judging, audition, isThere, isAway, trouble } = useAudition();
   const { library, judged } = usePlayer();
+  const { isPlaying, toggle } = useHearing();
   const kept = useKeptFocus();
-  useAuditionKeys(judging);
+  useAuditionKeys(judging, toggle);
 
-  useEffect(() => {
+  // Before the next page is on screen: that has to show the music again.
+  useLayoutEffect(() => {
     judging.open();
     return judging.close;
   }, [judging]);
@@ -46,6 +48,7 @@ export function Audition() {
               key={track.id}
               track={track}
               isCurrent={track.id === audition.current}
+              isPlaying={isPlaying && track.id === audition.current}
               onChoose={judging.goTo}
             />
           ))}
@@ -60,10 +63,11 @@ export function Audition() {
 interface CardProps {
   track: AuditionTrack;
   isCurrent: boolean;
+  isPlaying: boolean;
   onChoose: (id: string) => void;
 }
 
-function Card({ track, isCurrent, onChoose }: CardProps) {
+function Card({ track, isCurrent, isPlaying, onChoose }: CardProps) {
   const { id, name, category, mood, tempo, length, verdict } = track;
   return (
     <Control
@@ -82,6 +86,7 @@ function Card({ track, isCurrent, onChoose }: CardProps) {
       <span className={styles.verdict}>
         {VERDICTS[verdict]}
         {verdict !== 'new' && verdict}
+        {isPlaying && <span className={styles.playing}>playing</span>}
       </span>
     </Control>
   );
@@ -99,19 +104,28 @@ const bpm = (tempo: number) => `${String(Math.round(tempo))} bpm`;
 /** The current track, and all that can be said of it. Its buttons stay when there is none, so that none loses the focus. */
 function Current() {
   const { judging, audition } = useAudition();
+  const { isAudition, isBroken } = usePlayer();
+  const { isPlaying, toggle } = useHearing();
   const track = currentOf(audition);
+  const isAlone = toNextNew(audition).current === audition.current;
   return (
     <section aria-label="Now auditioning" className={styles.current}>
-      <div aria-live="polite" className={styles.track}>
-        <h2>{track ? track.name : 'No track is new'}</h2>
-        {track && (
-          <div className={styles.chips}>
-            <Chip>{track.category}</Chip>
-            <Chip>{track.mood}</Chip>
-            {track.tempo !== null && <Chip>{bpm(track.tempo)}</Chip>}
-            {track.preset && <Chip>{`from ${track.preset}${track.edited ? ', edited' : ''}`}</Chip>}
-          </div>
-        )}
+      <div className={styles.top}>
+        <Play playing={isPlaying} aria-disabled={!track} onClick={toggle} />
+        <div aria-live="polite" className={styles.track}>
+          <h2>{track ? track.name : 'No track is new'}</h2>
+          {track && (
+            <div className={styles.chips}>
+              <Chip>{track.category}</Chip>
+              <Chip>{track.mood}</Chip>
+              {track.tempo !== null && <Chip>{bpm(track.tempo)}</Chip>}
+              {track.preset && (
+                <Chip>{`from ${track.preset}${track.edited ? ', edited' : ''}`}</Chip>
+              )}
+            </div>
+          )}
+        </div>
+        {track && <Position track={track} />}
       </div>
       <div className={styles.buttons}>
         <Large
@@ -151,14 +165,31 @@ function Current() {
         <Large
           keyCap="N"
           isQuiet
-          isIdle={toNextNew(audition).current === audition.current}
+          isIdle={!track || (isAlone && isAudition)}
           onPress={judging.toNextNew}
         >
           Next new
         </Large>
       </div>
-      <p>A verdict moves on to the next new track.</p>
+      <p>A verdict moves on to the next new track, which starts 45 seconds in.</p>
+      {track && isAudition && isBroken && <p role="alert">{track.name} cannot be played.</p>}
     </section>
+  );
+}
+
+/** By itself, so that each second draws nothing else. */
+function Position({ track: { id, name, length } }: { track: AuditionTrack }) {
+  const { judging } = useAudition();
+  const place = useAuditionPlace();
+  return (
+    <ScrubBar
+      track={id}
+      name={name}
+      place={place}
+      length={length}
+      onSeek={judging.seek}
+      className={styles.position}
+    />
   );
 }
 
