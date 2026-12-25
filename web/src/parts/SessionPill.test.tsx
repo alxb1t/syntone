@@ -1,0 +1,38 @@
+import { cleanup, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, expect, test } from 'vitest';
+
+import { SessionPill } from '.';
+
+afterEach(cleanup);
+
+const pill = (element: React.ReactElement) => <MemoryRouter>{element}</MemoryRouter>;
+
+test.each([
+  [<SessionPill key="" state="idle" />, 'GPU idle nothing rented'],
+  [<SessionPill key="" state="waiting" />, 'Waiting for a GPU nothing rented'],
+  [
+    <SessionPill key="" state="running" detail="6:14 · $0.02 of $0.25" />,
+    'GPU running 6:14 · $0.02 of $0.25',
+  ],
+  [<SessionPill key="" state="released" detail="$0.04 spent" />, 'GPU released $0.04 spent'],
+  [<SessionPill key="" state="unconfirmed" />, 'Release not confirmed'],
+])('the session pill leads to Make and reads %s', (element, name) => {
+  render(pill(element));
+
+  expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('/make');
+});
+
+test('a new state is announced, the running clock is not, and a failure is an alert', () => {
+  const { rerender } = render(pill(<SessionPill state="running" detail="6:14" />));
+  const status = screen.getByRole('status');
+  expect(status.textContent).toContain('GPU running');
+  expect(screen.getByText('6:14').getAttribute('aria-live')).toBe('off');
+
+  rerender(pill(<SessionPill state="released" detail="$0.04 spent" />));
+  expect(screen.getByRole('status')).toBe(status);
+
+  rerender(pill(<SessionPill state="unconfirmed" />));
+  expect(screen.getByRole('alert').textContent).toContain('Release not confirmed');
+  expect(screen.queryByRole('status')).toBeNull();
+});

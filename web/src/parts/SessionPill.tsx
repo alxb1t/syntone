@@ -1,0 +1,45 @@
+import { Link } from 'react-router';
+
+import { classes } from './classes';
+import control from './control.module.css';
+import { CrossIcon, TickIcon } from './icons';
+import styles from './SessionPill.module.css';
+
+/** Each state differs by its sign and its words, not by its colour alone. */
+const STATES = {
+  idle: { sign: <span className={styles.ring} />, words: 'GPU idle' },
+  waiting: { sign: <span className={styles.ring} />, words: 'Waiting for a GPU' },
+  running: { sign: <span className={styles.dot} />, words: 'GPU running' },
+  released: { sign: <TickIcon size={14} />, words: 'GPU released' },
+  unconfirmed: { sign: <CrossIcon size={14} />, words: 'Release not confirmed' },
+};
+
+type SessionPillProps =
+  | { state: 'idle' | 'waiting'; detail?: string }
+  /** `6:14 · $0.02 of $0.25`, `$0.04 spent` */
+  | { state: 'running' | 'released'; detail: string }
+  | { state: 'unconfirmed'; detail?: string };
+
+/** What the server last confirmed about the GPU, seen from every place. It leads to Make. */
+export function SessionPill({ state, detail }: SessionPillProps) {
+  const { sign, words } = STATES[state];
+  const role = state === 'unconfirmed' ? 'alert' : 'status';
+  const said = detail ?? (state === 'unconfirmed' ? undefined : 'nothing rented');
+  return (
+    // An alert is a new element: a screen reader reads those out as they appear.
+    <div key={role} role={role}>
+      <Link to="/make" className={classes(control.control, styles.pill, styles[state])}>
+        <span aria-hidden="true" className={styles.sign}>
+          {sign}
+        </span>{' '}
+        <span>{words}</span>{' '}
+        {said && (
+          // It has a clock, which would be read out every other second.
+          <span aria-live="off" className={styles.detail}>
+            {said}
+          </span>
+        )}
+      </Link>
+    </div>
+  );
+}

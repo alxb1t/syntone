@@ -1,0 +1,21 @@
+@layer parts {
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--text-2);
+  }
+
+  .volume svg {
+    flex: none;
+  }
+
+  .volume input {
+    flex: 1 1 140px;
+    width: 140px;
+    min-width: 0;
+    height: 4px;
+    margin: 0;
+    accent-color: var(--text-2);
+  }
+}

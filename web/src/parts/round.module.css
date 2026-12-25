@@ -1,0 +1,61 @@
+/* The round controls: verdicts and transport. */
+
+@layer parts {
+  .round {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: var(--size);
+    height: var(--size);
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .edged {
+    --fill: var(--control-fill);
+
+    backdrop-filter: var(--control-blur);
+  }
+
+  .bare {
+    --edge-width: 0;
+    --fill: transparent;
+  }
+
+  .transport {
+    --ink: var(--text-1);
+  }
+
+  .like[aria-pressed='true'] {
+    --ink: var(--accent);
+    --ink-hover: var(--accent);
+  }
+
+  /* 12, 18 and 24 % of text-1: never the accent. */
+  .play {
+    --edge: rgb(242 236 228 / 0.24);
+    --fill: rgb(242 236 228 / 0.12);
+    --fill-hover: rgb(242 236 228 / 0.18);
+    --fill-pressed: rgb(242 236 228 / 0.24);
+    --ink: var(--text-1);
+  }
+
+  .armed {
+    --edge: var(--danger);
+    --fill: rgb(240 138 122 / 0.14);
+    --fill-hover: rgb(240 138 122 / 0.14);
+    --ink: var(--danger);
+    --ink-hover: var(--danger);
+
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--s-2);
+    height: var(--size);
+    padding: 0 16px 0 12px;
+    border-radius: var(--r-pill);
+    backdrop-filter: var(--control-blur);
+    font: 600 13px/20px var(--font);
+    white-space: nowrap;
+  }
+}

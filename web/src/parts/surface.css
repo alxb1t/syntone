@@ -1,0 +1,25 @@
+/*
+ * What a control stands on. On the drawn background its edge and fill are glass: put `data-surface="glass"` on the
+ * element that holds the controls, and `data-surface="solid"` on a panel inside it that has a ground of its own.
+ */
+
+@layer parts {
+  :root,
+  [data-surface='solid'] {
+    --control-edge: var(--line-2);
+    --control-fill: var(--bg-2);
+    --control-well: var(--bg-0);
+    --control-clear: transparent;
+    --chip-edge: var(--line);
+    --control-blur: none;
+  }
+
+  [data-surface='glass'] {
+    --control-edge: var(--glass-line);
+    --control-fill: var(--glass);
+    --control-well: var(--glass);
+    --control-clear: var(--glass);
+    --chip-edge: var(--glass-line);
+    --control-blur: blur(20px);
+  }
+}

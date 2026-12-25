@@ -1,0 +1,38 @@
+@layer parts {
+  .primary,
+  .secondary,
+  .danger {
+    height: var(--h-button);
+    padding: 0 18px;
+    border-radius: var(--r-3);
+    font: var(--t-control);
+    line-height: normal;
+  }
+
+  .primary {
+    --edge-width: 0;
+    --fill: var(--accent);
+    --fill-hover: var(--accent-hi);
+    --fill-pressed: var(--accent-lo);
+    --ink: var(--on-accent);
+    --ink-hover: var(--on-accent);
+  }
+
+  .secondary {
+    --ink: var(--text-1);
+  }
+
+  .danger {
+    --edge: var(--danger);
+    --ink: var(--danger);
+    --ink-hover: var(--danger);
+  }
+
+  .small {
+    height: var(--h-small);
+    padding: 0 10px;
+    border-radius: var(--r-1);
+    font: var(--t-label);
+    line-height: normal;
+  }
+}

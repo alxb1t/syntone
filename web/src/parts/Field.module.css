@@ -1,0 +1,26 @@
+@layer parts {
+  .field {
+    box-sizing: border-box;
+    height: var(--h-field);
+    margin: 0;
+    padding: 0 8px;
+    border: 1px solid var(--line-2);
+    border-radius: var(--r-1);
+    background: var(--bg-0);
+    color: var(--text-1);
+    font: var(--t-body-s);
+  }
+
+  .field:is(:hover, [data-show='hover']) {
+    border-color: var(--text-2);
+  }
+
+  .field:is(.edited, :focus-visible, [data-show='focused']) {
+    border-color: var(--accent);
+  }
+
+  .field:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+}

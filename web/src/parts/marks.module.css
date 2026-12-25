@@ -1,0 +1,26 @@
+@layer parts {
+  .new {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding: 0 8px;
+    border-radius: var(--r-pill);
+    background: var(--accent);
+    color: var(--on-accent);
+    font: 600 11px/14px var(--font);
+    letter-spacing: 0.04em;
+  }
+
+  .key {
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border: 1px solid var(--line-2);
+    border-radius: 5px;
+    color: var(--text-2);
+    font: 400 12px/16px var(--mono);
+  }
+}

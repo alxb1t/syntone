@@ -1,29 +1,40 @@
 /* What holds on every page. The colours, sizes and type are the design's tokens. */
 
-body {
-  margin: 0;
-  background: var(--bg-0);
-  color: var(--text-1);
-  font: var(--t-body);
-  -webkit-font-smoothing: antialiased;
-}
+/* The parts win over the base, and a page's own rules, in no layer, over both. */
+@layer base, parts;
 
-#app {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
+@layer base {
+  body {
+    margin: 0;
+    background: var(--bg-0);
+    color: var(--text-1);
+    font: var(--t-body);
+    -webkit-font-smoothing: antialiased;
+  }
 
-main {
-  flex: 1;
-}
+  /* Numbers are always tabular. `font: var(--t-…)` would take it back on each element it is used on. */
+  * {
+    font-variant-numeric: tabular-nums !important;
+  }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
+  #app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  main {
+    flex: 1;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* `data-show` holds a state for the sample page. */
+  :is(:focus-visible, [data-show='focused']) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
