@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from syntone.gpu import CannotRent
 from syntone.library import NoSuchTrack, Preset, open_library
-from syntone.runner import Runner
-from syntone.session import Asked, Batch, Session, SessionRunning, open_sessions
+from syntone.runner import NotGivenBack, Quitting, Runner
+from syntone.session import Asked, Batch, Session, SessionRunning, State, open_sessions
 
 type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 type Dollars = Annotated[float, Field(gt=0, allow_inf_nan=False)]
@@ -59,23 +59,52 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             return {"offers": [], "why_none": str(why)}
 
     @app.get("/api/session")
-    def session() -> dict[str, Any]:
-        """The newest one, until its summary was left. The page reads it every 2 seconds."""
+    def news() -> dict[str, Any]:
+        """The newest session, until its summary was left, and whether an earlier GPU, of any
+        session, may still be rented. The page reads it every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
         shown = newest if newest and not newest.seen else None
-        return {"practice": practice, "session": shown and _shown(shown, runner)}
+        return {
+            "practice": practice,
+            "release": {
+                "unconfirmed": runner.unconfirmed
+                or bool(shown and shown.state == State.UNCONFIRMED),
+                "asking": runner.releasing,
+            },
+            "session": shown and _shown(shown, runner),
+        }
 
     @app.post("/api/session", status_code=201)
     def start(asked: AskedBatch) -> dict[str, Any]:
         """The one way to a rental: the operator has confirmed this batch, limit and price."""
         try:
-            begun = runner.start(asked.batch())
+            runner.start(asked.batch())
         except SessionRunning:
             raise HTTPException(409, "A session is running already.") from None
+        except Quitting:
+            raise HTTPException(409, "Syntone is being quit.") from None
+        except NotGivenBack as why:
+            raise HTTPException(409, str(why)) from None
         except sqlite3.IntegrityError:
             raise HTTPException(422, "There is no such category or mood.") from None
-        return {"practice": practice, "session": _shown(begun, runner)}
+        return news()
+
+    @app.post("/api/session/{id}/stop")
+    def stop(id: int) -> dict[str, Any]:
+        """Stop now, or give up waiting for a GPU. It answers at once: that it was asked for."""
+        try:
+            runner.stop(id)
+        except LookupError:
+            raise HTTPException(409, "This session does not run.") from None
+        return news()
+
+    @app.post("/api/release", status_code=202)
+    def release() -> dict[str, Any]:
+        """Ask once more for the release that was not confirmed. That can take a minute, and is not
+        waited for."""
+        runner.release_again()
+        return news()
 
     @app.post("/api/session/{id}/seen", status_code=204)
     def seen(id: int) -> None:
@@ -114,6 +143,7 @@ def _shown(session: Session, runner: Runner) -> dict[str, Any]:
         "highest_price": session.highest_price,
         "started_at": session.started_at,
         "state": session.state,
+        "tries": session.tries,
         "gpu": session.gpu,
         "price": session.price,
         "ending": session.ending,

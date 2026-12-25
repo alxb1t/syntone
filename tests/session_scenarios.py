@@ -242,6 +242,7 @@ class SessionScenarios:
             clock.time += 100  # it may still cost money
             assert runner.clock(session) >= session.steps[-1].started + 100
             runner.release_again()
+            assert runner.releasing or not runner.unconfirmed
 
         assert runner.wait(60)
         assert not runner.unconfirmed

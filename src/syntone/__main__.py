@@ -5,14 +5,14 @@ import os
 import sys
 from pathlib import Path
 
-import uvicorn
-
 from syntone.clock import Clock
 from syntone.database import DatabaseRefused
 from syntone.gpu.choose import choose_gpu
+from syntone.gpu.pretend import PretendGpu
 from syntone.library import open_library
 from syntone.runner import Runner
 from syntone.server import create_app
+from syntone.server.process import serve
 from syntone.settings import Settings
 
 BUILT = Path(__file__).parents[2] / "web/dist"
@@ -44,9 +44,10 @@ def start(settings: Settings, _: argparse.Namespace) -> None:
         sys.exit("syntone: the web app is not built. `make start` builds it and starts the app.")
     open_library(settings.folder).close()
     clock = Clock(settings.practice_speed if settings.practice else 1)
-    runner = Runner(settings.folder, choose_gpu(settings, clock), clock)
-    app = create_app(BUILT, runner, settings.practice)
-    uvicorn.run(app, host="127.0.0.1", port=settings.port, access_log=False)
+    gpu = choose_gpu(settings, clock)
+    runner = Runner(settings.folder, gpu, clock)
+    app = create_app(BUILT, runner, practice=gpu if isinstance(gpu, PretendGpu) else None)
+    serve(app, runner, settings.port)
 
 
 def sample(_: Settings, arguments: argparse.Namespace) -> None:

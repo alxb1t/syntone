@@ -119,7 +119,8 @@ class Runner:
     @property
     def releasing(self) -> bool:
         """Whether the provider is being asked for a release now."""
-        return bool(self._run and self._run.releasing)
+        run = self._run
+        return bool(run and (run.releasing or run.unconfirmed and run.again.is_set()))
 
     def quit(self) -> None:
         """End the session, and begin none any more. It returns at once: see `given_back`."""
@@ -269,8 +270,8 @@ class _Run:
                 self.again.wait()
 
     def _release(self) -> bool:
-        self.again.clear()
         self.releasing = True
+        self.again.clear()
         try:
             self._gpu.release()
         except Exception as wrong:

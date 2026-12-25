@@ -7,9 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clocks import JumpingClock
+from session_scenarios import until
 from syntone.gpu import Gpu
 from syntone.gpu.nothing import NoGpu
-from syntone.gpu.pretend import PRACTICE, PretendGpu
+from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
 from syntone.library import open_library
 from syntone.runner import Runner
 from syntone.server import create_app
@@ -33,7 +34,9 @@ def clock() -> JumpingClock:
 
 @pytest.fixture
 def gpu(clock: JumpingClock) -> Gpu:
-    return PretendGpu(takes=PRACTICE, clock=clock)
+    gpu = PretendGpu(clock=clock)
+    gpu.play(SCENARIOS[0])
+    return gpu
 
 
 @pytest.fixture
@@ -43,10 +46,11 @@ def runner(tmp_path: Path, gpu: Gpu, clock: JumpingClock) -> Runner:
 
 
 @pytest.fixture
-def client(tmp_path: Path, runner: Runner) -> TestClient:
+def client(tmp_path: Path, runner: Runner, gpu: Gpu) -> TestClient:
+    practice = gpu if isinstance(gpu, PretendGpu) else None
     built = tmp_path / "dist"
     (built / "assets").mkdir(parents=True)
-    return TestClient(create_app(built, runner, practice=True), base_url="http://127.0.0.1:8787")
+    return TestClient(create_app(built, runner, practice), base_url="http://127.0.0.1:8787")
 
 
 def get(client: TestClient, address: str) -> Any:
@@ -71,7 +75,11 @@ def test_the_offers_have_price_and_stock(client: TestClient) -> None:
 
 
 def test_before_the_first_session_there_is_none(client: TestClient) -> None:
-    assert get(client, "/api/session") == {"practice": True, "session": None}
+    assert get(client, "/api/session") == {
+        "practice": True,
+        "release": {"unconfirmed": False, "asking": False},
+        "session": None,
+    }
 
 
 def test_a_batch_that_was_confirmed_is_made(client: TestClient, runner: Runner) -> None:
@@ -177,6 +185,122 @@ def test_a_batch_that_cannot_be_made_is_refused_and_nothing_begins(
     assert get(client, "/api/session")["session"] is None
 
 
+def test_a_session_is_stopped(client: TestClient, clock: JumpingClock, runner: Runner) -> None:
+    def stop() -> bool:
+        session = get(client, "/api/session")["session"]
+        if session["steps"][-1]["track"] != 1:
+            return False
+        answer = client.post(f"/api/session/{session['id']}/stop")
+        assert (answer.status_code, set(answer.json())) == (200, {"practice", "release", "session"})
+        return True
+
+    clock.at_wait = stop
+    client.post("/api/session", json=BATCH)
+    assert runner.wait(60)
+
+    session = get(client, "/api/session")["session"]
+    assert (session["state"], session["ending"], session["over"]) == ("released", "stopped", True)
+    assert [track["state"] for track in session["tracks"]] == ["not made"] * 2
+
+
+def test_waiting_for_a_gpu_is_given_up(client: TestClient, gpu: Gpu, clock: JumpingClock) -> None:
+    assert isinstance(gpu, PretendGpu)
+    gpu.play(Scenario(tries_without_stock=100))
+    seen: list[dict] = []
+
+    def give_up() -> bool:
+        seen.append(get(client, "/api/session")["session"])
+        if len(seen) < 3:
+            return False
+        client.post("/api/session/1/stop")
+        return True
+
+    clock.at_wait = give_up
+    client.post("/api/session", json=BATCH)
+    until(lambda: get(client, "/api/session")["session"]["over"])
+
+    assert [(session["state"], session["tries"], session["cost"]) for session in seen] == [
+        ("waiting", 1, 0),
+        ("waiting", 2, 0),
+        ("waiting", 3, 0),
+    ]
+    session = get(client, "/api/session")["session"]
+    assert (session["state"], session["ending"], session["price"]) == ("released", "given up", None)
+
+
+def test_only_the_newest_session_can_be_stopped(client: TestClient) -> None:
+    assert client.post("/api/session/1/stop").status_code == 409
+
+
+def test_a_release_that_is_not_confirmed_is_asked_for_again(
+    client: TestClient, gpu: Gpu, runner: Runner
+) -> None:
+    assert isinstance(gpu, PretendGpu)
+    gpu.play(Scenario(unconfirmed_releases=1))
+    client.post("/api/session", json=BATCH)
+    not_confirmed = {"unconfirmed": True, "asking": False}
+    until(lambda: get(client, "/api/session")["release"] == not_confirmed)
+    session = get(client, "/api/session")["session"]
+    assert (session["state"], session["released_at"], session["over"]) == (
+        "unconfirmed",
+        None,
+        False,
+    )
+
+    answer = client.post("/api/release")
+
+    assert (answer.status_code, set(answer.json())) == (202, {"practice", "release", "session"})
+    assert runner.wait(60)
+    news = get(client, "/api/session")
+    assert news["release"] == {"unconfirmed": False, "asking": False}
+    assert news["session"]["state"] == "released"
+
+
+class TestWithAGpuThatAnEarlierProcessRented:
+    @pytest.fixture
+    def gpu(self) -> Gpu:
+        return PretendGpu(rented_before=True, unconfirmed_releases=1)
+
+    def test_nothing_is_rented_until_its_release_is_confirmed(
+        self, client: TestClient, runner: Runner
+    ) -> None:
+        runner.recover()
+        until(lambda: get(client, "/api/session")["release"]["unconfirmed"])
+        assert get(client, "/api/session")["session"] is None
+
+        refused = client.post("/api/session", json=BATCH)
+        assert refused.status_code == 409
+        assert "not confirmed" in refused.json()["detail"]
+
+        client.post("/api/release")
+        until(lambda: not get(client, "/api/session")["release"]["unconfirmed"])
+        assert client.post("/api/session", json=BATCH).status_code == 201
+        assert runner.wait(60)
+
+
+def test_while_the_app_quits_nothing_begins(client: TestClient, runner: Runner) -> None:
+    runner.quit()
+
+    assert client.post("/api/session", json=BATCH).status_code == 409
+
+
+def test_in_practice_a_scenario_is_chosen(client: TestClient, gpu: Gpu) -> None:
+    asked = get(client, "/api/practice")
+    assert [scenario["name"] for scenario in asked["scenarios"]] == [
+        scenario.name for scenario in SCENARIOS
+    ]
+    assert asked["scenarios"][0]["says"]
+    assert asked["chosen"] == "A normal run"
+
+    answer = client.put("/api/practice", json={"chosen": "A track fails"})
+
+    assert (answer.status_code, answer.json()["chosen"]) == (200, "A track fails")
+    assert get(client, "/api/practice")["chosen"] == "A track fails"
+    assert isinstance(gpu, PretendGpu)
+    assert gpu.scenario.fails_on == 2
+    assert client.put("/api/practice", json={"chosen": "Rain"}).status_code == 422
+
+
 class TestWithoutAGpu:
     @pytest.fixture
     def gpu(self) -> Gpu:
@@ -184,3 +308,7 @@ class TestWithoutAGpu:
 
     def test_there_are_no_offers_and_the_page_can_say_why(self, client: TestClient) -> None:
         assert get(client, "/api/offers") == {"offers": [], "why_none": "There is no key."}
+
+    def test_there_is_no_practice(self, client: TestClient) -> None:
+        assert get(client, "/api/session")["practice"] is False
+        assert client.get("/api/practice").status_code == 404
