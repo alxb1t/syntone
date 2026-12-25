@@ -34,7 +34,7 @@ CREATE TABLE presets (
         length REAL NOT NULL
     ) STRICT;
 INSERT INTO "presets" VALUES('Low tide','instrumental ambient electronica, slow warm synth pads, a soft round sub bass, a sparse muted pulse, weightless, even dynamics, no vocals, no drops','Electronic','Calm',80.0,300.0);
-INSERT INTO "presets" VALUES('Glass grid','soft steady kick, warm pads, no vocals','Electronic','Steady',120.0,300.0);
+INSERT INTO "presets" VALUES('Glass grid','instrumental downtempo electronica, soft steady four-on-the-floor kick, warm analog synth arpeggios, deep pads, minimal, hypnotic, no vocals, no drops','Electronic','Steady',120.0,300.0);
 INSERT INTO "presets" VALUES('Night freight','instrumental minimal techno, dry four-on-the-floor kick, rolling bass line, short muted synth stabs, constant energy, even dynamics, no vocals, no drops','Electronic','Driving',138.0,300.0);
 INSERT INTO "presets" VALUES('Quiet study','instrumental modern classical, solo piano with a soft string ensemble, steady flowing arpeggios, minimalist, calm, even dynamics, no vocals','Classical','Calm',90.0,300.0);
 INSERT INTO "presets" VALUES('Even hands','instrumental minimalist classical, two pianos in interlocking repeated patterns, light pizzicato strings, clear and steady, even dynamics, no vocals, no drops','Classical','Steady',96.0,300.0);
