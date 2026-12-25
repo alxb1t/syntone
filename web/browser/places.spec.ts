@@ -15,7 +15,7 @@ test('the three places are reached by click, and back and forward', async ({ pag
   await expectPlace(page, 'Listen');
 
   for (const place of ['Library', 'Make', 'Listen']) {
-    await page.getByRole('link', { name: place }).click();
+    await page.getByRole('banner').getByRole('link', { name: place }).click();
     await expectPlace(page, place);
   }
 
@@ -48,7 +48,7 @@ test('the top bar has the measures and colours of the design', async ({ page }) 
   await expect(current).toHaveCSS('font-weight', '600');
   await expect(current).toHaveCSS('border-bottom', '2px solid rgb(240, 167, 60)');
 
-  const other = page.getByRole('link', { name: 'Make' });
+  const other = bar.getByRole('link', { name: 'Make' });
   await expect(other).toHaveCSS('color', 'rgb(201, 191, 180)');
   await expect(other).toHaveCSS('font-weight', '500');
   await other.hover();
