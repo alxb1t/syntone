@@ -1,8 +1,9 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
 import { coloursAt, differences, openFrame } from './frames';
+import { holdAt, settle } from './motion';
 import { give, noChance, playOffline, press, type Tone, track } from './music';
 
 const tone = (name: string, category = 'Cinematic'): Tone => ({
@@ -48,27 +49,6 @@ const pictures = (page: Page) => () =>
           getComputedStyle(part).backgroundImage.includes('radial-gradient'),
         ).length / 5,
     );
-
-/**
- * Holds the background at the start of its sway, as the frame has it when it opens, and all fades at this time, in
- * milliseconds, or ends them. Says how long each fade is.
- */
-const holdAt = (page: Page, time: number | 'the end') =>
-  page.evaluate((time) => {
-    const isSway = ({ effect }: Animation) => effect?.getTiming().iterations === Infinity;
-    const all = document.getAnimations();
-    const fades = all.filter((animation) => !isSway(animation));
-    for (const animation of all) {
-      if (time === 'the end' && !isSway(animation)) {
-        animation.finish();
-      } else {
-        animation.pause();
-        animation.currentTime = isSway(animation) ? 0 : Number(time);
-      }
-    }
-    return fades.map(({ effect }) => effect?.getComputedTiming().duration);
-  }, time);
-const settle = (page: Page) => holdAt(page, 'the end');
 
 /** How many of its fields sway, across or down. */
 const swaying = (page: Page) => () =>
@@ -167,7 +147,7 @@ for (const state of ['playing', 'paused']) {
 
     await press(page, 'Next');
     await expect(track(page)).toHaveText('Ember');
-    expect(await holdAt(page, 0)).toEqual([4000]);
+    expect(await holdAt(page, 0)).toEqual([4000, 1000, 1000]); // and those of the name
     const steps = [];
     for (const time of [0, 1000, 2000, 3000]) {
       await holdAt(page, time);
@@ -243,4 +223,32 @@ test('Reduce Motion counts from when it is turned on or off, also during a fade'
   expect(await swaying(page)()).toBe(0);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(swaying(page)).toBe(10);
+});
+
+test('at 1024 all of Listen fits, after ten hours and with a long name too', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.addInitScript(() => {
+    const sitting = { played: 10 * 3600 + 24 * 60 + 8, last: Date.now() };
+    localStorage.setItem('syntone.sitting', JSON.stringify(sitting));
+  });
+  await openListen(page, [tone('The long corridor behind the second light')]);
+  await useTestFonts(page);
+  const size = await page.evaluate(() => {
+    const { scrollWidth, scrollHeight } = document.documentElement;
+    return [scrollWidth, scrollHeight];
+  });
+  expect(size).toEqual([1024, 700]);
+  const boxOf = async (part: Locator) => {
+    const box = await part.boundingBox();
+    if (!box) throw new Error('it is not there');
+    return box;
+  };
+  const clock = page.getByRole('timer');
+  await expect(clock).toHaveText('10:24:08');
+  const width = await clock.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect().width;
+  });
+  expect((await boxOf(clock)).x + width).toBeLessThan((await boxOf(track(page))).x);
 });

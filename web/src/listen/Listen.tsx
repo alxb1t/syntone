@@ -1,14 +1,15 @@
 import { Background } from '../background/Background';
-import { Chip, SelectionControl } from '../parts';
+import { SelectionControl } from '../parts';
 import { classes } from '../parts/classes';
 import { Pulse, Transport, Verdicts, VolumeSlider } from '../player/Controls';
 import { usePlayed, usePlayer } from '../player/PlayerProvider';
 import { chosen, labelOf } from '../player/selection';
 import { clockFace } from '../player/sitting';
 import styles from './Listen.module.css';
+import { TrackName } from './TrackName';
 
 export function Listen() {
-  const { library, track, playing } = usePlayer();
+  const { library, track, fade, playing } = usePlayer();
   const count = library && chosen(library).length;
   const category = library?.categories.find(({ name }) => name === track?.category);
   return (
@@ -27,15 +28,7 @@ export function Listen() {
               <SessionClock />
             </div>
             <div className={styles.track}>
-              <h1>{track?.name}</h1>
-              <div className={styles.chips}>
-                {track && (
-                  <>
-                    <Chip>{track.category}</Chip>
-                    <Chip>{track.mood}</Chip>
-                  </>
-                )}
-              </div>
+              <TrackName track={track} fade={fade} />
               <Pulse className={styles.pulse} />
               <div className={styles.verdicts}>
                 <Verdicts />

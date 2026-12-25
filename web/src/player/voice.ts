@@ -37,6 +37,8 @@ const DOWN = UP.toReversed();
 export class Voice {
   /** When it starts. */
   readonly at: number;
+  /** In seconds. */
+  readonly fadeIn: number;
   /** The fade at its end: from when, and how long, both in seconds. The next track starts there. */
   readonly endsFrom: number;
   readonly fadeOut: number;
@@ -58,6 +60,7 @@ export class Voice {
     this.at = at;
     // A short track has less than that: one fade has to be over before the other starts.
     const half = audio.duration / 2;
+    this.fadeIn = Math.min(fadeIn, half);
     this.fadeOut = Math.min(FADE, half);
     this.endsFrom = at + audio.duration - this.fadeOut;
 
@@ -70,7 +73,7 @@ export class Voice {
     });
     // At 0 already before: the first sample may come just ahead of the fade, and would click.
     const starting = new GainNode(context, { gain: 0 });
-    starting.gain.setValueCurveAtTime(UP, at, Math.min(fadeIn, half));
+    starting.gain.setValueCurveAtTime(UP, at, this.fadeIn);
     const ending = new GainNode(context);
     ending.gain.setValueCurveAtTime(DOWN, this.endsFrom, this.fadeOut);
     this.leaving = new GainNode(context);

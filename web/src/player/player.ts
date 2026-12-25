@@ -26,6 +26,8 @@ export interface PlayerState {
   library: Library | undefined;
   /** The one that plays, or would with a press of Play. Undefined when nothing matches the selection. */
   track: Track | undefined;
+  /** How long the track before it takes to fade into this one, in seconds. */
+  fade: number;
   /** Whether a track played before this one. */
   hasPrevious: boolean;
   /** What was asked for last. The sound comes once the track is fetched and decoded. */
@@ -57,6 +59,7 @@ export class Player {
   private state: PlayerState = {
     library: undefined,
     track: undefined,
+    fade: FADE,
     hasPrevious: false,
     playing: false,
     pulse: 'Medium',
@@ -295,6 +298,7 @@ export class Player {
     this.voice = this.waiting;
     this.waiting = undefined;
     this.order.forward();
+    this.show(this.voice?.fadeIn);
     void this.arrange();
   }
 
@@ -341,9 +345,15 @@ export class Player {
     return this.state.library?.tracks.find((track) => track.id === id);
   }
 
-  private show() {
+  /** `fade` is the one with which the current track comes. It counts only when that is another one than before. */
+  private show(fade = FADE) {
     const { current, hasPrevious } = this.order;
-    this.change({ track: current && this.track(current.id), hasPrevious });
+    const isOther = current?.id !== this.state.track?.id;
+    this.change({
+      track: current && this.track(current.id),
+      fade: isOther ? fade : this.state.fade,
+      hasPrevious,
+    });
   }
 
   private change(changes: Partial<PlayerState>) {
