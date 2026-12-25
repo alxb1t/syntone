@@ -19,9 +19,23 @@ class PlayableTrack:
     name: str
     category: str
     mood: str
+    tempo: float | None  # beats a minute; None when no beat was found
     length: float  # seconds
     loudness: float | None  # LUFS; None for silence
+    made_at: datetime
     liked: bool
+    heard: bool  # judged at least once; until then the track is new
+
+
+@dataclass(frozen=True)
+class RemovedTrack:
+    """One that is not for me. It can be brought back."""
+
+    id: str
+    name: str
+    category: str
+    mood: str
+    removed_at: datetime
 
 
 @dataclass(frozen=True)
@@ -31,6 +45,7 @@ class PlayerLibrary:
     categories: list[Category]
     moods: list[str]
     tracks: list[PlayableTrack]  # the newest first
+    not_for_me: list[RemovedTrack]  # the last removed first
     selection: Selection
     pulse: Pulse
 
@@ -52,6 +67,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
     @routes.get("/player")
     def player(library: Opened) -> PlayerLibrary:
         saved = library.player()
+        tracks = library.tracks()
         return PlayerLibrary(
             categories=library.categories(),
             moods=library.moods(),
@@ -61,13 +77,27 @@ def add_player(app: FastAPI, folder: Path) -> None:
                     name=track.name,
                     category=track.category,
                     mood=track.mood,
+                    tempo=track.measured.tempo,
                     length=track.measured.length,
                     loudness=track.measured.loudness,
+                    made_at=track.made_at,
                     liked=track.liked,
+                    heard=track.heard,
                 )
-                for track in library.tracks()
+                for track in tracks
                 if track.measured and not track.not_for_me_at
             ],
+            not_for_me=sorted(
+                (
+                    RemovedTrack(
+                        track.id, track.name, track.category, track.mood, track.not_for_me_at
+                    )
+                    for track in tracks
+                    if track.not_for_me_at
+                ),
+                key=lambda track: track.removed_at,
+                reverse=True,
+            ),
             selection=saved.selection,
             pulse=saved.pulse,
         )
@@ -105,5 +135,10 @@ def add_player(app: FastAPI, folder: Path) -> None:
     @routes.put("/tracks/{id}/not-for-me", status_code=204)
     def not_for_me(library: Opened, id: str) -> None:
         library.set_not_for_me(id, datetime.now(UTC))
+
+    @routes.delete("/tracks/{id}/not-for-me", status_code=204)
+    def bring_back(library: Opened, id: str) -> None:
+        """Its name, its like and whether it was heard are as they were."""
+        library.set_not_for_me(id, None)
 
     app.include_router(routes)

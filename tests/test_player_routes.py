@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from dataclasses import asdict, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -56,11 +56,15 @@ def test_the_player_gets_all_it_needs_to_choose_from_at_once(
                 "name": "Rain on the roof",
                 "category": "Electronic",
                 "mood": "Steady",
+                "tempo": 120.779,
                 "length": 300.0,
                 "loudness": -14.99,
+                "made_at": "2026-03-01T09:00:00Z",
                 "liked": True,
+                "heard": True,
             }
         ],
+        "not_for_me": [],
         "selection": {"favourites": False, "category": "Electronic", "mood": "Calm"},
         "pulse": "Low",
     }
@@ -78,6 +82,38 @@ def test_only_tracks_that_can_be_played_are_there_the_newest_first(
     tracks = client.get("/api/player").json()["tracks"]
 
     assert [track["id"] for track in tracks] == [another(n).id for n in (3, 2, 1)]
+
+
+def test_a_track_without_a_beat_has_no_tempo_and_one_without_a_verdict_was_not_heard(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, replace(MEASURED, tempo=None))
+
+    (track,) = client.get("/api/player").json()["tracks"]
+
+    assert track["tempo"] is None
+    assert track["heard"] is False
+
+
+def test_the_tracks_that_are_not_for_me_are_beside_the_others_the_last_removed_first(
+    client: TestClient, library: Library
+) -> None:
+    library.add(another(1), MEASURED, not_for_me_at=NOON)
+    library.add(another(2), MEASURED, not_for_me_at=NOON + timedelta(hours=1))
+    library.add(another(3), MEASURED, not_for_me_at=NOON - timedelta(hours=1))
+    library.add(another(4), MEASURED)
+    library.set_own_name(another(2).id, "Rain on the roof")
+
+    removed = client.get("/api/player").json()["not_for_me"]
+
+    assert [track["id"] for track in removed] == [another(n).id for n in (2, 1, 3)]
+    assert removed[0] == {
+        "id": another(2).id,
+        "name": "Rain on the roof",
+        "category": "Electronic",
+        "mood": "Steady",
+        "removed_at": "2026-03-02T13:00:00Z",
+    }
 
 
 def test_what_the_other_app_writes_is_in_the_next_answer(
@@ -219,9 +255,26 @@ def test_a_track_that_is_not_for_me_leaves_the_player_and_its_file_stays(
     assert library.audio(LANTERN.id).exists()
 
 
+@pytest.mark.parametrize("heard", [True, False])
+def test_a_track_is_brought_back_as_it_was(
+    client: TestClient, library: Library, heard: bool
+) -> None:
+    library.add(LANTERN, MEASURED, liked=True, not_for_me_at=NOON)
+    library.set_own_name(LANTERN.id, "Rain on the roof")
+    library.set_heard(LANTERN.id, heard)
+
+    assert client.delete(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 204
+
+    answer = client.get("/api/player").json()
+    assert answer["not_for_me"] == []
+    (track,) = answer["tracks"]
+    assert (track["name"], track["liked"], track["heard"]) == ("Rain on the roof", True, heard)
+
+
 def test_a_verdict_on_a_track_that_is_gone_is_not_found(client: TestClient) -> None:
     assert client.put(f"/api/tracks/{LANTERN.id}/liked", json=True).status_code == 404
     assert client.put(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 404
+    assert client.delete(f"/api/tracks/{LANTERN.id}/not-for-me").status_code == 404
 
 
 @pytest.mark.parametrize("what", ["yes", 1, None])
