@@ -228,6 +228,7 @@ def test_quit_while_a_release_is_not_confirmed_tries_again_by_itself(folder: Pat
     assert not runner.unconfirmed
     assert stored(folder).state == "released"
     assert nothing_is_rented(gpu)
+    assert runner.wait(60)
 
 
 def test_quit_does_not_wait_for_what_is_measured_and_the_next_start_goes_on(
@@ -604,6 +605,7 @@ def test_after_a_crash_the_gpu_is_released_and_every_copied_track_counts(
         assert [track.model for track in library.tracks()] == ["synthesised"] * 2
     runner.start(BATCH)
     runner.quit()
+    assert runner.wait(60)
 
 
 def test_a_session_that_cannot_be_read_at_the_start_is_ended_later(
@@ -720,8 +722,10 @@ def test_a_rental_that_nobody_knew_of_ends_the_session_and_is_released(folder: P
     session = stored(folder)
     assert (session.state, session.ending) == ("released", "failed")
     assert session.why and "not confirmed" in session.why
+    runner = begin(folder, gpu)
     with pytest.raises(LookupError):
-        begin(folder, gpu).stop(session.id)
+        runner.stop(session.id)
+    assert runner.wait(60)
 
 
 def test_only_the_session_that_runs_can_be_stopped(folder: Path) -> None:
