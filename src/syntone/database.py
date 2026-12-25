@@ -1,6 +1,7 @@
 """The library's one SQLite file: made, upgraded in order, or refused and left as it is."""
 
 import sqlite3
+import time
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
@@ -102,12 +103,25 @@ def open_database(path: Path, upgrades: Sequence[str] = UPGRADES) -> sqlite3.Con
         # Two apps use the file at once: with the write-ahead log, reading and writing never wait
         # for each other. The file keeps this one; foreign keys are a matter of each connection, and
         # come after the upgrades, so that these can rebuild a table that others refer to.
-        database.execute("PRAGMA journal_mode = WAL")
+        _use_write_ahead_log(database)
         database.execute("PRAGMA foreign_keys = ON")
     except BaseException:
         database.close()
         raise
     return database
+
+
+def _use_write_ahead_log(database: sqlite3.Connection) -> None:
+    """Switch it on, once no other process writes: SQLite itself gives up at once on this one."""
+    give_up = time.monotonic() + PATIENCE
+    while True:
+        try:
+            database.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as error:
+            if error.sqlite_errorcode != sqlite3.SQLITE_BUSY or time.monotonic() > give_up:
+                raise
+        time.sleep(0.01)
 
 
 @contextmanager

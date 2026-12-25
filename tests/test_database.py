@@ -1,6 +1,7 @@
 """The library's database is made at the newest version, upgraded in order, or refused untouched."""
 
 import sqlite3
+import threading
 from contextlib import closing
 from pathlib import Path
 
@@ -70,6 +71,22 @@ def test_a_first_upgrade_that_failed_can_be_tried_again(path: Path) -> None:
     make(path)
 
     assert version(path) == len(UPGRADES)
+
+
+def test_a_new_database_that_another_process_still_writes_to_is_waited_for(path: Path) -> None:
+    """As when two start at once: the write-ahead log is not on yet, and the other one writes."""
+    make(path)
+    query(path, "PRAGMA journal_mode = DELETE")
+    other = sqlite3.connect(path, autocommit=True, check_same_thread=False)
+    other.execute("BEGIN IMMEDIATE")
+    end = threading.Timer(0.3, other.execute, ["COMMIT"])
+    end.start()
+
+    make(path)
+
+    end.join()
+    other.close()
+    assert query(path, "PRAGMA journal_mode") == [("wal",)]
 
 
 def test_a_newer_database_is_refused_and_left_as_it_is(path: Path) -> None:
