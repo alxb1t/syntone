@@ -50,6 +50,9 @@ exclude = [".factory"]
 [tool.ty.environment]
 extra-paths = ["image"]
 
+[tool.ty.analysis]
+allowed-unresolved-imports = ["torch", "acestep.**"]  # they are only in the image
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["image"]
