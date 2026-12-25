@@ -33,6 +33,8 @@ from syntone.gpu.runpod.remote import PATIENCE, Remote, Unreachable
 # `make pin` writes both, once GitHub has built the image.
 IMAGE, BUILT_FROM = Path(__file__).with_name("image.txt").read_text().split()
 
+NOT_READY = "The GPU was not ready within 15 minutes."
+
 API = "https://api.runpod.io/v2"
 MODEL = "ACE-Step 1.5 acestep-v15-turbo + acestep-5Hz-lm-1.7B"
 
@@ -43,6 +45,8 @@ COPYING = 5 * 60 - PATIENCE
 RELEASING = 55
 ANSWERING = 28  # after which `rent` does not say any more that nothing was rented
 ASKING = 0.2  # from one question to the next
+SILENCE = 3 * PATIENCE  # after which a GPU that did answer is given up
+LOOKING = 30  # from one look at the GPU's log to the next; it is gone a minute after its program
 
 
 @dataclass(eq=False)
@@ -89,8 +93,8 @@ class RunPodGpu:
         report(Step.STARTING, rental)
         remote = Remote(self._told(session, end)["port"])
         report(Step.LOADING, rental)
-        late = "The GPU was not ready within 15 minutes."
-        self._wait(session, "ready", remote.model, end, late)
+        # Its program answers only once PyTorch is loaded, which can take minutes.
+        self._wait(session, "ready", remote.model, end, NOT_READY, heard=end)
         session.remote = remote
         return rental
 
@@ -148,7 +152,7 @@ class RunPodGpu:
             "ceiling_s": lasts,
             "timeout_s": money.WAITING,
         }
-        task = {"rent": rental, "answer_by": answer_by}
+        task = {"rent": rental, "answer_by": answer_by, "look_every": LOOKING}
         with self._lock:
             if session.released.is_set():
                 raise NotRented("The GPU was released before it was rented.")
@@ -187,7 +191,9 @@ class RunPodGpu:
             case "GpuFailed":
                 raise GpuFailed(f"The GPU failed: {why}")
         if not event:
-            raise GpuFailed("The GPU failed: the reason is in the log.")
+            if session.helper.ended(1):
+                raise GpuFailed("The GPU failed: the reason is in the log.")
+            raise GpuFailed(NOT_READY)
         return event
 
     def _ready(self) -> tuple[_Session, Remote]:
@@ -204,8 +210,7 @@ class RunPodGpu:
         if time.monotonic() >= session.ends:
             raise NotRented("The GPU has stopped itself: the limit is spent.")
         if session.helper and session.helper.over:
-            self._told(session, 0)
-            raise GpuFailed("The GPU failed: the reason is in the log.")
+            self._told(session, time.monotonic() + PATIENCE)
 
     def _wait(
         self,
@@ -214,22 +219,29 @@ class RunPodGpu:
         ask: Callable[[], dict[str, Any]],
         end: float,
         late: str,
+        heard: float | None = None,
     ) -> None:
-        """Ask the runner again and again, until something is `done`."""
-        heard = time.monotonic()
+        """Ask the runner again and again, until something is `done`. `heard` is when it answered
+        last: now, unless something else is given."""
+        heard = heard or time.monotonic()
         while True:
             self._still(session)
             try:
                 answer = ask()
                 heard = time.monotonic()
-            except Unreachable as wrong:  # a tunnel that broke is opened again
+            except Unreachable:  # a tunnel that broke is opened again
                 answer = {}
-                if time.monotonic() > heard + 3 * PATIENCE:
-                    raise GpuFailed("The GPU does not answer any more.") from wrong
             if answer.get("state") == done:
                 return
             if "why" in answer:
-                raise GpuFailed(f"The model failed: {answer['why']}.")
-            if time.monotonic() > end:
-                raise GpuFailed(late)
-            session.released.wait(ASKING)
+                why = f"The model failed: {answer['why']}."
+            elif time.monotonic() > end:
+                why = late
+            elif time.monotonic() > heard + SILENCE:
+                why = "The GPU does not answer any more."
+            else:
+                session.released.wait(ASKING)
+                continue
+            assert session.helper
+            session.helper.keep_log()
+            raise GpuFailed(why)

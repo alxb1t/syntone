@@ -118,6 +118,43 @@ def test_a_track_that_the_model_cannot_make_says_why(gpu: RunPodGpu) -> None:
         gpu.make(replace(ORDER, prompt="cannot be made"))
 
 
+def test_when_the_model_breaks_the_log_of_the_gpu_is_kept(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    runpod.faults.model_breaks = "there is no GPU here"
+    with pytest.raises(GpuFailed):
+        rent(gpu)
+    gpu.release()
+
+    kept = (folder / ".gpunit/log").read_text()
+    assert "on the GPU: Traceback" in kept
+    assert "on the GPU: RuntimeError: there is no GPU here" in kept
+
+
+def test_a_program_that_ends_on_the_gpu_is_noticed_and_its_log_is_kept(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.LOOKING", 0.2)
+    runpod.faults.program_ends = "PyTorch finds no GPU"
+    with pytest.raises(GpuFailed, match="the program on it has ended: PyTorch finds no GPU"):
+        rent(gpu)
+    assert not runpod.pods  # given back at once, for it is of no use
+    assert "on the GPU: PyTorch finds no GPU" in (folder / ".gpunit/log").read_text()
+    gpu.release()
+
+
+def test_a_gpu_that_has_not_answered_yet_gets_longer_than_one_that_stops_answering(
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.SILENCE", 0.5)
+    runpod.faults.program_late = 2
+    rent(gpu)
+
+    runpod.created[0].process.kill()
+    with pytest.raises(GpuFailed, match="does not answer any more"):
+        gpu.make(ORDER)
+
+
 def test_a_gpu_that_is_released_while_runpod_still_creates_it_does_not_stay(
     runpod: FakeRunPod, gpu: RunPodGpu
 ) -> None:

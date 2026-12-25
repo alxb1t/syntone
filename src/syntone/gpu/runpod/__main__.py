@@ -2,8 +2,9 @@
 
 It is a process of its own because gpunit opens a session on a main thread only, and because it
 outlives a server that crashes. The server's end of it is `helper.py`. The first line on its stdin
-is the task, as JSON, with the key. The end of its stdin says to release the GPU: the server closed
-it, or is gone. On stdout it says in JSON lines what has happened:
+is the task, as JSON, with the key. The line `log` asks for the GPU's own log, to be kept in the one
+here. The end of its stdin says to release the GPU: the server closed it, or is gone. On stdout it
+says in JSON lines what has happened:
 
     {"gpu": …}                   it is rented, and costs money from now on
     {"port": …}                  the tunnel to the runner is open, at this port of this machine
@@ -15,6 +16,7 @@ says: they are right also after a crash. gpunit's lines and all errors go to std
 
 import json
 import os
+import re
 import signal
 import socket
 import sys
@@ -36,6 +38,8 @@ from gpunit.state import State
 
 from syntone.gpu.runpod import money, remote
 
+GPU_LOG = 200  # the last lines of the GPU's own log that are looked at, and kept
+ENDED = re.compile(r"\S+ the command (exited|could not start)\b")  # boot.py says it, after the time
 NO_CAPACITY, NO_FIT = 4, 5  # gpunit's exit codes for: no GPU is free, none is cheap enough
 
 
@@ -58,9 +62,9 @@ def main() -> None:
     if rental := task.get("rent"):
         port = Port(remote=remote.PORT, local=_free_port())
         spec = replace(spec, **rental, ports=(port,))
-        _watch(server, state)
+        _watch(server, provider, state)
         _give_up(task["answer_by"], provider, state, events)
-        _rent(spec, provider, state, events)
+        _rent(spec, provider, state, events, task["look_every"])
     else:
         _remember(state, released=lifecycle.down(spec, provider, state) == 0)
 
@@ -83,6 +87,7 @@ class _RunPod(runpod.RunPod):
         self.creating = threading.Lock()  # held while it is decided whether a GPU is asked for
         self.created = False  # one was asked for, whatever came of it
         self.may_be_rented = False
+        self.rented = ""  # the name of the one that was rented
         self.too_late = False  # to ask for another, or to say that there is none
         self._stop_at = ""
 
@@ -93,12 +98,12 @@ class _RunPod(runpod.RunPod):
             self.created = self.may_be_rented = True
         self._stop_at = log.utc(money.STARTING + ceiling_s)
         try:
-            pod = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
+            self.rented = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
         except Unplaceable:
             self.may_be_rented = False
             raise
         self._events.tell(gpu=gpu)
-        return pod
+        return self.rented
 
     def _request(self, method: str, path: str, body: object = None) -> Request:
         """gpunit does not know RunPod's own stop time: it is added to what it asks for."""
@@ -107,12 +112,17 @@ class _RunPod(runpod.RunPod):
         return super()._request(method, path, body)
 
 
-def _rent(spec: Spec, provider: _RunPod, state: State, events: _Events) -> None:
+class _ProgramEnded(Exception):
+    """What the GPU was rented for does not run any more. The text is the last that it said."""
+
+
+def _rent(spec: Spec, provider: _RunPod, state: State, events: _Events, look_every: float) -> None:
     try:
         with library.open_session(spec, provider, state, _log) as session:
             events.tell(port=session.port(remote.PORT))
-            while True:
-                time.sleep(0.2)  # a signal ends it, or gpunit does when it loses the tunnel
+            while True:  # until a signal comes, or gpunit loses the tunnel
+                time.sleep(look_every)
+                _look(provider)
     except gpunit.Interrupted:
         pass  # released, as the server wanted it
     except gpunit.TeardownFailed as failed:
@@ -126,6 +136,22 @@ def _rent(spec: Spec, provider: _RunPod, state: State, events: _Events) -> None:
             return
         ended = "GpuFailed" if provider.may_be_rented else "NoStock" if no_stock else "CannotRent"
         events.tell(ended=ended, why=str(wrong))
+
+
+def _look(provider: _RunPod) -> None:
+    """Ends with _ProgramEnded when boot.py says so in the GPU's log. It stops the GPU a minute
+    later, and then the log is gone."""
+    lines = provider.log(provider.rented, tail=GPU_LOG)
+    for number, line in enumerate(lines):
+        if ENDED.match(line):
+            _keep(lines)
+            last = log.clean(lines[number - 1] if number else line).strip()
+            raise _ProgramEnded(f"the program on it has ended: {last[:300]}")
+
+
+def _keep(lines: list[str]) -> None:
+    for line in lines:
+        _log(f"on the GPU: {log.clean(line)}")
 
 
 def _remember(state: State, released: bool) -> None:
@@ -154,12 +180,13 @@ def _give_up(at: float, provider: _RunPod, state: State, events: _Events) -> Non
     timer.start()
 
 
-def _watch(server: IO[str], state: State) -> None:
-    """From now on, release the GPU once the server wants it, or is gone."""
+def _watch(server: IO[str], provider: _RunPod, state: State) -> None:
+    """From now on, do what the server says, and release the GPU once it wants that, or is gone."""
     main = threading.get_ident()
 
     def watch() -> None:
-        server.read()
+        for _ in server:  # there is one thing that it can say
+            _keep(provider.log(provider.rented, tail=GPU_LOG))
         # While RunPod is asked for a pod, nobody knows its name: wait until gpunit has it.
         while state.pending.exists():
             time.sleep(0.05)

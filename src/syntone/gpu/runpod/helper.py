@@ -42,13 +42,24 @@ class Helper:
     def event(self, seconds: float) -> dict[str, Any]:
         """The next that it says, or nothing at all: it has ended, or the time is over."""
         try:
-            return self._events.get(timeout=max(0, seconds)) or {}
+            event = self._events.get(timeout=max(0, seconds))
         except Empty:
             return {}
+        if event is None:
+            self._events.put(None)  # for the next that asks
+        return event or {}
 
     @property
     def over(self) -> bool:
         return self._process.poll() is not None
+
+    def keep_log(self) -> None:
+        """Have it write the GPU's own log into its own, before the GPU is gone. It does not wait
+        for that, but a release that comes next does."""
+        assert self._process.stdin
+        with suppress(BrokenPipeError, ValueError):  # it is over, or was let go meanwhile
+            self._process.stdin.write("log\n")
+            self._process.stdin.flush()
 
     def let_go(self) -> None:
         """Have it release the GPU and end. It does not wait for that."""

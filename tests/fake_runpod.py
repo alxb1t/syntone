@@ -59,7 +59,10 @@ class Pod:
             f"2026-03-01T09:00:00Z step: the ceiling, {env['GPUNIT_CEILING']}s",
             f"gpunit host key {env['GPUNIT_NONCE']}: {FINGERPRINT}",
             "2026-03-01T09:00:01Z step: the command",
+            *(self.folder / "log").read_text().splitlines(),
         )
+        if (code := self.process.poll()) is not None:  # boot.py stops the pod a minute later
+            lines += (f"2026-03-01T09:00:02Z the command exited {code}",)
         return "".join(f"data: {json.dumps({'line': line})}\n" for line in lines)
 
 
@@ -70,6 +73,8 @@ class Faults:
     unconfirmed_releases: int = 0  # so many times deleting a pod fails
     unread_lists: int = 0  # so many times the pods are not listed
     model_breaks: str = ""  # why the model of the next pod does not load
+    program_ends: str = ""  # the last words of the next pod's program, which ends at its start
+    program_late: float = 0  # seconds until the program of the next pod answers
     slow: float = 0  # seconds from the call that creates a pod to its answer
     slow_reads: float = 0  # seconds that every other answer takes
 
@@ -184,9 +189,11 @@ class FakeRunPod:
         disk = self._folder / id
         disk.mkdir()
         paths = os.pathsep.join([str(TESTS), str(TESTS.parent / "image")])
+        faults = self.faults
+        does = [faults.model_breaks, faults.program_ends, str(faults.program_late)]
         with (disk / "log").open("w") as log:
             process = subprocess.Popen(
-                [sys.executable, TESTS / "synth_runner.py", disk, self.faults.model_breaks],
+                [sys.executable, TESTS / "synth_runner.py", disk, *does],
                 env=os.environ | asked["env"] | {"PYTHONPATH": paths},
                 stdout=subprocess.PIPE,
                 stderr=log,

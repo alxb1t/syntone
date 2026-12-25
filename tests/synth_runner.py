@@ -1,7 +1,10 @@
 """The image's runner, with the synthesiser in the place of the model: `synth_runner.py <folder>
-<why the model does not load, or nothing>`. It says on which port it is."""
+<why the model does not load, or nothing> <its last words when it ends at once, or nothing>
+<seconds until it answers>`. It says first on which port it will be."""
 
+import socket
 import sys
+import time
 from pathlib import Path
 
 import runner
@@ -23,4 +26,12 @@ def load() -> runner.Make:
     return make
 
 
-runner.serve(load, Path(sys.argv[1]), port=0)
+last_words, late = sys.argv[3], float(sys.argv[4])
+with socket.create_server(("127.0.0.1", 0)) as probe:
+    port = probe.getsockname()[1] if last_words or late else 0
+if port:
+    print(f"the runner will be on port {port}", flush=True)
+time.sleep(late)
+if last_words:
+    sys.exit(last_words)
+runner.serve(load, Path(sys.argv[1]), port)
