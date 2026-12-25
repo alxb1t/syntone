@@ -26,14 +26,15 @@ from dataclasses import replace
 from pathlib import Path
 from types import FrameType
 from typing import IO
+from urllib.request import Request
 
 import gpunit
-from gpunit import library, lifecycle, runpod
+from gpunit import library, lifecycle, log, runpod
 from gpunit.provider import Unplaceable
 from gpunit.spec import Port, Spec
 from gpunit.state import State
 
-from syntone.gpu.runpod import remote
+from syntone.gpu.runpod import money, remote
 
 NO_CAPACITY, NO_FIT = 4, 5  # gpunit's exit codes for: no GPU is free, none is cheap enough
 
@@ -51,7 +52,7 @@ def main() -> None:
         gpus=(),
         vram_gb=20,
         ceiling_s=0,
-        disk_gb=30,  # beside the image: the models are 10
+        disk_gb=money.DISK,
         cuda="12.8",  # the one that the image's PyTorch is built for
     )
     if rental := task["rent"]:
@@ -79,9 +80,11 @@ class _RunPod(runpod.RunPod):
         super().__init__({"RUNPOD_API_KEY": key})
         self._events = events
         self.may_be_rented = False
+        self._stop_at = ""
 
     def create(self, spec: Spec, gpu: str, pubkey: str, ceiling_s: int, *, nonce: str) -> str:
         self.may_be_rented = True
+        self._stop_at = log.utc(money.STARTING + ceiling_s)
         try:
             pod = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
         except Unplaceable:
@@ -89,6 +92,12 @@ class _RunPod(runpod.RunPod):
             raise
         self._events.tell(gpu=gpu)
         return pod
+
+    def _request(self, method: str, path: str, body: object = None) -> Request:
+        """gpunit does not know RunPod's own stop time: it is added to what it asks for."""
+        if (method, path) == ("POST", "/pods") and isinstance(body, dict):
+            body = body | {"stopAt": self._stop_at}
+        return super()._request(method, path, body)
 
 
 def _rent(spec: Spec, provider: _RunPod, state: State, events: _Events) -> None:

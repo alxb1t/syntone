@@ -25,7 +25,7 @@ from syntone.gpu import (
     Rental,
     Step,
 )
-from syntone.gpu.runpod import prices
+from syntone.gpu.runpod import money, prices
 from syntone.gpu.runpod.helper import Helper, may_be_rented
 from syntone.gpu.runpod.remote import PATIENCE, Remote, Unreachable
 
@@ -41,9 +41,6 @@ RENTING = 15 * 60 - PATIENCE
 MAKING = 10 * 60 - PATIENCE
 COPYING = 5 * 60 - PATIENCE
 RELEASING = 55
-CONNECTING = 420  # gpunit waits so long for a new GPU to be reached, then gives it back
-# The GPU's own stop time starts by then. Before, it loads the image, and is paid for, too.
-STARTING = CONNECTING + 60
 ASKING = 0.2  # from one question to the next
 
 
@@ -140,14 +137,12 @@ class RunPodGpu:
         if not cards:
             raise NoStock(no_stock)
         dearest = max(cards.values())
-        lasts = int(limit / dearest * 3600) - STARTING
-        if lasts <= 0:
-            raise CannotRent(f"A limit of ${limit:.2f} is spent before a GPU is ready.")
+        lasts = money.stop_time(limit, dearest)
         rental = {
             "gpus": list(cards),
             "max_hourly": dearest,
             "ceiling_s": lasts,
-            "timeout_s": CONNECTING,
+            "timeout_s": money.WAITING,
         }
         with self._lock:
             if session.released.is_set():

@@ -1,7 +1,5 @@
 """The real GPU, against a RunPod that is only faked. gpunit between them is the real one."""
 
-import os
-from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -11,37 +9,9 @@ import pytest
 from fake_runpod import KEY, Card, FakeRunPod
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Offer
-from syntone.gpu.runpod import CONNECTING, IMAGE, RunPodGpu
+from syntone.gpu.runpod import IMAGE, RunPodGpu
 
 A4500, A5000, ADA = "NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation"
-
-
-@pytest.fixture
-def runpod(
-    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[FakeRunPod]:
-    place = tmp_path_factory.mktemp("runpod")
-    monkeypatch.setenv("HOME", str(place))  # gpunit writes a ledger there
-    for name in ("HTTPS_PROXY", "https_proxy"):  # nothing reaches the real one, by mistake either
-        monkeypatch.setenv(name, "http://127.0.0.1:9")
-    for name in ("NO_PROXY", "no_proxy"):
-        monkeypatch.setenv(name, "127.0.0.1")
-    with FakeRunPod(place / "fake") as fake:
-        monkeypatch.setenv("PATH", f"{fake.tools}{os.pathsep}{os.environ['PATH']}")
-        yield fake
-
-
-@pytest.fixture
-def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return tmp_path_factory.mktemp("music")
-
-
-@pytest.fixture
-def gpu(runpod: FakeRunPod, folder: Path) -> Iterator[RunPodGpu]:
-    gpu = RunPodGpu(KEY, folder, api=runpod.url)
-    yield gpu
-    runpod.faults.unconfirmed_releases = 0
-    gpu.release()
 
 
 def test_the_offers_are_the_three_gpus_with_their_price_and_stock_now(
@@ -103,17 +73,6 @@ def test_the_first_free_gpu_up_to_the_highest_price_is_rented_and_no_other(
         gpu.rent(0.27, LIMIT, lambda *_: None)
     assert len(runpod.created) == 1
     assert not runpod.pods
-
-
-def test_the_gpu_stops_itself_before_the_dearest_that_may_be_taken_costs_more_than_the_limit(
-    runpod: FakeRunPod, gpu: RunPodGpu
-) -> None:
-    rental = gpu.rent(0.28, LIMIT, lambda *_: None)
-
-    stops_after = int(runpod.created[0].asked["env"]["GPUNIT_CEILING"])
-    assert rental.gpu == A4500  # the cheapest
-    assert rental.lasts == stops_after
-    assert (CONNECTING + stops_after) / 3600 * 0.28 < LIMIT
 
 
 def test_the_gpu_runs_the_pinned_image_where_the_driver_is_new_enough_for_it(
