@@ -47,7 +47,7 @@
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
   gap: var(--s-3);
 }
 
@@ -74,6 +74,11 @@
   --fill-hover: var(--bg-3);
 
   box-shadow: 0 0 0 3px var(--accent-wash);
+}
+
+/* Not behind the current track and the player's bar. */
+.cards .card {
+  scroll-margin: var(--s-4) 0 400px;
 }
 
 .name {
@@ -104,7 +109,11 @@
   color: var(--text-3);
 }
 
+/* It stays in sight above the player's bar of 72, however many cards there are. What passes under it ends there. */
 .current {
+  position: sticky;
+  bottom: calc(72px + var(--s-3));
+  box-shadow: 0 0 0 var(--s-3) var(--bg-0);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

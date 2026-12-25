@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useLayoutEffect } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
 import { useKeptFocus } from '../make/useKeptFocus';
@@ -89,8 +89,13 @@ interface CardProps {
 
 function Card({ track, isCurrent, isPlaying, onChoose }: CardProps) {
   const { id, name, category, mood, tempo, length, verdict } = track;
+  const card = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (isCurrent) card.current?.scrollIntoView({ block: 'nearest' });
+  }, [isCurrent]);
   return (
     <Control
+      ref={card}
       aria-current={isCurrent}
       data-verdict={verdict}
       className={styles.card}
