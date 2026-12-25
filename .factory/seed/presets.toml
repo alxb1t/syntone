@@ -1,0 +1,21 @@
+# The operator's taste (Q15). BPMs are picked so a whole multiple of the beat lands near 16 Hz.
+[[preset]]
+name = "electronic"
+tags = ["focus", "electronic"]
+prompt = "instrumental downtempo electronica, soft steady four-on-the-floor kick, warm analog synth arpeggios, deep pads, minimal, hypnotic, no vocals, no drops"
+bpm = 120
+minutes = 5
+
+[[preset]]
+name = "classical"
+tags = ["focus", "classical"]
+prompt = "instrumental modern classical, solo piano with a soft string ensemble, steady flowing arpeggios, minimalist, calm, even dynamics, no vocals"
+bpm = 90
+minutes = 5
+
+[[preset]]
+name = "cinematic"
+tags = ["focus", "cinematic"]
+prompt = "instrumental cinematic ambient score, slow evolving strings and synth pads, a soft pulsing ostinato, spacious, restrained, even dynamics, no vocals, no percussion hits"
+bpm = 100
+minutes = 5

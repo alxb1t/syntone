@@ -1,0 +1,104 @@
+[
+  {
+    "file": "01-mac-playing",
+    "title": "Mac player, playing",
+    "w": 400,
+    "h": 700
+  },
+  {
+    "file": "02-mac-paused",
+    "title": "Mac player, paused",
+    "w": 400,
+    "h": 700
+  },
+  {
+    "file": "03-mac-picker",
+    "title": "Mac player, picker open",
+    "w": 400,
+    "h": 700
+  },
+  {
+    "file": "04-mac-nothing-matches",
+    "title": "Mac player, nothing matches",
+    "w": 400,
+    "h": 700
+  },
+  {
+    "file": "05-mac-empty-library",
+    "title": "Mac player, empty library",
+    "w": 400,
+    "h": 700
+  },
+  {
+    "file": "06-mac-menu-bar-popover",
+    "title": "Menu-bar popover",
+    "w": 360,
+    "h": 300
+  },
+  {
+    "file": "07-web-listen",
+    "title": "Web app, Listen",
+    "w": 1360,
+    "h": 860
+  },
+  {
+    "file": "08-web-library",
+    "title": "Web app, Library",
+    "w": 1360,
+    "h": 1040
+  },
+  {
+    "file": "09-web-make-choosing",
+    "title": "Web app, Make, choosing",
+    "w": 1360,
+    "h": 1180
+  },
+  {
+    "file": "10-web-make-confirmation",
+    "title": "Web app, Make, confirmation",
+    "w": 1360,
+    "h": 1180
+  },
+  {
+    "file": "11-web-make-session-running",
+    "title": "Web app, Make, session running",
+    "w": 1360,
+    "h": 900
+  },
+  {
+    "file": "12-web-make-no-stock",
+    "title": "Web app, Make, no GPU in stock",
+    "w": 1360,
+    "h": 900
+  },
+  {
+    "file": "13-web-make-failed",
+    "title": "Web app, Make, session failed",
+    "w": 1360,
+    "h": 980
+  },
+  {
+    "file": "14-web-make-audition",
+    "title": "Web app, Make, audition",
+    "w": 1360,
+    "h": 900
+  },
+  {
+    "file": "15-system-tokens",
+    "title": "System, tokens",
+    "w": 1360,
+    "h": 1040
+  },
+  {
+    "file": "16-system-components",
+    "title": "System, components and states",
+    "w": 1360,
+    "h": 1100
+  },
+  {
+    "file": "17-system-background-rule",
+    "title": "System, background rule",
+    "w": 1360,
+    "h": 1000
+  }
+]

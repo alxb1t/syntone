@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>syntone · System, background rule</title>
+<!-- Frame size on the design canvas: 1360 × 1000. Static export: states are separate files, handlers are not wired. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens/tokens.css">
+<style>
+body{margin:0;background:var(--bg-0);font-family:var(--font);color:var(--text-1);-webkit-font-smoothing:antialiased}
+.cap{margin:0;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.r{display:flex;flex-direction:column;gap:4px}
+.r h2{margin:0;font-size:13px;line-height:18px;font-weight:600;color:var(--text-1)}
+.r p{margin:0;font-size:13px;line-height:19px;color:var(--text-2);text-wrap:pretty}
+.r b{font-weight:500;color:var(--text-1);font-family:var(--mono);font-size:12px}
+@keyframes fmx{from{translate:-56% -50%}to{translate:-44% -50%}}
+@keyframes fmy{from{transform:translateY(-6%)}to{transform:translateY(6%)}}
+@media (prefers-reduced-motion:reduce){.fld{animation:none!important}}
+</style>
+</head>
+<body>
+<div style="width: 1360px; height: 1000px; box-sizing: border-box; padding: 48px; background: var(--bg-0); display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 48px">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<h1 class="cap">The background rule · these tiles are drawn by it</h1>
+<div class="r"><h2>1 · Seed</h2><p>Hash the track’s id with <b>FNV-1a 32</b>, feed it to <b>mulberry32</b>. Every number below is the next draw, in the order written. Same track, same picture, on both surfaces.</p></div>
+<div class="r"><h2>2 · Five fields on the ground</h2><p>On <b>bg-0</b>, five soft ellipses. Centre x <b>−10…110 %</b> of the width, y <b>−5…105 %</b> of the height. Diameter <b>0.7…1.5 m</b> (m is the shorter side), height × <b>0.6…1</b>, turned <b>0…180°</b>. Colour <b>oklch(0.30…0.42 0.05…0.11 hue ± 35)</b>, alpha <b>0.6…0.9</b> at the centre, falling in a straight line to 0 at the edge. Plain alpha blending, never additive.</p></div>
+<div class="r"><h2>3 · Seven rings</h2><p>Circles centred on the first field, diameters <b>(0.36 + 0.22 i) m</b>, 1 px, text-1 at 6 %. They do not move.</p></div>
+<div class="r"><h2>4 · Scrim</h2><p><b>bg-0 at 40 %</b> over all of it. Controls sit on glass: bg-0 at 50 % with a 20 px blur.</p></div>
+<div class="r"><h2>5 · Motion</h2><p>Each field sways <b>± 6 %</b> of its own width and, separately, of its own height, eased, one way in <b>90…180 s</b>, phases drawn. That is under 3 px a second in the Mac window. It never follows the beat. Paused: frozen, saturation 25 %, brightness 70 %, over 1.2 s. New track: cross-fade over 4 s with the audio. Reduce Motion: still.</p></div>
+<div class="r"><h2>6 · Text on it</h2><p>Only <b>text-1</b>, <b>text-2</b> and <b>accent</b>. Against the brightest pixel the rule can make they hold <b>8.4</b>, <b>5.4</b> and <b>4.8 : 1</b>. text-3 would fall to 3.4, so it is never used here.</p></div>
+<div class="r"><h2>7 · Hue per category</h2><p>Electronic <b>200</b>, Classical <b>25</b>, Cinematic <b>285</b>. The next five take <b>150, 330, 240, 110, 0</b>. No category sits within 55…95, which belongs to the accent. With no track there are only the rings.</p></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 10px; height: 20px">
+<span style="width: 28px; height: 10px; border-radius: 5px; background: oklch(0.42 0.11 200)"></span>
+<span style="font-size: 13px; font-weight: 600">Electronic</span>
+<span style="font-family: var(--mono); font-size: 12px; color: var(--text-2)">hue 200 ± 35</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px">
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 86.5%; top: 6.2%; width: 113.8px; height: 94.0px; translate: -50% -50%; animation: fmx 113s ease-in-out -49s infinite alternate, fmy 106s ease-in-out -17s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(113.9deg); background: radial-gradient(closest-side, oklch(0.375 0.106 167.8 / 0.65), oklch(0.375 0.106 167.8 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 5.7%; top: 53.9%; width: 112.6px; height: 109.1px; translate: -50% -50%; animation: fmx 146s ease-in-out -99s infinite alternate, fmy 168s ease-in-out -21s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(9.6deg); background: radial-gradient(closest-side, oklch(0.409 0.095 184.0 / 0.63), oklch(0.409 0.095 184.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 4.1%; top: 39.1%; width: 123.1px; height: 92.1px; translate: -50% -50%; animation: fmx 162s ease-in-out -39s infinite alternate, fmy 135s ease-in-out -86s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(77.1deg); background: radial-gradient(closest-side, oklch(0.402 0.087 176.7 / 0.78), oklch(0.402 0.087 176.7 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 82.9%; top: 3.4%; width: 215.8px; height: 162.9px; translate: -50% -50%; animation: fmx 177s ease-in-out -123s infinite alternate, fmy 125s ease-in-out -124s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(38.5deg); background: radial-gradient(closest-side, oklch(0.380 0.098 223.2 / 0.88), oklch(0.380 0.098 223.2 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: -3.4%; top: 78.4%; width: 213.5px; height: 185.8px; translate: -50% -50%; animation: fmx 111s ease-in-out -34s infinite alternate, fmy 101s ease-in-out -26s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(158.6deg); background: radial-gradient(closest-side, oklch(0.369 0.103 192.1 / 0.76), oklch(0.369 0.103 192.1 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 86.5%; top: 6.2%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 86.5%; top: 6.2%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 86.5%; top: 6.2%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 86.5%; top: 6.2%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 86.5%; top: 6.2%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 86.5%; top: 6.2%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 86.5%; top: 6.2%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Glass Harbor</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Steady</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 96.5%; top: 56.6%; width: 180.2px; height: 113.9px; translate: -50% -50%; animation: fmx 121s ease-in-out -109s infinite alternate, fmy 95s ease-in-out -74s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(179.5deg); background: radial-gradient(closest-side, oklch(0.316 0.072 212.2 / 0.71), oklch(0.316 0.072 212.2 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 58.9%; top: 83.7%; width: 141.0px; height: 122.7px; translate: -50% -50%; animation: fmx 178s ease-in-out -28s infinite alternate, fmy 118s ease-in-out -64s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(127.4deg); background: radial-gradient(closest-side, oklch(0.330 0.066 212.4 / 0.69), oklch(0.330 0.066 212.4 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 92.7%; top: 30.7%; width: 167.8px; height: 114.2px; translate: -50% -50%; animation: fmx 132s ease-in-out -57s infinite alternate, fmy 105s ease-in-out -94s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(16.0deg); background: radial-gradient(closest-side, oklch(0.309 0.084 186.0 / 0.72), oklch(0.309 0.084 186.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 54.8%; top: 82.8%; width: 162.9px; height: 120.1px; translate: -50% -50%; animation: fmx 103s ease-in-out -13s infinite alternate, fmy 156s ease-in-out -129s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(71.0deg); background: radial-gradient(closest-side, oklch(0.365 0.091 201.3 / 0.79), oklch(0.365 0.091 201.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 23.3%; top: 81.1%; width: 122.4px; height: 81.4px; translate: -50% -50%; animation: fmx 154s ease-in-out -18s infinite alternate, fmy 96s ease-in-out -84s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(31.3deg); background: radial-gradient(closest-side, oklch(0.387 0.094 190.3 / 0.79), oklch(0.387 0.094 190.3 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 96.5%; top: 56.6%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 96.5%; top: 56.6%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 96.5%; top: 56.6%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 96.5%; top: 56.6%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 96.5%; top: 56.6%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 96.5%; top: 56.6%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 96.5%; top: 56.6%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Northern Relay</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Driving</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 61.4%; top: 4.1%; width: 180.5px; height: 134.3px; translate: -50% -50%; animation: fmx 105s ease-in-out -55s infinite alternate, fmy 133s ease-in-out -27s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(163.4deg); background: radial-gradient(closest-side, oklch(0.331 0.084 218.8 / 0.61), oklch(0.331 0.084 218.8 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 77.9%; top: 41.9%; width: 202.2px; height: 158.3px; translate: -50% -50%; animation: fmx 92s ease-in-out -19s infinite alternate, fmy 153s ease-in-out -22s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(140.7deg); background: radial-gradient(closest-side, oklch(0.362 0.061 221.2 / 0.76), oklch(0.362 0.061 221.2 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 49.3%; top: 100.7%; width: 208.6px; height: 163.9px; translate: -50% -50%; animation: fmx 104s ease-in-out -67s infinite alternate, fmy 111s ease-in-out -92s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(48.5deg); background: radial-gradient(closest-side, oklch(0.344 0.073 232.4 / 0.81), oklch(0.344 0.073 232.4 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 66.9%; top: 47.6%; width: 140.3px; height: 128.2px; translate: -50% -50%; animation: fmx 107s ease-in-out -26s infinite alternate, fmy 136s ease-in-out -92s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(43.6deg); background: radial-gradient(closest-side, oklch(0.318 0.076 218.5 / 0.66), oklch(0.318 0.076 218.5 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 29.5%; top: 41.4%; width: 114.0px; height: 103.5px; translate: -50% -50%; animation: fmx 151s ease-in-out -151s infinite alternate, fmy 178s ease-in-out -49s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(72.0deg); background: radial-gradient(closest-side, oklch(0.326 0.055 191.3 / 0.75), oklch(0.326 0.055 191.3 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 61.4%; top: 4.1%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 61.4%; top: 4.1%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 61.4%; top: 4.1%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 61.4%; top: 4.1%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 61.4%; top: 4.1%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 61.4%; top: 4.1%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 61.4%; top: 4.1%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Soft Circuit</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Calm</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 54.3%; top: 40.2%; width: 102.3px; height: 64.7px; translate: -50% -50%; animation: fmx 137s ease-in-out -61s infinite alternate, fmy 154s ease-in-out -104s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(123.8deg); background: radial-gradient(closest-side, oklch(0.394 0.059 190.7 / 0.85), oklch(0.394 0.059 190.7 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 31.9%; top: -4.3%; width: 113.6px; height: 95.3px; translate: -50% -50%; animation: fmx 93s ease-in-out -93s infinite alternate, fmy 126s ease-in-out -112s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(2.9deg); background: radial-gradient(closest-side, oklch(0.402 0.076 183.4 / 0.78), oklch(0.402 0.076 183.4 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 11.5%; top: 19.1%; width: 177.9px; height: 118.1px; translate: -50% -50%; animation: fmx 99s ease-in-out -95s infinite alternate, fmy 128s ease-in-out -81s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(138.2deg); background: radial-gradient(closest-side, oklch(0.356 0.062 220.1 / 0.66), oklch(0.356 0.062 220.1 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 69.6%; top: 79.8%; width: 157.1px; height: 156.0px; translate: -50% -50%; animation: fmx 178s ease-in-out -142s infinite alternate, fmy 164s ease-in-out -22s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(130.8deg); background: radial-gradient(closest-side, oklch(0.312 0.086 176.3 / 0.73), oklch(0.312 0.086 176.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 50.3%; top: 63.2%; width: 145.7px; height: 132.0px; translate: -50% -50%; animation: fmx 123s ease-in-out -115s infinite alternate, fmy 173s ease-in-out -73s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(143.0deg); background: radial-gradient(closest-side, oklch(0.301 0.106 188.2 / 0.90), oklch(0.301 0.106 188.2 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 54.3%; top: 40.2%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 54.3%; top: 40.2%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 54.3%; top: 40.2%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 54.3%; top: 40.2%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 54.3%; top: 40.2%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 54.3%; top: 40.2%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 54.3%; top: 40.2%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Thin Wire</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Steady</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 42.0%; top: 22.8%; width: 210.0px; height: 181.1px; translate: -50% -50%; animation: fmx 177s ease-in-out -130s infinite alternate, fmy 179s ease-in-out -58s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(78.9deg); background: radial-gradient(closest-side, oklch(0.321 0.065 228.1 / 0.69), oklch(0.321 0.065 228.1 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 13.2%; top: 76.0%; width: 203.4px; height: 202.4px; translate: -50% -50%; animation: fmx 115s ease-in-out -13s infinite alternate, fmy 136s ease-in-out -80s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(178.0deg); background: radial-gradient(closest-side, oklch(0.409 0.103 187.5 / 0.82), oklch(0.409 0.103 187.5 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 105.9%; top: 20.2%; width: 159.8px; height: 124.3px; translate: -50% -50%; animation: fmx 140s ease-in-out -3s infinite alternate, fmy 131s ease-in-out -84s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(57.1deg); background: radial-gradient(closest-side, oklch(0.412 0.109 220.5 / 0.85), oklch(0.412 0.109 220.5 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 64.9%; top: 18.6%; width: 120.3px; height: 80.0px; translate: -50% -50%; animation: fmx 133s ease-in-out -131s infinite alternate, fmy 166s ease-in-out -47s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(52.1deg); background: radial-gradient(closest-side, oklch(0.302 0.051 196.0 / 0.66), oklch(0.302 0.051 196.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: -6.5%; top: 59.3%; width: 213.7px; height: 205.8px; translate: -50% -50%; animation: fmx 96s ease-in-out -39s infinite alternate, fmy 161s ease-in-out -33s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(1.4deg); background: radial-gradient(closest-side, oklch(0.338 0.060 206.0 / 0.83), oklch(0.338 0.060 206.0 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 42.0%; top: 22.8%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 42.0%; top: 22.8%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 42.0%; top: 22.8%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 42.0%; top: 22.8%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 42.0%; top: 22.8%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 42.0%; top: 22.8%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 42.0%; top: 22.8%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Pale Relay</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Steady</span>
+</div>
+</div>
+
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 10px; height: 20px">
+<span style="width: 28px; height: 10px; border-radius: 5px; background: oklch(0.42 0.11 25)"></span>
+<span style="font-size: 13px; font-weight: 600">Classical</span>
+<span style="font-family: var(--mono); font-size: 12px; color: var(--text-2)">hue 25 ± 35</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px">
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 24.8%; top: 57.7%; width: 103.7px; height: 73.4px; translate: -50% -50%; animation: fmx 151s ease-in-out -84s infinite alternate, fmy 149s ease-in-out -43s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(37.1deg); background: radial-gradient(closest-side, oklch(0.335 0.099 33.6 / 0.85), oklch(0.335 0.099 33.6 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 50.2%; top: 38.3%; width: 128.2px; height: 96.1px; translate: -50% -50%; animation: fmx 133s ease-in-out -116s infinite alternate, fmy 93s ease-in-out -13s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(124.0deg); background: radial-gradient(closest-side, oklch(0.324 0.095 24.4 / 0.87), oklch(0.324 0.095 24.4 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 82.3%; top: 3.4%; width: 208.0px; height: 162.0px; translate: -50% -50%; animation: fmx 108s ease-in-out -34s infinite alternate, fmy 174s ease-in-out -105s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(144.8deg); background: radial-gradient(closest-side, oklch(0.337 0.051 -8.9 / 0.83), oklch(0.337 0.051 -8.9 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 96.7%; top: 96.1%; width: 183.8px; height: 156.4px; translate: -50% -50%; animation: fmx 104s ease-in-out -83s infinite alternate, fmy 158s ease-in-out -44s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(124.7deg); background: radial-gradient(closest-side, oklch(0.357 0.073 49.3 / 0.71), oklch(0.357 0.073 49.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 42.2%; top: 87.1%; width: 162.1px; height: 102.2px; translate: -50% -50%; animation: fmx 105s ease-in-out -22s infinite alternate, fmy 114s ease-in-out -39s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(27.4deg); background: radial-gradient(closest-side, oklch(0.411 0.106 14.2 / 0.90), oklch(0.411 0.106 14.2 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 24.8%; top: 57.7%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 24.8%; top: 57.7%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 24.8%; top: 57.7%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 24.8%; top: 57.7%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 24.8%; top: 57.7%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 24.8%; top: 57.7%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 24.8%; top: 57.7%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Paper Moons</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Calm</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 62.6%; top: -1.4%; width: 211.7px; height: 141.7px; translate: -50% -50%; animation: fmx 120s ease-in-out -54s infinite alternate, fmy 101s ease-in-out -68s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(141.0deg); background: radial-gradient(closest-side, oklch(0.308 0.068 21.7 / 0.78), oklch(0.308 0.068 21.7 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 95.1%; top: 83.7%; width: 180.7px; height: 150.6px; translate: -50% -50%; animation: fmx 175s ease-in-out -127s infinite alternate, fmy 125s ease-in-out -37s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(83.1deg); background: radial-gradient(closest-side, oklch(0.368 0.051 30.0 / 0.74), oklch(0.368 0.051 30.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 109.6%; top: 34.4%; width: 124.7px; height: 110.2px; translate: -50% -50%; animation: fmx 118s ease-in-out -33s infinite alternate, fmy 171s ease-in-out -111s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(151.4deg); background: radial-gradient(closest-side, oklch(0.317 0.101 20.3 / 0.78), oklch(0.317 0.101 20.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 81.4%; top: 52.6%; width: 145.3px; height: 103.3px; translate: -50% -50%; animation: fmx 132s ease-in-out -61s infinite alternate, fmy 107s ease-in-out -11s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(101.9deg); background: radial-gradient(closest-side, oklch(0.334 0.085 38.9 / 0.67), oklch(0.334 0.085 38.9 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 27.4%; top: 52.9%; width: 170.2px; height: 153.4px; translate: -50% -50%; animation: fmx 151s ease-in-out -90s infinite alternate, fmy 100s ease-in-out -4s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(138.7deg); background: radial-gradient(closest-side, oklch(0.329 0.089 49.1 / 0.73), oklch(0.329 0.089 49.1 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 62.6%; top: -1.4%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 62.6%; top: -1.4%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 62.6%; top: -1.4%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 62.6%; top: -1.4%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 62.6%; top: -1.4%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 62.6%; top: -1.4%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 62.6%; top: -1.4%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Quiet Arithmetic</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Steady</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 27.1%; top: 88.4%; width: 109.0px; height: 102.5px; translate: -50% -50%; animation: fmx 174s ease-in-out -163s infinite alternate, fmy 112s ease-in-out -87s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(95.4deg); background: radial-gradient(closest-side, oklch(0.313 0.057 8.0 / 0.73), oklch(0.313 0.057 8.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 26.3%; top: 78.6%; width: 147.7px; height: 121.4px; translate: -50% -50%; animation: fmx 159s ease-in-out -11s infinite alternate, fmy 116s ease-in-out -47s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(40.8deg); background: radial-gradient(closest-side, oklch(0.304 0.051 17.2 / 0.88), oklch(0.304 0.051 17.2 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 65.6%; top: 23.2%; width: 115.7px; height: 69.7px; translate: -50% -50%; animation: fmx 133s ease-in-out -5s infinite alternate, fmy 135s ease-in-out -56s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(16.3deg); background: radial-gradient(closest-side, oklch(0.380 0.076 8.9 / 0.88), oklch(0.380 0.076 8.9 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 63.0%; top: 6.2%; width: 152.7px; height: 124.3px; translate: -50% -50%; animation: fmx 125s ease-in-out -97s infinite alternate, fmy 92s ease-in-out -2s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(35.7deg); background: radial-gradient(closest-side, oklch(0.407 0.057 25.9 / 0.78), oklch(0.407 0.057 25.9 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 107.5%; top: -2.8%; width: 111.8px; height: 85.6px; translate: -50% -50%; animation: fmx 168s ease-in-out -107s infinite alternate, fmy 147s ease-in-out -53s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(162.5deg); background: radial-gradient(closest-side, oklch(0.355 0.073 15.4 / 0.74), oklch(0.355 0.073 15.4 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 27.1%; top: 88.4%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 27.1%; top: 88.4%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 27.1%; top: 88.4%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 27.1%; top: 88.4%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 27.1%; top: 88.4%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 27.1%; top: 88.4%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 27.1%; top: 88.4%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Second Light</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Calm</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 87.8%; top: 88.1%; width: 149.3px; height: 100.8px; translate: -50% -50%; animation: fmx 135s ease-in-out -135s infinite alternate, fmy 161s ease-in-out -141s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(139.7deg); background: radial-gradient(closest-side, oklch(0.400 0.054 -4.3 / 0.86), oklch(0.400 0.054 -4.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 1.1%; top: 79.5%; width: 132.8px; height: 120.0px; translate: -50% -50%; animation: fmx 94s ease-in-out -73s infinite alternate, fmy 111s ease-in-out -91s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(155.0deg); background: radial-gradient(closest-side, oklch(0.348 0.062 8.3 / 0.75), oklch(0.348 0.062 8.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 8.4%; top: 72.4%; width: 155.5px; height: 142.7px; translate: -50% -50%; animation: fmx 173s ease-in-out -75s infinite alternate, fmy 156s ease-in-out -94s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(119.1deg); background: radial-gradient(closest-side, oklch(0.414 0.081 7.1 / 0.61), oklch(0.414 0.081 7.1 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 107.7%; top: 74.9%; width: 161.6px; height: 121.9px; translate: -50% -50%; animation: fmx 145s ease-in-out -64s infinite alternate, fmy 125s ease-in-out -115s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(165.6deg); background: radial-gradient(closest-side, oklch(0.309 0.087 0.5 / 0.62), oklch(0.309 0.087 0.5 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 9.1%; top: 87.7%; width: 141.7px; height: 140.2px; translate: -50% -50%; animation: fmx 114s ease-in-out -12s infinite alternate, fmy 145s ease-in-out -13s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(9.1deg); background: radial-gradient(closest-side, oklch(0.392 0.051 53.3 / 0.89), oklch(0.392 0.051 53.3 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 87.8%; top: 88.1%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 87.8%; top: 88.1%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 87.8%; top: 88.1%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 87.8%; top: 88.1%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 87.8%; top: 88.1%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 87.8%; top: 88.1%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 87.8%; top: 88.1%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Even Hands</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Calm</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 19.3%; top: 64.2%; width: 208.5px; height: 204.2px; translate: -50% -50%; animation: fmx 174s ease-in-out -71s infinite alternate, fmy 99s ease-in-out -67s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(157.6deg); background: radial-gradient(closest-side, oklch(0.390 0.081 29.5 / 0.80), oklch(0.390 0.081 29.5 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 97.1%; top: 8.2%; width: 188.8px; height: 168.2px; translate: -50% -50%; animation: fmx 166s ease-in-out -70s infinite alternate, fmy 173s ease-in-out -116s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(15.8deg); background: radial-gradient(closest-side, oklch(0.356 0.079 3.0 / 0.77), oklch(0.356 0.079 3.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 80.3%; top: 58.0%; width: 127.5px; height: 77.1px; translate: -50% -50%; animation: fmx 115s ease-in-out -75s infinite alternate, fmy 170s ease-in-out -17s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(22.1deg); background: radial-gradient(closest-side, oklch(0.312 0.067 47.9 / 0.61), oklch(0.312 0.067 47.9 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 107.1%; top: 53.1%; width: 192.9px; height: 148.7px; translate: -50% -50%; animation: fmx 153s ease-in-out -24s infinite alternate, fmy 94s ease-in-out -87s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(145.8deg); background: radial-gradient(closest-side, oklch(0.340 0.072 27.8 / 0.65), oklch(0.340 0.072 27.8 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 41.6%; top: 47.6%; width: 208.3px; height: 136.0px; translate: -50% -50%; animation: fmx 128s ease-in-out -117s infinite alternate, fmy 120s ease-in-out -119s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(163.6deg); background: radial-gradient(closest-side, oklch(0.374 0.108 14.1 / 0.85), oklch(0.374 0.108 14.1 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 19.3%; top: 64.2%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 19.3%; top: 64.2%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 19.3%; top: 64.2%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 19.3%; top: 64.2%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 19.3%; top: 64.2%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 19.3%; top: 64.2%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 19.3%; top: 64.2%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Hollow Bells</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Steady</span>
+</div>
+</div>
+
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 10px; height: 20px">
+<span style="width: 28px; height: 10px; border-radius: 5px; background: oklch(0.42 0.11 285)"></span>
+<span style="font-size: 13px; font-weight: 600">Cinematic</span>
+<span style="font-family: var(--mono); font-size: 12px; color: var(--text-2)">hue 285 ± 35</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px">
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 65.4%; top: 85.2%; width: 189.5px; height: 164.5px; translate: -50% -50%; animation: fmx 132s ease-in-out -110s infinite alternate, fmy 120s ease-in-out -80s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(21.6deg); background: radial-gradient(closest-side, oklch(0.366 0.086 250.8 / 0.86), oklch(0.366 0.086 250.8 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 69.1%; top: 31.6%; width: 203.7px; height: 166.4px; translate: -50% -50%; animation: fmx 139s ease-in-out -91s infinite alternate, fmy 176s ease-in-out -121s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(155.3deg); background: radial-gradient(closest-side, oklch(0.351 0.107 255.9 / 0.89), oklch(0.351 0.107 255.9 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: -7.4%; top: 27.4%; width: 200.5px; height: 129.8px; translate: -50% -50%; animation: fmx 175s ease-in-out -130s infinite alternate, fmy 166s ease-in-out -141s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(123.3deg); background: radial-gradient(closest-side, oklch(0.404 0.063 278.5 / 0.84), oklch(0.404 0.063 278.5 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 61.3%; top: 69.5%; width: 154.3px; height: 95.5px; translate: -50% -50%; animation: fmx 121s ease-in-out -4s infinite alternate, fmy 179s ease-in-out -77s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(163.4deg); background: radial-gradient(closest-side, oklch(0.347 0.050 291.6 / 0.77), oklch(0.347 0.050 291.6 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 106.6%; top: 85.6%; width: 150.1px; height: 124.0px; translate: -50% -50%; animation: fmx 164s ease-in-out -33s infinite alternate, fmy 112s ease-in-out -24s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(10.7deg); background: radial-gradient(closest-side, oklch(0.413 0.089 251.2 / 0.83), oklch(0.413 0.089 251.2 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Slow Lantern</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Calm</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 17.8%; top: 92.8%; width: 115.2px; height: 73.1px; translate: -50% -50%; animation: fmx 100s ease-in-out -66s infinite alternate, fmy 91s ease-in-out -70s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(159.0deg); background: radial-gradient(closest-side, oklch(0.399 0.059 262.7 / 0.86), oklch(0.399 0.059 262.7 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: -0.3%; top: -0.8%; width: 194.7px; height: 146.0px; translate: -50% -50%; animation: fmx 103s ease-in-out -15s infinite alternate, fmy 157s ease-in-out -141s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(68.1deg); background: radial-gradient(closest-side, oklch(0.387 0.108 250.3 / 0.64), oklch(0.387 0.108 250.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: -6.0%; top: 28.6%; width: 104.8px; height: 102.0px; translate: -50% -50%; animation: fmx 174s ease-in-out -63s infinite alternate, fmy 124s ease-in-out -28s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(121.7deg); background: radial-gradient(closest-side, oklch(0.396 0.066 266.3 / 0.71), oklch(0.396 0.066 266.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 38.9%; top: 98.3%; width: 148.7px; height: 120.4px; translate: -50% -50%; animation: fmx 149s ease-in-out -21s infinite alternate, fmy 103s ease-in-out -95s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(41.5deg); background: radial-gradient(closest-side, oklch(0.317 0.090 308.5 / 0.62), oklch(0.317 0.090 308.5 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 47.6%; top: 38.4%; width: 110.2px; height: 103.8px; translate: -50% -50%; animation: fmx 177s ease-in-out -103s infinite alternate, fmy 178s ease-in-out -175s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(107.6deg); background: radial-gradient(closest-side, oklch(0.416 0.059 280.4 / 0.86), oklch(0.416 0.059 280.4 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 17.8%; top: 92.8%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 17.8%; top: 92.8%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 17.8%; top: 92.8%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 17.8%; top: 92.8%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 17.8%; top: 92.8%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 17.8%; top: 92.8%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 17.8%; top: 92.8%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Low Tide Engine</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Steady</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 40.4%; top: 69.1%; width: 152.1px; height: 152.0px; translate: -50% -50%; animation: fmx 110s ease-in-out -54s infinite alternate, fmy 169s ease-in-out -16s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(29.4deg); background: radial-gradient(closest-side, oklch(0.410 0.052 250.1 / 0.71), oklch(0.410 0.052 250.1 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 6.5%; top: 57.1%; width: 160.9px; height: 159.9px; translate: -50% -50%; animation: fmx 104s ease-in-out -95s infinite alternate, fmy 105s ease-in-out -29s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(86.2deg); background: radial-gradient(closest-side, oklch(0.368 0.052 277.8 / 0.79), oklch(0.368 0.052 277.8 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 13.1%; top: 99.9%; width: 147.2px; height: 132.0px; translate: -50% -50%; animation: fmx 118s ease-in-out -11s infinite alternate, fmy 172s ease-in-out -114s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(83.6deg); background: radial-gradient(closest-side, oklch(0.366 0.090 252.9 / 0.61), oklch(0.366 0.090 252.9 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 72.2%; top: 67.2%; width: 159.9px; height: 116.1px; translate: -50% -50%; animation: fmx 91s ease-in-out -28s infinite alternate, fmy 103s ease-in-out -33s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(1.0deg); background: radial-gradient(closest-side, oklch(0.379 0.098 263.2 / 0.88), oklch(0.379 0.098 263.2 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 56.1%; top: 68.6%; width: 134.9px; height: 130.2px; translate: -50% -50%; animation: fmx 172s ease-in-out -25s infinite alternate, fmy 157s ease-in-out -41s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(83.2deg); background: radial-gradient(closest-side, oklch(0.404 0.081 265.5 / 0.79), oklch(0.404 0.081 265.5 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 40.4%; top: 69.1%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 40.4%; top: 69.1%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 40.4%; top: 69.1%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 40.4%; top: 69.1%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 40.4%; top: 69.1%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 40.4%; top: 69.1%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 40.4%; top: 69.1%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Ember Field</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Driving</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 7.0%; top: 8.2%; width: 116.4px; height: 95.1px; translate: -50% -50%; animation: fmx 122s ease-in-out -19s infinite alternate, fmy 104s ease-in-out -12s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(67.7deg); background: radial-gradient(closest-side, oklch(0.328 0.098 264.3 / 0.84), oklch(0.328 0.098 264.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 49.7%; top: 91.7%; width: 183.8px; height: 146.9px; translate: -50% -50%; animation: fmx 97s ease-in-out -55s infinite alternate, fmy 130s ease-in-out -64s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(144.6deg); background: radial-gradient(closest-side, oklch(0.339 0.051 268.3 / 0.65), oklch(0.339 0.051 268.3 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 41.5%; top: 65.1%; width: 115.6px; height: 99.6px; translate: -50% -50%; animation: fmx 178s ease-in-out -122s infinite alternate, fmy 154s ease-in-out -75s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(156.8deg); background: radial-gradient(closest-side, oklch(0.332 0.051 296.4 / 0.66), oklch(0.332 0.051 296.4 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 35.4%; top: 15.9%; width: 106.6px; height: 96.3px; translate: -50% -50%; animation: fmx 150s ease-in-out -100s infinite alternate, fmy 141s ease-in-out -83s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(1.6deg); background: radial-gradient(closest-side, oklch(0.397 0.082 272.1 / 0.83), oklch(0.397 0.082 272.1 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 4.4%; top: 9.7%; width: 185.1px; height: 171.3px; translate: -50% -50%; animation: fmx 169s ease-in-out -145s infinite alternate, fmy 172s ease-in-out -54s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(162.9deg); background: radial-gradient(closest-side, oklch(0.301 0.065 279.8 / 0.88), oklch(0.301 0.065 279.8 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 7.0%; top: 8.2%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 7.0%; top: 8.2%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 7.0%; top: 8.2%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 7.0%; top: 8.2%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 7.0%; top: 8.2%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 7.0%; top: 8.2%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 7.0%; top: 8.2%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Long Corridor</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Calm</span>
+</div>
+</div>
+
+<div style="position: relative; height: 250px; overflow: hidden; border-radius: 10px; background: var(--bg-0); border: 1px solid var(--line)">
+<div aria-hidden="true" style="position: absolute; inset: 0">
+
+<div class="fld" style="position: absolute; left: 4.5%; top: 22.8%; width: 123.8px; height: 87.0px; translate: -50% -50%; animation: fmx 160s ease-in-out -10s infinite alternate, fmy 144s ease-in-out -140s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(133.0deg); background: radial-gradient(closest-side, oklch(0.403 0.059 309.0 / 0.63), oklch(0.403 0.059 309.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 9.3%; top: 85.0%; width: 136.0px; height: 110.2px; translate: -50% -50%; animation: fmx 108s ease-in-out -48s infinite alternate, fmy 108s ease-in-out -76s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(165.8deg); background: radial-gradient(closest-side, oklch(0.388 0.108 281.7 / 0.66), oklch(0.388 0.108 281.7 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 29.4%; top: 64.1%; width: 151.4px; height: 91.1px; translate: -50% -50%; animation: fmx 177s ease-in-out -74s infinite alternate, fmy 107s ease-in-out -51s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(74.9deg); background: radial-gradient(closest-side, oklch(0.327 0.064 256.0 / 0.88), oklch(0.327 0.064 256.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 6.2%; top: 101.2%; width: 186.5px; height: 173.1px; translate: -50% -50%; animation: fmx 160s ease-in-out -120s infinite alternate, fmy 111s ease-in-out -109s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(140.4deg); background: radial-gradient(closest-side, oklch(0.419 0.098 263.0 / 0.61), oklch(0.419 0.098 263.0 / 0))"></div>
+</div>
+
+<div class="fld" style="position: absolute; left: 37.1%; top: 69.2%; width: 170.9px; height: 130.8px; translate: -50% -50%; animation: fmx 100s ease-in-out -62s infinite alternate, fmy 97s ease-in-out -65s infinite alternate">
+<div style="width: 100%; height: 100%; transform: rotate(127.1deg); background: radial-gradient(closest-side, oklch(0.343 0.074 260.4 / 0.62), oklch(0.343 0.074 260.4 / 0))"></div>
+</div>
+
+
+<div style="position: absolute; left: 4.5%; top: 22.8%; width: 51.8px; height: 51.8px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 4.5%; top: 22.8%; width: 83.5px; height: 83.5px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 4.5%; top: 22.8%; width: 115.2px; height: 115.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 4.5%; top: 22.8%; width: 146.9px; height: 146.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 4.5%; top: 22.8%; width: 178.6px; height: 178.6px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 4.5%; top: 22.8%; width: 210.2px; height: 210.2px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; left: 4.5%; top: 22.8%; width: 241.9px; height: 241.9px; translate: -50% -50%; border-radius: 50%; border: 1px solid rgba(242,236,228,.06); box-sizing: border-box"></div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.4)"></div>
+</div>
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; line-height: 18px; font-weight: 600; color: var(--text-1)">Harbor Lamp</span>
+<span style="font-size: 11px; line-height: 14px; font-weight: 500; color: var(--text-2)">Calm</span>
+</div>
+</div>
+
+</div>
+</div>
+
+</div>
+</div>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>syntone · Mac player, picker open</title>
+<!-- Frame size on the design canvas: 400 × 700. Static export: states are separate files, handlers are not wired. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens/tokens.css">
+<style>
+body{margin:0;background:var(--bg-0);font-family:var(--font);color:var(--text-1);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;margin:0}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div style="width: 400px; height: 700px; position: relative; overflow: hidden; background: var(--bg-0); box-sizing: border-box">
+<div aria-hidden="true" style="position: absolute; inset: 0; overflow: hidden">
+
+<div style="position: absolute; left: 65.4%; top: 85.2%; width: 526.4px; height: 456.9px; translate: -50% -50%">
+<div style="width: 100%; height: 100%; transform: rotate(21.6deg); background: radial-gradient(closest-side, oklch(0.366 0.086 250.8 / 0.86), oklch(0.366 0.086 250.8 / 0))"></div>
+</div>
+
+<div style="position: absolute; left: 69.1%; top: 31.6%; width: 565.8px; height: 462.4px; translate: -50% -50%">
+<div style="width: 100%; height: 100%; transform: rotate(155.3deg); background: radial-gradient(closest-side, oklch(0.351 0.107 255.9 / 0.89), oklch(0.351 0.107 255.9 / 0))"></div>
+</div>
+
+<div style="position: absolute; left: -7.4%; top: 27.4%; width: 557.0px; height: 360.6px; translate: -50% -50%">
+<div style="width: 100%; height: 100%; transform: rotate(123.3deg); background: radial-gradient(closest-side, oklch(0.404 0.063 278.5 / 0.84), oklch(0.404 0.063 278.5 / 0))"></div>
+</div>
+
+<div style="position: absolute; left: 61.3%; top: 69.5%; width: 428.5px; height: 265.3px; translate: -50% -50%">
+<div style="width: 100%; height: 100%; transform: rotate(163.4deg); background: radial-gradient(closest-side, oklch(0.347 0.050 291.6 / 0.77), oklch(0.347 0.050 291.6 / 0))"></div>
+</div>
+
+<div style="position: absolute; left: 106.6%; top: 85.6%; width: 416.9px; height: 344.4px; translate: -50% -50%">
+<div style="width: 100%; height: 100%; transform: rotate(10.7deg); background: radial-gradient(closest-side, oklch(0.413 0.089 251.2 / 0.83), oklch(0.413 0.089 251.2 / 0))"></div>
+</div>
+
+<div style="position: absolute; inset: 0; background: rgba(20,17,15,.68)"></div>
+</div>
+<div style="position: relative; height: 100%; box-sizing: border-box; padding: 0 24px 24px; display: flex; flex-direction: column">
+<div style="height: 44px; flex: none; display: flex; align-items: center; justify-content: center; position: relative">
+<div aria-hidden="true" style="position: absolute; left: -10px; top: 16px; display: flex; gap: 8px">
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #EC6A5E"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #F4BF4F"></span>
+<span style="width: 12px; height: 12px; border-radius: 50%; background: #61C554"></span>
+</div>
+<div style="font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: .02em; color: var(--text-2)">syntone</div>
+</div>
+<button type="button" aria-expanded="true" style="height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--bg-2); text-align: left">
+<span style="flex: 1; font-size: 15px; font-weight: 600">Cinematic · Calm</span>
+<span style="font-size: 12px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums">4 tracks</span>
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--text-2)"><path d="M6 15l6-6 6 6"/></svg>
+</button>
+<div style="flex: none; margin: 8px -8px 0; padding: 8px; border-radius: 16px; border: 1px solid var(--line); background: rgba(28,24,22,.94); box-shadow: 0 16px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 8px">
+<button type="button" style="height: 48px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); text-align: left">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" style="color: var(--accent)"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 7.6a4 4 0 0 1 7 2.8C19 15.6 12 20 12 20z"/></svg>
+<span style="flex: 1; font-size: 14px; font-weight: 600">Favourites</span>
+<span style="font-size: 15px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums">9</span>
+</button>
+<div style="display: grid; grid-template-columns: 108px repeat(4, minmax(0, 1fr)); gap: 4px; align-items: stretch">
+<span></span>
+<span style="height: 24px; display: grid; place-items: center; font-size: 11px; font-weight: 500; color: var(--text-3)">Any</span>
+<span style="height: 24px; display: grid; place-items: center; font-size: 11px; font-weight: 500; color: var(--text-3)">Calm</span>
+<span style="height: 24px; display: grid; place-items: center; font-size: 11px; font-weight: 500; color: var(--text-3)">Steady</span>
+<span style="height: 24px; display: grid; place-items: center; font-size: 11px; font-weight: 500; color: var(--text-3)">Driving</span>
+
+<span style="height: 48px; display: flex; align-items: center; padding-left: 8px; font-size: 13px; font-weight: 500; color: var(--text-2)">Any</span>
+
+<button type="button" aria-label="Any, any mood, 35 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">35</button>
+
+<button type="button" aria-label="Any, Calm, 13 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">13</button>
+
+<button type="button" aria-label="Any, Steady, 13 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">13</button>
+
+<button type="button" aria-label="Any, Driving, 9 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">9</button>
+
+
+<span style="height: 48px; display: flex; align-items: center; padding-left: 8px; font-size: 13px; font-weight: 500; color: var(--text-2)">Electronic</span>
+
+<button type="button" aria-label="Electronic, any mood, 12 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">12</button>
+
+<button type="button" aria-label="Electronic, Calm, 4 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">4</button>
+
+<button type="button" aria-label="Electronic, Steady, 5 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">5</button>
+
+<button type="button" aria-label="Electronic, Driving, 3 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">3</button>
+
+
+<span style="height: 48px; display: flex; align-items: center; padding-left: 8px; font-size: 13px; font-weight: 500; color: var(--text-2)">Classical</span>
+
+<button type="button" aria-label="Classical, any mood, 9 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">9</button>
+
+<button type="button" aria-label="Classical, Calm, 5 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">5</button>
+
+<button type="button" aria-label="Classical, Steady, 4 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">4</button>
+
+<button type="button" aria-label="Classical, Driving, 0 tracks" aria-pressed="false" disabled style="height: 48px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: #6F665E; font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">0</button>
+
+
+<span style="height: 48px; display: flex; align-items: center; padding-left: 8px; font-size: 13px; font-weight: 500; color: var(--text-1)">Cinematic</span>
+
+<button type="button" aria-label="Cinematic, any mood, 14 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">14</button>
+
+<button type="button" aria-label="Cinematic, Calm, 4 tracks" aria-pressed="true" style="height: 48px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent-wash); color: var(--accent); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums">4</button>
+
+<button type="button" aria-label="Cinematic, Steady, 4 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">4</button>
+
+<button type="button" aria-label="Cinematic, Driving, 6 tracks" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text-1); font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums">6</button>
+
+
+</div>
+</div>
+<div style="flex: 1"></div>
+<div aria-hidden="true" style="flex: none; display: flex; align-items: center; justify-content: center; gap: 28px; opacity: .45">
+<span style="width: 48px; height: 48px; display: grid; place-items: center">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6v12" fill="none"/><path d="M19 6.5v11L10 12z"/></svg>
+</span>
+<span style="width: 72px; height: 72px; box-sizing: border-box; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(242,236,228,.24); background: rgba(242,236,228,.12)">
+<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg>
+</span>
+<span style="width: 48px; height: 48px; display: grid; place-items: center">
+<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6v12" fill="none"/><path d="M5 6.5v11l9-5.5z"/></svg>
+</span>
+</div>
+<div style="height: 40px; flex: none"></div>
+</div>
+</div>
+</body>
+</html>

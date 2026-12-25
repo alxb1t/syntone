@@ -1,0 +1,67 @@
+/* syntone design tokens. One source for both surfaces.
+   The web app links this file as-is. The Mac app mirrors it in Tokens.swift.
+   Generated from the design canvas; the first block is exactly what every frame uses. */
+
+:root {
+  /* Surfaces */
+  --bg-0: #14110F; /* ground, window */
+  --bg-1: #1C1816; /* panel, card, web player bar */
+  --bg-2: #272220; /* control at rest, dialog */
+  --bg-3: #332D2A; /* hover and pressed fill */
+
+  /* Lines */
+  --line: #3A332F; /* hairline, decorative only */
+  --line-2: #736960; /* control edge (3.5:1 on bg-0) */
+
+  /* Text */
+  --text-1: #F2ECE4; /* primary (16.0:1 on bg-0) */
+  --text-2: #C9BFB4; /* secondary (10.4:1) */
+  --text-3: #A1968B; /* tertiary (6.5:1); never on the drawn background */
+
+  /* Accent: means "this is on" */
+  --accent: #F0A73C; /* on, selected, focus (9.2:1) */
+  --accent-hi: #F7B95C; /* accent, hover */
+  --accent-lo: #D48F2A; /* accent, pressed */
+  --accent-wash: rgba(240,167,60,.16); /* selected fill */
+  --on-accent: #1A1410; /* text on accent (8.9:1) */
+
+  /* Status */
+  --danger: #F08A7A; /* failed, remove, stop (7.7:1) */
+  --ok: #9CC9A0; /* released, done (10.1:1) */
+
+  /* Glass */
+  --glass: rgba(20,17,15,.5); /* controls on the drawn background, with a 20px backdrop blur */
+  --glass-line: rgba(242,236,228,.16); /* edge of glass controls */
+
+  /* Type families */
+  --font: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif; /* SF Pro on the Mac; Inter elsewhere */
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace; /* wordmark, cost figures, timings */
+
+  /* Space, 4-point base */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
+
+  /* Radius */
+  --r-1: 6px;   /* small control */
+  --r-2: 8px;   /* segment, picker cell */
+  --r-3: 10px;  /* button, card */
+  --r-4: 16px;  /* panel, dialog */
+  --r-pill: 999px; /* chip, pill */
+
+  /* Control heights */
+  --h-chip: 24px; --h-small: 28px; --h-field: 32px; --h-button: 44px; --h-skip: 48px; --h-play: 72px;
+
+  /* Type scale: size/line, weight. Numbers are always tabular. */
+  --t-clock: 200 88px/88px var(--font);        /* tracking -0.02em; web Listen uses clamp(88px, 11vw, 152px) */
+  --t-figure-l: 300 64px/64px var(--mono);     /* tracking -0.03em; session clock and cost */
+  --t-figure: 300 44px/48px var(--mono);       /* tracking -0.02em; batch estimate */
+  --t-title: 600 22px/28px var(--font);        /* tracking -0.01em */
+  --t-control: 600 15px/20px var(--font);
+  --t-body: 400 14px/22px var(--font);
+  --t-body-s: 400 13px/20px var(--font);
+  --t-label: 500 12px/16px var(--font);
+  --t-caption: 500 11px/14px var(--font);      /* uppercase, tracking 0.06em */
+
+  /* Motion */
+  --fade-state: 1.2s;  /* play/pause and other state changes */
+  --fade-track: 4s;    /* cross-fade between tracks, audio and background */
+}

@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>syntone · System, tokens</title>
+<!-- Frame size on the design canvas: 1360 × 1040. Static export: states are separate files, handlers are not wired. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens/tokens.css">
+<style>
+body{margin:0;background:var(--bg-0);font-family:var(--font);color:var(--text-1);-webkit-font-smoothing:antialiased}
+.cap{margin:0;font-size:11px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3)}
+.tk{font-family:var(--mono);font-size:12px;color:var(--text-1)}
+.nt{font-size:12px;line-height:16px;color:var(--text-2)}
+.row{display:flex;align-items:baseline;gap:16px;padding:10px 0;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div style="width: 1360px; height: 1040px; box-sizing: border-box; padding: 48px; background: var(--bg-0); display: grid; grid-template-columns: 500px minmax(0, 1fr); gap: 56px">
+<div style="display: flex; flex-direction: column; gap: 36px">
+<section style="display: flex; flex-direction: column; gap: 16px">
+<h2 class="cap">Name</h2>
+<h1 style="margin: 0; font-family: var(--mono); font-size: 60px; line-height: 64px; font-weight: 400; letter-spacing: -.03em">syntone</h1>
+<div style="display: flex; align-items: center; gap: 24px">
+<div style="font-family: var(--mono); font-size: 14px; font-weight: 500">syntone</div>
+<div style="font-family: var(--mono); font-size: 12px; font-weight: 500; color: var(--text-2)">syntone</div>
+<span style="width: 32px; height: 22px; display: grid; place-items: center; border-radius: 5px; background: var(--bg-3)"><svg role="img" aria-label="Menu-bar glyph" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 9V7M8 9V3.5M12 9V6"/><path d="M3 13h10"/></svg></span>
+</div>
+<p class="nt" style="margin: 0; max-width: 440px">Always lower case, in the mono face, with the underscore in the accent. The underscore is the pulse: the one place the accent is decoration. Everywhere else the accent means “this is on”.</p>
+</section>
+<section style="display: flex; flex-direction: column">
+<h2 class="cap" style="padding-bottom: 10px">Type · SF Pro on the Mac, the same stack in CSS</h2>
+<div class="row"><span style="flex: 1; font-size: 88px; line-height: 88px; font-weight: 200; letter-spacing: -.02em; font-variant-numeric: tabular-nums">1:24</span><span class="tk">clock</span><span class="nt" style="width: 150px">88/88 · 200 · tabular<br>wide: 11vw, 88 to 152</span></div>
+<div class="row"><span style="flex: 1; font-family: var(--mono); font-size: 64px; line-height: 64px; font-weight: 300; letter-spacing: -.03em">$0.02</span><span class="tk">figure-l</span><span class="nt" style="width: 150px">64/64 · mono 300</span></div>
+<div class="row"><span style="flex: 1; font-family: var(--mono); font-size: 44px; line-height: 48px; font-weight: 300; letter-spacing: -.02em">$0.04</span><span class="tk">figure</span><span class="nt" style="width: 150px">44/48 · mono 300</span></div>
+<div class="row"><span style="flex: 1; font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -.01em">Slow Lantern</span><span class="tk">title</span><span class="nt" style="width: 150px">22/28 · 600</span></div>
+<div class="row"><span style="flex: 1; font-size: 15px; line-height: 20px; font-weight: 600">Cinematic · Calm</span><span class="tk">control</span><span class="nt" style="width: 150px">15/20 · 600</span></div>
+<div class="row"><span style="flex: 1; font-size: 14px; line-height: 22px">loading the models</span><span class="tk">body</span><span class="nt" style="width: 150px">14/22 · 400</span></div>
+<div class="row"><span style="flex: 1; font-size: 13px; line-height: 20px; color: var(--text-2)">Warm low strings, a felt piano</span><span class="tk">body-s</span><span class="nt" style="width: 150px">13/20 · 400</span></div>
+<div class="row"><span style="flex: 1; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-2)">this sitting</span><span class="tk">label</span><span class="nt" style="width: 150px">12/16 · 500</span></div>
+<div class="row"><span class="cap" style="flex: 1">Presets</span><span class="tk">caption</span><span class="nt" style="width: 150px">11/14 · 500 · caps +6%</span></div>
+</section>
+</div>
+<div style="display: flex; flex-direction: column; gap: 32px">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="cap">Colour · contrast is against bg-0</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #14110F"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">bg-0</span><span class="tk" style="color: var(--text-2)">#14110F</span></div>
+<div class="nt">ground, window</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #1C1816"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">bg-1</span><span class="tk" style="color: var(--text-2)">#1C1816</span></div>
+<div class="nt">panel, card, player bar</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #272220"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">bg-2</span><span class="tk" style="color: var(--text-2)">#272220</span></div>
+<div class="nt">control at rest, dialog</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #332D2A"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">bg-3</span><span class="tk" style="color: var(--text-2)">#332D2A</span></div>
+<div class="nt">hover, pressed</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #3A332F"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">line</span><span class="tk" style="color: var(--text-2)">#3A332F</span></div>
+<div class="nt">hairline, decorative</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #736960"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">line-2</span><span class="tk" style="color: var(--text-2)">#736960</span></div>
+<div class="nt">control edge · 3.5:1</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #F2ECE4"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">text-1</span><span class="tk" style="color: var(--text-2)">#F2ECE4</span></div>
+<div class="nt">primary · 16.0:1</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #C9BFB4"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">text-2</span><span class="tk" style="color: var(--text-2)">#C9BFB4</span></div>
+<div class="nt">secondary · 10.4:1</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #A1968B"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">text-3</span><span class="tk" style="color: var(--text-2)">#A1968B</span></div>
+<div class="nt">tertiary · 6.5:1 · never on the drawn background</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #F0A73C"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">accent</span><span class="tk" style="color: var(--text-2)">#F0A73C</span></div>
+<div class="nt">on, selected, focus · 9.2:1</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #F7B95C"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">accent-hi</span><span class="tk" style="color: var(--text-2)">#F7B95C</span></div>
+<div class="nt">accent, hover</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #D48F2A"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">accent-lo</span><span class="tk" style="color: var(--text-2)">#D48F2A</span></div>
+<div class="nt">accent, pressed</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #1A1410"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">on-accent</span><span class="tk" style="color: var(--text-2)">#1A1410</span></div>
+<div class="nt">text on accent · 8.9:1</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #372916"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">accent-wash</span><span class="tk" style="color: var(--text-2)">#372916</span></div>
+<div class="nt">accent at 16% · selected fill</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #F08A7A"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">danger</span><span class="tk" style="color: var(--text-2)">#F08A7A</span></div>
+<div class="nt">failed, remove · 7.7:1</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="height: 56px; border-radius: 10px; border: 1px solid var(--line-2); background: #9CC9A0"></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span class="tk">ok</span><span class="tk" style="color: var(--text-2)">#9CC9A0</span></div>
+<div class="nt">released, done · 10.1:1</div>
+</div>
+
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="cap">Space · 4-point base</h2>
+<div style="display: flex; align-items: flex-end; gap: 20px">
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 4px; height: 4px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-1</span>
+<span class="nt">4</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 8px; height: 8px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-2</span>
+<span class="nt">8</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 12px; height: 12px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-3</span>
+<span class="nt">12</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 16px; height: 16px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-4</span>
+<span class="nt">16</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 24px; height: 24px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-5</span>
+<span class="nt">24</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 32px; height: 32px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-6</span>
+<span class="nt">32</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 48px; height: 48px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-7</span>
+<span class="nt">48</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: flex-start; gap: 6px">
+<div style="width: 64px; height: 64px; background: var(--accent-wash); border: 1px solid var(--accent); box-sizing: border-box"></div>
+<span class="tk">s-8</span>
+<span class="nt">64</span>
+</div>
+
+</div>
+</section>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px">
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="cap">Radius</h2>
+<div style="display: flex; gap: 14px">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 60px; height: 44px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 6px"></div>
+<span class="tk">r-1</span>
+<span class="nt">6</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 60px; height: 44px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 8px"></div>
+<span class="tk">r-2</span>
+<span class="nt">8</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 60px; height: 44px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 10px"></div>
+<span class="tk">r-3</span>
+<span class="nt">10</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 60px; height: 44px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 16px"></div>
+<span class="tk">r-4</span>
+<span class="nt">16</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 60px; height: 44px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 22px"></div>
+<span class="tk">r-pill</span>
+<span class="nt">999</span>
+</div>
+
+</div>
+</section>
+<section style="display: flex; flex-direction: column; gap: 12px">
+<h2 class="cap">Control heights</h2>
+<div style="display: flex; align-items: flex-end; gap: 14px">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 44px; height: 24px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 6px; box-sizing: border-box"></div>
+<span class="tk">24</span>
+<span class="nt">chip</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 44px; height: 28px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 6px; box-sizing: border-box"></div>
+<span class="tk">28</span>
+<span class="nt">small</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 44px; height: 32px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 6px; box-sizing: border-box"></div>
+<span class="tk">32</span>
+<span class="nt">field</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 44px; height: 44px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 6px; box-sizing: border-box"></div>
+<span class="tk">44</span>
+<span class="nt">button</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 44px; height: 48px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 6px; box-sizing: border-box"></div>
+<span class="tk">48</span>
+<span class="nt">skip</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="width: 44px; height: 72px; border: 1px solid var(--line-2); background: var(--bg-2); border-radius: 6px; box-sizing: border-box"></div>
+<span class="tk">72</span>
+<span class="nt">play</span>
+</div>
+
+</div>
+</section>
+</div>
+</div>
+</div>
+</body>
+</html>

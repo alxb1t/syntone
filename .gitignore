@@ -1,0 +1,33 @@
+# The harness's working notes, one folder per run
+.factory/.runs/
+
+# Secrets
+.env
+
+# Audio and the local library never enter git
+*.flac
+*.wav
+*.mp3
+*.db
+*.db-wal
+*.db-shm
+
+# gpunit's session record
+.gpunit/
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+
+# Web
+node_modules/
+dist/
+test-results/
+
+# Swift
+.build/
+DerivedData/
+
+.DS_Store

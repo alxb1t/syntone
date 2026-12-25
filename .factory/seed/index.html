@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>focus music</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.2rem; }
+  fieldset { border: 1px solid #ccc; margin: 1rem 0; }
+  label { display: inline-block; min-width: 8rem; }
+  input[type=range] { width: 18rem; vertical-align: middle; }
+  button { font: inherit; padding: .2rem .9rem; }
+  input[type=number] { font: inherit; width: 5rem; }
+  input[type=text], textarea { font: inherit; width: 30rem; max-width: 100%; box-sizing: border-box; }
+  textarea { vertical-align: top; }
+  #tracks { padding-left: 0; list-style: none; }
+  #tracks li { display: flex; align-items: baseline; gap: .5rem; padding: .1rem 0; }
+  #tracks li .title { flex: 1; cursor: pointer; }
+  #tracks li.on .title { font-weight: bold; }
+  .now { display: flex; align-items: baseline; gap: .5rem; }
+  .now .spacer { flex: 1; }
+  /* like sits by the title, reject at the far end of the row and asks twice: it is not hit by accident */
+  button.like, button.reject { padding: 0 .4rem; border: 1px solid transparent; background: none; cursor: pointer; }
+  button.like { color: #999; }
+  button.like.on { color: #c2255c; }
+  button.reject { color: #aaa; }
+  button.reject:hover { color: #555; border-color: #ccc; }
+  button.reject.armed { color: #fff; background: #c92a2a; border-color: #c92a2a; }
+  .muted { color: #777; }
+</style>
+</head>
+<body>
+<h1>focus music</h1>
+
+<div class="now">
+  <button class="like" id="now-like" title="like — a favourite (key l)" disabled>♡</button>
+  <b id="now">—</b> <span class="muted" id="position"></span>
+  <span class="spacer"></span>
+  <button class="reject" id="now-reject" title="reject — out of the library, into rejected/ (key x, twice)" disabled>reject</button>
+</div>
+<p>locked rate: <span id="locked">—</span><br>
+<span class="muted" id="status">loading…</span></p>
+
+<p>
+  <button id="play">play</button>
+  <button id="next">next</button> <span class="muted">(crossfade <span id="crossfade"></span>)</span>
+  &nbsp; <label style="min-width:0"><input type="checkbox" id="bypass"> bypass</label>
+  <span id="bypass-state">A: modulated</span> <span class="muted">(key b)</span>
+</p>
+
+<fieldset>
+  <legend>modulation</legend>
+  <label for="target">target rate</label>
+  <input type="range" id="target" min="12" max="20" step="0.1" value="16"> <span id="target-value"></span><br>
+  <label for="depth">depth</label>
+  <input type="range" id="depth" min="0" max="1" step="0.01" value="0.5"> <span id="depth-value"></span><br>
+  <label for="sharpness">sharpness</label>
+  <input type="range" id="sharpness" min="0" max="1" step="0.01" value="0"> <span id="sharpness-value"></span>
+</fieldset>
+
+<p>
+  <label for="tag" style="min-width:0">tag</label> <select id="tag"><option value="">all</option></select>
+  &nbsp; <label style="min-width:0"><input type="checkbox" id="favourites"> favourites</label>
+  <span class="muted" id="count"></span>
+</p>
+<ul id="tracks"></ul>
+
+<fieldset id="make">
+  <legend>make</legend>
+  <label for="make-preset">preset</label>
+  <select id="make-preset"><option value="">custom</option></select><br>
+  <label for="make-prompt">prompt</label>
+  <textarea id="make-prompt" rows="3" maxlength="1000"></textarea><br>
+  <label for="make-bpm">BPM</label>
+  <input type="number" id="make-bpm" min="40" max="200" step="1" value="120">
+  <span class="muted" id="make-rate"></span><br>
+  <label for="make-minutes">minutes</label>
+  <input type="number" id="make-minutes" min="0.5" max="10" step="0.5" value="5"><br>
+  <label for="make-tags">tags</label>
+  <input type="text" id="make-tags" placeholder="focus, electronic"><br>
+  <label for="make-title">title</label>
+  <input type="text" id="make-title" maxlength="120" placeholder="optional"><br>
+  <label for="make-count">tracks</label>
+  <input type="number" id="make-count" min="1" max="5" step="1" value="1"><br>
+  <button id="make-go">generate</button> <span class="muted" id="make-status">—</span>
+</fieldset>
+
+<script type="module" src="player.js"></script>
+</body>
+</html>

@@ -1,0 +1,356 @@
+# syntone — build spec
+
+One library, two surfaces: a SwiftUI Mac app that only listens, and a local web app that listens and is the studio. This file describes every screen, its states, its keys and the tokens. Frame names below match the files in `html/`:
+
+| Frame name in this spec | File (in `html/` as .html) |
+|---|---|
+| Mac · Playing | `01-mac-playing` |
+| Mac · Paused | `02-mac-paused` |
+| Mac · Picker | `03-mac-picker` |
+| Mac · Nothing matches | `04-mac-nothing-matches` |
+| Mac · Empty library | `05-mac-empty-library` |
+| Mac · Menu-bar popover | `06-mac-menu-bar-popover` |
+| Web · Listen | `07-web-listen` |
+| Web · Library | `08-web-library` |
+| Web · Make · Choosing | `09-web-make-choosing` |
+| Web · Make · Confirmation | `10-web-make-confirmation` |
+| Web · Make · Session running | `11-web-make-session-running` |
+| Web · Make · No stock | `12-web-make-no-stock` |
+| Web · Make · Failed | `13-web-make-failed` |
+| Web · Make · Audition | `14-web-make-audition` |
+| System · Tokens | `15-system-tokens` |
+| System · Components and states | `16-system-components` |
+| System · Background rule | `17-system-background-rule` |
+
+Token values live in `tokens/` (CSS, JSON, Swift). The background rule's reference code and test vector live in `background/`.
+
+Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 GB", clock times) is illustrative. The prices and durations are the real figures from the brief.
+
+---
+
+## 1. Ground rules
+
+- Text on screen is a state, a name or a number. No onboarding, no marketing copy, no tooltips that explain the product.
+- The accent means "this is on": the liked heart, the selected pulse step, the selected picker cell, the focus ring, a running session, a NEW tag. It has no decorative use.
+- Only two things are set in big type: the session clock and the session's cost.
+- Icons only for transport and verdicts. Every other control is a word.
+- Nothing on the Mac app animates to get attention. The only motion is the background (section 7) and 1.2 s state fades.
+
+## 2. Objects and derived rules
+
+| Object | Fields | Notes |
+|---|---|---|
+| track | id, name, category, mood, tempo (bpm), length (s), liked (bool), made (date), state (`library` or `not_for_me`), isNew (bool) | id is stable and seeds the background |
+| category | name, hue | 3 today, design for up to 8 |
+| mood | name, order | 3 today, up to 5; order runs calm to driving |
+| preset | name, prompt, category, mood, tempo | |
+| session | state, startedAt, steps[], costSoFar, limit, gpu, pricePerHour, tracks[] | one at a time |
+
+**Selection** = Favourites, or one category-or-any with one mood-or-any.
+
+| Selection | Label |
+|---|---|
+| any category, any mood | `Everything` |
+| a category, any mood | `Cinematic` |
+| any category, a mood | `Calm` |
+| both | `Cinematic · Calm` |
+| favourites | `Favourites` |
+
+**Playback** is endless. Within a selection, shuffle without repeats until every track has played, then reshuffle. Tracks cross-fade over 4 s. Previous walks back through this sitting's history. The selection and the pulse strength persist between launches and are shared by both surfaces.
+
+**Session clock** counts the time audio has been playing this sitting, shown as `h:mm:ss`. It stops while paused. A sitting ends when the app quits (assumption: or after 30 min paused; confirm).
+
+**Nearest selection** (used by "nothing matches"): keep the category and take the nearest mood in mood order that has tracks, the calmer one on a tie. If the category has none at all, offer the category-free mood. Always also offer the next wider selection (the category alone, or Everything).
+
+**Not for me** moves the track to state `not_for_me`. The file stays on disk and can be brought back from the web Library.
+
+## 3. Tokens
+
+Named once, used by both surfaces. In CSS they are custom properties on `:root`; in SwiftUI a `Color`/`Font` extension with the same names.
+
+### Colour
+
+| Token | Value | Use | Contrast on bg-0 |
+|---|---|---|---|
+| `bg-0` | `#14110F` | ground, window | |
+| `bg-1` | `#1C1816` | panel, card, web player bar | |
+| `bg-2` | `#272220` | control at rest, dialog | |
+| `bg-3` | `#332D2A` | hover and pressed fill | |
+| `line` | `#3A332F` | hairline, decorative only | 1.5 |
+| `line-2` | `#736960` | control edge on bg-0 and bg-1 | 3.5 |
+| `text-1` | `#F2ECE4` | primary | 16.0 |
+| `text-2` | `#C9BFB4` | secondary | 10.4 |
+| `text-3` | `#A1968B` | tertiary; never on the drawn background | 6.5 (4.7 on bg-3) |
+| `accent` | `#F0A73C` | on, selected, focus | 9.2 |
+| `accent-hi` | `#F7B95C` | accent, hover | 10.8 |
+| `accent-lo` | `#D48F2A` | accent, pressed | 7.0 |
+| `accent-wash` | `rgba(240,167,60,.16)` | selected fill; accent text on it holds 4.8 or better | |
+| `on-accent` | `#1A1410` | text on accent | 8.9 on accent |
+| `danger` | `#F08A7A` | failed, remove, stop | 7.7 |
+| `ok` | `#9CC9A0` | released, done | 10.1 |
+| `glass` | `rgba(20,17,15,.5)` + 20 px blur | controls on the drawn background; `.ultraThinMaterial`, dark, on the Mac | |
+| `glass-line` | `rgba(242,236,228,.16)` | edge of glass controls | |
+
+State is never carried by hue alone: selected adds a fill and weight 600; session states differ by shape (hollow ring, filled dot, tick) and wording.
+
+### Type
+
+Family: SF Pro on the Mac (`.system`). In CSS: `-apple-system, "SF Pro Text", Inter, system-ui, sans-serif`. Mono (wordmark, cost figures, timings): `ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace`. All numbers use tabular figures.
+
+| Token | Size/line | Weight | Use |
+|---|---|---|---|
+| `clock` | 88/88, tracking −2% | 200 | session clock. Web Listen: `clamp(88px, 11vw, 152px)`. At 10 h or more on the Mac: 76 |
+| `figure-l` | 64/64 mono, −3% | 300 | session clock and cost on the running screen |
+| `figure` | 44/48 mono, −2% | 300 | batch estimate, confirmation |
+| `title` | 22/28, −1% | 600 | track name, state headline |
+| `control` | 15/20 | 600 | selection control, buttons |
+| `body` | 14/22 | 400 | nav, step list, notices |
+| `body-s` | 13/20 | 400 | table cells, prompts |
+| `label` | 12/16 | 500 | chips, pulse steps, captions under figures |
+| `caption` | 11/14, caps, +6% | 500 | section labels (web only) |
+
+### Space, radius, size
+
+- Space, 4-point base: `s-1` 4, `s-2` 8, `s-3` 12, `s-4` 16, `s-5` 24, `s-6` 32, `s-7` 48, `s-8` 64. Mac window padding is `s-5`.
+- Radius: `r-1` 6 small controls, `r-2` 8 segments and picker cells, `r-3` 10 buttons and cards, `r-4` 16 panels and dialogs, `r-pill` 999 chips and pills.
+- Control heights: chip 24, small button 28, field and pulse control 32, button and verdict 44, previous/next 48, play 72 (48 in the web player bar and the popover's 44).
+
+## 4. Components and states
+
+Frame: **System · Components and states**.
+
+One rule set for every control:
+
+| State | Change from rest |
+|---|---|
+| hover | fill steps up one surface (transparent or `bg-2` to `bg-3`; play 12% to 18% white); `text-2` becomes `text-1`; primary becomes `accent-hi` |
+| pressed | hover fill, scale 0.96, primary becomes `accent-lo` |
+| focused | 2 px `accent` outline, 2 px offset; keyboard focus only |
+| disabled | 40% opacity, no pointer events |
+| on / selected | `accent-wash` fill, `accent` text and edge, weight 600 |
+
+| Component | Notes |
+|---|---|
+| Chip, quiet | 24 high, `r-pill`, `line` edge, `text-2`. Not interactive (category, mood, tempo) |
+| Chip, filter | 28 high, `line-2` edge; on = selected |
+| Pulse control | four steps `Off · Low · Medium · High`, 32 high, one always on. `role=group`, each step `aria-pressed` |
+| Like | 44 circle, heart outline; on = filled heart in `accent` |
+| Not for me | 44 circle, x-in-circle. Two steps: first press arms it (pill reading `Remove?` in `danger`, 4 s, Esc or any other click disarms), second press removes. On the Mac there is no key for it |
+| Play / pause | 72 circle, 12% white fill, icon `text-1`. Never accent |
+| Previous, next | 48, no fill at rest |
+| Volume | speaker icon + slider, `text-2` |
+| Selection control | 44 high, label + track count + chevron; opens the picker |
+| Button, primary | 44, `accent` fill, `on-accent` text. One per screen at most |
+| Button, secondary | 44, `line-2` edge. Danger variant: `danger` edge and text (`Stop now`) |
+| Button, small word | 28, `line-2` edge (`Rename`, `Bring back`, `Edit for this run`) |
+| Field | 32, `bg-0` fill, `line-2` edge; edited = `accent` edge |
+| Count | `−  n  +`, 1 to 5 |
+| Session state pill | see 6.1 |
+| NEW tag | 20 high, `accent` fill |
+| Key cap | 22, mono; audition only |
+
+SF Symbols: `play.fill`, `pause.fill`, `backward.end.fill`, `forward.end.fill`, `heart`, `heart.fill`, `xmark.circle`, `speaker.wave.2`, `chevron.down`, `checkmark`. The web uses stroke equivalents of the same shapes.
+
+## 5. The Mac app
+
+One window, 400 × 700 pt, fixed content size, full-size content view with the standard traffic lights. Plus a menu-bar item. The window can be closed while audio continues.
+
+### 5.1 Player
+
+Frames: **Mac · Playing**, **Mac · Paused**. Top to bottom, 24 pt side padding:
+
+1. **Title bar**, 44: traffic lights; wordmark centred, 12 mono, `text-2`.
+2. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
+3. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
+4. **Track**: name (`title`); category and mood as quiet chips; `Pulse` + pulse control.
+5. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
+6. **Transport**: previous, play/pause, next, centred, 28 apart.
+7. **Volume**: icon + slider, full width.
+
+| State | What changes |
+|---|---|
+| playing | as above; background moving |
+| paused | play icon; clock in `text-2`; caption `paused`; background frozen, saturation 25%, brightness 70%; all over 1.2 s |
+| track change | name and chips cross-fade with the audio (4 s); background cross-fades |
+| liked | heart filled, `accent` |
+| not for me, armed | see components |
+
+### 5.2 Picker
+
+Frame: **Mac · Picker**. A panel that drops from the selection control over the dimmed player (scrim: `bg-0` at 68%).
+
+- **Favourites** row with its count: one tap.
+- **A grid**: rows are `Any` plus each category; columns are `Any` plus each mood. Every cell is a button showing how many tracks that combination holds. One tap on a cell sets both category and mood. `Any × Any` is Everything.
+- The current selection's cell is on. A cell with 0 is disabled.
+- Choosing applies at once (cross-fade) and closes the picker. So any change is two taps: open, choose.
+- Row height 48; with more than 5 categories it drops to 40 and the panel may cover the transport. Up to 9 rows × 6 columns fits the window.
+- Keys while open: arrows move, Return chooses, Esc closes.
+
+### 5.3 Nothing matches
+
+Frame: **Mac · Nothing matches**. Reached when a saved selection has become empty or its last track was removed. The selection control shows the empty selection and `0 tracks`. In the track's place: `Nothing in <selection>` (`title`), `Nearest with tracks`, then the nearest selection as the primary button and the next wider one as a secondary button, each with its count. Transport disabled, clock at rest, background is rings only.
+
+### 5.4 Empty library
+
+Frame: **Mac · Empty library**. `No tracks yet` and one line: `Tracks are made in the web app.` Selection control and transport disabled, clock `0:00:00`.
+
+### 5.5 Menu-bar item
+
+Frame: **Mac · Menu-bar popover**. Template glyph: three level bars. Popover 320 wide: track name and `category · mood`; play/pause, next, like; the pulse control. No Not for me here.
+
+### 5.6 Keys (Mac)
+
+| Key | Action |
+|---|---|
+| `space` | play / pause |
+| `→` | next |
+| `←` | previous |
+| `L` | like / unlike |
+| `1` `2` `3` `4` | pulse Off, Low, Medium, High |
+
+## 6. The web app
+
+Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind one top bar.
+
+### 6.1 Shell
+
+- **Top bar**, 56: wordmark; `Listen · Library · Make` (current: `text-1`, weight 600, 2 px `accent` underline); at the right the **session state pill**, visible from every place and linking to Make.
+
+| Session state | Pill |
+|---|---|
+| idle | hollow grey ring · `GPU idle` · `nothing rented` |
+| waiting for stock | hollow accent ring · `Waiting for a GPU` · `nothing rented` |
+| running (starting to copying) | filled accent dot on `accent-wash` · `GPU running` · `6:14 · $0.02 of $0.25` |
+| released | tick, `ok` · `GPU released` · `$0.04 spent`. Stays until the audition is finished, then idle |
+
+The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `Release again` button (state not drawn).
+
+- **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; like, not for me; pulse control; volume. Listen has no bar because it is the player.
+
+### 6.2 Listen
+
+Frame: **Web · Listen**. The Mac player's parts in the same order, in two columns over the same drawn background: left, selection control then clock; right, track name, chips, pulse, verdicts; bottom row, transport centred and volume right. The selection control opens the same picker grid as a popover.
+
+### 6.3 Library
+
+Frame: **Web · Library**.
+
+- **Filters**: category chips (`Any category` + each), mood chips (`Any mood` + each), `Favourites` toggle; count of tracks shown at the right.
+- **Table**, one row per track: play button, name, category, mood, tempo, length, made, liked (heart toggle), then `Rename` and Not for me. Row height 48. The playing row has a `bg-1` fill, its name in `accent` and a pause icon.
+- **Rename** turns the name into a field in place; Return saves, Esc cancels.
+- **Not for me** here is the same two-step control.
+- **Not for me list**: a collapsed disclosure under the table (`Not for me  6`). Open, it lists name, category, mood, date removed, and `Bring back`.
+
+### 6.4 Make
+
+**Choosing.** Frame: **Web · Make · Choosing**. Left, the presets; right, the batch summary (sticky).
+
+- A preset card: tick box + name; category, mood, tempo chips; the prompt in full; when ticked, a count (1 to 5) and `Edit for this run`.
+- Editing turns the prompt into a text area with an `accent` edge, adds the chip `Edited for this run`, and shows `Back to the saved prompt` with the note `The saved preset is not changed.` The edit lasts for this batch only.
+- **New prompt**: text area; category, mood, tempo (bpm), length (minutes, 1 to 10); count; optional `Save as a preset named …`; `Add to the batch`.
+- **This batch** updates on every change: the estimate in `figure`, tracks per preset, set-up and making time, GPU, hourly price, and the editable **spend limit** (default $0.25, step $0.05) with what it means in minutes. Primary button `Review and rent`; under it `Nothing is rented yet.` If nothing is ticked, or the estimate is over the limit, the button is disabled and the summary says why.
+
+Estimate:
+
+```
+minutes  = 5 + Σ count × (length_minutes / 5)        // 5 min set-up, 1 min per 5-minute track
+cost     = minutes / 60 × price_per_hour, rounded up to the cent
+limit_minutes = limit / price_per_hour × 60
+```
+
+6 five-minute tracks at $0.19/h: 11 min, $0.0348, shown as `$0.04`. A $0.25 limit is reached after 79 min.
+
+**Confirmation.** Frame: **Web · Make · Confirmation**. A dialog over the dimmed page: `Rent a GPU and make 6 tracks`; the estimate and the limit side by side in `figure` (`$0.04` about, in about 11 min; `$0.25` limit, cannot be passed); GPU, price, and when it is released. Buttons: `Back`, and the primary `Rent now, about $0.04, limit $0.25`. Focus starts on `Back`; Esc is Back; Return does not rent unless the primary button has focus. Nothing is rented anywhere else in the app.
+
+**Session running.** Frame: **Web · Make · Session running**.
+
+- **Steps**, in order, each with its duration: `waiting for a GPU`, `starting`, `loading the models`, `making track i of n`, `copying`, `done, GPU released`. Done = `ok` tick; current = filled `accent` dot with a wash halo, weight 600; to do = hollow ring, `text-3`.
+- **Figures**: session clock and cost so far in `figure-l`; the cost reads `$0.02 of $0.25` with a thin bar showing the share of the limit. Cost is rounded up to the cent.
+- **Stop now** (danger secondary) with `Releases the GPU. Keeps what is already made.` One click, no confirmation: stopping is the safe direction.
+- **Tracks**: one row per track of the batch. Queued rows show preset and position (`Glass grid · 2 of 3`); the row being made shows a progress bar; a landed row gets its name, `new`, and a play button.
+- At the limit the session ends itself exactly like Stop now.
+
+**No stock.** Frame: **Web · Make · No stock**. The first step stays current. Notice on `accent-wash`: `No GPU in stock`, then `Trying again every 30 seconds since 14:02. 7 tries so far. Nothing is rented and nothing is charged while waiting.` and `Give up`, which returns to Choosing with the batch intact. Clock shows the waiting time, cost `$0.00`.
+
+**Failed.** Frame: **Web · Make · Failed**. The failed step gets a `danger` cross; later steps still run so the list ends on `GPU released`. Notice with `danger` edge: `Failed on track 4 of 6`, then three facts: what failed, what was kept, and that the GPU is released, when, and the final cost. Buttons: `Audition 3 tracks` (primary) and `Make the missing 3` (back to Choosing with the missing tracks ticked). Failed and unmade rows are marked `failed` and `not made`.
+
+**Audition.** Frame: **Web · Make · Audition**. Opens when a session ends with at least one track.
+
+- A row of cards, one per new track: name, category · mood, tempo · length, and either `NEW` or its verdict (`liked`, `kept`; a removed card dims and reads `not for me`). The current card has an `accent` edge.
+- Below, the current track: play/pause, name, chips (including the preset it came from), a scrub bar, and the three verdicts as large buttons with their keys, plus `Undo` and `Next new`.
+- A verdict moves on to the next new track, which starts 45 s in, past the intro. Not for me is a single step here; `Z` undoes the last verdict.
+- Header: `2 of 6 heard`, and the session's summary (`6 tracks made in 11:08 for $0.04. GPU released at 14:21.`). When none are new, the pill returns to idle and the page offers `Make more`.
+
+### 6.5 Keys (web)
+
+Global, when focus is not in a text field: the same as the Mac (`space`, `→`, `←`, `L`, `1`–`4`).
+
+| Audition key | Action |
+|---|---|
+| `N` | next new track |
+| `L` | like |
+| `K` | keep |
+| `X` | not for me |
+| `Z` | undo the last verdict |
+| `space` | play / pause |
+
+## 7. The background rule
+
+Frame: **System · Background rule** (its tiles are drawn by this code). A slow, abstract picture, different for every track, coloured by its category. Deterministic: the same track id gives the same picture on both surfaces.
+
+1. **Seed.** `seed = FNV-1a 32-bit` of the track id's UTF-16 code units; PRNG = `mulberry32(seed)`; `u(lo, hi)` is the next draw mapped to a range.
+2. **Ground.** Fill with `bg-0`.
+3. **Five fields**, drawn in order with plain alpha blending (never additive). For each, draw in this exact order:
+   - centre x = `u(−10, 110)` % of width, y = `u(−5, 105)` % of height
+   - diameter d = `u(0.7, 1.5) × m`, where m is the shorter side; height = d × `u(0.6, 1)`
+   - rotation = `u(0, 180)`°
+   - colour = `oklch(u(0.30, 0.42)  u(0.05, 0.11)  hue + u(−35, 35))`
+   - alpha at centre = `u(0.6, 0.9)`, falling linearly to 0 at the ellipse edge
+   - period x = `u(90, 180)` s, period y = `u(90, 180)` s, phase x = `u(0, 1)`, phase y = `u(0, 1)`
+4. **Seven rings.** Circles centred on field 1's centre, diameters `(0.36 + 0.22 i) × m` for i = 0…6, 1 px stroke, `text-1` at 6%. Static.
+5. **Scrim.** `bg-0` at 40% over everything.
+6. **Motion.** Each field's centre oscillates ±6% of its own width on x and, independently, ±6% of its own height on y, ease-in-out, one way per period (a full cycle is two periods), starting at `phase × period`. Top speed stays under 3 pt/s in the Mac window. Motion is never tied to the beat or the pulse.
+7. **States.** Paused: motion frozen, saturation 25%, brightness 70%, 1.2 s. Track change: 4 s cross-fade. Picker open: scrim 68%. No track (nothing matches, empty library): rings only, centred at 50% / 38%. Reduce Motion: no drift.
+8. **Hue per category.** Electronic 200, Classical 25, Cinematic 285; the next five categories take 150, 330, 240, 110, 0. No category hue may sit within 55…95, which belongs to the accent.
+
+**Readability.** The brightest pixel the rule can produce has luminance 0.089 before the scrim. After it, `text-1` holds 8.4 : 1, `text-2` 5.4 : 1 and `accent` 4.8 : 1 at worst, so those three are the only text colours allowed directly on the background (`text-3` would fall to 3.4). Controls sit on `glass`, which only raises contrast.
+
+Reference implementation (web; port as-is to Swift with `&*` wrapping arithmetic, and convert OKLCH to display P3 or sRGB):
+
+```js
+function backdrop(id, hue, m) {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
+  let a = h >>> 0;
+  const r = () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const u = (lo, hi) => lo + (hi - lo) * r();
+  const fields = [];
+  for (let i = 0; i < 5; i++) {
+    const x = u(-10, 110), y = u(-5, 105), d = u(0.7, 1.5) * m, k = u(0.6, 1), rot = u(0, 180);
+    const L = u(0.30, 0.42), C = u(0.05, 0.11), H = hue + u(-35, 35), alpha = u(0.6, 0.9);
+    const tx = u(90, 180), ty = u(90, 180), px = u(0, 1), py = u(0, 1);
+    fields.push({ x, y, w: d, h: d * k, rot, L, C, H, alpha, tx, ty, px, py });
+  }
+  const rings = [0, 1, 2, 3, 4, 5, 6].map(i => (0.36 + 0.22 * i) * m);
+  return { fields, rings, cx: fields[0].x, cy: fields[0].y };
+}
+```
+
+In CSS each field is an absolutely positioned box with `radial-gradient(closest-side, oklch(L C H / alpha), oklch(L C H / 0))`, rotated on an inner element, and two alternating animations (x on `translate`, y on `transform`) with negative delays for the phases. In SwiftUI: a `TimelineView(.animation(minimumInterval: 1/10))` drawing five `EllipticalGradient`s in a `Canvas`; 10 fps is enough at this speed.
+
+## 8. Accessibility
+
+- All text meets WCAG AA (4.5 : 1) on its own surface; see the contrast column in section 3 and the readability bound in section 7.
+- Every control is a real button, link or input with a name; icon buttons carry labels (`Like`, `Not for me`, `Previous`, `Play`, `Pause`, `Next`, `Volume`). Toggles expose pressed state.
+- Focus is always visible (2 px `accent`, 2 px offset). The picker grid and the audition are fully keyboard driven.
+- The session pill is a live status region; failures are alerts.
+- Reduce Motion stops the background drift and replaces fades with cuts.
+
+## 9. Not in it
+
+No timer or Pomodoro, no sleep, relax or meditation modes, no lyrics or vocals, no playlists, no search, no sharing, no accounts, no mobile layout, no settings beyond pulse strength and volume. The picker grid, the filters and the hue table leave room for more categories (to 8) and moods (to 5), and for nothing else.
+
+## 10. Decisions
+
+The five points this design left open are settled in the plans of iterations 2, 3, 4 and 6 (`.factory/iterations/`).

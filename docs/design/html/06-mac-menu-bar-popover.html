@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>syntone · Menu-bar popover</title>
+<!-- Frame size on the design canvas: 360 × 300. Static export: states are separate files, handlers are not wired. -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tokens/tokens.css">
+<style>
+body{margin:0;background:var(--bg-0);font-family:var(--font);color:var(--text-1);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;margin:0}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div style="width: 360px; height: 300px; position: relative; overflow: hidden; background: #0C0A09; box-sizing: border-box">
+<div style="height: 28px; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 60px 0 16px; background: #1F1B19; border-bottom: 1px solid var(--line)">
+<span aria-hidden="true" style="width: 14px; height: 10px; border-radius: 3px; background: #6F665E"></span>
+<span aria-hidden="true" style="width: 16px; height: 10px; border-radius: 3px; background: #6F665E"></span>
+<button type="button" aria-label="syntone" aria-expanded="true" style="width: 32px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: rgba(242,236,228,.16)">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 9V7M8 9V3.5M12 9V6"/><path d="M3 13h10"/></svg>
+</button>
+<span aria-hidden="true" style="width: 14px; height: 10px; border-radius: 3px; background: #6F665E"></span>
+</div>
+<div aria-hidden="true" style="position: absolute; top: 31px; right: 97px; width: 14px; height: 14px; rotate: 45deg; background: #2B2623; border-left: 1px solid var(--line-2); border-top: 1px solid var(--line-2)"></div>
+<div style="position: absolute; top: 38px; left: 20px; width: 320px; box-sizing: border-box; padding: 16px; border-radius: 12px; border: 1px solid var(--line-2); background: #2B2623; box-shadow: 0 18px 40px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<h1 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Slow Lantern</h1>
+<div style="font-size: 12px; line-height: 16px; font-weight: 500; color: var(--text-2)">Cinematic · Calm</div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<button type="button" aria-label="Pause" style="width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(242,236,228,.24); background: rgba(242,236,228,.12)">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.5" height="14" rx="1.2"/><rect x="13.5" y="5" width="4.5" height="14" rx="1.2"/></svg>
+</button>
+<button type="button" aria-label="Next" style="width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6v12" fill="none"/><path d="M5 6.5v11l9-5.5z"/></svg>
+</button>
+<span style="flex: 1"></span>
+<button type="button" aria-label="Like" aria-pressed="true" style="width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-2); background: transparent; color: var(--accent)">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-9.6A4 4 0 0 1 12 7.6a4 4 0 0 1 7 2.8C19 15.6 12 20 12 20z"/></svg>
+</button>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<span id="mb-pulse" style="font-size: 12px; font-weight: 500; color: var(--text-2); width: 36px">Pulse</span>
+<div role="group" aria-labelledby="mb-pulse" style="flex: 1; height: 32px; box-sizing: border-box; display: flex; padding: 2px; gap: 2px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--bg-1)">
+<button type="button" aria-pressed="false" style="flex: 1; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: transparent; color: var(--text-2)">Off</button>
+<button type="button" aria-pressed="false" style="flex: 1; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: transparent; color: var(--text-2)">Low</button>
+<button type="button" aria-pressed="true" style="flex: 1; border: 0; border-radius: 6px; font-size: 12px; font-weight: 600; background: var(--accent-wash); color: var(--accent)">Medium</button>
+<button type="button" aria-pressed="false" style="flex: 1; border: 0; border-radius: 6px; font-size: 12px; font-weight: 500; background: transparent; color: var(--text-2)">High</button>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>
