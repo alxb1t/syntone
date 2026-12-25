@@ -6,7 +6,6 @@ import signal
 import socket
 import sqlite3
 import subprocess
-import time
 from collections.abc import Callable, Iterator
 from contextlib import closing
 from pathlib import Path
@@ -15,6 +14,7 @@ import httpx2
 import pytest
 
 from copies import clean_environment
+from servers import until_it_serves
 from session_scenarios import until
 from syntone.database import UPGRADES
 from syntone.library import open_library
@@ -56,14 +56,7 @@ def start(copy: Path) -> Iterator[Start]:
 
 
 def address(run: subprocess.Popen[str]) -> str:
-    """Where the app says it is, once it is there."""
-    assert run.stdout
-    said = ""
-    for line in run.stdout:
-        said += line
-        if found := re.search(r"Uvicorn running on (http://[\w.]+:\d+)", line):
-            return found[1]
-    pytest.fail(f"it ended without saying where it is:\n{said}")
+    return until_it_serves(run)[0]
 
 
 def test_one_command_builds_the_app_makes_the_library_and_serves_both(
@@ -117,7 +110,9 @@ def test_practice_makes_tracks_in_a_library_of_its_own_and_never_opens_the_real_
     start: Start, tmp_path: Path
 ) -> None:
     folder = tmp_path / "music"
-    app = address(start(folder, command="practice", SYNTONE_PRACTICE_SPEED="6000"))
+    # Its packages are new, so that numba compiles librosa's functions: sooner when not optimised.
+    settings = {"SYNTONE_PRACTICE_SPEED": "6000", "NUMBA_OPT": "0"}
+    app = address(start(folder, command="practice", **settings))
     preset = httpx2.get(f"{app}/api/presets").json()[0]
     track = {name: value for name, value in preset.items() if name != "name"}
     batch = {
@@ -128,10 +123,8 @@ def test_practice_makes_tracks_in_a_library_of_its_own_and_never_opens_the_real_
 
     assert httpx2.post(f"{app}/api/session", json=batch).status_code == 201
 
-    give_up = time.monotonic() + 60
-    while not (session := httpx2.get(f"{app}/api/session").json()["session"])["over"]:
-        assert time.monotonic() < give_up, session
-        time.sleep(0.1)
+    until(lambda: httpx2.get(f"{app}/api/session").json()["session"]["over"], 60)
+    session = httpx2.get(f"{app}/api/session").json()["session"]
     assert (session["ending"], session["tracks"][0]["state"]) == ("done", "made")
     assert not folder.exists()
     with open_library(tmp_path / "music-practice") as library:

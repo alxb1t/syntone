@@ -104,79 +104,48 @@ class Refused extends Error {}
 export const whyNot = (wrong: unknown) =>
   wrong instanceof Refused ? wrong.message : 'Syntone did not answer.';
 
-async function ask(address: string, options?: RequestInit): Promise<Response> {
-  const answer = await fetch(address, options);
-  if (answer.ok) return answer;
+/** Asks, or with a method writes. Gives what the server says to it, if it says anything. */
+async function ask(address: string, method?: string, body?: object): Promise<unknown> {
+  const answer = await fetch(address, {
+    method,
+    ...(body && {
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  });
+  if (answer.ok) return answer.status === 204 ? null : answer.json();
   const said = (await answer.json().catch(() => null)) as { detail?: unknown } | null;
   const why = typeof said?.detail === 'string' ? said.detail : null;
   throw new Refused(why ?? `Syntone answered with the error ${String(answer.status)}.`);
 }
 
-export async function getNews(): Promise<News> {
-  return (await (await ask('/api/session')).json()) as News;
-}
-
-export async function getPresets(): Promise<Preset[]> {
-  return (await (await ask('/api/presets')).json()) as Preset[];
-}
+export const getNews = async () => (await ask('/api/session')) as News;
+export const getPresets = async () => (await ask('/api/presets')) as Preset[];
+export const getKinds = async () => (await ask('/api/kinds')) as Kinds;
+export const getOffers = async () => (await ask('/api/offers')) as Offers;
+export const getPractice = async () => (await ask('/api/practice')) as Practice;
 
 /** Under a name that no other has. Gives all presets, as `removePreset` does. */
-export async function savePreset(preset: Preset): Promise<Preset[]> {
-  const answer = await ask('/api/presets', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(preset),
-  });
-  return (await answer.json()) as Preset[];
-}
+export const savePreset = async (preset: Preset) =>
+  (await ask('/api/presets', 'POST', preset)) as Preset[];
 
-export async function removePreset(name: string): Promise<Preset[]> {
-  const address = `/api/presets?name=${encodeURIComponent(name)}`;
-  return (await (await ask(address, { method: 'DELETE' })).json()) as Preset[];
-}
-
-export async function getKinds(): Promise<Kinds> {
-  return (await (await ask('/api/kinds')).json()) as Kinds;
-}
-
-export async function getOffers(): Promise<Offers> {
-  return (await (await ask('/api/offers')).json()) as Offers;
-}
+export const removePreset = async (name: string) =>
+  (await ask(`/api/presets?name=${encodeURIComponent(name)}`, 'DELETE')) as Preset[];
 
 /** The one call that rents. Only the confirmation makes it. */
-export async function startSession(batch: Batch): Promise<News> {
-  const answer = await ask('/api/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(batch),
-  });
-  return (await answer.json()) as News;
-}
+export const startSession = async (batch: Batch) =>
+  (await ask('/api/session', 'POST', batch)) as News;
 
 /** Stop now, or give up waiting for a GPU. */
-export async function stopSession(session: Session): Promise<News> {
-  const answer = await ask(`/api/session/${String(session.id)}/stop`, { method: 'POST' });
-  return (await answer.json()) as News;
-}
+export const stopSession = async ({ id }: Session) =>
+  (await ask(`/api/session/${String(id)}/stop`, 'POST')) as News;
 
 /** Ask the provider once more for a release that it has not confirmed. */
-export async function releaseAgain(): Promise<News> {
-  return (await (await ask('/api/release', { method: 'POST' })).json()) as News;
-}
+export const releaseAgain = async () => (await ask('/api/release', 'POST')) as News;
 
-export async function getPractice(): Promise<Practice> {
-  return (await (await ask('/api/practice')).json()) as Practice;
-}
+export const choosePractice = async (chosen: string) =>
+  (await ask('/api/practice', 'PUT', { chosen })) as Practice;
 
-export async function choosePractice(chosen: string): Promise<Practice> {
-  const answer = await ask('/api/practice', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chosen }),
-  });
-  return (await answer.json()) as Practice;
-}
-
-export async function leaveSummary(session: Session): Promise<void> {
-  await ask(`/api/session/${String(session.id)}/seen`, { method: 'POST' });
+export async function leaveSummary({ id }: Session): Promise<void> {
+  await ask(`/api/session/${String(id)}/seen`, 'POST');
 }

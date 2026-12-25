@@ -47,11 +47,7 @@ export function Summary({ session }: { session: Session }) {
     await read();
   });
   const makeMore = press(async () => {
-    await leave(NONE);
-    await read();
-  });
-  const makeMissing = press(async () => {
-    await leave(missingFrom(session, await getPresets()));
+    await leave(missing ? missingFrom(session, await getPresets()) : NONE);
     await read();
   });
 
@@ -82,26 +78,17 @@ export function Summary({ session }: { session: Session }) {
             Open Listen
           </Ask>
         )}
-        {missing > 0 ? (
-          <Ask kind="secondary" waits={waits} onClick={makeMissing}>
-            {`Make the missing ${String(missing)}`}
-          </Ask>
-        ) : (
-          <Ask kind="secondary" waits={waits} onClick={makeMore}>
-            Make more
-          </Ask>
-        )}
+        <Ask kind="secondary" waits={waits} onClick={makeMore}>
+          {missing ? `Make the missing ${String(missing)}` : 'Make more'}
+        </Ask>
       </div>
       {trouble && <p role="alert">The summary was not left. {trouble}</p>}
     </section>
   );
 }
 
-const NONE: Partial<Choice> = {
-  counts: NOTHING_CHOSEN.counts,
-  edits: NOTHING_CHOSEN.edits,
-  own: NOTHING_CHOSEN.own,
-};
+const { counts, edits, own } = NOTHING_CHOSEN;
+const NONE: Partial<Choice> = { counts, edits, own };
 
 const TITLES = {
   done: 'Done',

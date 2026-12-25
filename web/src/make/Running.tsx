@@ -59,17 +59,22 @@ function Steps({ session }: { session: Session }) {
   );
 }
 
+/** What the session's clock is, in each state. */
+const CLOCKS = {
+  waiting: 'waiting',
+  running: 'session clock',
+  unconfirmed: 'session clock',
+  released: 'ran for',
+};
+
 function Figures({ session }: { session: Session }) {
   const { state, cost, limit, price } = session;
   const charged = state === 'released' ? 'final' : `so far, at ${dollars(price ?? 0)} an hour`;
-  const measured = { waiting: 'waiting', released: 'ran for' };
   return (
     <>
       <div className={styles.measure}>
         <div className={styles.big}>{clock(session.clock)}</div>
-        <div className={styles.under}>
-          {state === 'waiting' || state === 'released' ? measured[state] : 'session clock'}
-        </div>
+        <div className={styles.under}>{CLOCKS[state]}</div>
       </div>
       <div className={styles.measure}>
         <div className={styles.cost}>

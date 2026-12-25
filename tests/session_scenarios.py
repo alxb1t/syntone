@@ -4,6 +4,7 @@
 from collections.abc import Callable
 from math import inf
 from pathlib import Path
+from time import monotonic, sleep
 from typing import Protocol
 
 import pytest
@@ -53,6 +54,7 @@ def nothing_is_rented(gpu: Gpu) -> bool:
     return False
 
 
+@pytest.mark.usefixtures("measured_at_once")
 class SessionScenarios:
     @pytest.fixture
     def new_gpu(self) -> NewGpu:
@@ -279,11 +281,9 @@ class SessionScenarios:
         assert states(session) == ["made"] * 3
 
 
-def until(true: Callable[[], object]) -> None:
-    """Wait for something that another thread is about to do."""
-    from time import monotonic, sleep
-
-    give_up = monotonic() + 30
+def until(true: Callable[[], object], seconds: float = 30) -> None:
+    """Wait for something that another thread or process is about to do."""
+    give_up = monotonic() + seconds
     while not true():
         assert monotonic() < give_up, "it did not come"
         sleep(0.002)

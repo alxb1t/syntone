@@ -5,6 +5,7 @@ import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from threading import Event, Thread
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,6 +19,8 @@ from syntone.library import Library, NewTrack, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
 from syntone.session import Ending, Sessions, StepName, TrackState, open_sessions
 
+pytestmark = pytest.mark.usefixtures("measured_at_once")
+
 
 @pytest.fixture
 def folder(tmp_path: Path) -> Path:
@@ -30,16 +33,6 @@ def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(runner_module, "NEXT_WRITE", 0.01)
 
 
-@pytest.fixture
-def measures_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """For a test in which it does not matter: each track counts as measured at once."""
-
-    def measured(self: object, sessions: Sessions, track: object) -> None:
-        sessions.set_track(self.session.id, track.number, TrackState.MADE)  # ty: ignore
-
-    monkeypatch.setattr("syntone.runner._Run._measure", measured)
-
-
 def begin(folder: Path, gpu: PretendGpu, clock: JumpingClock | None = None) -> Runner:
     runner = Runner(folder, gpu, clock or JumpingClock())
     runner.start(BATCH)
@@ -49,7 +42,6 @@ def begin(folder: Path, gpu: PretendGpu, clock: JumpingClock | None = None) -> R
 # What is pressed at an awkward moment
 
 
-@pytest.mark.usefixtures("measures_nothing")
 @pytest.mark.parametrize("press", ["stop", "quit"])
 def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None:
     """The release comes first and has nothing to release. Then the rental begins all the same."""
@@ -82,7 +74,6 @@ def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None
     assert (states(session), bool(session.ended_at)) == (["not made"] * 3, True)
 
 
-@pytest.mark.usefixtures("measures_nothing")
 @pytest.mark.parametrize("step", [StepName.STARTING, StepName.LOADING])
 @pytest.mark.parametrize("press", ["stop", "quit"])
 def test_pressed_while_the_gpu_is_rented(folder: Path, press: str, step: StepName) -> None:
@@ -119,7 +110,6 @@ def test_quit_while_it_waits_for_stock(folder: Path) -> None:
         runner.start(BATCH)
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_stop_as_the_last_track_lands_keeps_all_of_them(folder: Path) -> None:
     class StoppedAtTheEnd(PretendGpu):
         def copy(self, id: str, to: Path) -> None:
@@ -138,7 +128,6 @@ def test_stop_as_the_last_track_lands_keeps_all_of_them(folder: Path) -> None:
     assert nothing_is_rented(gpu)
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_all_of_it_at_once(folder: Path) -> None:
     """Stop now twice, the limit and quit: one ending, one release that counts."""
 
@@ -163,7 +152,6 @@ def test_all_of_it_at_once(folder: Path) -> None:
     assert nothing_is_rented(gpu)
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_quit_while_a_release_is_not_confirmed_tries_again_by_itself(folder: Path) -> None:
     gpu = PretendGpu(unconfirmed_releases=3)
     runner = begin(folder, gpu)
@@ -178,25 +166,23 @@ def test_quit_while_a_release_is_not_confirmed_tries_again_by_itself(folder: Pat
 
 
 def test_quit_does_not_wait_for_what_is_measured_and_the_next_start_goes_on(
-    folder: Path, monkeypatch: pytest.MonkeyPatch
+    folder: Path, measured_at_once: SimpleNamespace
 ) -> None:
-    from syntone import measure
-
-    measuring, go_on, really = Event(), Event(), measure.measure
+    measuring, go_on, really = Event(), Event(), measured_at_once.measure
 
     def slow(*asked: object) -> object:
         measuring.set()
         assert go_on.wait(60)
-        return really(*asked)  # ty: ignore
+        return really(*asked)
 
-    monkeypatch.setattr(measure, "measure", slow)
+    measured_at_once.measure = slow
     runner = begin(folder, PretendGpu())
     assert measuring.wait(60)
     until(lambda: stored(folder).state == "released")
 
     runner.quit()
 
-    assert runner.given_back(0)
+    assert runner.given_back(20)  # while it is still being measured
     go_on.set()
     assert runner.wait(60)
     assert states(stored(folder)) == ["made", "measuring", "measuring"]
@@ -215,7 +201,6 @@ def test_quit_does_not_wait_for_what_is_measured_and_the_next_start_goes_on(
 # What goes wrong
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_a_copy_that_fails_is_tried_once_more_and_then_the_next_track_is_made(folder: Path) -> None:
     tries: list[str] = []
 
@@ -235,7 +220,6 @@ def test_a_copy_that_fails_is_tried_once_more_and_then_the_next_track_is_made(fo
     assert session.why == "Track 2 was not copied. The connection was lost."
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_a_gpu_that_cannot_be_rented_ends_it_with_the_reason(folder: Path) -> None:
     class NoKey(PretendGpu):
         def rent(
@@ -258,7 +242,6 @@ def test_a_gpu_that_cannot_be_rented_ends_it_with_the_reason(folder: Path) -> No
 FULL = sqlite3.OperationalError("database or disk is full")
 
 
-@pytest.mark.usefixtures("measures_nothing")
 @pytest.mark.parametrize(
     "write", ["set_rented", "next_step", "set_track", "set_ending", "set_released", "set_over"]
 )
@@ -289,7 +272,6 @@ def test_the_database_cannot_be_written_for_a_while(
         assert session.gpu  # it is known what was rented, in the end
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_a_copied_track_counts_also_when_that_could_not_be_written(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -325,7 +307,6 @@ def test_a_measured_track_that_cannot_be_written_yet_is_written_later(
     assert states(stored(folder)) == ["made"] * 3
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_a_release_that_breaks_is_not_confirmed(folder: Path) -> None:
     class Breaks(PretendGpu):
         broken = False
@@ -413,7 +394,6 @@ def test_a_session_that_cannot_be_read_at_the_start_is_ended_later(
     assert states(stored(folder)) == ["made"] * 3
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_each_start_releases_first_and_nothing_is_rented_until_that_is_confirmed(
     folder: Path,
 ) -> None:
@@ -444,7 +424,6 @@ def test_each_start_releases_first_and_nothing_is_rented_until_that_is_confirmed
     assert stored(folder).ending == Ending.DONE
 
 
-@pytest.mark.usefixtures("measures_nothing")
 def test_a_rental_that_nobody_knew_of_ends_the_session_and_is_released(folder: Path) -> None:
     """Nobody called `recover`, or the provider forgot to say so."""
     gpu = PretendGpu(rented_before=True)

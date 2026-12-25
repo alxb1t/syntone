@@ -2,12 +2,13 @@
 
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
-from copies import PROJECT, clean_environment
+from copies import PASSING_TESTS, PROJECT, clean_environment
 
 # The steps in their order, and one fault for each: the file that holds it, and what is in it.
 # `web-packages` has none: it fetches what `web-lock` has checked.
@@ -93,15 +94,30 @@ def test_a_clean_copy_is_green_and_leaves_the_environment_of_the_project_alone(
     assert not environment.exists(), "the copy was installed into the environment of the project"
 
 
+@pytest.fixture
+def small_copy(copy: Path) -> Path:
+    """A copy whose web app is one line: the steps are the same, and most of their time went into
+    reading the pages, once for each fault."""
+    for folder in ("web/src", "web/browser"):
+        shutil.rmtree(copy / folder)
+        (copy / folder).mkdir()
+    (copy / "web/src/main.tsx").write_text("document.title = 'syntone';\n")
+    for name, test in PASSING_TESTS.items():
+        (copy / name).write_text(test)
+    return copy
+
+
 @pytest.mark.parametrize("step", FAULTS)
-def test_a_fault_is_red_at_its_own_step_before_the_later_steps_run(copy: Path, step: str) -> None:
+def test_a_fault_is_red_at_its_own_step_before_the_later_steps_run(
+    small_copy: Path, step: str
+) -> None:
     """With a fault for every later step too: it stops at the first of them."""
     steps = list(FAULTS)
     for faulty in steps[steps.index(step) :]:
         name, content = fault(faulty)
-        (copy / name).write_text(content)
+        (small_copy / name).write_text(content)
 
-    code, stopped_at, output = make_check(copy)
+    code, stopped_at, output = make_check(small_copy)
 
     assert code != 0, output
     assert stopped_at == step, output

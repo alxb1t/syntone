@@ -1,7 +1,6 @@
 """Quitting releases the GPU, and the next start says what was made: the real server process, and
 the signals it gets."""
 
-import re
 import signal
 import subprocess
 import sys
@@ -14,6 +13,7 @@ import httpx2
 import pytest
 
 from copies import clean_environment
+from servers import until_it_serves
 from session_scenarios import states, stored, until
 
 # The server without a built web app, and with a clock so quick that a session takes seconds. A
@@ -44,14 +44,7 @@ class App:
 
     def __init__(self, process: subprocess.Popen[str]) -> None:
         self.process = process
-        self.said = ""
-        assert process.stdout
-        for line in process.stdout:
-            self.said += line
-            if found := re.search(r"Uvicorn running on (http://[\w.]+:\d+)", line):
-                self.address = found[1]
-                return
-        pytest.fail(f"it ended without saying where it is:\n{self.said}")
+        self.address, self.said = until_it_serves(process)
 
     def session(self) -> dict:
         return httpx2.get(f"{self.address}/api/session").json()["session"]
@@ -105,16 +98,16 @@ def folder(tmp_path: Path) -> Path:
     return tmp_path / "music-practice"
 
 
-def until_the_second_track_is_made(app: App) -> None:
-    """The first is made in a moment, the second would take a while."""
-    track = {name: value for name, value in ASKED.items() if name != "length"}
-    httpx2.put(f"{app.address}/api/practice", json={"chosen": "Quit mid-batch"})
-    app.post(
-        "/api/session",
-        limit=25,  # a quick clock comes to a small one soon
-        highest_price=0.3,
-        tracks=[track | {"length": 10, "count": 1}, track | {"length": 600, "count": 2}],
-    )
+def make(app: App, *tracks: dict) -> None:
+    # A quick clock comes to a small limit soon.
+    app.post("/api/session", limit=25, highest_price=0.3, tracks=tracks)
+
+
+def until_the_second_track_is_made(app: App, scenario: str = "The spend limit") -> None:
+    """The first is made in a moment. The second is never done, or in the scenario `Quit mid-batch`
+    would take a while."""
+    httpx2.put(f"{app.address}/api/practice", json={"chosen": scenario})
+    make(app, SHORT, ASKED | {"count": 2})
     until(lambda: app.session()["steps"][-1] | {"started": 0} == MAKING_THE_SECOND)
 
 
@@ -126,16 +119,24 @@ ASKED = {
     "tempo": 120,
     "length": 600,
 }
+SHORT = ASKED | {"length": 10, "count": 1}
 MAKING_THE_SECOND = {"name": "making", "track": 2, "started": 0, "ended": None}
 
 
-@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
+@pytest.mark.parametrize(
+    ("number", "scenario"),
+    [
+        (signal.SIGINT, "Quit mid-batch"),
+        (signal.SIGTERM, "The spend limit"),
+        (signal.SIGHUP, "The spend limit"),
+    ],
+)
 def test_quitting_mid_batch_releases_and_the_next_start_says_how_many_were_made(
-    start: Start, folder: Path, number: int
+    start: Start, folder: Path, number: int, scenario: str
 ) -> None:
     """Ctrl-C, `kill`, and the terminal's window closed; while a page is open and asks."""
     app = start()
-    until_the_second_track_is_made(app)
+    until_the_second_track_is_made(app, scenario)
     gone = threading.Event()
 
     def page() -> None:
@@ -219,7 +220,7 @@ def test_a_release_that_is_not_confirmed_is_tried_a_few_times_and_said(
     start: Start, folder: Path
 ) -> None:
     app = start(NEVER_CONFIRMED)
-    app.post("/api/session", limit=25, highest_price=0.3, tracks=[SHORT])
+    make(app, SHORT)
     until(lambda: app.session()["state"] == "unconfirmed")
 
     app.signal(signal.SIGTERM)
@@ -230,7 +231,7 @@ def test_a_release_that_is_not_confirmed_is_tried_a_few_times_and_said(
 
 def test_a_second_ctrl_c_does_not_wait_for_the_release(start: Start, folder: Path) -> None:
     app = start(NEVER_CONFIRMED.replace("releasing=0.1", "releasing=300_000"))
-    app.post("/api/session", limit=25, highest_price=0.3, tracks=[SHORT])
+    make(app, SHORT)
     until(lambda: app.session()["steps"][-1]["name"] == "releasing")
     app.signal(signal.SIGINT)
     time.sleep(0.5)
@@ -242,14 +243,3 @@ def test_a_second_ctrl_c_does_not_wait_for_the_release(start: Start, folder: Pat
     assert "It may still cost money." in said
     assert "Traceback" not in said
     assert stored(folder).ended_at is None
-
-
-SHORT = {
-    "preset": None,
-    "prompt": "soft kick",
-    "category": "Electronic",
-    "mood": "Steady",
-    "tempo": 120,
-    "length": 10,
-    "count": 1,
-}

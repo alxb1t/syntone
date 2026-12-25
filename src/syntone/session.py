@@ -164,16 +164,16 @@ class Sessions:
             self._database.execute("COMMIT")
 
     def _newest(self) -> Session | None:
-        rows = self._database.execute("SELECT * FROM sessions ORDER BY id DESC LIMIT 1").fetchall()
-        for row in rows:
-            tracks, steps = (
-                self._database.execute(
-                    f"SELECT * FROM {table} WHERE session = ? ORDER BY number", (row["id"],)
-                )
-                for table in ("session_tracks", "session_steps")
+        row = self._database.execute("SELECT * FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
+        if row is None:
+            return None
+        tracks, steps = (
+            self._database.execute(
+                f"SELECT * FROM {table} WHERE session = ? ORDER BY number", (row["id"],)
             )
-            return _session(row, tracks, steps)
-        return None
+            for table in ("session_tracks", "session_steps")
+        )
+        return _session(row, tracks, steps)
 
     def begin(self, batch: Batch) -> Session:
         """A new one, in its first step. Raises SessionRunning while another is not over."""
@@ -278,7 +278,9 @@ class Sessions:
         )
 
     def _next_step(self, id: int, name: StepName, at: float, track: int | None = None) -> None:
-        self._end_step(id, at)
+        self._database.execute(
+            "UPDATE session_steps SET ended = ? WHERE session = ? AND ended IS NULL", (at, id)
+        )
         self._database.execute(
             "INSERT INTO session_steps (session, number, name, track, started) "
             "SELECT :id, max(number) + 1, :name, :track, :at FROM session_steps "
@@ -291,11 +293,6 @@ class Sessions:
             f"SELECT {column} FROM sessions WHERE id = ?", (id,)
         ).fetchone()
         return value
-
-    def _end_step(self, id: int, at: float) -> None:
-        self._database.execute(
-            "UPDATE session_steps SET ended = ? WHERE session = ? AND ended IS NULL", (at, id)
-        )
 
     def _change(self, id: int, **columns: object) -> None:
         changes = ", ".join(f"{column} = :{column}" for column in columns)

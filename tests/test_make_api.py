@@ -16,6 +16,8 @@ from syntone.library import open_library
 from syntone.runner import Runner
 from syntone.server import create_app
 
+pytestmark = pytest.mark.usefixtures("measured_at_once")
+
 TRACK = {
     "preset": "Glass grid",
     "prompt": "soft steady kick",

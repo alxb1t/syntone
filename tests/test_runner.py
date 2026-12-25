@@ -44,6 +44,7 @@ class TestOnThePretendGpu(SessionScenarios):
         return new_gpu
 
 
+@pytest.mark.usefixtures("measured_at_once")
 def test_a_session_goes_through_its_steps_in_order_and_ends_released(
     new_runner: NewRunner, tmp_path: Path
 ) -> None:
@@ -100,6 +101,7 @@ def test_its_tracks_are_in_the_library_measured_and_named(
             assert library.audio(track.id).is_file()
 
 
+@pytest.mark.usefixtures("measured_at_once")
 def test_each_step_is_in_the_database_while_it_runs(new_runner: NewRunner, tmp_path: Path) -> None:
     seen: list[tuple] = []
 
@@ -124,6 +126,7 @@ def test_each_step_is_in_the_database_while_it_runs(new_runner: NewRunner, tmp_p
     assert seen[-1] == ("running", "releasing", [], 321)
 
 
+@pytest.mark.usefixtures("measured_at_once")
 def test_there_is_one_session_at_a_time(new_runner: NewRunner, tmp_path: Path) -> None:
     refused: list[bool] = []
 
@@ -142,6 +145,7 @@ def test_there_is_one_session_at_a_time(new_runner: NewRunner, tmp_path: Path) -
     assert stored(tmp_path).id == first.id + 1
 
 
+@pytest.mark.usefixtures("measured_at_once")
 def test_the_gpu_is_released_when_a_track_fails_and_what_was_made_is_kept(tmp_path: Path) -> None:
     class Breaks(PretendGpu):
         def make(self, order: Order) -> None:

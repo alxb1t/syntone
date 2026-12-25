@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { answerMake, chooseAsDrawn, EDITED } from './makeServer';
+import { answerMake, chooseAsDrawn, drawnPreset, EDITED } from './makeServer';
 
 /** Make with the batch of frame 09, and its confirmation open. */
 async function review(page: Page, changes: Parameters<typeof answerMake>[1] = {}) {
@@ -51,7 +51,7 @@ test('Return does not rent, and the focus stays inside until Back gives it back'
 });
 
 test('what is rented for is what was confirmed, and a refusal says why', async ({ page }) => {
-  const { said, started } = await review(page, {
+  const { started } = await review(page, {
     start: { status: 409, json: { detail: 'A session is running already.' } },
   });
   await expect(rent(page)).toHaveText('Rent now, about $0.04, limit $0.25');
@@ -62,24 +62,19 @@ test('what is rented for is what was confirmed, and a refusal says why', async (
     'The session was not started. A session is running already.',
   );
   await expect(back(page)).toBeFocused();
-  const [first, second, third] = said.presets;
-  const asked = (
-    { name, ...track }: typeof first & object,
-    count: number,
-    prompt = track.prompt,
-  ) => ({
-    preset: name,
-    ...track,
-    prompt,
-    count,
-  });
+  const asked = (preset: string, changes: object) => {
+    const { name, ...track } = drawnPreset(preset);
+    return { preset: name, ...track, ...changes };
+  };
   expect(started).toEqual([
     {
       limit: 0.25,
       highest_price: 0.3,
-      tracks: first &&
-        second &&
-        third && [asked(first, 2), asked(second, 3, EDITED), asked(third, 1)],
+      tracks: [
+        asked('Lantern hours', { count: 2 }),
+        asked('Glass grid', { count: 3, prompt: EDITED }),
+        asked('Study in D', { count: 1 }),
+      ],
     },
   ]);
 });

@@ -12,6 +12,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from queue import SimpleQueue
 from threading import Event, Lock, Thread
@@ -137,8 +138,9 @@ class Runner:
     def clock(self, session: Session) -> float:
         """The session's clock, now or as it was at the end."""
         run = self._run
-        ours = run and run.session and run.session.id == session.id
-        return session.clock(run.now() if run and ours else None)
+        if run and run.session and run.session.id == session.id:
+            return session.clock(run.now())
+        return session.clock()
 
     def wait(self, seconds: float | None = None) -> bool:
         """Block until no session runs, at most so many real seconds. Says whether none does."""
@@ -209,7 +211,8 @@ class _Run:
                 self._ending = ending, why
         self._ended.set()
 
-    # The keeper
+    # The keeper: it begins the session, or finds the earlier one; waits for the ending; gives the
+    # GPU back; and only then brings the tracks in order
 
     def _keep(self) -> None:
         try:
@@ -217,11 +220,7 @@ class _Run:
                 self._try_to(self._find_earlier)
                 self._end(Ending.QUIT)
             else:
-                for thread in self._measurer, self._maker:
-                    try:
-                        thread.start()
-                    except RuntimeError as wrong:  # there are no more threads to have
-                        self._end(Ending.FAILED, _sentence(wrong))
+                self._start_others()
             self._ended.wait()
             self._no_alarm()
             self.releasing = True
@@ -230,17 +229,14 @@ class _Run:
             self._give_back()
         finally:
             self.given_back.set()
-        if not self.unconfirmed and self._began is None and not self.session:
-            self._until_done(self._find_earlier)  # it could not be read before
-            if self.session:
-                self._until_done(self._write_released)
-        if not self.unconfirmed and self.session:
-            self._until_done(self._sort_tracks)
-        self._copied.put(None)
-        if self._measurer.is_alive():
-            self._measurer.join()
-        if not self.unconfirmed and self.session:
-            self._until_done(self._measure_rest)
+        self._finish()
+
+    def _start_others(self) -> None:
+        for thread in self._measurer, self._maker:
+            try:
+                thread.start()
+            except RuntimeError as wrong:  # there are no more threads to have
+                self._end(Ending.FAILED, _sentence(wrong))
 
     def _find_earlier(self, sessions: Sessions) -> None:
         newest = sessions.newest()
@@ -287,36 +283,21 @@ class _Run:
         finally:
             self.releasing = False
 
-    def _write_ending(self, sessions: Sessions) -> None:
-        assert self.session and self._ending
-        self._write_rental(sessions)
-        if self._began is None and self.session.gpu and self.session.steps[-1].ended is None:
-            sessions.add_failure(self.session.id, CRASHED)
-        sessions.set_ending(self.session.id, *self._ending, self.now())
-
-    def _write_unconfirmed(self, sessions: Sessions) -> None:
-        assert self.session
-        self._write_ending(sessions)
-        sessions.set_unconfirmed(self.session.id)
-
-    def _write_released(self, sessions: Sessions) -> None:
-        assert self.session
-        self._write_ending(sessions)
-        sessions.set_released(self.session.id, self.now())
-
-    def _write_rental(self, sessions: Sessions) -> None:
-        if self.session and self._rental:
-            rental, at = self._rental
-            sessions.set_rented(self.session.id, rental.gpu, rental.price, rental.model, at)
-
-    def _measure_rest(self, sessions: Sessions) -> None:
-        """Measure what is left, and end the session. When quitting, the next start does that."""
-        assert self.session
-        for track in _in_state(TrackState.MEASURING, sessions):
-            if self._quitting.is_set():
-                return
-            self._measure(sessions, track)
-        sessions.set_over(self.session.id)
+    def _finish(self) -> None:
+        """Bring the session to its end. While the release is not confirmed it has none: then only
+        what is being measured is waited for, and the next start does the rest."""
+        if not self.unconfirmed:
+            if self._began is None and not self.session:
+                self._until_done(self._find_earlier)  # it could not be read before
+                if self.session:
+                    self._until_done(self._write_released)
+            if self.session:
+                self._until_done(self._sort_tracks)
+        self._copied.put(None)
+        if self._measurer.is_alive():
+            self._measurer.join()
+        if not self.unconfirmed and self.session:
+            self._until_done(self._measure_rest)
 
     def _sort_tracks(self, sessions: Sessions) -> None:
         """What was copied is to be measured, and the rest is not made. A file there is whole: it
@@ -330,23 +311,14 @@ class _Run:
                     else:
                         sessions.set_not_made(self.session.id, track.number)
 
-    def _try_to(self, write: Callable[[Sessions], None]) -> bool:
-        """Write it, if that can be done now. Says whether it was."""
-        try:
-            with open_sessions(self._folder) as sessions:
-                write(sessions)
-        except Exception:  # whatever it is, the GPU comes first
-            log.exception("the session could not be written")
-            return False
-        return True
-
-    def _until_done(self, write: Callable[[Sessions], None]) -> None:
-        """Write it, as often as it takes: the disk may be full for a while, the database busy. When
-        quitting there is no time for that, and the next start does it."""
-        while not self._try_to(write):
-            if self._quitting.wait(NEXT_WRITE):
-                self._try_to(write)
+    def _measure_rest(self, sessions: Sessions) -> None:
+        """Measure what is left, and end the session. When quitting, the next start does that."""
+        assert self.session
+        for track in _in_state(TrackState.MEASURING, sessions):
+            if self._quitting.is_set():
                 return
+            self._measure(sessions, track)
+        sessions.set_over(self.session.id)
 
     # The maker
 
@@ -370,25 +342,7 @@ class _Run:
         """Try until there is a GPU. Says whether there is one, or the session has ended first."""
         session = self.session
         assert session
-
-        def report(step: Step, rental: Rental) -> None:
-            at = self.now()
-            if step == Step.STARTING:
-                self._rental = rental, at
-                if not self._ended.is_set():
-                    self._no_alarm = self._clock.at(
-                        self._clock.now() + rental.lasts - RELEASE_TAKES,
-                        lambda: self._end(Ending.LIMIT),
-                    )
-            try:
-                self._write_rental(sessions)
-                sessions.next_step(session.id, STEPS[step], at)
-            except SessionEnding:
-                pass
-            except Exception as wrong:  # `rent` wants none
-                log.exception("renting")
-                self._end(Ending.FAILED, _sentence(wrong))
-
+        report = partial(self._report, sessions)
         while not self._ended.is_set():
             try:
                 self._gpu.rent(session.highest_price, session.limit, report)
@@ -397,6 +351,26 @@ class _Run:
                 sessions.add_try(session.id)
                 self._clock.wait(NEXT_TRY, until=self._ended)
         return False
+
+    def _report(self, sessions: Sessions, step: Step, rental: Rental) -> None:
+        """What `rent` calls at each step. It raises nothing."""
+        assert self.session
+        at = self.now()
+        if step == Step.STARTING:
+            self._rental = rental, at
+            if not self._ended.is_set():
+                self._no_alarm = self._clock.at(
+                    self._clock.now() + rental.lasts - RELEASE_TAKES,
+                    lambda: self._end(Ending.LIMIT),
+                )
+        try:
+            self._write_rental(sessions)
+            sessions.next_step(self.session.id, STEPS[step], at)
+        except SessionEnding:
+            pass
+        except Exception as wrong:
+            log.exception("renting")
+            self._end(Ending.FAILED, _sentence(wrong))
 
     def _make_track(
         self, sessions: Sessions, track: SessionTrack, audio: Callable[[str], Path]
@@ -440,8 +414,6 @@ class _Run:
 
     def _measure(self, sessions: Sessions, track: SessionTrack) -> None:
         """Its audio is there: measure it, and give it a name and a place in the library."""
-        from syntone.measure import measure  # its audio packages take time to load
-
         assert self.session and track.track
         id, number = self.session.id, track.number
         model = self._rental[0].model if self._rental else self.session.model
@@ -462,6 +434,48 @@ class _Run:
                     sessions.add_failure(id, f"Track {number} could not be measured.")
                     return
         sessions.set_track(id, number, TrackState.MADE)
+
+    # What the threads write into the database
+
+    def _try_to(self, write: Callable[[Sessions], None]) -> bool:
+        """Write it, if that can be done now. Says whether it was."""
+        try:
+            with open_sessions(self._folder) as sessions:
+                write(sessions)
+        except Exception:  # whatever it is, the GPU comes first
+            log.exception("the session could not be written")
+            return False
+        return True
+
+    def _until_done(self, write: Callable[[Sessions], None]) -> None:
+        """Write it, as often as it takes: the disk may be full for a while, the database busy. When
+        quitting there is no time for that, and the next start does it."""
+        while not self._try_to(write):
+            if self._quitting.wait(NEXT_WRITE):
+                self._try_to(write)
+                return
+
+    def _write_ending(self, sessions: Sessions) -> None:
+        assert self.session and self._ending
+        self._write_rental(sessions)
+        if self._began is None and self.session.gpu and self.session.steps[-1].ended is None:
+            sessions.add_failure(self.session.id, CRASHED)
+        sessions.set_ending(self.session.id, *self._ending, self.now())
+
+    def _write_unconfirmed(self, sessions: Sessions) -> None:
+        assert self.session
+        self._write_ending(sessions)
+        sessions.set_unconfirmed(self.session.id)
+
+    def _write_released(self, sessions: Sessions) -> None:
+        assert self.session
+        self._write_ending(sessions)
+        sessions.set_released(self.session.id, self.now())
+
+    def _write_rental(self, sessions: Sessions) -> None:
+        if self.session and self._rental:
+            rental, at = self._rental
+            sessions.set_rented(self.session.id, rental.gpu, rental.price, rental.model, at)
 
 
 def _in_state(state: TrackState, sessions: Sessions) -> list[SessionTrack]:
