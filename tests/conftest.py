@@ -42,7 +42,7 @@ def folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def gpu(runpod: FakeRunPod, folder: Path) -> Iterator[RunPodGpu]:
-    gpu = RunPodGpu(KEY, folder, api=runpod.url)
+    gpu = RunPodGpu(KEY, folder, may_rent=True, api=runpod.url)
     yield gpu
     runpod.faults.unconfirmed_releases = 0
     gpu.release()

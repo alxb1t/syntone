@@ -78,7 +78,7 @@ def _main(folder: str, api: str, shrunk: str) -> None:
     for name, seconds in json.loads(shrunk).items():
         assert hasattr(runpod, name)
         setattr(runpod, name, seconds)
-    gpu = runpod.RunPodGpu(KEY, Path(folder), api=api)
+    gpu = runpod.RunPodGpu(KEY, Path(folder), may_rent=True, api=api)
     actions = {
         "rent": lambda: rent(gpu),
         "make": lambda order: gpu.make(Order(**order)),

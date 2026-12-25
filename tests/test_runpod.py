@@ -38,11 +38,56 @@ def test_without_an_answer_with_prices_nothing_can_be_rented(
     runpod: FakeRunPod, tmp_path: Path
 ) -> None:
     with pytest.raises(CannotRent, match="does not accept the key") as refused:
-        RunPodGpu("another-key", tmp_path, api=runpod.url).offers()
+        RunPodGpu("another-key", tmp_path, may_rent=True, api=runpod.url).offers()
     assert "another-key" not in str(refused.value)
 
     with pytest.raises(CannotRent, match="RunPod is not reached"):
-        RunPodGpu(KEY, tmp_path, api="http://127.0.0.1:9/v2").offers()
+        RunPodGpu(KEY, tmp_path, may_rent=True, api="http://127.0.0.1:9/v2").offers()
+
+
+def test_while_renting_is_switched_off_nothing_is_asked_for_and_it_says_how_to_switch_it_on(
+    runpod: FakeRunPod, folder: Path
+) -> None:
+    for key in (KEY, ""):
+        gpu = RunPodGpu(key, folder, api=runpod.url)
+        with pytest.raises(CannotRent, match="SYNTONE_RENT=1 to .env .* `make practice`"):
+            gpu.offers()
+        with pytest.raises(CannotRent, match="SYNTONE_RENT=1"):
+            gpu.rent(1, LIMIT, lambda *_: None)
+        gpu.release()
+    assert not runpod.heard
+
+
+def test_without_a_key_nothing_is_asked_for_and_it_says_where_the_key_goes(
+    runpod: FakeRunPod, folder: Path
+) -> None:
+    gpu = RunPodGpu("", folder, may_rent=True, api=runpod.url)
+    with pytest.raises(CannotRent, match="RUNPOD_API_KEY=… to .env"):
+        gpu.offers()
+    with pytest.raises(CannotRent, match="RUNPOD_API_KEY"):
+        gpu.rent(1, LIMIT, lambda *_: None)
+    gpu.release()
+    assert not runpod.heard
+
+
+def test_what_is_rented_is_released_also_once_renting_is_switched_off(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    runpod.leave_behind(folder, IMAGE)
+    RunPodGpu(KEY, folder, api=runpod.url).release()
+    assert not runpod.pods
+
+
+def test_a_release_that_needs_the_key_says_so_when_there_is_none(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    runpod.leave_behind(folder, IMAGE)
+    with pytest.raises(NotReleased, match="may still cost money.* RUNPOD_API_KEY=… to .env"):
+        RunPodGpu("", folder, api=runpod.url).release()
+    assert not runpod.heard
+
+    gpu.release()
+    assert not runpod.pods
 
 
 class TestRunPodGpu(GpuContract):
@@ -179,7 +224,7 @@ def test_what_goes_wrong_before_a_gpu_is_rented_is_said_and_can_be_tried_again(
 
     (tmp_path / "a file").touch()
     with pytest.raises(CannotRent, match="The music folder cannot be used"):
-        rent(RunPodGpu(KEY, tmp_path / "a file", api=runpod.url))
+        rent(RunPodGpu(KEY, tmp_path / "a file", may_rent=True, api=runpod.url))
 
 
 def test_a_release_is_not_confirmed_until_runpod_has_listed_what_is_rented(
@@ -189,7 +234,7 @@ def test_a_release_is_not_confirmed_until_runpod_has_listed_what_is_rented(
     runpod.faults.unread_lists = 1
     with pytest.raises(NotReleased):
         gpu.release()
-    next_process = RunPodGpu(KEY, folder, api=runpod.url)
+    next_process = RunPodGpu(KEY, folder, may_rent=True, api=runpod.url)
     with pytest.raises(NotReleased):
         rent(next_process)
     next_process.release()

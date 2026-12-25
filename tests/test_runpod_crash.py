@@ -91,7 +91,9 @@ def test_a_server_killed_while_it_copies_leaves_no_half_file(
     assert not list(tmp_path.iterdir())
 
     wait_until(lambda: not runpod.pods)
-    RunPodGpu(KEY, folder, api=runpod.url).release()  # what the next process does first
+    RunPodGpu(
+        KEY, folder, may_rent=True, api=runpod.url
+    ).release()  # what the next process does first
     assert set(folder.rglob("*")) <= before
 
 
@@ -336,7 +338,7 @@ def test_a_helper_killed_while_it_asks_for_a_gpu_leaves_none(
         os.kill(helper_of(folder), signal.SIGKILL)
         assert isinstance(renting.exception(10), GpuFailed)
     assert not runpod.created
-    (RunPodGpu(KEY, folder, api=runpod.url) if next_process else gpu).release()
+    (RunPodGpu(KEY, folder, may_rent=True, api=runpod.url) if next_process else gpu).release()
 
     assert len(runpod.created) == 1
     assert not runpod.pods

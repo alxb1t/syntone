@@ -92,6 +92,7 @@ class FakeRunPod:
         self.faults = Faults()
         self.pods: dict[str, Pod] = {}
         self.created: list[Pod] = []
+        self.heard: list[str] = []  # each call: its method, its address and what was sent with it
         self.creating = Event()  # the first pod was asked for
         self.listing = Event()  # the pods were asked for
         self.listed = Event()  # and it was looked which there are
@@ -128,6 +129,7 @@ class FakeRunPod:
             pod.process.communicate()
 
     def _answer(self, method: str, url: str, key: str, body: dict[str, Any]) -> Answer:
+        self.heard.append(f"{method} {url} {json.dumps(body)}")
         if key != KEY:
             return _problem(401, "Unauthorized", "The API key is not valid")
         faults, parts = self.faults, urlsplit(url)

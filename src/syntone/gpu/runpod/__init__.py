@@ -36,6 +36,16 @@ from syntone.gpu.runpod.turn import at_work, may_be_rented
 # `make pin` writes both, once GitHub has built the image.
 IMAGE, BUILT_FROM = Path(__file__).with_name("image.txt").read_text().split()
 
+# The two lines in `.env`, and what is said when one is missing.
+SWITCHED_OFF = (
+    "Renting is switched off. To rent a real GPU, add the line SYNTONE_RENT=1 to .env in the "
+    "project's folder and start Syntone again; `make practice` runs Make on a pretend one."
+)
+NO_KEY = (
+    "There is no RunPod key. Add it as the line RUNPOD_API_KEY=… to .env in the project's folder "
+    "and start Syntone again."
+)
+
 NOT_READY = "The GPU was not ready within 15 minutes."
 NOT_CONFIRMED = "The GPU rented before is not confirmed as released."
 
@@ -69,12 +79,20 @@ class _Session:
 
 class RunPodGpu:
     """`key` is the RunPod key. `folder` is the music folder, where the state of a rental is.
+    Without `may_rent` it rents nothing, but releases what is rented still.
     `clock` counts the seconds in which a rental's time passes, also while this computer sleeps."""
 
     def __init__(
-        self, key: str, folder: Path, *, api: str = API, clock: Callable[[], float] = time.time
+        self,
+        key: str,
+        folder: Path,
+        *,
+        may_rent: bool = False,
+        api: str = API,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         self._key = key
+        self._may_rent = may_rent
         self._folder = folder
         self._half = folder / ".gpunit/copying"  # the track that is being copied
         self._api = api
@@ -84,6 +102,10 @@ class RunPodGpu:
         self._helper: Helper | None = None  # the one that was started last
 
     def offers(self) -> list[Offer]:
+        if not self._may_rent:
+            raise CannotRent(SWITCHED_OFF)
+        if not self._key:
+            raise CannotRent(NO_KEY)
         return prices.offers(self._key, self._api)
 
     def rent(
@@ -144,6 +166,8 @@ class RunPodGpu:
             if not helper or helper.over:
                 if not self._in_use():
                     return
+                if not self._key:
+                    raise NotReleased(f"A GPU may still cost money, and is not released. {NO_KEY}")
                 try:
                     helper = self._helper = self._new_helper({})
                 except OSError as wrong:

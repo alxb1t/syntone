@@ -39,7 +39,8 @@ def _offer(gpu: str, key: str, api: str) -> Offer | None:
         headers={"Authorization": f"Bearer {key}", "User-Agent": "syntone"},
     )
     try:
-        with _OPENER.open(request, timeout=LONGEST) as answer:
+        # Made anew each time: it takes the proxy that the environment names now.
+        with urllib.request.build_opener(_NoRedirect).open(request, timeout=LONGEST) as answer:
             card = json.load(answer)
         return Offer(gpu, float(card["price"]["secure"]), _in_stock(card))
     except urllib.error.HTTPError as refused:
@@ -62,6 +63,3 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, *_: Any, **__: Any) -> None:
         return None
-
-
-_OPENER = urllib.request.build_opener(_NoRedirect)

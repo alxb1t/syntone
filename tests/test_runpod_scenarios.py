@@ -103,7 +103,7 @@ def test_stop_now(runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path) -> None:
 
 def test_the_spend_limit_reached(runpod: FakeRunPod, folder: Path, tmp_path: Path) -> None:
     passed = 0.0
-    gpu = RunPodGpu(KEY, folder, api=runpod.url, clock=lambda: passed)
+    gpu = RunPodGpu(KEY, folder, may_rent=True, api=runpod.url, clock=lambda: passed)
     rental = rent(gpu)
     passed = rental.lasts - 1
     make(gpu, BATCH[:1], tmp_path)
