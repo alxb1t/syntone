@@ -1,5 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
+import type { Selection } from '../src/player/selection';
+
 /**
  * A track made for a test: one steady level on the left and on the right, so that what comes out is the gain, and
  * says which track it is.
@@ -10,29 +12,34 @@ export interface Tone {
   /** In seconds. */
   length: number;
   loudness?: number | null;
+  liked?: boolean;
+  category?: string;
 }
 
-/** Gives the app these tracks and no others, without a pulse. */
-export async function give(page: Page, tones: Tone[]) {
+/** Gives the app these tracks and no others, without a pulse. What is said of them is taken, and not kept. */
+export async function give(page: Page, tones: Tone[], selection: Partial<Selection> = {}) {
   await page.route('/api/player', (route) =>
     route.fulfill({
       json: {
         categories: [{ name: 'Electronic', hue: 200 }],
         moods: ['Calm'],
-        tracks: tones.map(({ name, length, loudness = null }) => ({
-          id: name,
-          name,
-          category: 'Electronic',
-          mood: 'Calm',
-          length,
-          loudness,
-          liked: false,
-        })),
-        selection: { favourites: false, category: null, mood: null },
+        tracks: tones.map(
+          ({ name, length, loudness = null, liked = false, category = 'Electronic' }) => ({
+            id: name,
+            name,
+            category,
+            mood: 'Calm',
+            length,
+            loudness,
+            liked,
+          }),
+        ),
+        selection: { favourites: false, category: null, mood: null, ...selection },
         pulse: 'Off',
       },
     }),
   );
+  await page.route(/\/(liked|not-for-me)$/, (route) => route.fulfill({ status: 204 }));
   await page.route('/api/tracks/*/beats', (route) => route.fulfill({ json: [] }));
   for (const tone of tones) {
     await page.route(audioOf(tone), (route) =>
@@ -235,4 +242,38 @@ export async function rendered(page: Page, { starts, only }: { starts: number; o
     (text) => new Float32Array(Uint8Array.from(Buffer.from(text, 'base64')).buffer),
   ) as [Float32Array, Float32Array];
   return { starts: whens, left, right };
+}
+
+/** The steepest fade there is, at the levels below, is well under this. A cut is far above it. */
+export const CLICK = 0.01;
+
+export const LEFT: Tone = { name: 'left', level: [0.5, 0], length: 60 };
+export const RIGHT: Tone = { name: 'right', level: [0, 0.5], length: 60 };
+export const BOTH: Tone = { name: 'both', level: [0.3, 0.3], length: 60 };
+
+export const press = (page: Page, name: string) =>
+  page.getByRole('button', { name, exact: true }).click();
+/** Its name on Listen. */
+export const track = (page: Page) => page.getByRole('heading', { level: 1 });
+
+/** Listen, with these tracks in this order. */
+export async function open(page: Page, tones: Tone[], selection?: Partial<Selection>) {
+  await noChance(page);
+  await record(page);
+  await give(page, tones, selection);
+  await page.goto('/listen');
+  await expect(track(page)).toHaveText(tones[0]?.name ?? '');
+}
+
+/** Holds the audio of a track back, once it was asked for, until it is let go. */
+export async function hold(page: Page, tone: Tone) {
+  let letGo = () => {}; // eslint-disable-line @typescript-eslint/no-empty-function
+  const free = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  await page.route(audioOf(tone), async (route) => {
+    await free;
+    await route.fallback().catch(() => undefined); // the app may have called it off
+  });
+  return { asked: page.waitForRequest(audioOf(tone)), letGo };
 }

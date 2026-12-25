@@ -1,54 +1,28 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { test } from './app';
 import {
   audioOf,
   blocksOf,
+  BOTH,
+  CLICK,
   comesTo,
   give,
   hears,
+  hold,
   largestStep,
+  LEFT,
   levelOf,
   longestSilence,
   noChance,
+  open,
   playOffline,
-  record,
+  press,
   rendered,
+  RIGHT,
   stateOf,
-  type Tone,
+  track,
 } from './music';
-
-/** The steepest fade there is, at the levels below, is well under this. A cut is far above it. */
-const CLICK = 0.01;
-
-const LEFT: Tone = { name: 'left', level: [0.5, 0], length: 60 };
-const RIGHT: Tone = { name: 'right', level: [0, 0.5], length: 60 };
-const BOTH: Tone = { name: 'both', level: [0.3, 0.3], length: 60 };
-
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
-const track = (page: Page) => page.getByRole('heading', { level: 1 });
-
-/** Listen, with these tracks in this order. */
-async function open(page: Page, tones: Tone[]) {
-  await noChance(page);
-  await record(page);
-  await give(page, tones);
-  await page.goto('/listen');
-  await expect(track(page)).toHaveText(tones[0]?.name ?? '');
-}
-
-/** Holds the audio of a track back, once it was asked for, until it is let go. */
-async function hold(page: Page, tone: Tone) {
-  let letGo = () => {}; // eslint-disable-line @typescript-eslint/no-empty-function
-  const free = new Promise<void>((resolve) => {
-    letGo = resolve;
-  });
-  await page.route(audioOf(tone), async (route) => {
-    await free;
-    await route.fallback().catch(() => undefined); // the app may have called it off
-  });
-  return { asked: page.waitForRequest(audioOf(tone)), letGo };
-}
 
 test('a track ends with a fade of 4 s into the next, each at the same loudness', async ({
   page,

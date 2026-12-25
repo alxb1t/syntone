@@ -41,11 +41,18 @@ export async function fetchBeats(id: string, signal: AbortSignal): Promise<numbe
   return (await (await ask(`tracks/${id}/beats`, { signal })).json()) as number[];
 }
 
-export async function savePulse(strength: PulseStrength): Promise<void> {
-  await ask('player/pulse', {
+export const savePulse = (strength: PulseStrength) => save('player/pulse', strength);
+
+export const saveLiked = (id: string, liked: boolean) => save(`tracks/${id}/liked`, liked);
+
+/** The track leaves the library. Its file stays. */
+export const saveNotForMe = (id: string) => save(`tracks/${id}/not-for-me`);
+
+async function save(address: string, value?: unknown): Promise<void> {
+  await ask(address, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(strength),
+    body: JSON.stringify(value),
     keepalive: true, // it arrives also when the page is closed right after the press
   });
 }

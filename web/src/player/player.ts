@@ -4,15 +4,20 @@ import {
   fetchBeats,
   fetchLibrary,
   type Library,
+  saveLiked,
+  saveNotForMe,
   savePulse,
   type Track,
 } from './library';
+import { keep, kept } from './kept';
+import { Likes } from './likes';
 import { gainFor } from './loudness';
 import { Order, type Turn } from './order';
 import { Output } from './output';
 import { DEPTHS } from './pulse';
-import { matches } from './selection';
+import { chosen } from './selection';
 import { Shelf } from './shelf';
+import { goOn, type Sitting } from './sitting';
 import { type Loaded, Voice, type VoiceOptions } from './voice';
 
 /** What the pages show. */
@@ -26,6 +31,8 @@ export interface PlayerState {
   /** What was asked for last. The sound comes once the track is fetched and decoded. */
   playing: boolean;
   pulse: PulseStrength;
+  /** 0 to 100. */
+  volume: number;
 }
 
 /**
@@ -38,6 +45,13 @@ const FADE = 1;
 /** The fade in of a track that starts out of silence: only so that it does not click. */
 const SOFT = 0.02;
 
+const isVolume = (value: unknown): value is number =>
+  typeof value === 'number' && value >= 0 && value <= 100;
+const isSitting = (value: unknown): value is Sitting => {
+  const { played, last } = (value ?? {}) as Partial<Sitting>;
+  return Number.isFinite(played) && Number.isFinite(last);
+};
+
 /** Plays the library without an end. There is one for the whole app, above its places. */
 export class Player {
   private state: PlayerState = {
@@ -46,6 +60,7 @@ export class Player {
     hasPrevious: false,
     playing: false,
     pulse: 'Medium',
+    volume: kept('volume', isVolume) ?? 100,
   };
   private readonly listeners = new Set<() => void>();
   private readonly order = new Order();
@@ -60,8 +75,17 @@ export class Player {
   private waiting: Voice | undefined;
   /** Counts the calls of `arrange`, so that one still waiting for a track knows that there was another since. */
   private arrangement = 0;
+  private sitting = goOn(kept('sitting', isSitting) ?? { played: 0, last: 0 }, Date.now());
+  /** The time of the audio context up to which the sitting is counted. */
+  private counted = 0;
+  private readonly likes = new Likes(saveLiked, (id, liked) => {
+    this.showLiked(id, liked);
+  });
 
   readonly getState = () => this.state;
+
+  /** Whole seconds of sound in this sitting. Apart from the state, so that a page without the clock rests. */
+  readonly getPlayed = () => Math.floor(this.sitting.played);
 
   readonly subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -72,9 +96,7 @@ export class Player {
 
   readonly load = async () => {
     const library = await fetchLibrary();
-    this.order.tracks = library.tracks
-      .filter((track) => matches(track, library.selection))
-      .map(({ id }) => id);
+    this.order.tracks = chosen(library).map(({ id }) => id);
     if (!this.order.current) this.order.forward();
     this.change({ library, pulse: library.pulse });
     this.show();
@@ -84,7 +106,7 @@ export class Player {
     if (!this.state.track) return;
     this.change({ playing: true });
     // Not before a press: browsers block the sound of a page until then.
-    this.output ??= new Output();
+    this.output ??= new Output(this.state.volume);
     this.output.play();
     void this.arrange();
   };
@@ -95,11 +117,15 @@ export class Player {
   };
 
   readonly next = () => {
-    this.go(() => this.order.forward());
+    this.go(() => {
+      this.order.forward();
+    });
   };
 
   readonly previous = () => {
-    this.go(() => this.order.back());
+    this.go(() => {
+      this.order.back();
+    });
   };
 
   readonly setPulse = (pulse: PulseStrength) => {
@@ -108,13 +134,75 @@ export class Player {
     void savePulse(pulse);
   };
 
-  /** To another track, because of a press. */
-  private go(move: () => boolean) {
+  readonly setVolume = (volume: number) => {
+    this.change({ volume });
+    this.output?.setVolume(volume);
+    keep('volume', volume);
+  };
+
+  /** It shows at once, and shows again what the server has when that could not save it. */
+  readonly setLiked = (id: string, liked: boolean) => {
+    const before = this.track(id)?.liked;
+    if (before === undefined || before === liked) return;
+    this.showLiked(id, liked);
+    void this.likes.save(id, liked, before);
+  };
+
+  /** The track leaves the library for good, so only once the server has saved it. */
+  readonly notForMe = async (id: string) => {
+    try {
+      await saveNotForMe(id);
+    } catch (error) {
+      console.error('The track was not removed', error);
+      return;
+    }
+    const { library } = this.state;
+    if (!library) return;
+    this.go(() => {
+      this.order.remove(id);
+      this.change({
+        library: { ...library, tracks: library.tracks.filter((track) => track.id !== id) },
+      });
+    });
+  };
+
+  /**
+   * Counts what sounded since the last call. The page calls it a few times a second, to show it and to keep it; one
+   * that calls it late counts no less.
+   */
+  readonly count = () => {
+    const now = this.output?.context.currentTime ?? 0;
+    // While a track is on its way here, time goes on without a sound.
+    const from = Math.max(this.counted, Math.min(...[...this.voices].map(({ at }) => at)));
+    this.counted = now;
+    const sounded = Math.max(0, now - from);
+    const sitting = goOn(this.sitting, Date.now(), sounded);
+    if (sitting === this.sitting) return;
+    this.sitting = sitting;
+    // Another page of the app may be the one that sounds: this one keeps nothing then.
+    if (sounded > 0) keep('sitting', sitting);
+    this.tell();
+  };
+
+  private showLiked(id: string, liked: boolean) {
+    const { library } = this.state;
+    if (!library) return;
+    const tracks = library.tracks.map((track) => (track.id === id ? { ...track, liked } : track));
+    this.change({ library: { ...library, tracks } });
+    this.go(() => {
+      // Under Favourites that is one more, or one less.
+      this.order.tracks = chosen({ ...library, tracks }).map(({ id }) => id);
+    });
+  }
+
+  /** Changes the order because of a press, and the sound with it. */
+  private go(change: () => void) {
     // The next track may sound already, with the browser about to say so.
     const { context } = this.output ?? {};
     if (context && this.waiting?.startsBy(context.currentTime)) this.turnOver();
-    if (!move()) return;
-    if (context && !this.state.playing) {
+    const { current } = this.order;
+    change();
+    if (context && !this.state.playing && this.order.current !== current) {
       // Play is to start with the new track, not with the rest of the old one. That may still be heard for a moment
       // when Pause was only just pressed.
       this.voice = this.waiting = undefined;
@@ -159,10 +247,11 @@ export class Player {
     while (!this.voice || this.voice.turn !== this.order.current) {
       const turn = this.order.current;
       if (!turn) {
-        // None can be played. The next press of Play tries them again.
+        // None can be played: the next press of Play tries them again. Or there is none.
         this.order.forward();
         this.show();
-        this.pause();
+        this.change({ playing: false });
+        output.pause(FADE);
         return;
       }
       const loaded = await load(turn);
@@ -223,6 +312,7 @@ export class Player {
   }
 
   private readonly ended = (voice: Voice) => {
+    this.count();
     this.voices.delete(voice);
     if (voice !== this.voice) return;
     this.voice = undefined;
@@ -258,6 +348,10 @@ export class Player {
 
   private change(changes: Partial<PlayerState>) {
     this.state = { ...this.state, ...changes };
+    this.tell();
+  }
+
+  private tell() {
     for (const listener of this.listeners) listener();
   }
 }

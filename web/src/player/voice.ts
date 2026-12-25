@@ -35,11 +35,12 @@ const DOWN = UP.toReversed();
  * own, so one that comes during another starts from the level that is there, and nothing jumps.
  */
 export class Voice {
+  /** When it starts. */
+  readonly at: number;
   /** The fade at its end: from when, and how long, both in seconds. The next track starts there. */
   readonly endsFrom: number;
   readonly fadeOut: number;
   private readonly context: BaseAudioContext;
-  private readonly at: number;
   private readonly source: AudioBufferSourceNode;
   private readonly modulator: AudioWorkletNode;
   private readonly leaving: GainNode;

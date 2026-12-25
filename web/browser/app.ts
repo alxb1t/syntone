@@ -11,8 +11,11 @@ const PROJECT = join(import.meta.dirname, '../..');
 const run = promisify(execFile);
 
 interface App {
-  /** What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. */
-  music: 'empty' | 'sample';
+  /**
+   * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
+   * change` is for a file that takes tracks out of it, which the tests of other files need.
+   */
+  music: 'empty' | 'sample' | 'a sample to change';
   app: string;
 }
 
@@ -26,7 +29,7 @@ export const test = base.extend<object, App>({
   app: [
     async ({ music }, use) => {
       const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
-      if (music === 'sample') {
+      if (music !== 'empty') {
         await run('uv', ['run', '--locked', 'syntone', 'sample', folder], { cwd: PROJECT });
       }
       const server = spawn('uv', ['run', '--locked', 'syntone', 'start'], {

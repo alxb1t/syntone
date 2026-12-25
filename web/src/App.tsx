@@ -1,15 +1,17 @@
-import { Navigate, Outlet, Route, Routes } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useMatch } from 'react-router';
 
 import { Library } from './library/Library';
 import { Listen } from './listen/Listen';
 import { Make } from './make/Make';
+import { useKeys } from './player/keys';
+import { PlayerBar } from './player/PlayerBar';
 import { PlayerProvider } from './player/PlayerProvider';
 import { Sample } from './sample/Sample';
 import { TopBar } from './shell/TopBar';
 
 /**
  * The three places behind one top bar, which stays when the place changes, as the player does; and the sample page,
- * without it.
+ * without it. The player has a bar where the page is not the player itself.
  */
 export function App() {
   return (
@@ -28,10 +30,13 @@ export function App() {
 }
 
 function Shell() {
+  useKeys();
+  const isListen = useMatch('/listen');
   return (
     <>
       <TopBar />
       <Outlet />
+      {!isListen && <PlayerBar />}
     </>
   );
 }
