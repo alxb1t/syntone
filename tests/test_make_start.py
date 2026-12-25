@@ -50,8 +50,8 @@ def address(run: subprocess.Popen[str]) -> str:
     said = ""
     for line in run.stdout:
         said += line
-        if found := re.search(r"http://127\.0\.0\.1:\d+", line):
-            return found[0]
+        if found := re.search(r"Uvicorn running on (http://[\w.]+:\d+)", line):
+            return found[1]
     pytest.fail(f"it ended without saying where it is:\n{said}")
 
 
@@ -75,8 +75,10 @@ def test_one_command_builds_the_app_makes_the_library_and_serves_both(
 
 
 def test_it_listens_on_127_0_0_1_only(start: Start, tmp_path: Path) -> None:
-    port = int(address(start(tmp_path / "music")).rsplit(":", 1)[1])
+    app = address(start(tmp_path / "music"))
+    port = int(app.rsplit(":", 1)[1])
 
+    assert app == f"http://127.0.0.1:{port}"
     socket.create_connection(("127.0.0.1", port), timeout=2).close()
     with pytest.raises(OSError):  # an address of this machine too, which "everywhere" would hold
         socket.create_connection(("127.0.0.2", port), timeout=2).close()
