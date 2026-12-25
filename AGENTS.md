@@ -12,6 +12,8 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `.factory/seed/` | the prototype's code, as reference; read it, never import it, never change it |
 | `docs/design/` | the design; `README.md` there says how to read it and what wins |
 | `src/syntone/` | the Python server and core |
+| `docs/library.md` | the music folder and its database, table by table, for both apps |
+| `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
 | `mac/` | the Mac app, once its iteration has made it |
 

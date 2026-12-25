@@ -21,6 +21,9 @@ It builds the web app, makes the music folder `~/Music/syntone` with its databas
 at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
 `SYNTONE_FOLDER=/tmp/syntone make start`. Ctrl-C stops it.
 
+What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in
+`sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.
+
 ## Checking it
 
 With Chrome installed too:

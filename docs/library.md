@@ -181,3 +181,13 @@ UPDATE player SET pulse = :pulse
 
 A verdict on a track that the server has deleted meanwhile fails on its foreign key: the track is gone, read the tracks
 again.
+
+## A library to test with
+
+`make sample` makes a whole music folder in `sample/`: `syntone.db`, a few short synthesised tracks in `library/`, and
+`library.sql`, the database as SQL text. Only the text is in git; a change to the tables or to `src/syntone/sample.py`
+needs `make sample` again. To make another one: `uv run syntone sample <folder>`.
+
+`library.sql` loads into an empty database by itself, tables and version included. It does not switch the write-ahead log
+on; `syntone.db` has it. The tracks have a kick on every beat, and cover the cases: liked, kept, *not for me*, NEW, an own
+name, uneven beats, a first beat after 5 s, no beat at all. Classical and Steady is one of the selections with no track.

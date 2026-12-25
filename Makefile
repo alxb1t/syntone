@@ -9,11 +9,16 @@ CHECKS := lock web-lock format lint types \
 
 NPM := npm --prefix web
 
-.PHONY: start check $(CHECKS)
+.PHONY: start sample check $(CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
 	uv run --locked syntone start
+
+# The sample library, for tests: `sample/library.sql` is in git, the rest is made where it is needed.
+sample:
+	rm -rf sample/library sample/syntone.db*
+	uv run --locked syntone sample sample
 
 check: $(CHECKS)
 
