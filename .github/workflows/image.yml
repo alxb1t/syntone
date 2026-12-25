@@ -4,11 +4,6 @@ name: image
 
 on:
   workflow_dispatch:
-  # Only until this file is on main, where it can be started by hand. The conductor of iteration 04
-  # removes this trigger before the merge.
-  push:
-    branches: [iteration/04-real-gpu]
-    paths: [image/**, .github/workflows/image.yml]
 
 permissions:
   contents: read
