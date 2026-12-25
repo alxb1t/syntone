@@ -111,13 +111,32 @@ test('each track says where it is', async () => {
   fakeServer({
     session: {
       ...RUNNING,
-      tracks: states.map((state, index) => track(index + 1, { state })),
+      tracks: states.map((state, index) =>
+        track(index + 1, { state, name: state === 'made' ? 'Harbor Lamp' : null }),
+      ),
     },
   });
   open();
 
   const rows = within(await screen.findByRole('list', { name: 'Tracks' })).getAllByRole('listitem');
   expect(rows.map((row) => row.lastElementChild?.textContent)).toEqual(['new', ...states.slice(1)]);
+});
+
+test('a track that was deleted since says so in its session, and is not one to make again', async () => {
+  const deleted = track(2, { state: 'made', track: 'two' });
+  const tracks = [ENDED.tracks[0] ?? deleted, deleted, track(3, { state: 'not made' })];
+  fakeServer({ session: { ...ENDED, ending: 'stopped', tracks } });
+  open();
+
+  const rows = within(await screen.findByRole('list', { name: 'Tracks' })).getAllByRole('listitem');
+  expect(rows.map((row) => row.lastElementChild?.textContent)).toEqual([
+    'new',
+    'deleted',
+    'not made',
+  ]);
+  expect(rows[1]?.textContent).toContain('Glass grid · 2 of 3');
+  await userEvent.click(screen.getByRole('button', { name: 'Make the missing 1' }));
+  expect(await glassCount()).toBe('1');
 });
 
 test('the pill has the clock and the cost of the session on every page, and says PRACTICE', async () => {
