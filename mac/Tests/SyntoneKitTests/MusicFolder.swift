@@ -38,6 +38,43 @@ final class MusicFolder {
         try #require(result == SQLITE_OK, "\(String(cString: sqlite3_errmsg(connection)))")
     }
 
+    /// A write as the server has it, which holds the lock until it is committed.
+    func beginWriting(_ sql: String) throws -> OpenWrite {
+        let write = try OpenWrite(database)
+        try write.run("BEGIN IMMEDIATE; \(sql)")
+        return write
+    }
+
+    final class OpenWrite {
+        private var connection: OpaquePointer?
+
+        fileprivate init(_ database: URL) throws {
+            try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
+        }
+
+        deinit { sqlite3_close(connection) }
+
+        fileprivate func run(_ sql: String) throws {
+            try #require(sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK)
+        }
+
+        func commit() throws { try run("COMMIT") }
+    }
+
+    /// The one value that this asks for, as text, on a connection of its own too.
+    func value(_ sql: String) throws -> String? {
+        var connection: OpaquePointer?
+        var statement: OpaquePointer?
+        defer {
+            sqlite3_finalize(statement)
+            sqlite3_close(connection)
+        }
+        try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
+        try #require(sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK)
+        try #require(sqlite3_step(statement) == SQLITE_ROW)
+        return sqlite3_column_text(statement, 0).map { String(cString: $0) }
+    }
+
     /// The names of all that is in it.
     func names() throws -> [String] {
         try FileManager.default.subpathsOfDirectory(atPath: url.path).sorted()

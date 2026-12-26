@@ -24,31 +24,76 @@ public actor LibraryFile {
 
     /// The tracks to play. None when there is no library yet.
     public func read() throws(LibraryRefusal) -> [Track] {
-        do {
-            if database == nil {
-                database = try Database(at: folder.appending(path: "syntone.db"))
-            }
-            guard let database else { return [] }
-            let (version, tracks) = try database.reading { () throws(Database.Failure) in
-                let version = try Self.version(of: database)
-                return (version, version == Self.version ? try Self.tracks(in: database) : [])
-            }
-            guard let version else { throw LibraryRefusal.notALibrary }
-            guard version == Self.version else { throw LibraryRefusal.otherVersion(version) }
-            return tracks
-        } catch let refusal as LibraryRefusal {
-            throw refusal
-        } catch let failure as Database.Failure where failure.code == SQLITE_NOTADB {
-            throw .notALibrary
-        } catch let failure as Database.Failure {
-            throw .unreadable(failure.message)
-        } catch {
-            throw .unreadable(error.localizedDescription)
+        try reading(Self.tracks) ?? []
+    }
+
+    /// How strong the pulse was set last, in either app. Nil when there is no library yet.
+    public func pulse() throws(LibraryRefusal) -> PulseStrength? {
+        try reading { database in
+            try database.rows("SELECT pulse FROM player") { $0.text(0) }.first
+        }?.flatMap(PulseStrength.init)
+    }
+
+    public func save(pulse: PulseStrength) throws(LibraryRefusal) {
+        try writing { database in
+            try database.run("UPDATE player SET pulse = :pulse", [":pulse": pulse.rawValue])
         }
     }
 
     public nonisolated func audio(of track: Track) -> URL {
         folder.appending(path: "library/\(track.id).flac")
+    }
+
+    /// Nil when there is no library yet.
+    private func reading<Value>(_ body: (Database) throws -> Value) throws(LibraryRefusal) -> Value?
+    {
+        try refusing(LibraryRefusal.unreadable) {
+            guard let database = try opened() else { return nil }
+            return try database.reading {
+                try Self.checkVersion(of: database)
+                return try body(database)
+            }
+        }
+    }
+
+    /// `body` holds nothing but its statements: the other app may wait for them.
+    private func writing(_ body: (Database) throws -> Void) throws(LibraryRefusal) {
+        try refusing(LibraryRefusal.unwritable) {
+            guard let database = try opened() else {
+                throw LibraryRefusal.unwritable("there is none yet")
+            }
+            try database.writing {
+                // Again each time: the server may have upgraded the file since.
+                try Self.checkVersion(of: database)
+                try body(database)
+            }
+        }
+    }
+
+    /// Nil when there is no file.
+    private func opened() throws -> Database? {
+        if database == nil { database = try Database(at: folder.appending(path: "syntone.db")) }
+        return database
+    }
+
+    /// What went wrong, in the words of the library. `refusal` takes what the system says about it.
+    private func refusing<Value>(
+        _ refusal: (String) -> LibraryRefusal, _ body: () throws -> Value
+    ) throws(LibraryRefusal) -> Value {
+        do {
+            return try body()
+        } catch let refusal as LibraryRefusal {
+            throw refusal
+        } catch let failure as Database.Failure {
+            throw failure.code == SQLITE_NOTADB ? .notALibrary : refusal(failure.message)
+        } catch {
+            throw refusal(error.localizedDescription)
+        }
+    }
+
+    private static func checkVersion(of database: Database) throws {
+        guard let version = try version(of: database) else { throw LibraryRefusal.notALibrary }
+        guard version == Self.version else { throw LibraryRefusal.otherVersion(version) }
     }
 
     /// Nil when the file has none, and so is no library.

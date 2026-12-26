@@ -157,4 +157,71 @@ import Testing
 
         #expect(audio == folder.url.appending(path: "library/20260301-090000-electronic.flac"))
     }
+
+    @Test(arguments: PulseStrength.allCases)
+    func theStrengthOfThePulseIsReadAndSaved(strength: PulseStrength) async throws {
+        try folder.addLibrary()
+        #expect(try await library.pulse() == .high)
+        let selection = "SELECT favourites || category || (mood IS NULL) FROM player"
+        let before = try folder.value(selection)
+
+        try await library.save(pulse: strength)
+
+        #expect(try folder.value("SELECT pulse FROM player") == strength.rawValue)
+        #expect(try await library.pulse() == strength)
+        #expect(try folder.value(selection) == before)
+    }
+
+    @Test func withoutALibraryThereIsNoStrengthAndNoneIsSaved() async throws {
+        #expect(try await library.pulse() == nil)
+
+        await #expect(throws: LibraryRefusal.self) { try await library.save(pulse: .low) }
+
+        #expect(try folder.names() == [])
+    }
+
+    /// Also when the server upgrades the file while the app has it open.
+    @Test func nothingIsWrittenToAnotherVersion() async throws {
+        try folder.addLibrary()
+        _ = try await library.read()
+        try folder.run("UPDATE meta SET schema_version = 4; PRAGMA wal_checkpoint(TRUNCATE)")
+        let before = try Data(contentsOf: folder.database)
+
+        await #expect(throws: LibraryRefusal.otherVersion(4)) {
+            try await library.save(pulse: .low)
+        }
+
+        #expect(try Data(contentsOf: folder.database) == before)
+        #expect(try folder.value("SELECT pulse FROM player") == "High")
+        try folder.run("BEGIN IMMEDIATE; COMMIT")  // it holds no lock
+    }
+
+    @Test func aWriteThatTheDatabaseRefusesIsToldAndTheNextOneIsSaved() async throws {
+        try folder.addLibrary()
+        try folder.run(
+            """
+            CREATE TRIGGER refuse BEFORE UPDATE ON player BEGIN SELECT raise(ABORT, 'no'); END
+            """)
+
+        await #expect(throws: LibraryRefusal.unwritable("no")) {
+            try await library.save(pulse: .low)
+        }
+
+        try folder.run("DROP TRIGGER refuse")
+        try await library.save(pulse: .low)
+        #expect(try await library.pulse() == .low)
+    }
+
+    @Test func aWriteWaitsForTheOneOfTheOtherApp() async throws {
+        try folder.addLibrary()
+        _ = try await library.read()
+        let server = try folder.beginWriting("UPDATE player SET mood = 'Calm'")
+
+        let saved = Task { [library] in try await library.save(pulse: .low) }
+        try await Task.sleep(for: .milliseconds(200))  // it is on its way: too soon would be right too
+        try server.commit()
+        try await saved.value
+
+        #expect(try folder.value("SELECT pulse || mood FROM player") == "LowCalm")
+    }
 }

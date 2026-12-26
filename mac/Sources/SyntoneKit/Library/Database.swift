@@ -28,33 +28,53 @@ final class Database {
 
     deinit { sqlite3_close(connection) }
 
-    func run(_ sql: String) throws(Failure) {
-        _ = try rows(sql) { _ in }
+    func run(_ sql: String, _ values: [String: String] = [:]) throws(Failure) {
+        _ = try rows(sql, values) { _ in }
     }
 
-    /// What `read` makes of each row.
+    /// What `read` makes of each row. `values` are those of the parameters, by their names: `:track`.
     func rows<Value>(
-        _ sql: String, read: (Row) throws(Failure) -> Value
+        _ sql: String, _ values: [String: String] = [:], read: (Row) throws(Failure) -> Value
     ) throws(Failure) -> [Value] {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK, let statement
         else { throw failure() }
         defer { sqlite3_finalize(statement) }
-        var values: [Value] = []
+        for (name, value) in values {
+            let index = sqlite3_bind_parameter_index(statement, name)
+            // SQLite copies the text, which is only there for the call.
+            let copied = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+            guard sqlite3_bind_text(statement, index, value, -1, copied) == SQLITE_OK
+            else { throw failure() }
+        }
+        var rows: [Value] = []
         while true {
             switch sqlite3_step(statement) {
-            case SQLITE_ROW: values.append(try read(Row(statement: statement)))
-            case SQLITE_DONE: return values
+            case SQLITE_ROW: rows.append(try read(Row(statement: statement)))
+            case SQLITE_DONE: return rows
             default: throw failure()
             }
         }
     }
 
     /// All that `body` reads is of the same moment, also when the other app writes meanwhile.
-    func reading<Value>(_ body: () throws(Failure) -> Value) throws(Failure) -> Value {
+    func reading<Value>(_ body: () throws -> Value) throws -> Value {
         try run("BEGIN")
         defer { try? run("ROLLBACK") }  // nothing was written
         return try body()
+    }
+
+    /// Nobody else writes meanwhile, so `body` has to be short. All of it is written, or, when it
+    /// throws, nothing.
+    func writing(_ body: () throws -> Void) throws {
+        try run("BEGIN IMMEDIATE")
+        do {
+            try body()
+            try run("COMMIT")
+        } catch {
+            try? run("ROLLBACK")
+            throw error
+        }
     }
 
     private func failure() -> Failure {
