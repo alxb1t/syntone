@@ -20,7 +20,16 @@ fi
 
 # In the same folder, so that the change is one of names, and no app is ever there in part.
 work=$(mktemp -d "$folder/.syntone.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+# However it ends, an app is there again. The older one is deleted only once the new one is.
+end() {
+	trap '' INT TERM HUP
+	if [ -e "$work/old" ] && [ ! -e "$there" ] && ! mv "$work/old" "$there"; then
+		echo "The app that was there is $work/old now, and could not be moved back." >&2
+		return
+	fi
+	rm -rf "$work"
+}
+trap end EXIT
 trap 'exit 130' INT TERM HUP
 ditto "$app" "$work/new"
 
@@ -37,5 +46,5 @@ if [ -e "$there" ]; then
 	done
 	mv "$there" "$work/old"
 fi
-mv "$work/new" "$there" || { [ ! -e "$work/old" ] || mv "$work/old" "$there"; exit 1; }
+mv "$work/new" "$there"
 echo "syntone $(told CFBundleShortVersionString "$there") is in $folder.$again"

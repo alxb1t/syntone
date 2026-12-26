@@ -49,9 +49,22 @@ import Testing
         return app
     }
 
-    private func run(_ program: String, _ arguments: String...) async throws
+    /// `mv`, when a test has one of its own, takes the place of that of macOS.
+    private func run(_ program: String, _ arguments: String..., mv: String? = nil) async throws
         -> (code: Int32, said: String)
     {
+        var changes = ["PATIENCE": "1"]
+        if let mv {
+            let programs = folder.url.appending(path: "programs-\(UUID())")
+            changes["PATH"] = "\(programs.path):/usr/bin:/bin:/usr/sbin"
+            let file = programs.appending(path: "mv")
+            try FileManager.default.createDirectory(
+                at: programs, withIntermediateDirectories: true)
+            try "#!/bin/sh\n\(mv)\n".write(to: file, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+
         let process = Process()
         process.executableURL = URL(filePath: program)
         process.arguments = arguments
@@ -59,15 +72,17 @@ import Testing
         // Those of the `make` that runs the tests are not meant for another one.
         process.environment = ProcessInfo.processInfo.environment
             .filter { !$0.key.hasPrefix("MAKE") && $0.key != "MFLAGS" }
-            .merging(["PATIENCE": "1"]) { $1 }
+            .merging(changes) { $1 }
         let said = Said(by: process)
         try process.run()
         try await until { said.now.isOver && !process.isRunning }
         return (process.terminationStatus, said.now.text)
     }
 
-    private func install(_ app: URL, in folder: URL) async throws -> (code: Int32, said: String) {
-        try await run("/bin/sh", "mac/install.sh", app.path, folder.path)
+    private func install(
+        _ app: URL, in folder: URL, mv: String? = nil
+    ) async throws -> (code: Int32, said: String) {
+        try await run("/bin/sh", "mac/install.sh", app.path, folder.path, mv: mv)
     }
 
     private func version(in folder: URL) -> String? {
@@ -137,6 +152,47 @@ import Testing
         #expect(process.isRunning)
         #expect(version(in: applications) == "1")
         #expect(try names(in: applications) == ["syntone.app"])
+    }
+
+    /// Ctrl-C, or a terminal that is closed, at the one moment at which neither has its name.
+    @Test func stoppedBetweenTheTwoItLeavesTheOlderOne() async throws {
+        let applications = try applications()
+        _ = try await app("1", in: "My Applications")
+        let done = try await install(
+            try await app("2", in: "new"), in: applications,
+            mv: """
+                /bin/mv "$@" || exit 1
+                case $2 in */old) kill -TERM $PPID ;; esac
+                """)
+        #expect(done.code == 130)
+        #expect(version(in: applications) == "1")
+        #expect(try names(in: applications) == ["syntone.app"])
+    }
+
+    @Test func aNewOneThatCannotBeMovedInLeavesTheOlderOne() async throws {
+        let applications = try applications()
+        _ = try await app("1", in: "My Applications")
+        let done = try await install(
+            try await app("2", in: "new"), in: applications,
+            mv: "case $1 in */new) exit 1 ;; esac; exec /bin/mv \"$@\"")
+        #expect(done.code != 0)
+        #expect(version(in: applications) == "1")
+        #expect(try names(in: applications) == ["syntone.app"])
+    }
+
+    /// Then it tells where it is.
+    @Test func theOlderOneIsNotDeletedWhenItCannotBeMovedBack() async throws {
+        let applications = try applications()
+        _ = try await app("1", in: "My Applications")
+        let done = try await install(
+            try await app("2", in: "new"), in: applications,
+            mv: "case $1 in */new | */old) exit 1 ;; esac; exec /bin/mv \"$@\"")
+        #expect(done.code != 0)
+        let name = try #require(try names(in: applications).first)
+        let old = applications.appending(path: "\(name)/old")
+        let info = NSDictionary(contentsOf: old.appending(path: "Contents/Info.plist"))
+        #expect(info?["CFBundleVersion"] as? String == "1")
+        #expect(done.said.contains(old.path), "\(done.said)")
     }
 
     @Test func anotherAppOfThatNameIsNotReplaced() async throws {
