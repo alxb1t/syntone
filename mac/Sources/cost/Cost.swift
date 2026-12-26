@@ -11,8 +11,9 @@ import SyntoneViews
 @main @MainActor final class Cost {
     private let player: Player
     private let window: PlayerWindow
-    /// Of each piece of each scene.
-    private var pieces: [Scene: [Load]] = [:]
+    /// Of each piece of each scene. Nil for one that was not as it was to be: the display slept, for instance.
+    private var pieces: [Scene: [Load?]] = [:]
+    private var hasTold = false
 
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
@@ -59,12 +60,14 @@ import SyntoneViews
                 try await Task.sleep(for: .seconds(3))  // the fades are over
                 let wasSo = isSo(scene)
                 let load = try await Load.measure(for: piece)
-                if wasSo, isSo(scene) { pieces[scene, default: []].append(load) }
+                let isMeasured = wasSo && isSo(scene)
+                if !isMeasured, scene != .covered { tellOnce(of: scene) }
+                pieces[scene, default: []].append(isMeasured ? load : nil)
             }
         }
         window.close()
         report()
-        let faults = Limit.faults(in: pieces.mapValues { $0.map(\.app) })
+        let faults = Limit.faults(in: pieces.mapValues { $0.map { $0?.app } })
         print(faults.isEmpty ? "PASS" : "FAIL\n" + faults.joined(separator: "\n"))
         return faults.isEmpty
     }
@@ -79,9 +82,18 @@ import SyntoneViews
         }
     }
 
-    /// Whether macOS says so too.
+    /// At once, and not only at the end, which may be more than an hour away.
+    private func tellOnce(of scene: Scene) {
+        guard !hasTold else { return }
+        hasTold = true
+        print("\(scene.rawValue): not measured. Is the display asleep, or the screen locked?")
+        fflush(stdout)
+    }
+
+    /// Whether macOS and the player say so too.
     private func isSo(_ scene: Scene) -> Bool {
-        window.occlusionState.contains(.visible) == (scene == .seen || scene == .paused)
+        scene.isSo(
+            isSeen: window.occlusionState.contains(.visible), isPlaying: player.isPlaying)
     }
 
     private func report() {
@@ -90,17 +102,19 @@ import SyntoneViews
         }
         line(["", "app", "its GPU", "server", "its GPU", "pieces"])
         for scene in Scene.allCases {
-            let loads = pieces[scene, default: []]
-            guard !loads.isEmpty else {
-                line([scene.rawValue, "-", "-", "-", "-", "0"])
+            let all = pieces[scene, default: []]
+            let loads = all.compactMap(\.self)
+            let measured = "\(loads.count) of \(all.count)"
+            guard let app = Limit.mean(loads.map(\.app)) else {
+                line([scene.rawValue, "-", "-", "-", "-", measured])
                 continue
             }
             // Its own limits are for the mean. What goes on besides it shows least in the middle.
             let middles = [\Load.appGPU, \.server, \.serverGPU].map { part in
                 loads.map { $0[keyPath: part] }.sorted()[loads.count / 2]
             }
-            let numbers = [Limit.mean(loads.map(\.app))] + middles
-            line([scene.rawValue] + numbers.map { String(format: "%.2f", $0) } + ["\(loads.count)"])
+            let numbers = ([app] + middles).map { String(format: "%.2f", $0) }
+            line([scene.rawValue] + numbers + [measured])
         }
     }
 }

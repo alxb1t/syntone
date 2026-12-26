@@ -14,4 +14,5 @@ trap 'exit 130' INT TERM HUP
 
 cp sample/library.sql "$folder"
 "$built/hour" --make --folder "$folder" --minutes 15
-"$built/cost" "$folder/music" "${MINUTES:-1}" | tee mac/.build/cost.txt
+# While the display sleeps the window counts as not seen. This holds for as long as the program runs.
+caffeinate -d -i "$built/cost" "$folder/music" "${MINUTES:-1}" | tee mac/.build/cost.txt

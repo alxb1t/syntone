@@ -1,14 +1,17 @@
+import Foundation
 import Testing
 
 @testable import cost
 
-/// When `make mac-cost` fails: what the app may take of one core of the processor.
-@Suite struct CostTests {
-    /// So many pieces, of which each took so much.
+/// When `make mac-cost` fails: what the app may take of one core of the processor, and what was not measured.
+@MainActor @Suite struct CostTests {
+    private let folder = try! MusicFolder()
+
+    /// So many pieces, of which each took so much, or could not be measured.
     private func pieces(
-        closed: [Double] = [2.9, 3, 3.1, 3], seen: [Double] = [3.1, 3.2, 3.3, 3.2],
-        covered: [Double] = [], paused: [Double] = [0.1, 0.2, 0.2, 0.1]
-    ) -> [Scene: [Double]] {
+        closed: [Double?] = [2.9, 3, 3.1, 3], seen: [Double?] = [3.1, 3.2, 3.3, 3.2],
+        covered: [Double?] = [nil, nil, nil, nil], paused: [Double?] = [0.1, 0.2, 0.2, 0.1]
+    ) -> [Scene: [Double?]] {
         [.closed: closed, .seen: seen, .covered: covered, .paused: paused]
     }
 
@@ -62,9 +65,99 @@ import Testing
     /// Only a covered window can be impossible to have.
     @Test func whatWasNotMeasuredIsNotRight() {
         #expect(
-            Limit.faults(in: pieces(seen: [], paused: [])) == [
+            Limit.faults(in: pieces(seen: [nil, nil, nil, nil], paused: [])) == [
                 "playing, window seen: it was not measured",
                 "paused, window seen: it was not measured",
             ])
+    }
+
+    /// The display slept, for instance, and the window was not seen any more.
+    @Test func whatWasMeasuredOnlyNowAndThenIsNotRight() {
+        let often = [3, nil, 3, 3, 3, nil, 3, 3.0]
+        #expect(Limit.faults(in: pieces(closed: often, seen: often)) == [])
+        let seldom = [3, nil, 3, nil, 3, nil, 3, 3.0]
+        #expect(
+            Limit.faults(in: pieces(closed: seldom, seen: seldom, covered: seldom)) == [
+                "playing, window closed: only 5 of 8 pieces were measured",
+                "playing, window seen: only 5 of 8 pieces were measured",
+            ])
+    }
+
+    /// It is that of the time, and not of what happened to be measured.
+    @Test func theLastQuarterIsMeasuredToo() {
+        let early = [3, 3.0, 3, 3, 3, 3, 3, nil]
+        #expect(
+            Limit.faults(in: pieces(closed: early, covered: early)) == [
+                "playing, window closed: only 1 of 2 pieces in the last quarter were measured"
+            ])
+        #expect(
+            Limit.faults(in: pieces(covered: [3, 3, 3, 3, 3, nil, 6, nil])) == [
+                "playing, window covered: 6.00 % in the last quarter, and at most 5 %"
+            ])
+    }
+
+    /// Something may have paused it, or something else may lie over it.
+    @Test func aPieceCountsOnlyWhenItWasAsItSays() {
+        for scene in Scene.allCases {
+            for (isSeen, isPlaying) in [
+                (true, true), (true, false), (false, true), (false, false),
+            ] {
+                let isSo =
+                    switch scene {
+                    case .closed, .covered: !isSeen && isPlaying
+                    case .seen: isSeen && isPlaying
+                    case .paused: isSeen && !isPlaying
+                    }
+                #expect(scene.isSo(isSeen: isSeen, isPlaying: isPlaying) == isSo)
+            }
+        }
+    }
+
+    /// The script itself, with stand-ins for all that it builds: no window opens. The one for `cost` tells
+    /// what macOS says that keeps the display awake for it.
+    @Test func theDisplayStaysAwakeWhileItMeasures() async throws {
+        let (files, tree) = (FileManager.default, folder.url)
+        for name in ["mac/.build", "sample", "bin"] {
+            try files.createDirectory(
+                at: tree.appending(path: name), withIntermediateDirectories: true)
+        }
+        for name in ["mac/cost.sh", "sample/library.sql"] {
+            try files.copyItem(
+                at: MusicFolder.repository.appending(path: name), to: tree.appending(path: name))
+        }
+        // `caffeinate` asks macOS from a process under that of its program, which begins already.
+        let tell = """
+            tries=100
+            until pmset -g assertions | grep "pid $(pgrep -x -P $$ caffeinate)(caffeinate).*Display" ||
+                [ $tries = 0 ]
+            do
+                tries=$((tries - 1))
+                sleep 0.1
+            done
+            echo "for $2 minutes"
+            exit 1
+            """
+        let programs = [
+            "swift": "case \"$*\" in *--show-bin-path*) echo '\(tree.path)/bin' ;; esac",
+            "hour": "", "cost": tell,
+        ]
+        for (name, what) in programs {
+            let program = tree.appending(path: "bin/\(name)")
+            try "#!/bin/sh\n\(what)\n".write(to: program, atomically: true, encoding: .utf8)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        }
+
+        let process = Process()
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = [tree.appending(path: "mac/cost.sh").path]
+        process.environment = [
+            "PATH": "\(tree.path)/bin:/usr/bin:/bin", "MINUTES": "7", "TMPDIR": tree.path,
+        ]
+        let said = Said(by: process)
+        try process.run()
+        try await until { said.now.isOver && !process.isRunning }
+        #expect(said.now.text.contains("PreventUserIdleDisplaySleep"), "\(said.now.text)")
+        #expect(said.now.text.contains("for 7 minutes"))
+        #expect(process.terminationStatus == 1)  // that of `cost`
     }
 }

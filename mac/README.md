@@ -51,6 +51,10 @@ The last line is `PASS`, or it fails and says what was above the limit for the a
 paused, and 0.5 % more with its window seen than with it closed (`Sources/cost/Limit.swift`). The last quarter of the time is held
 to it by itself too, so that nothing grows. `MINUTES=20 make mac-cost` plays for an hour in all, and takes about 105 minutes.
 
+It keeps the display awake for as long as it runs, but a locked screen or a closed lid still hides the window. What was not in
+its state from its beginning to its end is not counted: *pieces* says how many were, and with fewer than three quarters of them,
+of the whole time or of its last quarter, it fails too. Only *covered* may have none: it needs windows of other apps over it.
+
 The window is the real one and in front, or macOS would not draw it, but so faint that nobody sees it, and the mouse goes
 through it. It counts as drifting whatever is set for Reduce Motion. `MINUTES=0.2 make mac-cost` is shorter; the last table
 is in `mac/.build/cost.txt`.
