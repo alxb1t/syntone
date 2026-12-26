@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin background-colours $(CHECKS) mac mac-app mac-hour mac-pictures check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin background-colours $(CHECKS) mac mac-app mac-hour mac-cost mac-pictures check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -137,6 +137,11 @@ mac-build:
 # part of `make check-mac`, for the time that it takes.
 mac-hour:
 	mac/hour.sh
+
+# What the app takes of the processor and of the GPU, playing and paused, with its window seen, covered and
+# closed: mac/README.md. `MINUTES=0.2 make mac-cost` is shorter.
+mac-cost:
+	mac/cost.sh
 
 # The window in each of its states, as pictures beside the frames of the design: mac/README.md.
 MAC_PICTURES := $(CURDIR)/mac/.build/pictures

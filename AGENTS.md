@@ -34,7 +34,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers. `Background` keeps the time of the drawn background, and `BackdropLayer` draws it with Core Animation |
 | `mac/Tests/SyntoneKitTests/Views/` | the tests of the window: `TestWindow` opens the real one where nobody sees it, and has a mouse, keys and VoiceOver's eyes. It counts the beeps of macOS, which nobody hears. `Pictures` is `make mac-pictures` |
 | `mac/Tests/SyntoneKitTests/PlayerSuite.swift` | the base of a test that plays: its library, time, chance and loudspeakers are the test's own |
-| `mac/Sources/hour/` | `make mac-hour`: `mac/README.md` |
+| `mac/Sources/hour/`, `mac/Sources/cost/` | `make mac-hour`, `make mac-cost`: `mac/README.md` |
 
 ## Rules
 
@@ -43,6 +43,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
   It tries the app with the real server too, so it needs what `make check` needs.
 - **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **`make mac-hour`** plays for an hour, silently, while the Mac is busy: before a merge that changes the Mac app's sound.
+- **`make mac-cost`** tells what the Mac app takes of the processor and the GPU: after a change of what it draws or how often.
 - **`make background-colours`**, after a change of the background's rule, writes the colours of the web app anew that both
   apps are held to: `docs/design/background/backdrop.colours.json`.
 - **`make mac-pictures`** draws the Mac app's window in each state, beside the frames: look at them after a change of its

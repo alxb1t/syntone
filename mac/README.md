@@ -16,6 +16,17 @@ screen shows, so it does not have:
 The drawn background stands at the first moment of its motion, as the frames 01 and 02 do. Two things of the frames are not
 those of the web app, which goes before them: frame 02 leaves the ground as bright as it was, and frame 03 has no rings.
 
+## What it costs
+
+`make mac-cost` plays a library of its own at volume 0 for a minute in each of four states, which take turns, and prints what
+the app and the window server take of one core of the processor and of the GPU, in %: the middle of the pieces of each state.
+The window is the real one and in front, or macOS would not draw it, but so faint that nobody sees it, and the mouse goes
+through it. It counts as drifting whatever is set for Reduce Motion. `MINUTES=0.2 make mac-cost` is shorter; the last table
+is in `mac/.build/cost.txt`.
+
+What the window server takes is of all windows on the screen, so only the difference between two states says something, and
+only on a Mac that is left alone meanwhile: over an app that is drawing itself the faint window is drawn again with it.
+
 ## An hour of playing
 
 `make mac-hour` shows that the sound holds for an hour while the Mac is busy, and that the memory stays as it is. It is

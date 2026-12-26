@@ -13,6 +13,8 @@ let package = Package(
         .executableTarget(name: "syntone", dependencies: ["SyntoneKit", "SyntoneViews"]),
         // An hour of playing while the Mac is busy: `make mac-hour`.
         .executableTarget(name: "hour", dependencies: ["SyntoneKit"]),
+        // What the app costs the Mac: `make mac-cost`.
+        .executableTarget(name: "cost", dependencies: ["SyntoneKit", "SyntoneViews"]),
         // Of both, for the tests of a window play too.
         .testTarget(name: "SyntoneKitTests", dependencies: ["SyntoneKit", "SyntoneViews", "hour"]),
     ]
