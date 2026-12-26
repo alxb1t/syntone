@@ -31,6 +31,7 @@ import SyntoneViews
         case "click":
             _ = app.applicationShouldHandleReopen(.shared, hasVisibleWindows: app.window.isVisible)
         case "close": app.window.performClose(nil)
+        case "asked": return say(app.isAskedToEnd ? "yes" : "no")
         // What macOS does with a key of a menu. It is not sent as an event, for which it could beep.
         case "cmd-q":
             // Not from the main queue, which would stand still while the app waits for its end.

@@ -14,6 +14,8 @@ import SyntoneKit
     private var menuBar: MenuBar?
     /// It waits for the last save, and then the app ends.
     private var ending: Task<Void, Never>?
+    /// By a signal, and nobody has asked for the window since.
+    package private(set) var isAskedToEnd = false
     /// `make install-mac` asks a copy that runs to end by this.
     private let endSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 
@@ -79,10 +81,14 @@ import SyntoneKit
                 for: player, open: open, quit: { NSApplication.shared.terminate(nil) })
         }
         signal(SIGTERM, SIG_IGN)
-        endSignal.setEventHandler {
+        endSignal.setEventHandler { [self] in
+            isAskedToEnd = true
             // Not from the main queue itself: it would stand still while the app waits for the last save.
+            // When it waits already, this runs only once that was called off, and this was with it.
             RunLoop.main.perform {
-                MainActor.assumeIsolated { NSApplication.shared.terminate(nil) }
+                MainActor.assumeIsolated {
+                    if self.isAskedToEnd { NSApplication.shared.terminate(nil) }
+                }
             }
         }
         endSignal.resume()
@@ -93,6 +99,7 @@ import SyntoneKit
     /// Whoever asks for its window wants the app to be there: when it is about to end it stays. A copy that was
     /// started meanwhile has left by then, and there would be none.
     private func open() {
+        isAskedToEnd = false
         if let ending {
             ending.cancel()
             self.ending = nil

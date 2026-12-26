@@ -50,10 +50,10 @@ import Testing
         }
 
         /// It is like that at once, or a moment later.
-        func becomes(_ state: String) async throws {
+        func becomes(_ state: String, asked order: String = "how") async throws {
             let clock = ContinuousClock()
             let end = clock.now + .seconds(60)
-            while try await tell("how") != state {
+            while try await tell(order) != state {
                 try #require(clock.now < end, "it did not become \(state)")
             }
         }
@@ -162,5 +162,28 @@ import Testing
 
         try await first.tell("cmd-q")
         try await first.hasEnded()
+    }
+
+    /// `make install-mac` may ask it while it waits already. That is called off with the rest.
+    @Test func askedToEndInTwoWaysAndStartedOnceMoreItStays() async throws {
+        try folder.addLibrary(of: [track])
+        let app = try start()
+        #expect(try await app.tell("how") == "open, saved")
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = schema_version")
+        #expect(try await app.tell("like") == "open, saving")
+        try await app.tell("cmd-q")
+        try await app.becomes("open, saving, ending")
+        kill(app.process.processIdentifier, SIGTERM)
+        try await app.becomes("yes", asked: "asked")
+
+        try await app.tell("click")
+        try await app.becomes("open, saving")
+        for _ in 0..<20 { #expect(try await app.tell("how") == "open, saving") }
+        try server.commit()
+        try await app.becomes("open, saved")
+
+        // Asked later it ends.
+        kill(app.process.processIdentifier, SIGTERM)
+        try await app.hasEnded()
     }
 }
