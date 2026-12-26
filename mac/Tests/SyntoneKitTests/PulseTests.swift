@@ -54,11 +54,7 @@ import Testing
     {
         recorder.output.strength = strength
         let file = try await play(beats: beats, frames: frames)
-        return gains(try recorder.record(frames).left, file)
-    }
-
-    private func gains(_ recording: [Float], _ file: some Collection<Float>) -> [Double] {
-        zip(recording, file).map { Double($0) / Double($1) }
+        return try recorder.record(frames).left.gains(over: file)
     }
 
     /// The formula of the page, without a thought for speed.
@@ -160,8 +156,9 @@ import Testing
         recorder.output.strength = new
         let after = try recorder.record(9_600).left
 
-        #expect(isSame(gains(before, file), gains(depths: before.map { _ in old.depth }, from: 0)))
-        let heard = gains(after, file[start...])
+        #expect(
+            isSame(before.gains(over: file), gains(depths: before.map { _ in old.depth }, from: 0)))
+        let heard = after.gains(over: file[start...])
         #expect(
             isSame(
                 heard,
@@ -186,7 +183,9 @@ import Testing
         let up = way(from: 0.5, to: 0.75, frames: 480)
         let down = way(from: up[479], to: 0, frames: 2_000)
         #expect(
-            isSame(gains(first + second, file[10_320...]), gains(depths: up + down, from: 10_320)))
+            isSame(
+                (first + second).gains(over: file[10_320...]),
+                gains(depths: up + down, from: 10_320)))
     }
 
     @Test func aTrackStartsAtTheDepthThatIsSetThen() async throws {
@@ -200,7 +199,7 @@ import Testing
         try recorder.output.play()
         let left = try recorder.record(5_000).left
 
-        let heard = gains(Array(left[Stage.soft...]), noise.left[Stage.soft...])
+        let heard = left[Stage.soft...].gains(over: noise.left[Stage.soft...])
         #expect(isSame(heard, gains(depths: heard.map { _ in 0.75 }, from: Stage.soft)))
     }
 }

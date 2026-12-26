@@ -44,7 +44,7 @@ import SyntoneKit
                 in: options.music, schema: options.folder.appending(path: "library.sql"),
                 longest: options.longest)
         }
-        let run = try await Run(options)
+        let run = try Run(options)
         let faults = await run.play()
         exit(faults.isEmpty ? 0 : 1)
     }
@@ -57,7 +57,7 @@ import SyntoneKit
     private let clock = ContinuousClock()
     private var engine: AVAudioEngine? = AVAudioEngine()
     private let probe = Probe()
-    private let voices: Voices
+    private let voices = Voices()
     private var output: Output?
     private var player: Player?
     private var memory = Memory()
@@ -90,11 +90,10 @@ import SyntoneKit
         }
     }
 
-    init(_ options: Hour.Options) async throws {
+    init(_ options: Hour.Options) throws {
         self.options = options
         FileManager.default.createFile(atPath: options.log.path, contents: nil)
         log = try FileHandle(forWritingTo: options.log)
-        voices = Voices()
     }
 
     private func say(_ line: String) {
@@ -151,7 +150,9 @@ import SyntoneKit
         output.onStart = { [probe, engine] in
             probe.begin(at: engine.outputNode.outputFormat(forBus: 0).sampleRate)
         }
-        if let device = Self.device { probe.watchOverloads(of: device) }
+        if let device = try? AudioHardwareSystem.shared.defaultOutputDevice {
+            probe.watchOverloads(of: device.id)
+        }
         let defaults = UserDefaults(suiteName: options.folder.appending(path: "defaults").path)!
         defaults.set(0.0, forKey: "volume")
         let player = Player(
@@ -286,15 +287,4 @@ import SyntoneKit
     }
 
     private static let one = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(1))
-
-    /// The loudspeakers of the Mac's settings.
-    private static var device: AudioObjectID? {
-        var property = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        var (device, size) = (AudioObjectID(kAudioObjectUnknown), UInt32(4))
-        let result = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject), &property, 0, nil, &size, &device)
-        return result == noErr && device != kAudioObjectUnknown ? device : nil
-    }
 }

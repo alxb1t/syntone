@@ -55,11 +55,6 @@ import Testing
         }?.offset
     }
 
-    /// The largest step from one sample to the next.
-    private func largestStep(_ samples: some Collection<Float>) -> Float {
-        zip(samples, samples.dropFirst()).map { abs($1 - $0) }.max() ?? 0
-    }
-
     // MARK: What plays
 
     private func voice(
@@ -318,7 +313,7 @@ import Testing
         try output.play()
         heard += try recorder.record(5_000).left
 
-        #expect(largestStep(heard) < 0.000_5)
+        #expect(heard.largestStep < 0.000_5)
         #expect(heard.suffix(100).allSatisfy { abs($0 - 0.1) < 1e-6 })
     }
 
@@ -368,7 +363,7 @@ import Testing
         #expect(voices[19].played == second / 20)
         // The tracks stand still, so each step is one of the fades. A click would be 0.01 and more.
         let all = heard + (try recorder.record(second).left)
-        #expect(largestStep(all) < 0.000_5)
+        #expect(all.largestStep < 0.000_5)
 
         #expect(voices[..<19].allSatisfy { $0.isOver })
         #expect(!voices[19].isOver)
@@ -383,7 +378,7 @@ import Testing
         #expect(voices[59].hasStarted)
 
         let all = heard + after + (try recorder.record(second).left)
-        #expect(largestStep(all) < 0.000_8)
+        #expect(all.largestStep < 0.000_8)
         #expect(voices[..<59].allSatisfy { $0.isOver })
         #expect(try recorder.record(100).left.allSatisfy { abs($0 - 0.1) < 1e-6 })
     }

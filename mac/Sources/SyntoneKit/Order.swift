@@ -30,7 +30,7 @@ final class Order {
     private let choose: (Range<Int>) -> Int
 
     /// `choose` gives one number of those, by chance.
-    init(choose: @escaping (Range<Int>) -> Int = { .random(in: $0) }) {
+    init(choose: @escaping (Range<Int>) -> Int) {
         self.choose = choose
     }
 

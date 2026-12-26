@@ -54,6 +54,6 @@ import Testing
     private func pass(_ duration: Duration) async throws {
         try await until { time.isAwaited(within: .seconds(4)) }
         time.pass(duration)
-        for _ in 0..<100 { await Task.yield() }
+        await settle()
     }
 }

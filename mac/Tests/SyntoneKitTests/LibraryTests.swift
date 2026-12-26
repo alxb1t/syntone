@@ -3,6 +3,12 @@ import Testing
 
 @testable import SyntoneKit
 
+/// Each alone, of the two that are read at once.
+extension LibraryFile {
+    fileprivate func read() throws(LibraryRefusal) -> Library { try contents().library }
+    fileprivate func settings() throws(LibraryRefusal) -> Settings? { try contents().settings }
+}
+
 /// What the app plays is what `docs/library.md` says.
 @Suite struct LibraryTests {
     let folder: MusicFolder

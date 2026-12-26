@@ -1,11 +1,15 @@
+import Observation
+
 /// Saves one value after another, so that quick changes cannot overtake each other on their way: the
 /// last one counts, and those that it overtakes while they wait are not saved at all.
-@MainActor final class InTurn<Value: Sendable> {
+@MainActor @Observable final class InTurn<Value: Sendable> {
     private(set) var isSaving = false
+    /// Why the last one could not be saved. It holds until the next one that can.
+    private(set) var notSaved: LibraryRefusal?
     private var waiting: Value?
-    private let send: (Value) async -> Void
+    private let send: (Value) async throws(LibraryRefusal) -> Void
 
-    init(send: @escaping (Value) async -> Void) {
+    init(send: @escaping (Value) async throws(LibraryRefusal) -> Void) {
         self.send = send
     }
 
@@ -16,7 +20,12 @@
         Task {
             while let next = waiting {
                 waiting = nil
-                await send(next)
+                do throws(LibraryRefusal) {
+                    try await send(next)
+                    notSaved = nil
+                } catch {
+                    notSaved = error
+                }
             }
             isSaving = false
         }

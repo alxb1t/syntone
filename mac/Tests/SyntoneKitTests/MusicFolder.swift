@@ -66,22 +66,19 @@ final class MusicFolder {
     deinit { try? FileManager.default.removeItem(at: url) }
 
     /// On a connection of its own, as the server's is.
-    func run(_ sql: String) throws {
-        var connection: OpaquePointer?
-        defer { sqlite3_close(connection) }
-        try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
-        let result = sqlite3_exec(connection, sql, nil, nil, nil)
-        try #require(result == SQLITE_OK, "\(String(cString: sqlite3_errmsg(connection)))")
-    }
+    func run(_ sql: String) throws { try Connection(database).run(sql) }
+
+    /// The one value that this asks for, as text, on a connection of its own too.
+    func value(_ sql: String) throws -> String? { try Connection(database).value(sql) }
 
     /// A write as the server has it, which holds the lock until it is committed.
-    func beginWriting(_ sql: String) throws -> OpenWrite {
-        let write = try OpenWrite(database)
-        try write.run("BEGIN IMMEDIATE; \(sql)")
-        return write
+    func beginWriting(_ sql: String) throws -> Connection {
+        let connection = try Connection(database)
+        try connection.run("BEGIN IMMEDIATE; \(sql)")
+        return connection
     }
 
-    final class OpenWrite {
+    final class Connection {
         private var connection: OpaquePointer?
 
         fileprivate init(_ database: URL) throws {
@@ -91,50 +88,38 @@ final class MusicFolder {
         deinit { sqlite3_close(connection) }
 
         fileprivate func run(_ sql: String) throws {
-            try #require(sqlite3_exec(connection, sql, nil, nil, nil) == SQLITE_OK)
+            let result = sqlite3_exec(connection, sql, nil, nil, nil)
+            try #require(result == SQLITE_OK, "\(String(cString: sqlite3_errmsg(connection)))")
+        }
+
+        fileprivate func value(_ sql: String) throws -> String? {
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            try #require(sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK)
+            try #require(sqlite3_step(statement) == SQLITE_ROW)
+            return sqlite3_column_text(statement, 0).map { String(cString: $0) }
         }
 
         func commit() throws { try run("COMMIT") }
     }
 
     /// Knows whether anybody wrote to the database since it was asked last, or since it is there.
-    func watch() throws -> Watch { try Watch(database) }
+    func watch() throws -> Watch { try Watch(Connection(database)) }
 
     final class Watch {
-        private var connection: OpaquePointer?
-        private var version = 0
+        private let connection: Connection
+        private var version: String?
 
-        fileprivate init(_ database: URL) throws {
-            try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
+        fileprivate init(_ connection: Connection) throws {
+            self.connection = connection
             _ = try sawAWrite()
         }
 
-        deinit { sqlite3_close(connection) }
-
         func sawAWrite() throws -> Bool {
-            var statement: OpaquePointer?
-            defer { sqlite3_finalize(statement) }
-            let sql = "PRAGMA data_version"
-            try #require(sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK)
-            try #require(sqlite3_step(statement) == SQLITE_ROW)
             let before = version
-            version = Int(sqlite3_column_int64(statement, 0))
+            version = try connection.value("PRAGMA data_version")
             return version != before
         }
-    }
-
-    /// The one value that this asks for, as text, on a connection of its own too.
-    func value(_ sql: String) throws -> String? {
-        var connection: OpaquePointer?
-        var statement: OpaquePointer?
-        defer {
-            sqlite3_finalize(statement)
-            sqlite3_close(connection)
-        }
-        try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
-        try #require(sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK)
-        try #require(sqlite3_step(statement) == SQLITE_ROW)
-        return sqlite3_column_text(statement, 0).map { String(cString: $0) }
     }
 
     /// The names of all that is in it.

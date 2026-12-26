@@ -1,4 +1,5 @@
-/// The time by which something ends that is no sound, such as a sitting. A test has one of its own, so that it need not wait.
+/// The time by which something ends that is no sound, such as a sitting. A test has one of its own, so
+/// that it need not wait.
 package struct Time {
     /// Since some moment. It goes on while the Mac sleeps.
     let now: @MainActor () -> Duration

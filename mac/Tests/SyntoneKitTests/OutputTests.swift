@@ -196,13 +196,6 @@ import Testing
         }
     }
 
-    /// What the samples were multiplied by, on their way from the file.
-    private func gains(_ recording: some Collection<Float>, _ file: some Collection<Float>)
-        -> [Double]
-    {
-        zip(recording, file).map { Double($0) / Double($1) }
-    }
-
     /// The cases of the web app: `web/src/player/loudness.test.ts`.
     @Test(
         arguments: [
@@ -220,7 +213,7 @@ import Testing
         let (left, right) = try recorder.record(5_000)
 
         for (heard, file) in [(left, noise.left), (right, noise.right)] {
-            let gains = gains(heard[soft...], file[soft...])
+            let gains = heard[soft...].gains(over: file[soft...])
             #expect(gains.allSatisfy { abs(20 * log10($0) - decibels) < 0.000_01 })
         }
     }
@@ -236,7 +229,7 @@ import Testing
 
         // From the first sample on: nothing was heard that could click.
         let expected = (0..<5_000).map { gain * min(1, Double($0 + 1) / Double(soft)) }
-        #expect(zip(gains(left, noise.left), expected).allSatisfy { abs($0 - $1) < 1e-6 })
+        #expect(zip(left.gains(over: noise.left), expected).allSatisfy { abs($0 - $1) < 1e-6 })
     }
 
     /// With the time constant of the web app: 10 ms.
@@ -251,6 +244,7 @@ import Testing
 
         let expected = (1...10_000).map { 0.25 + 0.75 * exp(-Double($0) / 480) }
         #expect(
-            zip(gains(left, noise.left[5_000...]), expected).allSatisfy { abs($0 - $1) < 1e-6 })
+            zip(left.gains(over: noise.left[5_000...]), expected).allSatisfy { abs($0 - $1) < 1e-6 }
+        )
     }
 }

@@ -8,7 +8,7 @@ struct Noise {
     let left: [Float]
     let right: [Float]
 
-    /// With `isLoud` no sample is near 0: divided by it, what was played gives the gain.
+    /// With `isLoud` no sample is near 0, so that `gains` can divide by it.
     init(frames: Int, seed: UInt64 = 1, isLoud: Bool = false) {
         var state = seed
         func next() -> Float {
@@ -56,4 +56,14 @@ struct Noise {
         }
         try audio.write(from: buffer)
     }
+}
+
+extension Collection<Float> {
+    /// What the samples of a file were multiplied by on their way here.
+    func gains(over file: some Collection<Float>) -> [Double] {
+        zip(self, file).map { Double($0) / Double($1) }
+    }
+
+    /// From one sample to the next.
+    var largestStep: Float { zip(self, dropFirst()).map { abs($1 - $0) }.max() ?? 0 }
 }

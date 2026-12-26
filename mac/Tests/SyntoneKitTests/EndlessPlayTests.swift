@@ -395,10 +395,7 @@ import Testing
         #expect(!player.isPlaying)
         heard = heard + (try record(second + 100))
         #expect(isLevel(heard, 0, 0))
-        try await until {
-            _ = try record(soft)
-            return !recorder.isRunning
-        }
+        try await rested()
 
         try FileManager.default.moveItem(at: away, to: folder.audio(of: steady))
         player.play()
@@ -600,10 +597,7 @@ import Testing
         #expect(player.track == nil)
         #expect(!player.isBroken)
         #expect(player.instead == [.everything])
-        try await until {
-            _ = try record(soft)
-            return !recorder.isRunning
-        }
+        try await rested()
     }
 
     // MARK: The session clock

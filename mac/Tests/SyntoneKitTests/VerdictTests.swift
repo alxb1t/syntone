@@ -15,8 +15,6 @@ import Testing
             "SELECT count(not_for_me_at) FROM verdicts WHERE track = '\(track.id)'") == "1"
     }
 
-    private func names(_ player: Player) -> [String] { player.library.tracks.map(\.name) }
-
     // MARK: Like
 
     @Test func aLikeShowsAtOnceAndIsSavedAndSoIsItsTakingBack() async throws {
@@ -257,10 +255,7 @@ import Testing
         heard = heard + fade + (try record(100))
         #expect(isLevel(heard, 0, 0))
         #expect(heard.largestStep < click)
-        try await until {
-            _ = try record(soft)
-            return !recorder.isRunning
-        }
+        try await rested()
         #expect(try isAway(left))
     }
 

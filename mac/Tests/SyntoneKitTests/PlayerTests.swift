@@ -25,10 +25,14 @@ import Testing
         try noise.write(to: audio)
     }
 
-    private func opened() async -> Player {
-        let player = Player(
+    private func make() -> Player {
+        Player(
             library: LibraryFile(in: folder.url), output: recorder.output, defaults: folder.defaults
         )
+    }
+
+    private func opened() async -> Player {
+        let player = make()
         await player.load()
         return player
     }
@@ -118,7 +122,7 @@ import Testing
         player.play()
         try await until { recorder.isRunning }
         let left = try recorder.record(frames).left
-        return zip(left[soft...], noise.left[soft...]).map { Double($0) / Double($1) }
+        return left[soft...].gains(over: noise.left[soft...])
     }
 
     @Test func aQuietTrackIsTurnedUpToTheLoudnessThatAllHave() async throws {
@@ -190,7 +194,7 @@ import Testing
 
         #expect(player.pulse == .medium)
         let left = try recorder.record(48_000).left
-        let gains = zip(left, noise.left[10_000...]).map { Double($0) / Double($1) }
+        let gains = left.gains(over: noise.left[10_000...])
         #expect(abs(try #require(gains.min()) - 0.5) < 0.000_1)
         try await until { try saved() == "Medium" }
         #expect(player.notSaved == nil)
@@ -231,9 +235,7 @@ import Testing
     }
 
     @Test func aStrengthThatIsSetBeforeTheLibraryIsReadStays() async throws {
-        let player = Player(
-            library: LibraryFile(in: folder.url), output: recorder.output, defaults: folder.defaults
-        )
+        let player = make()
         async let loaded: Void = player.load()
         player.setPulse(.high)
         await loaded

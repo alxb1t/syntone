@@ -35,6 +35,5 @@ struct PulseVector: Decodable {
     static let page = try! JSONDecoder().decode(
         Self.self,
         from: Data(
-            contentsOf: URL(filePath: #filePath)
-                .appending(path: "../../../../docs/pulse.test-vector.json").standardized))
+            contentsOf: MusicFolder.repository.appending(path: "docs/pulse.test-vector.json")))
 }

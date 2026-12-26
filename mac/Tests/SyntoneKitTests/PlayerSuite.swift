@@ -79,6 +79,9 @@ import Testing
         return player
     }
 
+    /// The tracks that can be played, by their names.
+    func names(_ player: Player) -> [String] { player.library.tracks.map(\.name) }
+
     /// What was pressed is saved, or was refused.
     func saved(_ player: Player) async throws { try await until { !player.isSaving } }
 
@@ -94,6 +97,14 @@ import Testing
     /// The current track sounds with the next sample, and the next one waits for its end.
     func ready(_ player: Player) async throws { try await until { player.isReady } }
 
+    /// The sound has gone out, and the loudspeakers rest.
+    func rested() async throws {
+        try await until {
+            _ = try record(soft)
+            return !recorder.isRunning
+        }
+    }
+
     /// All that was recorded, left and right.
     struct Heard {
         var left: [Float] = []
@@ -102,11 +113,7 @@ import Testing
         /// The levels at the end.
         var levels: [Float] { [left.last ?? 0, right.last ?? 0] }
 
-        var largestStep: Float {
-            [left, right].map { samples in
-                zip(samples, samples.dropFirst()).map { abs($1 - $0) }.max() ?? 0
-            }.max() ?? 0
-        }
+        var largestStep: Float { max(left.largestStep, right.largestStep) }
 
         var quietest: Float { zip(left, right).map(max).min() ?? 0 }
 
@@ -126,10 +133,5 @@ import Testing
 
     func isLevel(_ heard: Heard, _ left: Float, _ right: Float) -> Bool {
         abs(heard.levels[0] - left) < 1e-4 && abs(heard.levels[1] - right) < 1e-4
-    }
-
-    /// Whatever is about to run has run.
-    func settle() async {
-        for _ in 0..<100 { await Task.yield() }
     }
 }

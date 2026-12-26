@@ -24,15 +24,15 @@ import Observation
     public private(set) var isBroken = false
     /// How long sound has played in this sitting, in whole seconds.
     public private(set) var played = 0
-    /// How strong the music pulses.
-    public private(set) var pulse = PulseStrength.medium
+    /// How strong the music pulses. A change is heard at once.
+    public private(set) var pulse = PulseStrength.medium {
+        didSet { output.strength = pulse }
+    }
     /// From 0 to 100.
     public private(set) var volume: Double
     /// Why the last change of the selection, or of the pulse, could not be saved. It holds until the
     /// next one that can.
-    public var notSaved: LibraryRefusal? { selectionNotSaved ?? pulseNotSaved }
-    private var selectionNotSaved: LibraryRefusal?
-    private var pulseNotSaved: LibraryRefusal?
+    public var notSaved: LibraryRefusal? { selections.notSaved ?? pulses.notSaved }
     /// The tracks whose last like, or *not for me*, could not be saved, each until something else is
     /// said of it or `forgetNotSaved`.
     public private(set) var tracksNotSaved: [Unsaved] = []
@@ -104,12 +104,8 @@ import Observation
     private var isLooking = false
     /// So often it has looked. For tests.
     private(set) var looks = 0
-    @ObservationIgnored private(set) lazy var selections = InTurn<Selection> { [weak self] in
-        await self?.save(selection: $0)
-    }
-    @ObservationIgnored private(set) lazy var pulses = InTurn<PulseStrength> { [weak self] in
-        await self?.save(pulse: $0)
-    }
+    let selections: InTurn<Selection>
+    let pulses: InTurn<PulseStrength>
     /// The selection and the pulse are read once, as soon as there is a library: what the other app
     /// plays after that does not follow.
     private var hasSettings = false
@@ -138,8 +134,15 @@ import Observation
             }
         order = Order(choose: choose)
         sitting = Sitting(last: time.now())
+        selections = InTurn { selection throws(LibraryRefusal) in
+            try await library.save(selection: selection)
+        }
+        pulses = InTurn { pulse throws(LibraryRefusal) in
+            try await library.save(pulse: pulse)
+        }
         volume = Self.volume(in: defaults) ?? 100
         output.volume = volume
+        output.strength = pulse
         output.onProgress = { [weak self] in self?.progress() }
         output.onGone = { [weak self] in self?.pause() }
         ending = Task { [weak self] in
@@ -165,7 +168,6 @@ import Observation
             }
         }
         await look()
-        output.strength = pulse
         isLoaded = true
     }
 
@@ -241,11 +243,9 @@ import Observation
     /// Whoever was told has seen it.
     public func forgetNotSaved(of id: String) { tracksNotSaved.removeAll { $0.id == id } }
 
-    /// It is heard at once.
     public func setPulse(_ pulse: PulseStrength) {
         isPulseSet = true
         self.pulse = pulse
-        output.strength = pulse
         pulses.save(pulse)
     }
 
@@ -268,24 +268,6 @@ import Observation
     }
 
     // MARK: What is saved. The music goes on, whether it can be or not.
-
-    private func save(selection: Selection) async {
-        do {
-            try await file.save(selection: selection)
-            selectionNotSaved = nil
-        } catch {
-            selectionNotSaved = error
-        }
-    }
-
-    private func save(pulse: PulseStrength) async {
-        do {
-            try await file.save(pulse: pulse)
-            pulseNotSaved = nil
-        } catch {
-            pulseNotSaved = error
-        }
-    }
 
     /// Of one track there is one save at a time, so that quick changes cannot overtake each other on
     /// their way, and the last one counts.
@@ -363,7 +345,6 @@ import Observation
                 hasSettings = true
                 selection = read.library.existing(settings.selection)
                 if !isPulseSet { pulse = settings.pulse }
-                output.strength = pulse
             }
             stored = read.library
             for track in stored.tracks { known[track.id] = track }

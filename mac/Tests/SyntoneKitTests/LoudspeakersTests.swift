@@ -70,7 +70,7 @@ import Testing
 
         loudspeakers.choose(TestLoudspeakers.others)
         loudspeakers.changeRate(to: 44_100)
-        for _ in 0..<100 { await Task.yield() }
+        await settle()
 
         #expect(!recorder.isRunning)
         #expect(voice.played == 10_000)
@@ -135,7 +135,7 @@ import Testing
         try await until { !recorder.isRunning }
 
         loudspeakers.choose(TestLoudspeakers.ofTheMac)
-        for _ in 0..<100 { await Task.yield() }
+        await settle()
         #expect(!recorder.isRunning)
 
         try output.play()
@@ -151,11 +151,11 @@ import Testing
         try await until { time.isAwaited(within: Output.doubt) }
 
         try output.play()
-        for _ in 0..<100 { await Task.yield() }
+        await settle()
         #expect(!recorder.isRunning)
         output.pause()
         time.pass(Output.doubt)
-        for _ in 0..<100 { await Task.yield() }
+        await settle()
         #expect(!recorder.isRunning)
         #expect(voice.played == 10_000 + soft)
 
@@ -249,7 +249,7 @@ import Testing
         try await until { !recorder.isRunning }
 
         loudspeakers.changeRate(to: 44_100)
-        for _ in 0..<100 { await Task.yield() }
+        await settle()
 
         #expect(!recorder.isRunning)
         #expect(voice.played == 10_000 + soft)
@@ -292,7 +292,7 @@ import Testing
         #expect(!recorder.isRunning)
         loudspeakers.choose(TestLoudspeakers.headphones)
         loudspeakers.changeRate(to: 48_000)
-        for _ in 0..<100 { await Task.yield() }
+        await settle()
         #expect(!recorder.isRunning)
         #expect(voice.played == 10_000)
         try output.play()

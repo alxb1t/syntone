@@ -18,8 +18,8 @@ import Testing
     /// Whether the audio system asks for sound at all.
     var isRunning: Bool { engine.isRunning }
 
-    /// The next `frames` at the rate of the loudspeakers, left and right. The tracks are read on before each piece, so that none can
-    /// be late; not so with `reading: false`.
+    /// The next `frames` at the rate of the loudspeakers, left and right. The tracks are read on before
+    /// each piece, so that none can be late; not so with `reading: false`.
     func record(_ frames: Int, reading: Bool = true) throws -> (left: [Float], right: [Float]) {
         let format = engine.manualRenderingFormat
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!
@@ -49,4 +49,9 @@ import Testing
         try #require(clock.now < end, "it did not come")
         try await clock.sleep(for: .milliseconds(5))
     }
+}
+
+/// Whatever is about to run has run.
+@MainActor func settle() async {
+    for _ in 0..<100 { await Task.yield() }
 }

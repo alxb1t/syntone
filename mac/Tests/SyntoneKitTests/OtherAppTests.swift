@@ -8,8 +8,6 @@ import Testing
 ///
 /// Each time that `look` lets pass is 3 seconds: what was written shows after it, so in fewer than 5.
 @MainActor @Suite final class OtherAppTests: PlayerSuite {
-    private func names(_ player: Player) -> [String] { player.library.tracks.map(\.name) }
-
     // MARK: The tracks
 
     @Test func whatIsWrittenOfATrackShowsAndTheSoundGoesOn() async throws {

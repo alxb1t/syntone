@@ -35,19 +35,14 @@ public actor LibraryFile {
         return URL(filePath: NSString(string: path).expandingTildeInPath)
     }
 
-    /// The tracks to play, and what sorts them. An empty one when there is none yet.
-    public func read() throws(LibraryRefusal) -> Library { try contents().library }
-
     /// What was set last, in either app.
     struct Settings: Equatable {
         var selection: Selection
         var pulse: PulseStrength
     }
 
-    /// Nil when there is no library yet.
-    func settings() throws(LibraryRefusal) -> Settings? { try contents().settings }
-
-    /// Both, of the same moment.
+    /// The tracks to play and what sorts them, and the settings of the same moment. When there is no
+    /// library yet, an empty one and none.
     func contents() throws(LibraryRefusal) -> (library: Library, settings: Settings?) {
         // Before it: what is written meanwhile counts as a change, whether it is read or not.
         let moment = try moment()

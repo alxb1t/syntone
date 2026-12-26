@@ -17,14 +17,15 @@ import Testing
     }
 
     let centre = TestCentre()
+    private var control: ControlCentre?
 
     private var shown: ControlCentre.Shown? { centre.told.last ?? nil }
 
-    private func opened(_ tracks: [TestTrack]) async throws -> (Player, ControlCentre) {
+    private func opened(_ tracks: [TestTrack]) async throws -> Player {
         let player = try await open(tracks)
-        let control = ControlCentre(for: player, on: centre, time: time.time)
+        control = ControlCentre(for: player, on: centre, time: time.time)
         try await until { shown?.name == player.track?.name }
-        return (player, control)
+        return player
     }
 
     /// Whatever has changed was told.
@@ -44,7 +45,7 @@ import Testing
     }
 
     @Test func eachCommandDoesWhatItsButtonInTheWindowDoes() async throws {
-        let (player, control) = try await opened([left, right])
+        let player = try await opened([left, right])
         #expect(!player.isPlaying)
 
         centre.onCommand(.play)
@@ -63,11 +64,10 @@ import Testing
         #expect(player.track?.name == "right")
         centre.onCommand(.previous)
         #expect(player.track?.name == "left")
-        withExtendedLifetime(control) {}
     }
 
     @Test func whatMakesNoSenseCannotBePressed() async throws {
-        let (player, control) = try await opened([])
+        let player = try await opened([])
         await settle()
         #expect(centre.allowed == [])
         #expect(centre.told.allSatisfy { $0 == nil })
@@ -80,11 +80,10 @@ import Testing
         player.notForMe(left.id)
         try await until { centre.allowed == [] }
         #expect(shown == nil)
-        withExtendedLifetime(control) {}
     }
 
     @Test func itIsToldTheNameTheLengthThePlaceAndWhetherItPlays() async throws {
-        let (player, control) = try await opened([left, right])
+        let player = try await opened([left, right])
         #expect(shown == .init(name: "left", length: 60, isPlaying: false, place: 0))
 
         player.play()
@@ -100,11 +99,10 @@ import Testing
         player.next()
         try await told(player)
         #expect(shown == .init(name: "right", length: 60, isPlaying: true, place: 0))
-        withExtendedLifetime(control) {}
     }
 
     @Test func itIsToldAtAChangeAndNotWhileThePlaceMovesOnByItself() async throws {
-        let (player, control) = try await opened([left, right])
+        let player = try await opened([left, right])
         player.play()
         try await ready(player)
         try await told(player)
@@ -115,11 +113,10 @@ import Testing
         try await until { player.played == 20 }
         await settle()
         #expect(centre.told.count == before)
-        withExtendedLifetime(control) {}
     }
 
     @Test func whenTheSoundHasWaitedThePlaceIsToldAgain() async throws {
-        let (player, control) = try await opened([left, right])
+        let player = try await opened([left, right])
         player.play()
         try await ready(player)
         try await told(player)
@@ -134,11 +131,10 @@ import Testing
         #expect(shown?.isPlaying == true)
         await settle()
         #expect(centre.told.count == before + 1)
-        withExtendedLifetime(control) {}
     }
 
     @Test func duringACrossfadeItShowsTheTrackThatTheAppShows() async throws {
-        let (player, control) = try await opened([Self.tone("left", 0.5, 0, seconds: 10), right])
+        let player = try await opened([Self.tone("left", 0.5, 0, seconds: 10), right])
         player.play()
         try await ready(player)
         try await hear(5)
@@ -151,15 +147,13 @@ import Testing
         #expect(
             isLevel(
                 try record(second), 0.5 * cos(.pi / 2 * 49 / 192), 0.5 * sin(.pi / 2 * 49 / 192)))
-        withExtendedLifetime(control) {}
     }
 
     @Test func aNewNameIsToldToo() async throws {
-        let (player, control) = try await opened([left, right])
+        let player = try await opened([left, right])
         try folder.run("UPDATE verdicts SET own_name = 'Rain' WHERE track = '\(left.id)'")
         try await look(player)
         try await until { shown?.name == "Rain" }
-        withExtendedLifetime(control) {}
     }
 
     /// Not what is shown there: whoever sits at this Mac would see it.
