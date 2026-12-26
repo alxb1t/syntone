@@ -46,9 +46,9 @@ import Observation
 
     public func load() async {
         do {
-            let (tracks, saved) = (try await library.read(), try await library.pulse())
-            if let saved, !isPulseSet { pulse = saved }
-            track = tracks.first
+            let (library, settings) = (try await library.read(), try await library.settings())
+            if let settings, !isPulseSet { pulse = settings.pulse }
+            track = library.tracks.first
         } catch {
             refusal = error
         }

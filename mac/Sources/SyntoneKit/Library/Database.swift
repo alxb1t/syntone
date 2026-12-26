@@ -8,6 +8,16 @@ final class Database {
         let message: String
     }
 
+    /// What a parameter of a statement can be.
+    enum Parameter {
+        case text(String)
+        case integer(Int)
+        case null
+
+        /// Nil is `NULL`.
+        static func text(orNull text: String?) -> Parameter { text.map(Parameter.text) ?? .null }
+    }
+
     private let connection: OpaquePointer
 
     /// Nil when there is no file. None is made.
@@ -28,13 +38,13 @@ final class Database {
 
     deinit { sqlite3_close(connection) }
 
-    func run(_ sql: String, _ values: [String: String] = [:]) throws(Failure) {
+    func run(_ sql: String, _ values: [String: Parameter] = [:]) throws(Failure) {
         _ = try rows(sql, values) { _ in }
     }
 
     /// What `read` makes of each row. `values` are those of the parameters, by their names: `:track`.
     func rows<Value>(
-        _ sql: String, _ values: [String: String] = [:], read: (Row) throws(Failure) -> Value
+        _ sql: String, _ values: [String: Parameter] = [:], read: (Row) throws(Failure) -> Value
     ) throws(Failure) -> [Value] {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK, let statement
@@ -42,10 +52,13 @@ final class Database {
         defer { sqlite3_finalize(statement) }
         for (name, value) in values {
             let index = sqlite3_bind_parameter_index(statement, name)
-            // SQLite copies the text, which is only there for the call.
-            let copied = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
-            guard sqlite3_bind_text(statement, index, value, -1, copied) == SQLITE_OK
-            else { throw failure() }
+            let bound =
+                switch value {
+                case .text(let text): sqlite3_bind_text(statement, index, text, -1, Self.copied)
+                case .integer(let number): sqlite3_bind_int64(statement, index, Int64(number))
+                case .null: sqlite3_bind_null(statement, index)
+                }
+            guard bound == SQLITE_OK else { throw failure() }
         }
         var rows: [Value] = []
         while true {
@@ -77,6 +90,9 @@ final class Database {
         }
     }
 
+    /// SQLite makes a copy of a text, which is only there for the call.
+    private static let copied = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
     private func failure() -> Failure {
         Failure(
             code: sqlite3_errcode(connection), message: String(cString: sqlite3_errmsg(connection)))
@@ -88,8 +104,10 @@ final class Database {
 
         func integer(_ column: Int32) -> Int { Int(sqlite3_column_int64(statement, column)) }
 
-        func text(_ column: Int32) -> String {
-            sqlite3_column_text(statement, column).map { String(cString: $0) } ?? ""
+        func text(_ column: Int32) -> String { textOrNil(column) ?? "" }
+
+        func textOrNil(_ column: Int32) -> String? {
+            sqlite3_column_text(statement, column).map { String(cString: $0) }
         }
 
         func real(_ column: Int32) -> Double { sqlite3_column_double(statement, column) }

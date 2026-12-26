@@ -22,21 +22,57 @@ public actor LibraryFile {
         return URL(filePath: NSString(string: path).expandingTildeInPath)
     }
 
-    /// The tracks to play. None when there is no library yet.
-    public func read() throws(LibraryRefusal) -> [Track] {
-        try reading(Self.tracks) ?? []
-    }
-
-    /// How strong the pulse was set last, in either app. Nil when there is no library yet.
-    public func pulse() throws(LibraryRefusal) -> PulseStrength? {
+    /// The tracks to play, and what sorts them. An empty one when there is none yet.
+    public func read() throws(LibraryRefusal) -> Library {
         try reading { database in
-            try database.rows("SELECT pulse FROM player") { $0.text(0) }.first
-        }?.flatMap(PulseStrength.init)
+            Library(
+                categories: try database.rows("SELECT name, hue FROM categories ORDER BY position")
+                {
+                    .init(name: $0.text(0), hue: $0.integer(1))
+                },
+                moods: try database.rows("SELECT name FROM moods ORDER BY position") { $0.text(0) },
+                tracks: try Self.tracks(in: database))
+        } ?? .empty
     }
 
-    public func save(pulse: PulseStrength) throws(LibraryRefusal) {
+    /// What was set last, in either app.
+    struct Settings: Equatable {
+        var selection: Selection
+        var pulse: PulseStrength
+    }
+
+    /// Nil when there is no library yet.
+    func settings() throws(LibraryRefusal) -> Settings? {
+        try reading { database in
+            try database.rows("SELECT favourites, category, mood, pulse FROM player") { row in
+                Settings(
+                    selection: row.integer(0) == 1
+                        ? .favourites
+                        : .tracks(category: row.textOrNil(1), mood: row.textOrNil(2)),
+                    pulse: PulseStrength(rawValue: row.text(3)) ?? .medium)
+            }.first
+        } ?? nil
+    }
+
+    func save(pulse: PulseStrength) throws(LibraryRefusal) {
         try writing { database in
-            try database.run("UPDATE player SET pulse = :pulse", [":pulse": pulse.rawValue])
+            try database.run("UPDATE player SET pulse = :pulse", [":pulse": .text(pulse.rawValue)])
+        }
+    }
+
+    func save(selection: Selection) throws(LibraryRefusal) {
+        var (category, mood): (String?, String?)
+        if case .tracks(let ofCategory, let ofMood) = selection {
+            (category, mood) = (ofCategory, ofMood)
+        }
+        let values: [String: Database.Parameter] = [
+            ":favourites": .integer(selection == .favourites ? 1 : 0),
+            ":category": .text(orNull: category), ":mood": .text(orNull: mood),
+        ]
+        try writing { database in
+            try database.run(
+                "UPDATE player SET favourites = :favourites, category = :category, mood = :mood",
+                values)
         }
     }
 
@@ -112,6 +148,7 @@ public actor LibraryFile {
                    length, loudness, tempo, beats
             FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
             WHERE not_for_me_at IS NULL AND length IS NOT NULL
+            ORDER BY made_at DESC, id DESC
             """
         ) { row throws(Database.Failure) in
             let id = row.text(0)
