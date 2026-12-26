@@ -95,6 +95,87 @@ import Testing
         #expect(try await library.read().tracks.count == 4)
     }
 
+    // MARK: Whether to read it again
+
+    @Test func whatAnotherConnectionWritesIsAChangeUntilItIsRead() async throws {
+        try folder.addLibrary()
+        #expect(try await library.hasChanged())
+        _ = try await library.read()
+        #expect(try await library.hasChanged() == false)
+
+        try folder.run("UPDATE tracks SET mood = 'Calm'")
+
+        #expect(try await library.hasChanged())
+        #expect(try await library.hasChanged())
+        _ = try await library.read()
+        #expect(try await library.hasChanged() == false)
+    }
+
+    @Test func whatTheAppWritesItselfIsNoChangeAndHidesNoneOfTheOther() async throws {
+        try folder.addLibrary()
+        _ = try await library.read()
+        for write in Write.allCases { try await write.save(in: library) }
+        #expect(try await library.hasChanged() == false)
+
+        try folder.run("UPDATE tracks SET mood = 'Calm'")
+        for write in Write.allCases { try await write.save(in: library) }
+
+        #expect(try await library.hasChanged())
+    }
+
+    @Test func aFileThatComesOrGoesIsAChange() async throws {
+        #expect(try await library.hasChanged())
+        #expect(try await library.read() == .empty)
+        #expect(try await library.hasChanged() == false)
+
+        try folder.addLibrary()
+        #expect(try await library.hasChanged())
+        #expect(try await library.read().tracks.count == 6)
+
+        try folder.removeLibrary()
+        #expect(try await library.hasChanged())
+        #expect(try await library.read() == .empty)
+        #expect(try await library.hasChanged() == false)
+        await #expect(throws: LibraryRefusal.self) {
+            try await library.save(liked: true, of: "20260301-090200-classical")
+        }
+        #expect(try folder.names() == [])
+    }
+
+    /// An open file goes on living when it is removed: what is written to it then is lost.
+    @Test func whenAnotherFileTakesThePlaceTheAppGoesOnWithThatOne() async throws {
+        try folder.addLibrary()
+        _ = try await library.read()
+        try await library.save(pulse: .low)
+        try folder.removeLibrary()
+        try folder.addLibrary()
+        try folder.run("UPDATE tracks SET mood = 'Driving'")
+
+        #expect(try await library.hasChanged())
+        try await library.save(liked: true, of: "20260301-090200-classical")
+
+        #expect(try verdict("20260301-090200-classical") == "1 1 own")
+        #expect(try await library.read().tracks.allSatisfy { $0.mood == "Driving" })
+        #expect(try folder.value("PRAGMA integrity_check") == "ok")
+        #expect(try folder.value("SELECT pulse FROM player") == "High")
+    }
+
+    @Test func aLibraryThatCannotBeUsedIsLookedAtUntilItCan() async throws {
+        try folder.addLibrary()
+        _ = try await library.read()
+        try folder.run("UPDATE meta SET schema_version = 4")
+
+        for _ in 1...2 {
+            #expect(try await library.hasChanged())
+            await #expect(throws: LibraryRefusal.otherVersion(4)) { try await library.read() }
+        }
+
+        try folder.run("UPDATE meta SET schema_version = 3")
+        #expect(try await library.hasChanged())
+        _ = try await library.read()
+        #expect(try await library.hasChanged() == false)
+    }
+
     @Test(arguments: [2, 4]) func anotherVersionIsToldAndNotRead(version: Int) async throws {
         try folder.addLibrary()
         try folder.run("UPDATE meta SET schema_version = \(version)")
@@ -212,27 +293,146 @@ import Testing
         await #expect(throws: LibraryRefusal.self) {
             try await library.save(selection: .everything)
         }
+        await #expect(throws: LibraryRefusal.self) { try await library.save(liked: true, of: "a") }
+        await #expect(throws: LibraryRefusal.self) { try await library.saveNotForMe("a") }
 
         #expect(try folder.names() == [])
     }
 
+    // MARK: What the listener says of a track
+
+    /// The verdict on this track, and `own` for its own name.
+    private func verdict(_ id: String) throws -> String? {
+        try folder.value(
+            """
+            SELECT max(liked || ' ' || heard || iif(not_for_me_at IS NULL, '', ' away')
+                || iif(own_name IS NULL, '', ' own')) FROM verdicts WHERE track = '\(id)'
+            """)
+    }
+
+    @Test(arguments: [
+        ("20260301-090600-cinematic", nil, "1 1", "0 1"),
+        ("20260301-090200-classical", "0 1 own", "1 1 own", "0 1 own"),
+    ])
+    func aLikeIsSavedAndTakenBack(
+        id: String, before: String?, liked: String, takenBack: String
+    ) async throws {
+        try folder.addLibrary()
+        #expect(try verdict(id) == before)
+
+        #expect(try await library.save(liked: true, of: id))
+        #expect(try verdict(id) == liked)
+        #expect(try await library.read().tracks.first { $0.id == id }?.isLiked == true)
+
+        #expect(try await library.save(liked: false, of: id))
+        #expect(try verdict(id) == takenBack)
+    }
+
+    @Test func notForMeIsSavedWithItsTimeAndLeavesTheLikeAndTheName() async throws {
+        try folder.addLibrary()
+        try folder.run("UPDATE verdicts SET own_name = 'Rain' WHERE liked")
+
+        try await library.saveNotForMe("20260301-090100-electronic")
+        try await library.saveNotForMe("20260301-090600-cinematic")
+
+        #expect(try verdict("20260301-090100-electronic") == "1 1 away own")
+        #expect(try verdict("20260301-090600-cinematic") == "0 1 away")
+        let age = """
+            SELECT max(unixepoch() - unixepoch(not_for_me_at)) FROM verdicts
+            WHERE track <> '20260301-090300-classical'
+            """
+        #expect((0...60).contains(Int(try #require(try folder.value(age))) ?? -1))
+        #expect(try await library.read().tracks.count == 4)
+    }
+
+    @Test func aTrackThatTheServerHasDeletedIsToldAndGetsNoVerdict() async throws {
+        try folder.addLibrary()
+        let id = "20260301-090100-electronic"
+        try folder.run("PRAGMA foreign_keys = ON; DELETE FROM tracks WHERE id = '\(id)'")
+
+        await #expect(throws: LibraryRefusal.trackIsGone) {
+            try await library.save(liked: true, of: id)
+        }
+        await #expect(throws: LibraryRefusal.trackIsGone) { try await library.saveNotForMe(id) }
+        #expect(try await library.save(liked: false, of: id) == false)
+
+        #expect(try verdict(id) == nil)
+    }
+
+    /// The page that both apps are written from gives the statements.
+    @Test(arguments: [
+        ("Like", Statement.like), ("Take the like back", Statement.takeLikeBack),
+        ("Not for me", Statement.notForMe), ("The selection", Statement.selection),
+        ("The pulse", Statement.pulse),
+    ])
+    func eachWriteIsTheOneOfTheLibrarysPage(title: String, statement: String) throws {
+        let page = try String(
+            contentsOf: MusicFolder.repository.appending(path: "docs/library.md"), encoding: .utf8)
+        let from = try #require(page.range(of: "\n\(title):\n\n```sql\n")).upperBound
+        let to = try #require(page.range(of: "```", range: from..<page.endIndex)).lowerBound
+
+        #expect(words(statement) == words(String(page[from..<to])))
+    }
+
+    private func words(_ sql: String) -> [Substring] { sql.split(whereSeparator: \.isWhitespace) }
+
+    /// Each write there is.
+    enum Write: CaseIterable {
+        case like, takeLikeBack, notForMe, selection, pulse
+
+        func save(in library: LibraryFile) async throws {
+            switch self {
+            case .like: _ = try await library.save(liked: true, of: "20260301-090200-classical")
+            case .takeLikeBack:
+                _ = try await library.save(liked: false, of: "20260301-090100-electronic")
+            case .notForMe: try await library.saveNotForMe("20260301-090200-classical")
+            case .selection: try await library.save(selection: .favourites)
+            case .pulse: try await library.save(pulse: .low)
+            }
+        }
+    }
+
     /// Also when the server upgrades the file while the app has it open.
-    @Test func nothingIsWrittenToAnotherVersion() async throws {
+    @Test(arguments: Write.allCases, [2, 4])
+    func nothingIsWrittenToAnotherVersion(write: Write, version: Int) async throws {
         try folder.addLibrary()
         _ = try await library.read()
-        try folder.run("UPDATE meta SET schema_version = 4; PRAGMA wal_checkpoint(TRUNCATE)")
+        try folder.run(
+            "UPDATE meta SET schema_version = \(version); PRAGMA wal_checkpoint(TRUNCATE)")
         let before = try Data(contentsOf: folder.database)
+        let other = try folder.watch()
 
-        await #expect(throws: LibraryRefusal.otherVersion(4)) {
-            try await library.save(pulse: .low)
-        }
-        await #expect(throws: LibraryRefusal.otherVersion(4)) {
-            try await library.save(selection: .favourites)
+        await #expect(throws: LibraryRefusal.otherVersion(version)) {
+            try await write.save(in: library)
         }
 
+        #expect(try !other.sawAWrite())
         #expect(try Data(contentsOf: folder.database) == before)
-        #expect(try folder.value("SELECT pulse || favourites FROM player") == "High0")
         try folder.run("BEGIN IMMEDIATE; COMMIT")  // it holds no lock
+
+        // The version is right again, and so is the write.
+        try folder.run("UPDATE meta SET schema_version = 3")
+        #expect(try other.sawAWrite())
+        try await write.save(in: library)
+        #expect(try other.sawAWrite())
+    }
+
+    /// The upgrade is under way when the app wants to write, so that it waits for it.
+    @Test(arguments: Write.allCases)
+    func nothingIsWrittenWhenTheVersionChangesBeforeTheWriteHasItsTurn(write: Write) async throws {
+        try folder.addLibrary()
+        _ = try await library.read()
+        let other = try folder.watch()
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 4")
+
+        let saving = Task { [library] in try await write.save(in: library) }
+        // It is on its way then, as a rule. When it is not, there is less to wait for.
+        try await Task.sleep(for: .milliseconds(100))
+        try server.commit()
+        #expect(try other.sawAWrite())  // that of the server
+        await #expect(throws: LibraryRefusal.otherVersion(4)) { try await saving.value }
+
+        #expect(try !other.sawAWrite())
     }
 
     @Test func aWriteThatTheDatabaseRefusesIsToldAndTheNextOneIsSaved() async throws {

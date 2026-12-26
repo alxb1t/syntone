@@ -4,9 +4,13 @@ import SQLite3
 /// A connection to the SQLite file that both apps use, opened as `docs/library.md` says.
 final class Database {
     struct Failure: Error {
+        /// The extended one of SQLite, which tells more.
         let code: Int32
         let message: String
     }
+
+    /// The code of a write that names what is not there. In C it is a macro: `SQLITE_CONSTRAINT_FOREIGNKEY`.
+    static let foreignKey = SQLITE_CONSTRAINT | 3 << 8
 
     /// What a parameter of a statement can be.
     enum Parameter {
@@ -18,10 +22,28 @@ final class Database {
         static func text(orNull text: String?) -> Parameter { text.map(Parameter.text) ?? .null }
     }
 
+    /// Tells a file from another that has the same path at another time.
+    struct Place: Equatable {
+        private let device: dev_t
+        private let number: ino_t
+
+        /// Nil when there is no file.
+        init?(of file: URL) {
+            var status = stat()
+            guard stat(file.path, &status) == 0 else { return nil }
+            (device, number) = (status.st_dev, status.st_ino)
+        }
+    }
+
+    /// Nil when that could not be told.
+    let place: Place?
     private let connection: OpaquePointer
 
     /// Nil when there is no file. None is made.
     init?(at file: URL) throws(Failure) {
+        // Before it is opened. When another file takes its place just then, this is not the one of the
+        // file that is open, and it is opened once more.
+        place = Place(of: file)
         var connection: OpaquePointer?
         let opened = sqlite3_open_v2(file.path, &connection, SQLITE_OPEN_READWRITE, nil)
         guard opened == SQLITE_OK, let connection else {
@@ -40,6 +62,14 @@ final class Database {
 
     func run(_ sql: String, _ values: [String: Parameter] = [:]) throws(Failure) {
         _ = try rows(sql, values) { _ in }
+    }
+
+    /// So many rows the last write has changed, or made.
+    var changes: Int { Int(sqlite3_changes(connection)) }
+
+    /// Another number whenever another connection has written: `PRAGMA data_version`.
+    func version() throws(Failure) -> Int {
+        try rows("PRAGMA data_version") { $0.integer(0) }.first ?? 0
     }
 
     /// What `read` makes of each row. `values` are those of the parameters, by their names: `:track`.
@@ -79,11 +109,12 @@ final class Database {
 
     /// Nobody else writes meanwhile, so `body` has to be short. All of it is written, or, when it
     /// throws, nothing.
-    func writing(_ body: () throws -> Void) throws {
+    func writing<Value>(_ body: () throws -> Value) throws -> Value {
         try run("BEGIN IMMEDIATE")
         do {
-            try body()
+            let value = try body()
             try run("COMMIT")
+            return value
         } catch {
             try? run("ROLLBACK")
             throw error
@@ -95,7 +126,8 @@ final class Database {
 
     private func failure() -> Failure {
         Failure(
-            code: sqlite3_errcode(connection), message: String(cString: sqlite3_errmsg(connection)))
+            code: sqlite3_extended_errcode(connection),
+            message: String(cString: sqlite3_errmsg(connection)))
     }
 
     /// The row that a statement is at. The columns count from 0.

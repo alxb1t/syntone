@@ -10,6 +10,14 @@ public actor LibraryFile {
     private let folder: URL
     /// Nil until there is a file.
     private var database: Database?
+    /// Tells whether there was a write by another connection between two of them.
+    private struct Moment: Equatable {
+        /// Nil when there is no file.
+        let place: Database.Place?
+        let version: Int?
+    }
+    /// That of the last `read`, or the one before when it failed.
+    private var seen: Moment?
 
     public init(in folder: URL) {
         self.folder = folder
@@ -24,15 +32,34 @@ public actor LibraryFile {
 
     /// The tracks to play, and what sorts them. An empty one when there is none yet.
     public func read() throws(LibraryRefusal) -> Library {
-        try reading { database in
-            Library(
-                categories: try database.rows("SELECT name, hue FROM categories ORDER BY position")
-                {
-                    .init(name: $0.text(0), hue: $0.integer(1))
-                },
-                moods: try database.rows("SELECT name FROM moods ORDER BY position") { $0.text(0) },
-                tracks: try Self.tracks(in: database))
-        } ?? .empty
+        // Before it: what is written meanwhile counts as a change, whether it is read or not.
+        let moment = try moment()
+        let library =
+            try reading { database in
+                Library(
+                    categories: try database.rows(
+                        "SELECT name, hue FROM categories ORDER BY position"
+                    ) {
+                        .init(name: $0.text(0), hue: $0.integer(1))
+                    },
+                    moods: try database.rows("SELECT name FROM moods ORDER BY position") {
+                        $0.text(0)
+                    },
+                    tracks: try Self.tracks(in: database))
+            } ?? .empty
+        seen = moment
+        return library
+    }
+
+    /// Whether anybody else has written since the last `read`, or a file has come or gone. Cheap
+    /// enough to ask every other second.
+    func hasChanged() throws(LibraryRefusal) -> Bool { try moment() != seen }
+
+    private func moment() throws(LibraryRefusal) -> Moment {
+        try refusing(LibraryRefusal.unreadable) {
+            let database = try opened()
+            return Moment(place: database?.place, version: try database?.version())
+        }
     }
 
     /// What was set last, in either app.
@@ -56,7 +83,7 @@ public actor LibraryFile {
 
     func save(pulse: PulseStrength) throws(LibraryRefusal) {
         try writing { database in
-            try database.run("UPDATE player SET pulse = :pulse", [":pulse": .text(pulse.rawValue)])
+            try database.run(Statement.pulse, [":pulse": .text(pulse.rawValue)])
         }
     }
 
@@ -70,9 +97,29 @@ public actor LibraryFile {
             ":category": .text(orNull: category), ":mood": .text(orNull: mood),
         ]
         try writing { database in
-            try database.run(
-                "UPDATE player SET favourites = :favourites, category = :category, mood = :mood",
-                values)
+            try database.run(Statement.selection, values)
+        }
+    }
+
+    /// False when nothing is known of the track that could be taken back: the server may have deleted
+    /// it.
+    func save(liked: Bool, of track: String) throws(LibraryRefusal) -> Bool {
+        try judge(track, liked ? Statement.like : Statement.takeLikeBack) > 0
+    }
+
+    func saveNotForMe(_ track: String) throws(LibraryRefusal) {
+        _ = try judge(track, Statement.notForMe)
+    }
+
+    /// Gives how many verdicts it changed, or made.
+    private func judge(_ track: String, _ statement: String) throws(LibraryRefusal) -> Int {
+        try writing { database in
+            do throws(Database.Failure) {
+                try database.run(statement, [":track": .text(track)])
+            } catch  where error.code == Database.foreignKey {
+                throw LibraryRefusal.trackIsGone
+            }
+            return database.changes
         }
     }
 
@@ -93,22 +140,28 @@ public actor LibraryFile {
     }
 
     /// `body` holds nothing but its statements: the other app may wait for them.
-    private func writing(_ body: (Database) throws -> Void) throws(LibraryRefusal) {
+    private func writing<Value>(
+        _ body: (Database) throws -> Value
+    ) throws(LibraryRefusal) -> Value {
         try refusing(LibraryRefusal.unwritable) {
             guard let database = try opened() else {
                 throw LibraryRefusal.unwritable("there is none yet")
             }
-            try database.writing {
+            return try database.writing {
                 // Again each time: the server may have upgraded the file since.
                 try Self.checkVersion(of: database)
-                try body(database)
+                return try body(database)
             }
         }
     }
 
-    /// Nil when there is no file.
+    /// Nil when there is no file. The one that is there now: an open file goes on living when it is
+    /// removed or another takes its place, and what is written to it then is lost.
     private func opened() throws -> Database? {
-        if database == nil { database = try Database(at: folder.appending(path: "syntone.db")) }
+        let file = folder.appending(path: "syntone.db")
+        if let database, database.place == Database.Place(of: file) { return database }
+        database = nil
+        database = try Database(at: file)
         return database
     }
 
@@ -128,12 +181,12 @@ public actor LibraryFile {
     }
 
     private static func checkVersion(of database: Database) throws {
-        guard let version = try version(of: database) else { throw LibraryRefusal.notALibrary }
+        guard let version = try schemaVersion(of: database) else { throw LibraryRefusal.notALibrary }
         guard version == Self.version else { throw LibraryRefusal.otherVersion(version) }
     }
 
     /// Nil when the file has none, and so is no library.
-    private static func version(of database: Database) throws(Database.Failure) -> Int? {
+    private static func schemaVersion(of database: Database) throws(Database.Failure) -> Int? {
         let tables = try database.rows(
             "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'meta'"
         ) { $0.integer(0) }

@@ -12,6 +12,8 @@ final class MusicFolder {
     /// of the operator.
     let defaults: UserDefaults
 
+    static let repository = URL(filePath: #filePath).appending(path: "../../../..").standardized
+
     /// Without a library, and empty.
     init() throws {
         url = FileManager.default.temporaryDirectory.appending(path: "syntone-\(UUID())")
@@ -21,8 +23,7 @@ final class MusicFolder {
 
     /// Makes the library in it: the tables and rows of `sample/library.sql`.
     func addLibrary() throws {
-        let repository = URL(filePath: #filePath).appending(path: "../../../..").standardized
-        let sample = repository.appending(path: "sample/library.sql")
+        let sample = Self.repository.appending(path: "sample/library.sql")
         try run("PRAGMA journal_mode = WAL")  // as the server does
         try run(String(contentsOf: sample, encoding: .utf8))
     }
@@ -42,6 +43,12 @@ final class MusicFolder {
                 INSERT INTO verdicts (track, liked) VALUES ('\(track.id)', \(track.isLiked ? 1 : 0))
                 """)
             try track.sound.write(to: audio(of: track))
+        }
+    }
+
+    func removeLibrary() throws {
+        for name in try names() where name.hasPrefix("syntone.db") {
+            try FileManager.default.removeItem(at: url.appending(path: name))
         }
     }
 
@@ -79,6 +86,32 @@ final class MusicFolder {
         }
 
         func commit() throws { try run("COMMIT") }
+    }
+
+    /// Knows whether anybody wrote to the database since it was asked last, or since it is there.
+    func watch() throws -> Watch { try Watch(database) }
+
+    final class Watch {
+        private var connection: OpaquePointer?
+        private var version = 0
+
+        fileprivate init(_ database: URL) throws {
+            try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
+            _ = try sawAWrite()
+        }
+
+        deinit { sqlite3_close(connection) }
+
+        func sawAWrite() throws -> Bool {
+            var statement: OpaquePointer?
+            defer { sqlite3_finalize(statement) }
+            let sql = "PRAGMA data_version"
+            try #require(sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK)
+            try #require(sqlite3_step(statement) == SQLITE_ROW)
+            let before = version
+            version = Int(sqlite3_column_int64(statement, 0))
+            return version != before
+        }
     }
 
     /// The one value that this asks for, as text, on a connection of its own too.

@@ -7,6 +7,8 @@ public enum LibraryRefusal: Error, Equatable {
     case unreadable(String)
     /// The same, of a write. Nothing of it was written.
     case unwritable(String)
+    /// Something was to be said of a track that the server has deleted.
+    case trackIsGone
 
     /// For the operator.
     public var message: String {
@@ -23,6 +25,8 @@ public enum LibraryRefusal: Error, Equatable {
             "The library cannot be read: \(why)."
         case .unwritable(let why):
             "The library cannot be written: \(why)."
+        case .trackIsGone:
+            "The track was deleted."
         }
     }
 }
