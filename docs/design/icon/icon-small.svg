@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<title>syntone icon: Resonance, for 16 and 32 px</title>
+<g id="ground"><rect width="1024" height="1024" fill="#14110F"/></g>
+<g id="outer-bars"><rect x="256" y="320" width="128" height="384" rx="64" fill="#F2ECE4"/><rect x="640" y="320" width="128" height="384" rx="64" fill="#F2ECE4"/></g>
+<g id="amber-bar"><rect x="448" y="192" width="128" height="640" rx="64" fill="#F0A73C"/></g>
+</svg>

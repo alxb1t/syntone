@@ -101,4 +101,48 @@ private struct DesignTokens: Decodable {
         #expect(design.background.scrimAlphaPickerOpen == Scenery.scrimUnderPicker)
         #expect(design.motion.fadeTrackSeconds == Tokens.Motion.fadeTrack)
     }
+
+    /// By itself macOS makes all strokes thicker, by a third here, and the frames have them as the font
+    /// does.
+    @MainActor @Test func textIsAsThickAsItsFontHasIt() throws {
+        TestApplication.begin()
+        let size = CGSize(width: 200, height: 40)
+        let picture = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: 400, pixelsHigh: 80, bitsPerSample: 8,
+                samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 1600, bitsPerPixel: 0))
+        picture.size = size
+        let text = Text("Slow Lantern").font(.system(size: 24)).foregroundStyle(.white)
+        let view = NSHostingView(
+            rootView: text.frame(width: size.width, height: size.height).background(.black))
+        view.frame.size = size
+        view.cacheDisplay(in: view.bounds, to: picture)
+        let drawn = ink(try #require(picture.bitmapData))
+
+        let context = try #require(
+            CGContext(
+                data: nil, width: 400, height: 80, bitsPerComponent: 8, bytesPerRow: 1600,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 400, height: 80))
+        context.scaleBy(x: 2, y: 2)
+        context.setShouldSmoothFonts(false)
+        context.textPosition = CGPoint(x: 20, y: 12)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 24), .foregroundColor: NSColor.white,
+        ]
+        let line = NSAttributedString(string: "Slow Lantern", attributes: attributes)
+        CTLineDraw(CTLineCreateWithAttributedString(line), context)
+        let asInTheFont = ink(try #require(context.data).assumingMemoryBound(to: UInt8.self))
+
+        #expect(abs(drawn / asInTheFont - 1) < 0.05)
+    }
+
+    /// Of all that is drawn in 400 × 80 pixels.
+    private func ink(_ pixels: UnsafeMutablePointer<UInt8>) -> Double {
+        UnsafeBufferPointer(start: pixels, count: 1600 * 80).enumerated()
+            .reduce(0) { $1.offset % 4 == 1 ? $0 + Double($1.element) : $0 }
+    }
 }

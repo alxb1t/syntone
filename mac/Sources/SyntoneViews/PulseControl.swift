@@ -4,13 +4,17 @@ import SyntoneKit
 /// How strong the music pulses, in four steps of which one is always on.
 struct PulseControl: View {
     let player: Player
+    /// Of its word.
+    var width = 40.0
+
+    @Environment(\.ground) private var ground
 
     var body: some View {
         HStack(spacing: Tokens.Space.s3) {
             Text("Pulse")
                 .style(.label)
                 .foregroundStyle(Tokens.Colour.text2)
-                .frame(width: 40, alignment: .leading)
+                .frame(width: width, alignment: .leading)
                 .accessibilityHidden(true)
             HStack(spacing: 2) {
                 ForEach(PulseStrength.allCases, id: \.self) { step($0) }
@@ -18,8 +22,8 @@ struct PulseControl: View {
             .padding(3)
             .frame(height: Tokens.Height.field)
             // The edge too, for the ring of the focus goes over it.
-            .background { shape.strokeBorder(Tokens.Colour.glassLine) }
-            .background { Glass(shape: shape) }
+            .background { shape.strokeBorder(ground.edge) }
+            .background { Panel(shape: shape) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Pulse")
         }

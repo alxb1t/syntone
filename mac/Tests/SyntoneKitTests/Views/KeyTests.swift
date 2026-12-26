@@ -209,6 +209,8 @@ import Testing
         let window = await openWindow(for: player)
         for _ in 0..<11 {
             await window.press(.tab)
+            // After the picker was open, all comes back in a moment.
+            try await until { try window.focused() != nil }
             let name = try #require(try window.focused())
             let isVolume = name == "Volume"
             for key in [Key.space] + (isVolume ? [.left, .right, .up, .down] : [.enter]) {

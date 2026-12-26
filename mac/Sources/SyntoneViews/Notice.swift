@@ -40,6 +40,8 @@ struct Notice: View {
     let told: Told
     let forget: () -> Void
 
+    @Environment(\.ground) private var ground
+
     var body: some View {
         HStack(spacing: Tokens.Space.s3) {
             Text(told.text)
@@ -51,8 +53,8 @@ struct Notice: View {
         }
         .padding(.horizontal, Tokens.Space.s3)
         .padding(.vertical, 10)
-        .background { Glass(shape: shape) }
-        .overlay { shape.strokeBorder(Tokens.Colour.glassLine) }
+        .background { Panel(shape: shape) }
+        .overlay { shape.strokeBorder(ground.edge) }
         // VoiceOver says it by itself, wherever it is.
         .onChange(of: told.text, initial: true) {
             AccessibilityNotification.Announcement(told.text).post()
@@ -64,7 +66,9 @@ struct Notice: View {
     }
 
     private var ok: some View {
-        Control(name: "OK", look: Look(radius: Tokens.Radius.r1), press: forget) {
+        let look = Look(
+            fill: ground.fill(.clear), edge: ground.edge, radius: Tokens.Radius.r1)
+        return Control(name: "OK", look: look, press: forget) {
             Text("OK").style(.label).padding(.horizontal, 10).frame(height: Tokens.Height.small)
         }
     }

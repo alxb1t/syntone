@@ -9,7 +9,7 @@ import Testing
 /// `sendEvent` on. It is open, for SwiftUI does nothing in one that is not, but nobody sees it, and it
 /// takes the focus from nobody.
 @MainActor final class TestWindow {
-    let window: PlayerWindow
+    let window: NSWindow
 
     /// `time` is that of the drawn background. What macOS says of Reduce Motion does not count.
     init(
@@ -19,6 +19,17 @@ import Testing
         TestApplication.begin()
         let hands = Hands(for: player, question: question, time: time)
         window = SeenWindow(for: player, hands: hands, reducesMotion: reducesMotion)
+        open()
+    }
+
+    /// In place of the real popover, whose window is one of macOS, a window as large as it.
+    init(popover content: PopoverContent) {
+        TestApplication.begin()
+        window = PopoverWindow(around: content)
+        open()
+    }
+
+    private func open() {
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         TestApplication.key = window
@@ -27,6 +38,8 @@ import Testing
         // Away from the real mouse, which a control would answer to.
         window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
     }
+
+    var isPopover: Bool { window is PopoverWindow }
 
     func close() {
         window.close()
@@ -126,7 +139,7 @@ import Testing
             // In the middle of its upper edge, and of its lower one.
             return !name.isEmpty
                 && [place.minY - ring, place.maxY + ring].allSatisfy {
-                    $0 < 700
+                    $0 < window.frame.height
                         && picture.colour(Int(place.midX * 2), Int($0 * 2))
                             == numbers(Tokens.Colour.accent)
                 }
@@ -211,7 +224,8 @@ import Testing
         await rest()
         let place = try place()
         let event = event(.mouseMoved, at: CGPoint(x: place.midX, y: place.midY))
-        content.mouseMoved(with: event)
+        // That of SwiftUI: in the popover it is in another one.
+        ((content as? PopoverContent)?.subviews.first ?? content).mouseMoved(with: event)
         await rest()
     }
 
@@ -314,6 +328,27 @@ private final class SeenWindow: PlayerWindow {
     var isSeen = true
 
     override var occlusionState: NSWindow.OcclusionState { isSeen ? .visible : [] }
+
+    /// It stays where nobody sees it, also when it is opened anew.
+    override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
+}
+
+/// It does for the popover what `SystemMenuBar` does for the real one.
+private final class PopoverWindow: NSWindow {
+    init(around content: PopoverContent) {
+        super.init(
+            contentRect: content.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        appearance = NSAppearance(named: .darkAqua)
+        contentView = content
+        content.onSize = { [weak self] in self?.setContentSize($0) }
+    }
+
+    override var canBecomeKey: Bool { true }
+
+    override func sendEvent(_ event: NSEvent) {
+        if (contentView as? PopoverContent)?.letThrough(event) != false { super.sendEvent(event) }
+    }
 }
 
 /// Red, green and blue, from 0 to 255.
@@ -369,12 +404,13 @@ func numbers(_ colour: Color) -> [Int] {
 
 /// Says that the window of a test is the one with the keyboard, for macOS moves the focus in no other.
 /// The app that really has it keeps it.
-private final class TestApplication: NSApplication {
+final class TestApplication: NSApplication {
     static weak var key: NSWindow?
 
     override var keyWindow: NSWindow? { Self.key ?? super.keyWindow }
 
     static func begin() {
+        NSApplication.drawTextAsDesigned()
         guard !(NSApplication.shared is TestApplication) else { return }
         object_setClass(NSApplication.shared, TestApplication.self)
         NSApplication.shared.setActivationPolicy(.prohibited)

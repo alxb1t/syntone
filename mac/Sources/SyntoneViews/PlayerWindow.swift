@@ -52,29 +52,21 @@ public class PlayerWindow: NSWindow {
         center()
     }
 
-    public override func sendEvent(_ event: NSEvent) {
-        let place = contentView?.convert(event.locationInWindow, from: nil) ?? .zero
-        hands.see(event, at: place)
-        if hands.isForPicker(event, at: place) { return }
-        if event.type == .keyDown, isTab(event) {
-            let isOnControl = firstResponder !== self
-            guard hands.moveFocus(from: isOnControl) else { return }
-        }
-        super.sendEvent(event)
+    /// It opens again as it was, but for what waited for an answer.
+    public override func close() {
+        hands.picker.close()
+        hands.question.callOff()
+        super.close()
     }
 
-    private func isTab(_ event: NSEvent) -> Bool {
-        event.specialKey == .tab || event.specialKey == .backTab
+    public override func sendEvent(_ event: NSEvent) {
+        if hands.letThrough(event, to: self) { super.sendEvent(event) }
     }
 
     /// A key that no control has taken for itself is the player's, wherever the focus is. macOS beeps for
     /// one that means nothing, but not again and again while it is held down.
     public override func keyDown(with event: NSEvent) {
-        if let key = PlayerKey(event) {
-            if !event.isARepeat { key.act(on: player) }
-        } else if !event.isARepeat || isTab(event) {
-            super.keyDown(with: event)
-        }
+        if !PlayerKey.take(event, for: player) { super.keyDown(with: event) }
     }
 
     /// Esc comes here once it has called off what there was. By itself macOS would beep.

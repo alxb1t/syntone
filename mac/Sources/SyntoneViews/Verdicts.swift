@@ -16,16 +16,20 @@ struct Verdicts: View {
     }
 }
 
-private struct Like: View {
+struct Like: View {
     let isOn: Bool
     let press: () -> Void
+
+    @Environment(\.ground) private var ground
 
     var body: some View {
         let ink = isOn ? Tokens.Colour.accent : Tokens.Colour.text2
         let inkHover = isOn ? Tokens.Colour.accent : Tokens.Colour.text1
         Control(
             name: "Like",
-            look: Look(ink: ink, inkHover: inkHover, radius: Tokens.Height.button / 2),
+            look: Look(
+                fill: ground.fill(.clear), ink: ink, inkHover: inkHover, edge: ground.edge,
+                radius: Tokens.Height.button / 2),
             press: press
         ) {
             Icon(name: isOn ? "heart.fill" : "heart", size: 14, weight: .medium)

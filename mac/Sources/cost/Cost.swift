@@ -26,6 +26,7 @@ import SyntoneViews
         guard arguments.count == 2, let minutes = Double(arguments[1]) else {
             fatalError("cost <music folder> <minutes for each state>")
         }
+        NSApplication.drawTextAsDesigned()
         NSApplication.shared.setActivationPolicy(.accessory)
         NSApplication.shared.finishLaunching()
         let cost = Cost(playing: URL(filePath: arguments[0]))

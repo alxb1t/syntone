@@ -132,6 +132,15 @@ enum Tokens {
     }
 }
 
+extension NSApplication {
+    /// By itself macOS draws all strokes a little thicker than the font has them, which it calls smoothing.
+    /// The design is drawn without that. It holds for this app alone, and has to be said before there is an
+    /// `NSApplication.shared`: that asks once.
+    public static func drawTextAsDesigned() {
+        UserDefaults.standard.register(defaults: ["AppleFontSmoothing": 0])
+    }
+}
+
 extension View {
     /// Half of what a line is higher goes above the text and half below, as in CSS.
     func style(_ style: Tokens.TextStyle) -> some View {

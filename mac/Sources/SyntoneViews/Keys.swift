@@ -6,6 +6,11 @@ enum Key {
     static let escape: UInt16 = 53
 }
 
+extension NSEvent {
+    /// Whether it is Tab, also with Shift.
+    var isTab: Bool { specialKey == .tab || specialKey == .backTab }
+}
+
 /// What the keys of the player do: `docs/design/spec.md`, section 5.6.
 enum PlayerKey: Equatable {
     case playOrPause, next, previous, like
@@ -49,6 +54,14 @@ enum PlayerKey: Equatable {
         18: "1", 19: "2", 20: "3", 21: "4", 37: "l", 49: " ",
     ]
 
+    /// Whether this one has done its part. macOS beeps for one that means nothing, but not again and again
+    /// while it is held down.
+    @MainActor static func take(_ event: NSEvent, for player: Player) -> Bool {
+        guard let key = PlayerKey(event) else { return event.isARepeat && !event.isTab }
+        if !event.isARepeat { key.act(on: player) }
+        return true
+    }
+
     @MainActor func act(on player: Player) {
         switch self {
         case .playOrPause: if player.isPlaying { player.pause() } else { player.play() }
@@ -69,7 +82,7 @@ enum PickerKey: Equatable {
     case choose, close
 
     init?(_ event: NSEvent) {
-        if event.specialKey == .tab || event.specialKey == .backTab {
+        if event.isTab {
             self = .next(isBackwards: event.modifierFlags.contains(.shift))
             return
         }

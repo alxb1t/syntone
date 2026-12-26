@@ -27,9 +27,18 @@ import SyntoneKit
         (self.question, self.time) = (question, time)
     }
 
-    /// The window calls it with each event, before a control has it. `place` is where the mouse is, from
-    /// the top left corner.
-    func see(_ event: NSEvent, at place: CGPoint) {
+    /// The window calls it with each event, before a control has it. False when the event has done its part
+    /// by that.
+    func letThrough(_ event: NSEvent, to window: NSWindow) -> Bool {
+        // From the top left corner.
+        let place = window.contentView?.convert(event.locationInWindow, from: nil) ?? .zero
+        see(event, at: place)
+        if isForPicker(event, at: place) { return false }
+        guard event.type == .keyDown, event.isTab else { return true }
+        return moveFocus(from: window.firstResponder !== window)
+    }
+
+    private func see(_ event: NSEvent, at place: CGPoint) {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             isRepeat = event.clickCount > 1
@@ -43,7 +52,7 @@ import SyntoneKit
     }
 
     /// Whether this event is the picker's, and nobody else's. `see` has seen it before.
-    func isForPicker(_ event: NSEvent, at place: CGPoint) -> Bool {
+    private func isForPicker(_ event: NSEvent, at place: CGPoint) -> Bool {
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: isClickForPicker(event, at: place)
         case .keyDown: picker.isOpen && isKeyForPicker(event)
@@ -79,7 +88,7 @@ import SyntoneKit
     }
 
     /// Tab was pressed. The first one shows where the focus is, and gives false: it is not to move.
-    func moveFocus(from hasFocus: Bool) -> Bool {
+    private func moveFocus(from hasFocus: Bool) -> Bool {
         defer { (isFocusShown, isUntouched) = (true, false) }
         return !(isUntouched && hasFocus)
     }

@@ -130,3 +130,32 @@ struct Glass<S: Shape>: View {
             .background(.ultraThinMaterial.materialActiveAppearance(.active), in: shape)
     }
 }
+
+/// What the controls lie on. On the drawn background they are of glass, and on a plain panel, as that of
+/// the menu bar, they have an edge that can be seen there.
+enum Ground {
+    case drawn, panel
+
+    /// Nil is glass.
+    func fill(_ colour: Color) -> Color? { self == .drawn ? nil : colour }
+
+    var edge: Color { self == .drawn ? Tokens.Colour.glassLine : Tokens.Colour.line2 }
+}
+
+extension EnvironmentValues {
+    @Entry var ground = Ground.drawn
+}
+
+/// What holds several controls, or a text.
+struct Panel<S: Shape>: View {
+    let shape: S
+
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        switch ground {
+        case .drawn: Glass(shape: shape)
+        case .panel: shape.fill(Tokens.Colour.bg1)
+        }
+    }
+}

@@ -69,55 +69,59 @@ final class Pictures: PlayerSuite {
             if next.tiffRepresentation == picture.tiffRepresentation { break }
             picture = next
         }
-        let folder = try #require(pictures)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let data = try #require(picture.representation(using: .png, properties: [:]))
-        try data.write(to: folder.appending(path: "\(name).png"))
+        try write(picture, name)
         guard let frame else { return }
-        let drawn = try #require(NSBitmapImageRep(data: Data(contentsOf: Self.render(frame))))
-        let both = Self.sideBySide(drawn, picture)
-        let beside = try #require(both.representation(using: .png, properties: [:]))
-        try beside.write(to: folder.appending(path: "\(name)-beside-\(frame).png"))
+        let size = window.isPopover ? CGSize(width: 360, height: 300) : PlayerWindow.size
+        let drawn = try await Self.render(frame, size: size)
+        if window.isPopover { picture = Self.inFrame06(picture) }
+        try write(Self.sideBySide(drawn, picture), "\(name)-beside-\(frame)")
+    }
+
+    private func write(_ picture: NSBitmapImageRep, _ name: String) throws {
+        let folder = try #require(pictures)
+        let data = try #require(picture.representation(using: .png, properties: [:]))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: folder.appending(path: "\(name).png"))
     }
 
     /// Chrome draws the frame, as `docs/design/README.md` says.
-    private static func render(_ frame: String) throws -> URL {
-        let folder = try #require(pictures)
-        let picture = folder.appending(path: "frame-\(frame).png")
-        let profile = FileManager.default.temporaryDirectory.appending(path: "syntone-\(UUID())")
-        defer { try? FileManager.default.removeItem(at: profile) }
+    private static func render(_ frame: String, size: CGSize) async throws -> NSBitmapImageRep {
         let page = MusicFolder.repository.appending(path: "docs/design/html/\(frame).html")
-        let chrome = Process()
-        chrome.executableURL = URL(
-            filePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-        chrome.arguments = [
-            "--headless=new", "--no-first-run", "--hide-scrollbars",
-            "--user-data-dir=\(profile.path)", "--force-device-scale-factor=2",
-            "--window-size=400,700", "--virtual-time-budget=3000",
-            // Whatever is set on this Mac.
-            "--force-prefers-no-reduced-motion",
-            "--screenshot=\(picture.path)", page.absoluteString,
-        ]
-        chrome.standardError = FileHandle.nullDevice
-        try chrome.run()
-        chrome.waitUntilExit()
-        return picture
+        return try await Chrome.picture(of: page, size: size, scale: 2)
+    }
+
+    /// The popover where the frame has it, for its arrow and its edge are those of macOS.
+    private static func inFrame06(_ popover: NSBitmapImageRep) -> NSBitmapImageRep {
+        canvas(720, 600) {
+            NSColor(srgbRed: 12 / 255, green: 10 / 255, blue: 9 / 255, alpha: 1).setFill()
+            CGRect(x: 0, y: 0, width: 720, height: 600).fill()
+            popover.draw(
+                in: CGRect(
+                    x: 40, y: 600 - 76 - popover.pixelsHigh, width: popover.pixelsWide,
+                    height: popover.pixelsHigh))
+        }
     }
 
     private static func sideBySide(_ one: NSBitmapImageRep, _ other: NSBitmapImageRep)
         -> NSBitmapImageRep
     {
         let (width, height) = (one.pixelsWide, one.pixelsHigh)
-        let both = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 2 * width + 40, pixelsHigh: height, bitsPerSample: 8,
+        return canvas(2 * width + 40, height) {
+            one.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
+            other.draw(in: CGRect(x: width + 40, y: 0, width: width, height: height))
+        }
+    }
+
+    private static func canvas(_ width: Int, _ height: Int, draw: () -> Void) -> NSBitmapImageRep {
+        let canvas = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
             samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
             bytesPerRow: 0, bitsPerPixel: 0)!.retagging(with: .sRGB)!
         NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: both)
-        one.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-        other.draw(in: CGRect(x: width + 40, y: 0, width: width, height: height))
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: canvas)
+        draw()
         NSGraphicsContext.restoreGraphicsState()
-        return both
+        return canvas
     }
 
     // MARK: What the frames have
@@ -168,6 +172,48 @@ final class Pictures: PlayerSuite {
         let (_, window) = try await openWindow(
             of: [], plays: false, selection: "category = NULL, mood = NULL", played: .zero)
         try await take("empty-library", of: window, beside: "05-mac-empty-library")
+    }
+
+    private func popover(for player: Player) async -> TestWindow {
+        let popover = TestWindow(
+            popover: PopoverContent(for: player, close: {}, open: {}, quit: {}))
+        await popover.rest()
+        return popover
+    }
+
+    @Test func menuBarPopover() async throws {
+        let (player, window) = try await openWindow()
+        window.close()
+        try await take(
+            "menu-bar-popover", of: popover(for: player), beside: "06-mac-menu-bar-popover")
+    }
+
+    /// Four times as large as on the screen: a light menu bar and a dark one, each at rest and pressed.
+    @Test func menuBarItem() async throws {
+        let bar = CGSize(width: 36, height: 24)
+        let picture = Self.canvas(8 * 4 * 36, 8 * 24) {
+            NSGraphicsContext.current?.cgContext.scaleBy(x: 8, y: 8)
+            for (i, (ground, ink, pressed)) in [
+                (0.93, 0.0, 0.0), (0.93, 0, 0.12), (0.15, 1, 0), (0.15, 1, 0.2),
+            ].enumerated() {
+                let place = CGRect(origin: CGPoint(x: Double(i) * bar.width, y: 0), size: bar)
+                NSColor(white: ground, alpha: 1).setFill()
+                place.fill()
+                NSColor(white: ink, alpha: pressed).setFill()
+                NSBezierPath(
+                    roundedRect: place.insetBy(dx: 2, dy: 1), xRadius: 5, yRadius: 5
+                ).fill()
+                // As macOS colours a template.
+                let image = NSImage(size: MenuBarIcon.image.size, flipped: false) {
+                    MenuBarIcon.image.draw(in: $0)
+                    NSColor(white: ink, alpha: 0.85).setFill()
+                    $0.fill(using: .sourceIn)
+                    return true
+                }
+                image.draw(in: place.insetBy(dx: 10, dy: 4))
+            }
+        }
+        try write(picture, "menu-bar-item")
     }
 
     // MARK: The states of the controls: `web/src/parts/round.module.css` has their colours
@@ -239,7 +285,61 @@ final class Pictures: PlayerSuite {
         try await take("offer-focus-\(tabs - 1)", of: window)
     }
 
+    @Test(arguments: ["Play", "Next", "Like", "Low", "Open Syntone", "Quit"])
+    func hoverInThePopover(name: String) async throws {
+        let (player, window) = try await openWindow(plays: false)
+        window.close()
+        let popover = await popover(for: player)
+        try await popover.move(to: name)
+        try await take("popover-hover-\(name.prefix { $0.isLetter })", of: popover)
+    }
+
+    @Test(arguments: [1, 3, 6, 8]) func focusInThePopover(tabs: Int) async throws {
+        let (player, window) = try await openWindow()
+        window.close()
+        let popover = await popover(for: player)
+        await popover.press(.tab, times: tabs)
+        try await take("popover-focus-\(tabs)", of: popover)
+    }
+
     // MARK: What no frame has
+
+    @Test func popoverWithALongName() async throws {
+        let (player, window) = try await openWindow(
+            of: [
+                Self.track(
+                    "The long way home through the harbour, past the lanterns, with rain on every roof",
+                    "Contemporary orchestral music", "Contemplative and slow")
+            ], selection: "category = NULL, mood = NULL")
+        window.close()
+        try await take("popover-long-name", of: popover(for: player))
+    }
+
+    @Test func popoverWhenNothingMatches() async throws {
+        let (player, window) = try await openNothing()
+        window.close()
+        try await take("popover-nothing-matches", of: popover(for: player))
+    }
+
+    @Test func popoverOfAnEmptyLibrary() async throws {
+        try await take("popover-empty-library", of: popover(for: await start()))
+    }
+
+    @Test func popoverNotSaved() async throws {
+        let (player, window) = try await openWindow()
+        window.close()
+        try folder.run("UPDATE meta SET schema_version = 4")
+        let popover = await popover(for: player)
+        try await popover.click("Like")
+        try await saved(player)
+        try await take("popover-not-saved", of: popover)
+    }
+
+    @Test func popoverRefused() async throws {
+        try folder.addLibrary(of: Self.tracks)
+        try folder.run("UPDATE meta SET schema_version = 4")
+        try await take("popover-refused", of: popover(for: await start()))
+    }
 
     @Test func tenHours() async throws {
         let (_, window) = try await openWindow(played: .seconds(43_384))

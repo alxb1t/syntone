@@ -326,9 +326,14 @@ import Observation
         tracksNotSaved.append(Unsaved(id: id, name: known[id]?.name ?? id, why: why))
     }
 
-    /// Whether something that was pressed is not saved yet. For tests.
-    var isSaving: Bool {
+    /// Whether something that was pressed is not saved yet.
+    public var isSaving: Bool {
         !likes.isEmpty || !leaving.isEmpty || selections.isSaving || pulses.isSaving
+    }
+
+    /// Returns once all that was pressed is saved, or could not be: before the app ends.
+    public func saved() async {
+        for await isSaving in Observations({ self.isSaving }) where !isSaving { return }
     }
 
     // MARK: What the library has

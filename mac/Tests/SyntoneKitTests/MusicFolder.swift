@@ -86,7 +86,9 @@ final class MusicFolder {
     /// The one value that this asks for, as text, on a connection of its own too.
     func value(_ sql: String) throws -> String? { try Connection(database).value(sql) }
 
-    /// A write as the server has it, which holds the lock until it is committed.
+    /// A write as the server has it, which holds the lock until it is committed. A player that wants to save
+    /// waits for it on a thread of its own: with as many of these at once as the Mac has cores, all tests
+    /// stand still for a minute.
     func beginWriting(_ sql: String) throws -> Connection {
         let connection = try Connection(database)
         try connection.run("BEGIN IMMEDIATE; \(sql)")
