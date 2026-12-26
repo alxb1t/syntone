@@ -123,6 +123,31 @@ import Testing
         }
     }
 
+    /// It is asked at both ends and in between, too.
+    @Test func aPieceDoesNotCountWhenItWasNotSoInTheMiddle() async throws {
+        var looks = 0
+        let isSo = { (missing: Int?) in
+            looks += 1
+            return looks != missing
+        }
+        #expect(try await Load.measure(for: 0.1, while: { isSo(nil) }) != nil)
+        let all = looks
+        #expect(all > 5)
+        for missing in [1, all / 2, all] {
+            looks = 0
+            #expect(try await Load.measure(for: 0.1, while: { isSo(missing) }) == nil)
+            #expect(looks == all)  // it takes its time all the same
+        }
+    }
+
+    /// While it sleeps nothing is taken, and the piece would seem cheap.
+    @Test func aPieceInWhichTheMacSleptDoesNotCount() async throws {
+        var slept = [100.0, 105]
+        let load = try await Load.measure(
+            for: 0.1, while: { true }, asleep: { slept.removeFirst() })
+        #expect(load == nil)
+    }
+
     /// The script itself, with stand-ins for all that it builds: no window opens. The one for `cost` tells
     /// what macOS says that keeps the display awake for it.
     @Test func theDisplayStaysAwakeWhileItMeasures() async throws {

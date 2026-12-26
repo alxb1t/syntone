@@ -5,14 +5,23 @@ import Foundation
 struct Load {
     let app, appGPU, server, serverGPU: Double
 
-    /// From now on.
-    static func measure(for seconds: Double) async throws -> Load {
+    /// From now on. Nil when it was not so all the time, as far as a look at each tenth of it tells, or when the
+    /// Mac slept meanwhile.
+    @MainActor static func measure(
+        for seconds: Double, while isSo: () -> Bool, asleep: () -> Double = asleep
+    ) async throws -> Load? {
+        var wasSo = isSo()
+        let sleptBefore = asleep()
         let (gpu, server) = (gpuTimes, processorTime(of: windowServer))
         // What the questions take of this process is not counted.
         let (app, start) = (processorTime, Date.now)
-        try await Task.sleep(for: .seconds(seconds))
+        for _ in 0..<10 {
+            try await Task.sleep(for: .seconds(seconds / 10))
+            if !isSo() { wasSo = false }
+        }
         let (appThen, end) = (processorTime, Date.now)
         let (gpuThen, serverThen) = (gpuTimes, processorTime(of: windowServer))
+        guard wasSo, asleep() - sleptBefore < 0.1 else { return nil }
         let share = { (before: Double, after: Double) in
             (after - before) / end.timeIntervalSince(start) * 100
         }
@@ -20,6 +29,14 @@ struct Load {
         return Load(
             app: share(app, appThen), appGPU: gpuShare("\(getpid())"),
             server: share(server, serverThen), serverGPU: gpuShare(windowServer))
+    }
+
+    /// So many seconds this Mac has slept since it was started: one of these clocks stands still then.
+    static func asleep() -> Double {
+        let (all, awake) = (
+            clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW), clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
+        )
+        return (Double(all) - Double(awake)) / 1e9
     }
 
     /// Of this one.

@@ -58,11 +58,9 @@ import SyntoneViews
             for scene in Scene.allCases {
                 bring(about: scene)
                 try await Task.sleep(for: .seconds(3))  // the fades are over
-                let wasSo = isSo(scene)
-                let load = try await Load.measure(for: piece)
-                let isMeasured = wasSo && isSo(scene)
-                if !isMeasured, scene != .covered { tellOnce(of: scene) }
-                pieces[scene, default: []].append(isMeasured ? load : nil)
+                let load = try await Load.measure(for: piece, while: { isSo(scene) })
+                if load == nil, scene != .covered { tellOnce(of: scene) }
+                pieces[scene, default: []].append(load)
             }
         }
         window.close()
