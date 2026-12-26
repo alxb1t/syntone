@@ -15,8 +15,8 @@ final class MusicFolder {
     static let repository = URL(filePath: #filePath).appending(path: "../../../..").standardized
 
     /// Without a library, and empty.
-    init() throws {
-        url = FileManager.default.temporaryDirectory.appending(path: "syntone-\(UUID())")
+    init(in parent: URL = FileManager.default.temporaryDirectory) throws {
+        url = parent.appending(path: "syntone-\(UUID())")
         defaults = UserDefaults(suiteName: url.appending(path: "defaults").path)!
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }

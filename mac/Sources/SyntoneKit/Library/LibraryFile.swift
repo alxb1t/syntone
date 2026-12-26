@@ -164,6 +164,11 @@ public actor LibraryFile {
         } catch let refusal as LibraryRefusal {
             throw refusal
         } catch let failure as Database.Failure {
+            if failure.code & 0xFF == SQLITE_IOERR {
+                // Its disk was away, perhaps, and an open file does not come back with it. The next one
+                // to ask opens the file anew, and reads all: another connection counts by itself.
+                (database, seen) = (nil, nil)
+            }
             throw failure.code == SQLITE_NOTADB ? .notALibrary : refusal(failure.message)
         } catch {
             throw refusal(error.localizedDescription)

@@ -166,6 +166,59 @@ extension LibraryFile {
         #expect(try folder.value("SELECT pulse FROM player") == "High")
     }
 
+    /// A file that was open then is dead, though the one that is back is the same by all that names it.
+    @Test func aDiskThatWasAwayForAMomentIsReadAndWrittenAgain() async throws {
+        let disk = try Disk(in: folder)
+        try disk.folder.addLibrary()
+        let library = LibraryFile(in: disk.folder.url, patience: 60)
+        #expect(try await library.read().tracks.count == 6)
+
+        try disk.detach()
+        try disk.attach()
+        try? await library.save(pulse: .high)  // that is when the app finds out
+
+        #expect(try await library.hasChanged())
+        #expect(try await library.read().tracks.count == 6)
+        try await library.save(pulse: .low)
+        #expect(try await library.settings()?.pulse == .low)
+        #expect(try await library.hasChanged() == false)
+    }
+
+    /// A disk image, which the Finder does not show, with a music folder. It is gone after the test.
+    private final class Disk {
+        let folder: MusicFolder
+        private let image: URL
+        private let place: URL
+
+        init(in outside: MusicFolder) throws {
+            image = outside.url.appending(path: "disk.dmg")
+            place = outside.url.appending(path: "disk")
+            try Self.hdiutil("create", "-size", "10m", "-fs", "HFS+", image.path)
+            try Self.attach(image, at: place)
+            folder = try MusicFolder(in: place)
+        }
+
+        deinit { try? detach() }
+
+        func attach() throws { try Self.attach(image, at: place) }
+
+        /// As when it is pulled out: whoever has a file open there is not asked.
+        func detach() throws { try Self.hdiutil("detach", "-force", place.path) }
+
+        private static func attach(_ image: URL, at place: URL) throws {
+            try hdiutil("attach", "-nobrowse", "-noautoopen", "-mountpoint", place.path, image.path)
+        }
+
+        private static func hdiutil(_ arguments: String...) throws {
+            let process = Process()
+            process.executableURL = URL(filePath: "/usr/bin/hdiutil")
+            process.arguments = arguments + ["-quiet"]
+            try process.run()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0, "hdiutil \(arguments)")
+        }
+    }
+
     @Test func aLibraryThatCannotBeUsedIsLookedAtUntilItCan() async throws {
         try folder.addLibrary()
         _ = try await library.read()
