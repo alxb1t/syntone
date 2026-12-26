@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin background-colours $(CHECKS) mac mac-app mac-hour mac-cost mac-pictures check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin background-colours $(CHECKS) mac mac-app install-mac mac-icon mac-hour mac-cost mac-pictures check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -115,14 +115,30 @@ mac: mac-app
 	case "$$folder" in ""|/*|"~"*) ;; *) folder="$(CURDIR)/$$folder" ;; esac; \
 	open -n --env SYNTONE_FOLDER="$$folder" $(MAC_APP) $(if $(MAC_ARGS),--args $(MAC_ARGS))
 
-# The app as macOS wants it: a folder with its Info.plist, signed for this Mac only.
+# The app as macOS wants it: a folder with its Info.plist and its icon, signed for this Mac only.
 mac-app:
 	swift build --package-path mac --configuration release --product syntone
-	mkdir -p $(MAC_APP)/Contents/MacOS
+	mkdir -p $(MAC_APP)/Contents/MacOS $(MAC_APP)/Contents/Resources
 	install -m 644 mac/bundle/Info.plist $(MAC_APP)/Contents
+	xcrun actool mac/bundle/Assets.xcassets --compile $(MAC_APP)/Contents/Resources --app-icon AppIcon \
+		--platform macosx --minimum-deployment-target 27.0 --warnings --errors \
+		--output-partial-info-plist mac/.build/icon.plist >mac/.build/icon.txt || { cat mac/.build/icon.txt; exit 1; }
 	install "$$(swift build --package-path mac --configuration release --show-bin-path)/syntone" \
 		$(MAC_APP)/Contents/MacOS
 	codesign --force --sign - $(MAC_APP)
+
+# Puts the app into Applications, like any other app, also over an older copy that is there and may run:
+# that one ends first. `make install-mac TO=~/somewhere` takes another folder. Only the operator puts it
+# into Applications.
+TO := /Applications
+
+install-mac: mac-app
+	mac/install.sh $(MAC_APP) "$(TO)"
+
+# The icon of the app in all sizes, after a change of the drawings in docs/design/icon: Chrome draws them. They
+# are in git, and `make check-mac` tells when they are not as the drawings any more.
+mac-icon: mac-build
+	MAC_ICON=write swift test --package-path mac --skip-build --filter IconTests
 
 check-mac: $(MAC_CHECKS)
 
