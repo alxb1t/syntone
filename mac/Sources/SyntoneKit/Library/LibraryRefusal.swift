@@ -1,0 +1,32 @@
+/// Why the library cannot be used. The file was left as it is.
+public enum LibraryRefusal: Error, Equatable {
+    /// It has this schema version, and not the one that this app was written for.
+    case otherVersion(Int)
+    case notALibrary
+    /// What the system says about it.
+    case unreadable(String)
+    /// The same, of a write. Nothing of it was written.
+    case unwritable(String)
+    /// Something was to be said of a track that the server has deleted.
+    case trackIsGone
+
+    /// For the operator.
+    public var message: String {
+        switch self {
+        case .otherVersion(let version) where version > LibraryFile.version:
+            "The library was made by a newer Syntone: it is at version \(version), and this app "
+                + "knows version \(LibraryFile.version). Update this app."
+        case .otherVersion(let version):
+            "The library is at version \(version), and this app needs version "
+                + "\(LibraryFile.version). Start the web app once: it upgrades the library."
+        case .notALibrary:
+            "The file syntone.db is not a Syntone library."
+        case .unreadable(let why):
+            "The library cannot be read: \(why)."
+        case .unwritable(let why):
+            "The library cannot be written: \(why)."
+        case .trackIsGone:
+            "The track was deleted."
+        }
+    }
+}

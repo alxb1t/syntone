@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 
 import type { Library } from '../src/player/library';
 import type { Selection } from '../src/player/selection';
@@ -27,21 +27,42 @@ export interface Tone {
   removed_at?: string;
 }
 
-/** Gives the app these tracks and no others, without a pulse. What is said of them is taken, and not kept. */
+/**
+ * The one of the server's own library. Whatever a test says in the place of the library, or of the news, has it too: at
+ * another one the page would read the library again, at a moment that no test has chosen.
+ */
+export async function revisionOf(page: Page): Promise<string> {
+  return ((await (await page.request.get('/api/player')).json()) as Library).revision;
+}
+
+/**
+ * Gives the app these tracks and no others, without a pulse. What is said of them is kept, for the page reads them again
+ * after that. The selection is not.
+ */
 export async function give(page: Page, tones: Tone[], selection: Partial<Selection> = {}) {
+  const revision = await revisionOf(page);
+  /** What was said of each, by its id, which is the name that it has in `tones`. */
+  const said = new Map<string, Partial<Tone>>();
+  const deleted = new Set<string>();
+  const now = () =>
+    tones
+      .filter(({ name }) => !deleted.has(name))
+      .map((tone) => ({ id: tone.name, ...tone, ...said.get(tone.name) }));
   await page.route('/api/player', (route) =>
     route.fulfill({
       json: {
+        revision,
         categories: [
           { name: 'Electronic', hue: 200 },
           { name: 'Classical', hue: 25 },
           { name: 'Cinematic', hue: 285 },
         ],
         moods: ['Calm', 'Steady', 'Driving'],
-        tracks: tones
+        tracks: now()
           .filter(({ removed_at }) => !removed_at)
           .map(
             ({
+              id,
               name,
               length,
               loudness = null,
@@ -52,7 +73,7 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
               tempo = 72,
               made_at = '2026-12-18T12:00:00Z',
             }) => ({
-              id: name,
+              id,
               name,
               category,
               mood,
@@ -64,27 +85,53 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
               heard,
             }),
           ),
-        not_for_me: tones
+        not_for_me: now()
           .filter(({ removed_at }) => removed_at)
-          .map(({ name, category = 'Electronic', mood = 'Calm', removed_at }) => ({
-            id: name,
+          .map(({ id, name, category = 'Electronic', mood = 'Calm', removed_at = '' }) => ({
+            id,
             name,
             category,
             mood,
             removed_at,
-          })),
+          }))
+          .sort((a, b) => b.removed_at.localeCompare(a.removed_at)),
         selection: { favourites: false, category: null, mood: null, ...selection },
         pulse: 'Off',
       },
     }),
   );
-  await page.route(/\/(liked|category|mood|not-for-me|selection)$/, (route) =>
-    route.fulfill({ status: 204 }),
-  );
-  await page.route('/api/tracks/*', (route) => route.fulfill({ status: 204 }));
-  await page.route('/api/tracks/*/name', (route) =>
-    route.fulfill({ json: (route.request().postDataJSON() as string).trim() || GIVEN_NAME }),
-  );
+  await page.route('/api/player/selection', (route) => route.fulfill({ status: 204 }));
+  /** The id in `/api/tracks/<id>`, or in an address under it. */
+  const idIn = (route: Route) =>
+    decodeURIComponent(new URL(route.request().url()).pathname.split('/')[3] ?? '');
+  const keep = (route: Route, changes: Partial<Tone>) => {
+    said.set(idIn(route), { ...said.get(idIn(route)), ...changes });
+  };
+  await page.route('/api/tracks/*/liked', (route) => {
+    const liked = route.request().postDataJSON() as boolean;
+    keep(route, liked ? { liked, heard: true } : { liked });
+    return route.fulfill({ status: 204 });
+  });
+  for (const what of ['category', 'mood']) {
+    await page.route(`/api/tracks/*/${what}`, (route) => {
+      keep(route, { [what]: route.request().postDataJSON() as string });
+      return route.fulfill({ status: 204 });
+    });
+  }
+  await page.route('/api/tracks/*/not-for-me', (route) => {
+    const isBack = route.request().method() === 'DELETE';
+    keep(route, { removed_at: isBack ? undefined : new Date().toISOString() });
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('/api/tracks/*', (route) => {
+    deleted.add(idIn(route));
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('/api/tracks/*/name', (route) => {
+    const name = (route.request().postDataJSON() as string).trim() || GIVEN_NAME;
+    keep(route, { name });
+    return route.fulfill({ json: name });
+  });
   await page.route('/api/tracks/*/beats', (route) => route.fulfill({ json: [] }));
   for (const tone of tones) {
     await page.route(audioOf(tone), (route) =>

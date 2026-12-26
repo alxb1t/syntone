@@ -96,6 +96,8 @@ export interface News {
   session: Session | null;
   /** So many tracks of the library were not judged yet, of whatever session. */
   new_tracks: number;
+  /** That of the library: `Library` in `src/player/library.ts`. */
+  revision: string;
 }
 
 export interface Batch {

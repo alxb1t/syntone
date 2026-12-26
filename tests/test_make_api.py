@@ -34,7 +34,7 @@ TRACK = {
     "length": 10,
     "count": 2,
 }
-NEWS = {"practice", "release", "session", "new_tracks"}
+NEWS = {"practice", "release", "session", "new_tracks", "revision"}
 BATCH = {"limit": 0.25, "highest_price": 0.3, "tracks": [TRACK]}
 
 
@@ -147,7 +147,9 @@ def test_the_offers_have_price_and_stock(client: TestClient) -> None:
 
 
 def test_before_the_first_session_there_is_none(client: TestClient) -> None:
-    assert get(client, "/api/session") == {
+    news = get(client, "/api/session")
+    assert news.pop("revision")
+    assert news == {
         "practice": True,
         "release": {"unconfirmed": False, "asking": False},
         "session": None,

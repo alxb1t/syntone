@@ -1,0 +1,222 @@
+import Foundation
+import SQLite3
+
+/// The library in the music folder, which the server may use at the same time: `docs/library.md`.
+/// An actor, for a read can wait for the disk.
+public actor LibraryFile {
+    /// The schema version that this app was written for.
+    static let version = 3
+
+    private let folder: URL
+    private let patience: Int
+    /// Nil until there is a file.
+    private var database: Database?
+    /// Tells whether there was a write by another connection between two of them.
+    private struct Moment: Equatable {
+        /// Nil when there is no file.
+        let place: Database.Place?
+        let version: Int?
+    }
+    /// That of the last time that all was read.
+    private var seen: Moment?
+
+    public init(in folder: URL) { self.init(in: folder, patience: 5) }
+
+    /// `patience` is how long a write waits for the one of the other app, in seconds.
+    init(in folder: URL, patience: Int) {
+        self.folder = folder
+        self.patience = patience
+    }
+
+    /// The music folder that `SYNTONE_FOLDER` names in this environment, or else the operator's.
+    public static func folder(_ environment: [String: String]) -> URL {
+        let set = environment["SYNTONE_FOLDER"] ?? ""
+        let path = set.isEmpty ? "~/Music/syntone" : set
+        return URL(filePath: NSString(string: path).expandingTildeInPath)
+    }
+
+    /// What was set last, in either app.
+    struct Settings: Equatable {
+        var selection: Selection
+        var pulse: PulseStrength
+    }
+
+    /// The tracks to play and what sorts them, and the settings of the same moment. When there is no
+    /// library yet, an empty one and none.
+    func contents() throws(LibraryRefusal) -> (library: Library, settings: Settings?) {
+        // Before it: what is written meanwhile counts as a change, whether it is read or not.
+        let moment = try moment()
+        let contents = try reading { database in
+            let library = Library(
+                categories: try database.rows("SELECT name, hue FROM categories ORDER BY position")
+                {
+                    .init(name: $0.text(0), hue: $0.integer(1))
+                },
+                moods: try database.rows("SELECT name FROM moods ORDER BY position") { $0.text(0) },
+                tracks: try Self.tracks(in: database))
+            return (library: library, settings: try Self.settings(in: database))
+        }
+        seen = moment
+        return contents ?? (.empty, nil)
+    }
+
+    /// Whether anybody else has written since all was read last, or a file has come or gone. Cheap
+    /// enough to ask every other second.
+    func hasChanged() throws(LibraryRefusal) -> Bool { try moment() != seen }
+
+    private func moment() throws(LibraryRefusal) -> Moment {
+        try refusing(LibraryRefusal.unreadable) {
+            let database = try opened()
+            return Moment(place: database?.place, version: try database?.version())
+        }
+    }
+
+    func save(pulse: PulseStrength) throws(LibraryRefusal) {
+        try writing { database in
+            try database.run(Statement.pulse, [":pulse": .text(pulse.rawValue)])
+        }
+    }
+
+    func save(selection: Selection) throws(LibraryRefusal) {
+        var (category, mood): (String?, String?)
+        if case .tracks(let ofCategory, let ofMood) = selection {
+            (category, mood) = (ofCategory, ofMood)
+        }
+        let values: [String: Database.Parameter] = [
+            ":favourites": .integer(selection == .favourites ? 1 : 0),
+            ":category": .text(orNull: category), ":mood": .text(orNull: mood),
+        ]
+        try writing { database in
+            try database.run(Statement.selection, values)
+        }
+    }
+
+    /// False when nothing is known of the track that could be taken back: the server may have deleted
+    /// it.
+    func save(liked: Bool, of track: String) throws(LibraryRefusal) -> Bool {
+        try judge(track, liked ? Statement.like : Statement.takeLikeBack) > 0
+    }
+
+    func saveNotForMe(_ track: String) throws(LibraryRefusal) {
+        _ = try judge(track, Statement.notForMe)
+    }
+
+    /// Gives how many verdicts it changed, or made.
+    private func judge(_ track: String, _ statement: String) throws(LibraryRefusal) -> Int {
+        try writing { database in
+            do throws(Database.Failure) {
+                try database.run(statement, [":track": .text(track)])
+            } catch  where error.code == Database.foreignKey {
+                throw LibraryRefusal.trackIsGone
+            }
+            return database.changes
+        }
+    }
+
+    public nonisolated func audio(of track: Track) -> URL {
+        folder.appending(path: "library/\(track.id).flac")
+    }
+
+    /// Nil when there is no library yet.
+    private func reading<Value>(_ body: (Database) throws -> Value) throws(LibraryRefusal) -> Value?
+    {
+        try refusing(LibraryRefusal.unreadable) {
+            guard let database = try opened() else { return nil }
+            return try database.reading {
+                try Self.checkVersion(of: database)
+                return try body(database)
+            }
+        }
+    }
+
+    /// `body` holds nothing but its statements: the other app may wait for them.
+    private func writing<Value>(
+        _ body: (Database) throws -> Value
+    ) throws(LibraryRefusal) -> Value {
+        try refusing(LibraryRefusal.unwritable) {
+            guard let database = try opened() else {
+                throw LibraryRefusal.unwritable("there is none yet")
+            }
+            return try database.writing {
+                // Again each time: the server may have upgraded the file since.
+                try Self.checkVersion(of: database)
+                return try body(database)
+            }
+        }
+    }
+
+    /// Nil when there is no file. The one that is there now: an open file goes on living when it is
+    /// removed or another takes its place, and what is written to it then is lost.
+    private func opened() throws -> Database? {
+        let file = folder.appending(path: "syntone.db")
+        if let database, database.place == Database.Place(of: file) { return database }
+        database = nil
+        database = try Database(at: file, patience: patience)
+        return database
+    }
+
+    /// What went wrong, in the words of the library. `refusal` takes what the system says about it.
+    private func refusing<Value>(
+        _ refusal: (String) -> LibraryRefusal, _ body: () throws -> Value
+    ) throws(LibraryRefusal) -> Value {
+        do {
+            return try body()
+        } catch let refusal as LibraryRefusal {
+            throw refusal
+        } catch let failure as Database.Failure {
+            if failure.code & 0xFF == SQLITE_IOERR {
+                // Its disk was away, perhaps, and an open file does not come back with it. The next one
+                // to ask opens the file anew, and reads all: another connection counts by itself.
+                (database, seen) = (nil, nil)
+            }
+            throw failure.code == SQLITE_NOTADB ? .notALibrary : refusal(failure.message)
+        } catch {
+            throw refusal(error.localizedDescription)
+        }
+    }
+
+    private static func checkVersion(of database: Database) throws {
+        guard let version = try schemaVersion(of: database) else {
+            throw LibraryRefusal.notALibrary
+        }
+        guard version == Self.version else { throw LibraryRefusal.otherVersion(version) }
+    }
+
+    /// Nil when the file has none, and so is no library.
+    private static func schemaVersion(of database: Database) throws(Database.Failure) -> Int? {
+        let tables = try database.rows(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'meta'"
+        ) { $0.integer(0) }
+        guard tables == [1] else { return nil }
+        return try database.rows("SELECT schema_version FROM meta") { $0.integer(0) }.first
+    }
+
+    private static func settings(in database: Database) throws(Database.Failure) -> Settings? {
+        try database.rows("SELECT favourites, category, mood, pulse FROM player") { row in
+            Settings(
+                selection: row.integer(0) == 1
+                    ? .favourites : .tracks(category: row.textOrNil(1), mood: row.textOrNil(2)),
+                pulse: PulseStrength(rawValue: row.text(3)) ?? .medium)
+        }.first
+    }
+
+    private static func tracks(in database: Database) throws(Database.Failure) -> [Track] {
+        try database.rows(
+            """
+            SELECT id, coalesce(own_name, name), category, mood, coalesce(liked, 0),
+                   length, loudness, tempo, beats
+            FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
+            WHERE not_for_me_at IS NULL AND length IS NOT NULL
+            ORDER BY made_at DESC, id DESC
+            """
+        ) { row throws(Database.Failure) in
+            let id = row.text(0)
+            guard let beats = try? JSONDecoder().decode([Double].self, from: Data(row.text(8).utf8))
+            else { throw .init(code: SQLITE_MISMATCH, message: "the beats of \(id) are no list") }
+            return Track(
+                id: id, name: row.text(1), category: row.text(2), mood: row.text(3),
+                isLiked: row.integer(4) == 1, length: row.real(5), loudness: row.realOrNil(6),
+                tempo: row.realOrNil(7), beats: beats)
+        }
+    }
+}

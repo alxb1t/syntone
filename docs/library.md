@@ -34,6 +34,7 @@ When there is no file, the library is empty.
   is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question. The
   one exception is the server's: it removes the audio of a track inside the transaction that deletes the track.
 - **What the other app wrote** shows in the next read. `PRAGMA data_version` changes when another connection wrote.
+  Both apps look every 2 seconds whether there is something to read, so it shows in the other one within 5.
 
 ## Forms
 

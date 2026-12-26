@@ -1,28 +1,32 @@
 import { useEffect, useRef } from 'react';
 
 import { useSession } from '../session/useSession';
-import { usePlayer } from './PlayerProvider';
+import { useThePlayer } from './PlayerProvider';
 
 /**
- * Has the player read the library again when the session has made another track, and when the page is seen again: what
- * the Mac app or another page has changed meanwhile is there too then.
+ * Has the player read the library again when anybody has changed it: the session has made another track, or the Mac app
+ * or another page has said something of one. The news of the session, which the page reads every 2 seconds anyhow, tell
+ * that. A page that is not seen may read them far less often, so it also reads the library when it is seen again.
  */
 export function NewTracks() {
-  const { player } = usePlayer();
+  const player = useThePlayer();
   const { news } = useSession();
-  const session = news?.session;
-  const made = session?.tracks.filter(({ state }) => state === 'made');
-  const ids = made?.map(({ track }) => track).join();
-  const isOld = session?.seen;
-  const known = useRef<string>(undefined);
+  /**
+   * The revision for which it is being read again. The news that come meanwhile ask for no other read; those after it do
+   * when that failed, or when the library is again as it was then, for a like that is taken back brings an old one back.
+   */
+  const asked = useRef<string>(undefined);
 
   useEffect(() => {
-    if (ids === undefined || ids === known.current) return;
-    // One that was over before this page was opened has made nothing since.
-    const isFirst = known.current === undefined;
-    known.current = ids;
-    if (ids && !(isFirst && isOld)) void player.readAgain();
-  }, [player, ids, isOld]);
+    const { library } = player.getState();
+    if (!news || !library) return;
+    const { revision } = news;
+    if (revision === library.revision || revision === asked.current) return;
+    asked.current = revision;
+    void player.readAgain().then(() => {
+      asked.current = undefined;
+    });
+  }, [player, news]);
 
   useEffect(() => {
     const onSeen = () => {

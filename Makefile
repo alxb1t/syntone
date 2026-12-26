@@ -13,7 +13,11 @@ CHECKS := lock web-lock format lint types \
 
 NPM := npm --prefix web
 
-.PHONY: start practice sample check image image-files pin $(CHECKS)
+# `make check-mac` is the same for the Mac app in `mac/`, on a Mac with Xcode. `make check` is without
+# it, for GitHub runs that on Linux.
+MAC_CHECKS := mac-format mac-build mac-tests
+
+.PHONY: start practice sample check image image-files pin $(CHECKS) mac mac-app mac-hour check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -95,3 +99,40 @@ web-browser:
 # On every core. `worksteal`: a few tests take seconds, and no worker may end up with all of them.
 tests:
 	uv run --locked pytest -n auto --dist worksteal
+
+# `make mac` builds the Mac app and opens it, on the same music folder as `make start`, but for one that
+# only `.env` names. macOS starts an app in no folder of its own, so it is given a whole path.
+# `make mac MAC_ARGS="-volume 0"` is without a sound.
+MAC_APP := mac/.build/syntone.app
+
+mac: mac-app
+	folder="$$SYNTONE_FOLDER"; \
+	case "$$folder" in ""|/*|"~"*) ;; *) folder="$(CURDIR)/$$folder" ;; esac; \
+	open -n --env SYNTONE_FOLDER="$$folder" $(MAC_APP) $(if $(MAC_ARGS),--args $(MAC_ARGS))
+
+# The app as macOS wants it: a folder with its Info.plist, signed for this Mac only.
+mac-app:
+	swift build --package-path mac --configuration release --product syntone
+	mkdir -p $(MAC_APP)/Contents/MacOS
+	install -m 644 mac/bundle/Info.plist $(MAC_APP)/Contents
+	install "$$(swift build --package-path mac --configuration release --show-bin-path)/syntone" \
+		$(MAC_APP)/Contents/MacOS
+	codesign --force --sign - $(MAC_APP)
+
+check-mac: $(MAC_CHECKS)
+
+# The format and the lint rules, both: it changes nothing. `swift format -i -r mac` repairs the format.
+mac-format:
+	swift format lint --strict --recursive mac/Package.swift mac/Sources mac/Tests
+
+mac-build:
+	swift build --package-path mac --build-tests -Xswiftc -warnings-as-errors
+
+# An hour of playing while the Mac is busy: mac/README.md. `MINUTES=5 make mac-hour` is shorter. It is no
+# part of `make check-mac`, for the time that it takes.
+mac-hour:
+	mac/hour.sh
+
+# Some of them start the real server, and one opens the web app that it serves, in Chrome.
+mac-tests: web-packages web-build
+	swift test --package-path mac --skip-build

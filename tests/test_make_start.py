@@ -175,7 +175,9 @@ def test_outside_practice_nothing_can_be_rented(start: Start, tmp_path: Path) ->
 
     assert offers["offers"] == []
     assert "make practice" in offers["why_none"]
-    assert httpx2.get(f"{app}/api/session").json() == {
+    news = httpx2.get(f"{app}/api/session").json()
+    assert news.pop("revision")
+    assert news == {
         "practice": False,
         "release": NOT_RENTED,
         "session": None,

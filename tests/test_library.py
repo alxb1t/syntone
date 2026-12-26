@@ -325,6 +325,39 @@ def test_a_verdict_given_elsewhere_is_one_of_the_audition_too(library: Library) 
     assert verdicts == [Verdict.LIKED, Verdict.NOT_FOR_ME, Verdict.NOT_FOR_ME, Verdict.KEPT]
 
 
+def test_the_revision_is_another_one_after_every_change_that_a_page_shows(library: Library) -> None:
+    seen = [library.revision()]
+
+    def changed() -> bool:
+        seen.append(library.revision())
+        return seen[-1] not in seen[:-1]
+
+    one = another(1).id
+    library.add(another(1))
+    library.add(another(2), MEASURED)
+    assert changed()
+    library.set_measured(one, MEASURED)
+    assert changed()
+    library.set_liked(one, True)
+    assert changed()
+    library.set_liked(one, False)  # and it stays heard
+    assert changed()
+    library.set_own_name(one, "Rain")
+    assert changed()
+    library.set_category(one, "Cinematic")
+    assert changed()
+    library.set_mood(one, "Calm")
+    assert changed()
+    library.set_not_for_me(one, NOON)
+    assert changed()
+    library.delete(one)
+    assert changed()
+
+    library.set_pulse(Pulse.HIGH)
+    library.set_selection(Selection(favourites=True))
+    assert library.revision() == seen[-1]
+
+
 def test_the_new_tracks_are_counted_until_they_are_judged(library: Library) -> None:
     assert library.new_tracks() == 0
     for number in range(6):

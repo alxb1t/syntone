@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import type { Kinds, News, Offers, Preset } from '../src/session/api';
+import { revisionOf } from './music';
 
 const preset = (
   name: string,
@@ -51,6 +52,7 @@ export const NEWS: News = {
   release: { unconfirmed: false, asking: false },
   session: null,
   new_tracks: 0,
+  revision: '',
 };
 const KINDS: Kinds = {
   categories: ['Electronic', 'Classical', 'Cinematic'],
@@ -78,13 +80,16 @@ export async function answerMake(page: Page, changes: Partial<Said> = {}) {
     ...changes,
   };
   const started: unknown[] = [];
+  const revision = await revisionOf(page);
   await page.route('/api/presets', (route) => route.fulfill({ json: said.presets }));
   await page.route('/api/kinds', (route) => route.fulfill({ json: KINDS }));
   await page.route('/api/offers', (route) =>
     route.fulfill({ json: { offers: said.offers, why_none: said.why_none } }),
   );
   await page.route('/api/session', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: said.news });
+    if (route.request().method() === 'GET') {
+      return route.fulfill({ json: { ...said.news, revision } });
+    }
     started.push(route.request().postDataJSON());
     return route.fulfill(said.start);
   });

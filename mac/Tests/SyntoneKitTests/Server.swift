@@ -1,0 +1,97 @@
+import Foundation
+import Testing
+
+/// The real server on a music folder, started as `make start` does it, but that it reads no `.env` and
+/// can rent nothing. It is gone after the test, also when the test itself is killed.
+final class Server {
+    private let process = Process()
+    /// The server runs until this is closed, by us or by our end.
+    private let leash = Pipe()
+    private(set) var address: URL
+
+    /// Why there is no server, with all that it said.
+    struct NotThere: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    /// `command` starts it. Without its address after so long there is none: nobody may be there to stop a
+    /// test that waits for good.
+    init(
+        in folder: URL, command: String = "uv run --locked syntone start",
+        patience: Duration = .seconds(120)
+    ) async throws {
+        // `uv` passes the signal on, and the server ends in order. When it ends by itself, so does this,
+        // and nothing holds its output open.
+        let script = """
+            exec 3<&0
+            \(command) 3<&- & server=$!
+            { cat <&3; kill $server; } > /dev/null 2>&1 & leash=$!
+            exec 3<&-
+            wait $server; kill $leash 2> /dev/null; wait $server
+            """
+        process.executableURL = URL(filePath: "/bin/sh")
+        process.arguments = ["-c", script]
+        process.currentDirectoryURL = MusicFolder.repository
+        process.environment = ProcessInfo.processInfo.environment
+            .filter { !$0.key.hasPrefix("SYNTONE_") && $0.key != "RUNPOD_API_KEY" }
+            .merging(
+                ["SYNTONE_FOLDER": folder.path, "SYNTONE_PORT": "0", "SYNTONE_RENT": "0"]
+            ) { $1 }
+        address = folder
+        process.standardInput = leash
+        let said = Said(by: process)
+        try process.run()
+
+        let clock = ContinuousClock()
+        let end = clock.now + patience
+        while true {
+            let (text, isOver) = said.now
+            // The whole line, or a part of the number could be missing.
+            if let found = try /(http:\/\/127\.0\.0\.1:\d+)\s/.firstMatch(in: text) {
+                address = URL(string: String(found.1))!
+                return
+            }
+            if isOver {
+                throw NotThere(description: "the server ended before it was there:\n\(text)")
+            }
+            if clock.now > end {
+                throw NotThere(description: "no server after \(patience). It said:\n\(text)")
+            }
+            try await clock.sleep(for: .milliseconds(20))
+        }
+    }
+
+    deinit {
+        try? leash.fileHandleForWriting.close()
+        process.waitUntilExit()
+    }
+
+    /// What it answers, and nothing when it has nothing to say.
+    @discardableResult func ask(
+        _ method: String, _ path: String, _ body: String? = nil
+    ) async throws -> Data {
+        var request = URLRequest(url: address.appending(path: path))
+        request.httpMethod = method
+        request.httpBody = body.map { Data($0.utf8) }
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (answer, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        try #require((200..<300).contains(status), "\(method) \(path): \(status)")
+        return answer
+    }
+
+    struct Track: Decodable {
+        let id: String
+        let name: String
+        let liked: Bool
+    }
+
+    private struct Library: Decodable {
+        let tracks: [Track]
+    }
+
+    /// The tracks that the web app has when it reads them now.
+    func tracks() async throws -> [Track] {
+        try JSONDecoder().decode(Library.self, from: await ask("GET", "api/player")).tracks
+    }
+}
