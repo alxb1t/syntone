@@ -13,6 +13,8 @@ import Testing
     let recorder: Recorder
     let time = TestTime()
     let files = Files()
+    /// Called whenever a next track is chosen.
+    var onChoice: () -> Void = {}
 
     /// The tracks stand still, each at a level of its own: a step from one sample to the next is made by
     /// the player.
@@ -73,7 +75,11 @@ import Testing
         let player = Player(
             library: LibraryFile(in: folder.url, patience: 60), output: recorder.output,
             defaults: folder.defaults,
-            time: time.time, choose: \.lowerBound,
+            time: time.time,
+            choose: { [unowned self] in
+                onChoice()
+                return $0.lowerBound
+            },
             open: { [files, folder] in try await files.open($0, in: folder.url) })
         await player.load()
         return player

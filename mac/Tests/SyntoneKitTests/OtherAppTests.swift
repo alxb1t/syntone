@@ -172,6 +172,39 @@ import Testing
         #expect(heard.largestStep < click)
     }
 
+    /// The sound goes over into it after the player has seen that it did not, and before it can take it
+    /// back.
+    @Test(arguments: [false, true])
+    func aTrackThatWaitsAndBeginsAtTheVeryMomentInWhichItGoesGivesWayToAnother(
+        isDeleted: Bool
+    ) async throws {
+        let left = Self.tone("left", 0.5, 0, seconds: 8)
+        let player = try await open([left, right, both])
+        player.play()
+        try await ready(player)
+        var heard = try record(4 * second - 100)
+        onChoice = { [unowned self] in
+            onChoice = {}
+            heard = heard + (try! record(200))
+        }
+
+        if isDeleted {
+            try folder.delete(right)
+            try await look(player)
+        } else {
+            player.notForMe(right.id)
+        }
+        try await ready(player)
+        heard = heard + (try record(3 * second))
+
+        #expect(player.track?.name == "both")
+        #expect(files.asked == ["left", "right", "both", "left"])
+        #expect(isLevel(heard, 0.3, 0.3))
+        #expect(heard.largestStep < click)
+        player.previous()
+        #expect(player.track?.name == "left")
+    }
+
     @Test func aTrackThatIsNotForMeAndStillPlaysHereCanBeSaidSoHereToo() async throws {
         let player = try await open([left, right])
         try folder.run(

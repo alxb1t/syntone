@@ -410,8 +410,16 @@ import Observation
     /// open yet calls it again when it is.
     private func arrange() {
         show()
-        let ahead = order.current == nil ? nil : order.next(cannot: cannot)
-        if waiting?.turn != ahead || part?.turn != order.current { takeBackWaiting() }
+        var ahead = order.current == nil ? nil : order.next(cannot: cannot)
+        if waiting?.turn != ahead || part?.turn != order.current {
+            let isCurrent = part?.turn == order.current
+            if !takeBackWaiting(), isCurrent {
+                // The current track has begun to end just now. It does not begin again.
+                order.forward()
+                show()
+                ahead = order.current == nil ? nil : order.next(cannot: cannot)
+            }
+        }
         openings = openings.filter { $0.key == order.current || $0.key == ahead }
         guard hasPlayed else { return }
 
