@@ -13,6 +13,8 @@ let names: string[];
 /** Those of them that the Mac app has liked. */
 let liked: string[];
 let isAway: boolean;
+/** So long the answer to a read takes, in milliseconds. */
+let wait: number;
 let reads: number;
 
 /** Listen, with an empty library and a session that makes two tracks. */
@@ -30,14 +32,16 @@ beforeEach(async () => {
   names = [];
   liked = [];
   isAway = false;
+  wait = 0;
   reads = 0;
   vi.stubGlobal('fetch', (address: string) => {
     if (address === '/api/session') {
       return Promise.resolve(Response.json({ ...news, revision: revision() }));
     }
     reads++;
-    if (isAway) return Promise.resolve(new Response(null, { status: 500 }));
-    return Promise.resolve(Response.json(library()));
+    const answer = isAway ? new Response(null, { status: 500 }) : Response.json(library());
+    if (wait === 0) return Promise.resolve(answer);
+    return new Promise((resolve) => setTimeout(resolve, wait, answer));
   });
   open();
   await pass(0);
@@ -150,6 +154,49 @@ test('what the Mac app has changed is there within 5 seconds, with one read for 
   for (let i = 0; i < 30; i++) await pass(2 * SECOND);
   expect(reads).toBe(3);
 });
+
+test('a like of the Mac app shows also when it was taken back and that was read without the news', async () => {
+  const like = (pressed: boolean) => screen.queryByRole('button', { name: 'Like', pressed });
+  /** Second by second, for what a page asks for has its time then to come. */
+  const passSeconds = async (count: number) => {
+    for (let i = 0; i < count; i++) await pass(SECOND);
+  };
+  names = ['one'];
+  liked = ['one'];
+  await passSeconds(3);
+  expect(like(true)).not.toBeNull();
+  expect(reads).toBe(2);
+
+  liked = [];
+  document.dispatchEvent(new Event('visibilitychange')); // before the next news, which come after 4 seconds
+  await pass(0.9 * SECOND);
+  expect(like(false)).not.toBeNull();
+  expect(reads).toBe(3);
+
+  liked = ['one']; // the library is as it was when the news told of it last
+  await passSeconds(5);
+  expect(like(true)).not.toBeNull();
+  await passSeconds(10);
+  expect(reads).toBe(4);
+});
+
+test.each([false, true])(
+  'while the answer to a read is on its way no other is asked for, also when it fails: %s',
+  async (fails) => {
+    names = ['one'];
+    wait = 7 * SECOND;
+    isAway = fails;
+    // It is asked for with the news after 2 seconds, and then come those after 4, 6 and 8.
+    for (let i = 0; i < 4; i++) await pass(2 * SECOND);
+    expect(reads).toBe(2);
+    isAway = false;
+    await pass(2 * SECOND);
+    expect(reads).toBe(fails ? 3 : 2);
+    for (let i = 0; i < 10; i++) await pass(2 * SECOND);
+    expect(title()).toBe('one');
+    expect(reads).toBe(fails ? 3 : 2);
+  },
+);
 
 test('a change that could not be read is read as soon as that can be', async () => {
   names = ['one'];

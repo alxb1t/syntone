@@ -11,7 +11,10 @@ import { useThePlayer } from './PlayerProvider';
 export function NewTracks() {
   const player = useThePlayer();
   const { news } = useSession();
-  /** The revision for which it was read again. It is not read twice for the same one, unless that failed. */
+  /**
+   * The revision for which it is being read again. The news that come meanwhile ask for no other read; those after it do
+   * when that failed, or when the library is again as it was then, for a like that is taken back brings an old one back.
+   */
   const asked = useRef<string>(undefined);
 
   useEffect(() => {
@@ -20,8 +23,8 @@ export function NewTracks() {
     const { revision } = news;
     if (revision === library.revision || revision === asked.current) return;
     asked.current = revision;
-    void player.readAgain().then((isRead) => {
-      if (!isRead) asked.current = undefined;
+    void player.readAgain().then(() => {
+      asked.current = undefined;
     });
   }, [player, news]);
 
