@@ -37,7 +37,7 @@ ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`.
 it costs and how to see that a GPU is gone: [docs/gpu.md](docs/gpu.md).
 
 **The Mac app** plays the same music folder, without the server: `make mac` builds it and opens it, on a Mac with macOS 27
-and Xcode. So far it has a plain window to listen in, the media keys and Control Centre. `MAC_ARGS="-volume 0" make mac`
+and Xcode. So far it has its player window with the keys, the media keys and Control Centre. `MAC_ARGS="-volume 0" make mac`
 is without a sound.
 
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in

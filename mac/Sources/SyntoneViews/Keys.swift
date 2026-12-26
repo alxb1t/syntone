@@ -1,0 +1,62 @@
+import AppKit
+import SyntoneKit
+
+/// The codes of keys that are in the same place on every keyboard.
+enum Key {
+    static let escape: UInt16 = 53
+}
+
+/// What the keys of the player do: `docs/design/spec.md`, section 5.6.
+enum PlayerKey: Equatable {
+    case playOrPause, next, previous, like
+    case pulse(PulseStrength)
+
+    /// Nil when the key is not one of the player's. With Cmd and the like a key is the menu's or macOS's.
+    init?(_ event: NSEvent) {
+        let modifiers: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
+        guard event.type == .keyDown, event.modifierFlags.isDisjoint(with: modifiers) else {
+            return nil
+        }
+        switch event.specialKey {
+        case .leftArrow: self = .previous
+        case .rightArrow: self = .next
+        case .some: return nil
+        case nil:
+            guard let character = Self.character(of: event) else { return nil }
+            switch character {
+            case " ": self = .playOrPause
+            case "l": self = .like
+            default:
+                guard let step = character.wholeNumberValue,
+                    PulseStrength.allCases.indices.contains(step - 1)
+                else { return nil }
+                self = .pulse(PulseStrength.allCases[step - 1])
+            }
+        }
+    }
+
+    /// What the key types. Where that is no Latin letter, as on a Cyrillic keyboard, it is the one that
+    /// stands in its place on a Latin one, and so it is with the digits that want Shift on a French one.
+    private static func character(of event: NSEvent) -> Character? {
+        let typed = event.charactersIgnoringModifiers?.lowercased().first
+        if let typed, typed == " " || typed.isASCII && (typed.isLetter || typed.isNumber) {
+            return typed
+        }
+        return places[event.keyCode]
+    }
+
+    private static let places: [UInt16: Character] = [
+        18: "1", 19: "2", 20: "3", 21: "4", 37: "l", 49: " ",
+    ]
+
+    @MainActor func act(on player: Player) {
+        switch self {
+        case .playOrPause: if player.isPlaying { player.pause() } else { player.play() }
+        case .next: player.next()
+        case .previous: player.previous()
+        case .like:
+            if let track = player.track { player.setLiked(!track.isLiked, of: track.id) }
+        case .pulse(let strength): if player.isLoaded { player.setPulse(strength) }
+        }
+    }
+}

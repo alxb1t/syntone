@@ -1,26 +1,35 @@
-import SwiftUI
+import AppKit
 import SyntoneKit
+import SyntoneViews
 
-@main
-struct SyntoneApp: App {
-    @State private var player: Player
+/// AppKit starts it and not SwiftUI, for the window is a class of its own: `PlayerWindow`.
+@main @MainActor final class SyntoneApp: NSObject, NSApplicationDelegate {
+    private let player: Player
     private let controlCentre: ControlCentre
     private let sleep: Sleep
+    private let window: PlayerWindow
 
-    init() {
+    static func main() {
+        let application = NSApplication.shared
+        let app = SyntoneApp()
+        application.delegate = app
+        application.mainMenu = .main()
+        withExtendedLifetime(app) { application.run() }
+    }
+
+    private override init() {
         let folder = LibraryFile.folder(ProcessInfo.processInfo.environment)
-        let player = Player(
-            library: LibraryFile(in: folder), output: Output(), defaults: .standard)
-        self.player = player
+        player = Player(library: LibraryFile(in: folder), output: Output(), defaults: .standard)
         controlCentre = ControlCentre(for: player)
         sleep = Sleep(pausing: player)
+        window = PlayerWindow(for: player)
     }
 
-    var body: some Scene {
-        Window("syntone", id: "test") {
-            TestWindow(player: player)
-                .task { await player.load() }
-        }
-        .windowResizability(.contentSize)
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+        Task { await player.load() }
     }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }

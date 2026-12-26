@@ -1,0 +1,316 @@
+import AppKit
+import SwiftUI
+import Testing
+
+@testable import SyntoneKit
+@testable import SyntoneViews
+
+/// The window of the app, with hands of a test on it. Its events go the way that those of macOS go, from
+/// `sendEvent` on. It is open, for SwiftUI does nothing in one that is not, but nobody sees it, and it
+/// takes the focus from nobody.
+@MainActor final class TestWindow {
+    let window: PlayerWindow
+
+    init(for player: Player, question: TwoSteps = TwoSteps(), reducesMotion: Bool = false) {
+        TestApplication.begin()
+        let hands = Hands(question: question)
+        window = PlayerWindow(for: player, hands: hands)
+        if reducesMotion {
+            // As the setting of macOS does it.
+            let content = PlayerView(player: player).environment(hands)
+                .environment(\._accessibilityReduceMotion, true)
+            window.contentView = NSHostingView(rootView: content)
+            window.setContentSize(PlayerWindow.size)
+        }
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        TestApplication.key = window
+        window.orderFrontRegardless()
+        // Away from the real mouse, which a control would answer to.
+        window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
+    }
+
+    func close() {
+        window.close()
+        if TestApplication.key === window { TestApplication.key = nil }
+    }
+
+    // MARK: What is there
+
+    /// A control, or a text, as VoiceOver has it.
+    struct Part {
+        fileprivate let node: NSObject
+
+        private func ask<Value>(_ key: String, _: Value.Type = Value.self) -> Value? {
+            node.value(forKey: key) as? Value
+        }
+        var role: String { ask("accessibilityRole") ?? "" }
+        var name: String { ask("accessibilityLabel") ?? "" }
+        var value: String { node.value(forKey: "accessibilityValue").map { "\($0)" } ?? "" }
+        var isEnabled: Bool { ask("accessibilityEnabled") ?? false }
+        fileprivate var frame: CGRect {
+            (node.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue ?? .null
+        }
+        fileprivate var children: [NSObject] { ask("accessibilityChildren") ?? [] }
+        func press() -> Bool {
+            (node as? any NSAccessibilityProtocol)?.accessibilityPerformPress() ?? false
+        }
+    }
+
+    /// From the top to the bottom, without those that only hold others.
+    var parts: [Part] {
+        func all(in node: NSObject) -> [Part] {
+            let part = Part(node: node)
+            return [part] + part.children.flatMap(all)
+        }
+        return window.contentView.map(all) ?? []
+    }
+
+    func has(_ name: String) -> Bool { parts.contains { $0.name == name || $0.value == name } }
+
+    func part(_ name: String) throws -> Part {
+        try #require(parts.first { $0.name == name || $0.value == name }, "\(name) is not there")
+    }
+
+    /// From the top left corner of the window.
+    func place(of name: String) throws -> CGRect {
+        let onScreen = try part(name).frame
+        let inWindow = window.convertFromScreen(onScreen)
+        return CGRect(
+            x: inWindow.minX, y: window.frame.height - inWindow.maxY, width: inWindow.width,
+            height: inWindow.height)
+    }
+
+    /// VoiceOver has no place for it, for it is a view of AppKit in one of SwiftUI.
+    func slider() throws -> CGRect {
+        func find(in view: NSView) -> NSView? {
+            view is NSSlider ? view : view.subviews.lazy.compactMap(find).first
+        }
+        let content = try #require(window.contentView)
+        let slider = try #require(find(in: content))
+        return slider.convert(slider.bounds, to: content)
+    }
+
+    /// The one that shows that it has the focus. Nil when none does.
+    func focused() throws -> String? {
+        let picture = try picture()
+        return try parts.map(\.name).first { name in
+            let place = name == "Volume" ? try slider() : try self.place(of: name)
+            let ring = abs(place.height - 26) < 1 ? 2.0 : 3.0  // of the steps of the pulse
+            // In the middle of its upper edge, and of its lower one.
+            return !name.isEmpty
+                && [place.minY - ring, place.maxY + ring].allSatisfy {
+                    $0 < 700
+                        && picture.colour(Int(place.midX * 2), Int($0 * 2))
+                            == numbers(Tokens.Colour.accent)
+                }
+        }
+    }
+
+    // MARK: The hands
+
+    /// A key: what it types without a modifier, and its code.
+    struct Key {
+        let types: String
+        let code: UInt16
+
+        static let space = Key(types: " ", code: 49)
+        static let tab = Key(types: "\t", code: 48)
+        static let enter = Key(types: "\r", code: 36)
+        static let escape = Key(types: "\u{1B}", code: 53)
+        static let left = Key(types: "\u{F702}", code: 123)
+        static let right = Key(types: "\u{F703}", code: 124)
+        static let like = Key(types: "l", code: 37)
+        /// `1` to `4`.
+        static let steps = zip(["1", "2", "3", "4"], [18, 19, 20, 21] as [UInt16]).map(Key.init)
+    }
+
+    /// Held down it types again and again, by itself.
+    func press(
+        _ key: Key, _ modifiers: NSEvent.ModifierFlags = [], times: Int = 1, isHeld: Bool = false
+    ) async {
+        for _ in 0..<times {
+            send(.keyDown, key, modifiers)
+            if isHeld { for _ in 0..<3 { send(.keyDown, key, modifiers, isRepeat: true) } }
+            send(.keyUp, key, modifiers)
+            await rest()
+        }
+    }
+
+    private func send(
+        _ type: NSEvent.EventType, _ key: Key, _ modifiers: NSEvent.ModifierFlags,
+        isRepeat: Bool = false
+    ) {
+        let event = NSEvent.keyEvent(
+            with: type, location: .zero, modifierFlags: modifiers,
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, characters: key.types, charactersIgnoringModifiers: key.types,
+            isARepeat: isRepeat, keyCode: key.code)
+        TestApplication.key = window
+        window.sendEvent(event!)
+    }
+
+    func click(_ name: String, times: Int = 1) async throws {
+        let place = try place(of: name)
+        await click(at: CGPoint(x: place.midX, y: place.midY), times: times)
+    }
+
+    func click(at place: CGPoint, times: Int = 1) async {
+        for time in 1...times {
+            send(.leftMouseDown, at: place, clicks: time)
+            send(.leftMouseUp, at: place, clicks: time)
+        }
+        await rest()
+    }
+
+    /// It stays there. SwiftUI believes it only when the real mouse was in the window as its view came, so
+    /// the window goes there, and its view comes again.
+    func move(to name: String) async throws {
+        let real = NSEvent.mouseLocation
+        window.setFrameOrigin(CGPoint(x: real.x - 2, y: real.y - 2))
+        let content = try #require(window.contentView)
+        window.contentView = nil
+        window.contentView = content
+        await rest()
+        let place = try place(of: name)
+        let event = event(.mouseMoved, at: CGPoint(x: place.midX, y: place.midY))
+        content.mouseMoved(with: event)
+        await rest()
+    }
+
+    func send(_ type: NSEvent.EventType, at place: CGPoint, clicks: Int = 1) {
+        TestApplication.key = window
+        window.sendEvent(event(type, at: place, clicks: clicks))
+    }
+
+    private func event(
+        _ type: NSEvent.EventType, at place: CGPoint, clicks: Int = 0
+    ) -> NSEvent {
+        NSEvent.mouseEvent(
+            with: type, location: CGPoint(x: place.x, y: window.frame.height - place.y),
+            modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks,
+            pressure: 1)!
+    }
+
+    /// SwiftUI draws what has changed at the end of a turn of the run loop.
+    func rest() async {
+        for _ in 0..<3 {
+            await withCheckedContinuation { done in
+                RunLoop.main.perform(inModes: [.common]) { done.resume() }
+            }
+        }
+    }
+
+    // MARK: Its picture
+
+    /// The colour of a point, red, green and blue from 0 to 255.
+    func colour(_ x: Double, _ y: Double) throws -> [Int] {
+        try picture().colour(Int(x * 2), Int(y * 2))
+    }
+
+    /// The brightest one in this part of the window: that of the text there, where its strokes are full.
+    func brightest(in place: CGRect) throws -> [Int] {
+        let picture = try picture()
+        var brightest = [0, 0, 0]
+        for y in Int(place.minY * 2)..<Int(place.maxY * 2) {
+            for x in Int(place.minX * 2)..<Int(place.maxX * 2) {
+                let colour = picture.colour(x, y)
+                if colour.reduce(0, +) > brightest.reduce(0, +) { brightest = colour }
+            }
+        }
+        return brightest
+    }
+
+    /// How wide the control is that lies across this part, from edge to edge.
+    func edges(in place: CGRect) throws -> Double {
+        let picture = try picture()
+        let ground = numbers(Tokens.Colour.bg0)
+        let across = Int(place.minX * 2)..<Int(place.maxX * 2)
+        let drawn = across.filter { picture.colour($0, Int(place.midY * 2)) != ground }
+        return Double((drawn.last ?? 0) - (drawn.first ?? 0) + 1) / 2
+    }
+
+    /// Where in this part something is drawn on `bg-0`.
+    func ink(in place: CGRect) throws -> CGRect {
+        let picture = try picture()
+        let ground = numbers(Tokens.Colour.bg0)
+        var ink = CGRect.null
+        for y in Int(place.minY * 2)..<Int(place.maxY * 2) {
+            for x in Int(place.minX * 2)..<Int(place.maxX * 2)
+            where zip(picture.colour(x, y), ground).contains(where: { abs($0 - $1) > 60 }) {
+                let point = CGRect(x: Double(x) / 2, y: Double(y) / 2, width: 0.5, height: 0.5)
+                ink = ink.union(point)
+            }
+        }
+        return ink
+    }
+
+    /// 800 × 1400 pixels, with the buttons of the window.
+    func picture() throws -> NSBitmapImageRep {
+        let all = try #require(window.contentView?.superview)
+        let picture = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(all.bounds.width) * 2,
+                pixelsHigh: Int(all.bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4,
+                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
+                bitsPerPixel: 0)?.retagging(with: .sRGB))
+        picture.size = all.bounds.size
+        all.cacheDisplay(in: all.bounds, to: picture)
+        return picture
+    }
+}
+
+extension NSBitmapImageRep {
+    fileprivate func colour(_ x: Int, _ y: Int) -> [Int] {
+        var parts = [0, 0, 0, 0]
+        getPixel(&parts, atX: x, y: y)
+        return Array(parts[..<3])
+    }
+}
+
+/// Red, green and blue, from 0 to 255.
+func numbers(_ colour: Color) -> [Int] {
+    let parts = colour.resolve(in: EnvironmentValues())
+    return [parts.red, parts.green, parts.blue].map { Int(($0 * 255).rounded()) }
+}
+
+/// For tests of the window: it plays as in a `PlayerSuite`, and what they open is closed after them.
+@MainActor class WindowSuite: PlayerSuite {
+    private var windows: [TestWindow] = []
+
+    /// The 4 seconds of a question are in the hands of the test, as all other time.
+    func openWindow(for player: Player, reducesMotion: Bool = false) async -> TestWindow {
+        let question = TwoSteps(time: time.time)
+        let window = TestWindow(for: player, question: question, reducesMotion: reducesMotion)
+        windows.append(window)
+        await window.rest()
+        return window
+    }
+
+    isolated deinit { for window in windows { window.close() } }
+}
+
+/// Says that the window of a test is the one with the keyboard, for macOS moves the focus in no other.
+/// The app that really has it keeps it.
+private final class TestApplication: NSApplication {
+    static weak var key: NSWindow?
+
+    override var keyWindow: NSWindow? { Self.key ?? super.keyWindow }
+
+    static func begin() {
+        guard !(NSApplication.shared is TestApplication) else { return }
+        object_setClass(NSApplication.shared, TestApplication.self)
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        // SwiftUI tells what is there only when somebody asks, as VoiceOver does by this.
+        let set = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        NSApplication.shared.perform(set, with: true, with: "AXEnhancedUserInterface")
+    }
+}
+
+/// A test that fails prints what is in the window, and not all that the player is made of.
+extension TestWindow: @preconcurrency CustomReflectable {
+    var customMirror: Mirror {
+        Mirror(self, children: parts.map { ($0.role, "\($0.name) \($0.value)" as Any) })
+    }
+}

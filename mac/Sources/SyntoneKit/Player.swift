@@ -118,9 +118,11 @@ import Observation
         self.init(library: library, output: output, defaults: defaults, time: .system)
     }
 
-    /// `choose` gives one number of those, by chance. `open` reads the first seconds of a track.
+    /// `choose` gives one number of those, by chance. `open` reads the first seconds of a track. So much
+    /// was `played` in this sitting already.
     package init(
         library: LibraryFile, output: Output, defaults: UserDefaults, time: Time,
+        played: Duration = .zero,
         choose: @escaping (Range<Int>) -> Int = { .random(in: $0) },
         open: ((Track) async throws -> Voice)? = nil
     ) {
@@ -133,7 +135,8 @@ import Observation
                 try await Voice.open(library.audio(of: $0), beats: $0.beats, loudness: $0.loudness)
             }
         order = Order(choose: choose)
-        sitting = Sitting(last: time.now())
+        sitting = Sitting(played: played, last: time.now())
+        self.played = Int(played / .seconds(1))
         selections = InTurn { selection throws(LibraryRefusal) in
             try await library.save(selection: selection)
         }

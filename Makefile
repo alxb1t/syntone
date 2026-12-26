@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin $(CHECKS) mac mac-app mac-hour check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin $(CHECKS) mac mac-app mac-hour mac-pictures check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -132,6 +132,14 @@ mac-build:
 # part of `make check-mac`, for the time that it takes.
 mac-hour:
 	mac/hour.sh
+
+# The window in each of its states, as pictures beside the frames of the design: mac/README.md.
+MAC_PICTURES := $(CURDIR)/mac/.build/pictures
+
+mac-pictures: mac-build
+	rm -rf $(MAC_PICTURES)
+	MAC_PICTURES=$(MAC_PICTURES) swift test --package-path mac --skip-build --filter Pictures
+	@echo "The pictures are in $(MAC_PICTURES)"
 
 # Some of them start the real server, and one opens the web app that it serves, in Chrome.
 mac-tests: web-packages web-build

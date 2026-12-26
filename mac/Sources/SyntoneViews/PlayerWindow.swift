@@ -1,0 +1,60 @@
+import AppKit
+import SwiftUI
+import SyntoneKit
+
+/// The one window of the app: 400 × 700 points, always dark. Its views are `PlayerView`.
+public class PlayerWindow: NSWindow {
+    static let size = CGSize(width: 400, height: 700)
+
+    private let player: Player
+    private let hands: Hands
+
+    public convenience init(for player: Player) { self.init(for: player, hands: Hands()) }
+
+    init(for player: Player, hands: Hands) {
+        (self.player, self.hands) = (player, hands)
+        super.init(
+            contentRect: CGRect(origin: .zero, size: Self.size),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        isReleasedWhenClosed = false
+        collectionBehavior = .fullScreenNone
+        appearance = NSAppearance(named: .darkAqua)
+        backgroundColor = NSColor(Tokens.Colour.bg0)
+
+        // The name is drawn by the view, but macOS has it too: for the Window menu and for VoiceOver.
+        title = "syntone"
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        // An empty one, for the buttons of the window stand as high as the design has them only beside it.
+        let toolbar = NSToolbar()
+        toolbar.allowsUserCustomization = false
+        toolbar.allowsDisplayModeCustomization = false
+        self.toolbar = toolbar
+        toolbarStyle = .unifiedCompact
+
+        let content = NSHostingView(rootView: PlayerView(player: player).environment(hands))
+        content.sizingOptions = []
+        content.safeAreaRegions = []
+        contentView = content
+        // The toolbar has made it higher.
+        setContentSize(Self.size)
+        center()
+    }
+
+    public override func sendEvent(_ event: NSEvent) {
+        let place = contentView?.convert(event.locationInWindow, from: nil) ?? .zero
+        hands.see(event, at: place)
+        if event.type == .keyDown, event.specialKey == .tab || event.specialKey == .backTab {
+            let isOnControl = firstResponder !== self
+            guard hands.moveFocus(from: isOnControl) else { return }
+        }
+        super.sendEvent(event)
+    }
+
+    /// A key that no control has taken for itself is the player's, wherever the focus is.
+    public override func keyDown(with event: NSEvent) {
+        guard let key = PlayerKey(event) else { return super.keyDown(with: event) }
+        if !event.isARepeat { key.act(on: player) }
+    }
+}

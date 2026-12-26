@@ -39,6 +39,9 @@ final class MusicFolder {
     /// As the server does with one that it has made: the newest, but for so many minutes.
     func add(_ track: TestTrack, older minutes: Int = 0) throws {
         try track.sound.write(to: audio(of: track))
+        for (table, name, rest) in [
+            ("categories", track.category, "0, 10"), ("moods", track.mood, "10"),
+        ] { try run("INSERT OR IGNORE INTO \(table) VALUES ('\(name)', \(rest))") }
         try run(
             """
             INSERT INTO tracks VALUES ('\(track.id)', '\(track.name)', '\(track.category)',
@@ -136,5 +139,7 @@ struct TestTrack {
     var isLiked = false
     let sound: Noise
 
-    var id: String { "20260301-090000-\(name)" }
+    var id: String {
+        "20260301-090000-" + name.lowercased().replacing(/[^a-z0-9]+/, with: "-")
+    }
 }

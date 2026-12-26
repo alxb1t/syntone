@@ -64,25 +64,32 @@ import Testing
 
     /// The tracks have their turns in this order, round after round. Another selection can be saved, as
     /// SQL.
-    func open(_ tracks: [TestTrack], selection: String? = nil) async throws -> Player {
+    func open(
+        _ tracks: [TestTrack], selection: String? = nil, played: Duration = .zero
+    ) async throws -> Player {
         try folder.addLibrary(of: tracks)
         if let selection { try folder.run("UPDATE player SET \(selection)") }
-        return await start()
+        return await start(played: played)
     }
 
-    func start() async -> Player {
+    func start(played: Duration = .zero) async -> Player {
+        let player = player(played: played)
+        await player.load()
+        return player
+    }
+
+    /// It has not read the library yet.
+    func player(played: Duration = .zero) -> Player {
         // The tests share the main thread, so one that holds the database may have to wait for the others.
-        let player = Player(
+        Player(
             library: LibraryFile(in: folder.url, patience: 60), output: recorder.output,
             defaults: folder.defaults,
-            time: time.time,
+            time: time.time, played: played,
             choose: { [unowned self] in
                 onChoice()
                 return $0.lowerBound
             },
             open: { [files, folder] in try await files.open($0, in: folder.url) })
-        await player.load()
-        return player
     }
 
     /// The tracks that can be played, by their names.

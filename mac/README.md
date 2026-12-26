@@ -2,6 +2,17 @@
 
 `make mac` builds it and opens it, `make check-mac` checks it: [README.md](../README.md). It wants macOS 27 and Xcode.
 
+## Pictures of the window
+
+`make mac-pictures` draws the window in each of its states to `mac/.build/pictures/`, 800 × 1400 pixels each, and those that
+the design has a frame of beside that frame, which Chrome draws. It is the real window with the frames' sample data, opened
+where nobody sees it: nothing sounds, and no permission is asked for. The picture is what the views draw into it, not what the
+screen shows, so it does not have:
+
+- the red, yellow and green of the window's buttons, which are grey in a window that is not in front,
+- the blur of the glass, for the material is drawn as a plain tint,
+- the shadow and the round corners of the window.
+
 ## An hour of playing
 
 `make mac-hour` shows that the sound holds for an hour while the Mac is busy, and that the memory stays as it is. It is
