@@ -42,10 +42,10 @@ import Testing
 }
 
 /// Waits for what comes by itself, however long a busy machine takes.
-@MainActor func until(_ isSo: () -> Bool) async throws {
+@MainActor func until(_ isSo: () throws -> Bool) async throws {
     let clock = ContinuousClock()
     let end = clock.now + .seconds(60)
-    while !isSo() {
+    while try !isSo() {
         try #require(clock.now < end, "it did not come")
         try await clock.sleep(for: .milliseconds(5))
     }

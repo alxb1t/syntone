@@ -13,6 +13,10 @@ import Observation
     public private(set) var isPlaying = false
     /// At the last press of Play the track could not be played.
     public private(set) var isBroken = false
+    /// How strong the music pulses.
+    public private(set) var pulse = PulseStrength.medium
+    /// Why the last change could not be saved. It holds until the app quits.
+    public private(set) var notSaved: LibraryRefusal?
     /// From 0 to 100.
     public private(set) var volume: Double
 
@@ -21,6 +25,11 @@ import Observation
     private let defaults: UserDefaults
     /// The turn of the track that sounds, or is paused.
     private var voice: Voice?
+    @ObservationIgnored private(set) lazy var pulses = InTurn<PulseStrength> { [weak self] in
+        await self?.save(pulse: $0)
+    }
+    /// It was set here, which goes before what the library says when it is read after that.
+    private var isPulseSet = false
     /// The first seconds are being read.
     private(set) var isOpening = false
 
@@ -37,10 +46,13 @@ import Observation
 
     public func load() async {
         do {
-            track = try await library.read().first
+            let (tracks, saved) = (try await library.read(), try await library.pulse())
+            if let saved, !isPulseSet { pulse = saved }
+            track = tracks.first
         } catch {
             refusal = error
         }
+        output.strength = pulse
         isLoaded = true
     }
 
@@ -59,6 +71,24 @@ import Observation
     public func pause() {
         isPlaying = false
         output.pause()
+    }
+
+    /// It is heard at once.
+    public func setPulse(_ pulse: PulseStrength) {
+        isPulseSet = true
+        self.pulse = pulse
+        output.strength = pulse
+        pulses.save(pulse)
+    }
+
+    /// The music goes on, whether it can be saved or not.
+    private func save(pulse: PulseStrength) async {
+        do {
+            try await library.save(pulse: pulse)
+            notSaved = nil
+        } catch {
+            notSaved = error
+        }
     }
 
     public func setVolume(_ volume: Double) {

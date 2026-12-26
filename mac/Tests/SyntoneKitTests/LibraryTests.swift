@@ -218,7 +218,8 @@ import Testing
         let server = try folder.beginWriting("UPDATE player SET mood = 'Calm'")
 
         let saved = Task { [library] in try await library.save(pulse: .low) }
-        try await Task.sleep(for: .milliseconds(200))  // it is on its way: too soon would be right too
+        // It is on its way then, as a rule. When it is not, there is less to wait for.
+        try await Task.sleep(for: .milliseconds(200))
         try server.commit()
         try await saved.value
 

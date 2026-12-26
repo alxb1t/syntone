@@ -174,4 +174,94 @@ import Testing
 
         #expect(await opened().volume == 100)
     }
+
+    /// The gain of a track with these beats from its first sample on, once it has come in.
+    private func pulse(_ beats: [Double], _ strength: PulseStrength, frames: Int) -> [Double] {
+        var pulse = Pulse(beats: beats)
+        return (soft..<frames).map {
+            pulse.gain(at: Double($0) / Sound.rate, depth: strength.depth)
+        }
+    }
+
+    private func saved() throws -> String? { try folder.value("SELECT pulse FROM player") }
+
+    @Test func itPulsesOnTheBeatsOfTheTrackAsStrongAsTheLibrarySays() async throws {
+        try folder.run("UPDATE player SET pulse = 'High'")
+        let player = await opened()
+        #expect(player.pulse == .high)
+        let beats = try #require(player.track?.beats)
+
+        let gains = try await gains(player, frames: 90_000)
+
+        #expect(zip(gains, pulse(beats, .high, frames: 90_000)).allSatisfy { abs($0 - $1) < 1e-6 })
+    }
+
+    @Test func anotherStrengthIsHeardAtOnceAndSaved() async throws {
+        let player = await opened()
+        #expect(player.pulse == .off)
+        #expect(try await gains(player, frames: 10_000).allSatisfy { $0 == 1 })
+
+        player.setPulse(.medium)
+
+        #expect(player.pulse == .medium)
+        let left = try recorder.record(48_000).left
+        let gains = zip(left, noise.left[10_000...]).map { Double($0) / Double($1) }
+        #expect(abs(try #require(gains.min()) - 0.5) < 0.000_1)
+        try await until { try saved() == "Medium" }
+        #expect(player.notSaved == nil)
+        #expect(await opened().pulse == .medium)  // the app is started again
+    }
+
+    @Test func ofQuickPressesTheLastIsSaved() async throws {
+        let player = await opened()
+
+        for strength in [PulseStrength.high, .low, .medium, .high, .low] {
+            player.setPulse(strength)
+            await Task.yield()
+        }
+
+        try await until { !player.pulses.isSaving }
+        #expect(try saved() == "Low")
+        #expect(player.pulse == .low)
+    }
+
+    @Test func aStrengthThatIsNotSavedIsToldAndTheMusicGoesOn() async throws {
+        let player = await opened()
+        _ = try await gains(player, frames: 10_000)
+        try folder.run("UPDATE meta SET schema_version = 4")
+
+        player.setPulse(.high)
+        try await until { player.notSaved != nil }
+
+        #expect(player.notSaved == .otherVersion(4))
+        #expect(try saved() == "Off")
+        #expect(player.refusal == nil)
+        #expect(player.isPlaying)
+        #expect(player.pulse == .high)
+        #expect(try recorder.record(10_000).left.contains { $0 != 0 })
+
+        try folder.run("UPDATE meta SET schema_version = 3")
+        player.setPulse(.low)
+        try await until { player.notSaved == nil }
+        #expect(try saved() == "Low")
+    }
+
+    @Test func aStrengthThatIsSetBeforeTheLibraryIsReadStays() async throws {
+        let player = Player(
+            library: LibraryFile(in: folder.url), output: recorder.output, defaults: folder.defaults
+        )
+        async let loaded: Void = player.load()
+        player.setPulse(.high)
+        await loaded
+
+        #expect(player.pulse == .high)
+        #expect(recorder.output.strength == .high)
+        try await until { try saved() == "High" }
+    }
+
+    @Test func withoutALibraryThePulseIsMedium() async throws {
+        try FileManager.default.removeItem(at: folder.database)
+
+        #expect(await opened().pulse == .medium)
+    }
 }
