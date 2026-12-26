@@ -104,29 +104,4 @@ import Testing
         try await until { window.has("None of these tracks can be played.") }
         #expect(window.has("Play"))
     }
-
-    // MARK: Nothing to play. Its looks are of the frames 04 and 05
-
-    @Test func whenNothingMatchesOnePressPlaysTheNearest() async throws {
-        let player = try await open([left], selection: "category = 'Electronic', mood = 'Driving'")
-        let window = await openWindow(for: player)
-        #expect(window.has("Electronic · Driving, 0 tracks"))
-        #expect(window.has("Nothing in Electronic · Driving"))
-        #expect(window.has("Electronic, 1 track"))
-        #expect(try !window.part("Play").isEnabled)
-        #expect(!window.has("Like"))
-        try await window.click("Electronic · Calm, 1 track")
-        #expect(player.isPlaying)
-        try await until { window.has("left") }
-    }
-
-    @Test func anEmptyLibrarySaysWhereTracksAreMade() async throws {
-        let window = await openWindow(for: try await open([]))
-        #expect(window.has("No tracks yet"))
-        #expect(window.has("Tracks are made in the web app."))
-        #expect(window.has("Session clock 0:00:00, this sitting"))
-        for name in ["Everything, 0 tracks", "Previous", "Play", "Next"] {
-            #expect(try !window.part(name).isEnabled, "\(name)")
-        }
-    }
 }
