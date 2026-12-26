@@ -364,7 +364,7 @@ export class Player {
     const renamed = before.then(async () => {
       try {
         const now = await saveName(id, name);
-        this.changes++;
+        this.saved();
         this.showChanged(id, { name: now });
         return true;
       } catch (error) {
@@ -443,13 +443,22 @@ export class Player {
   private async isDone(saving: Promise<void>, otherwise: string): Promise<boolean> {
     try {
       await saving;
-      this.changes++;
+      this.saved();
       this.savedVerdict();
       return true;
     } catch (error) {
       console.error(otherwise, error);
       return false;
     }
+  }
+
+  /**
+   * The server has saved a change of this page. Its library has a revision now that is not known here, so the next news
+   * have it read again: also when they tell of the old one, for the Mac app or another page may have taken it back.
+   */
+  private saved() {
+    this.changes++;
+    this.changeLibrary(() => ({ revision: '' }));
   }
 
   /** What the server has, with all that was saved before the answer came. */
@@ -491,7 +500,7 @@ export class Player {
       `The ${what} of a track`,
       async (id, value) => {
         await save(id, value);
-        this.changes++;
+        this.saved();
       },
       (id, value) => {
         this.showChanged(id, { [what]: value });

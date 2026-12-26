@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
@@ -10,7 +10,7 @@ const SECOND = 1000;
 
 let news: News;
 let names: string[];
-/** Those of them that the Mac app has liked. */
+/** Those of them that are liked, by the Mac app or here. */
 let liked: string[];
 let isAway: boolean;
 /** So long the answer to a read takes, in milliseconds. */
@@ -34,9 +34,13 @@ beforeEach(async () => {
   isAway = false;
   wait = 0;
   reads = 0;
-  vi.stubGlobal('fetch', (address: string) => {
+  vi.stubGlobal('fetch', (address: string, request?: RequestInit) => {
     if (address === '/api/session') {
       return Promise.resolve(Response.json({ ...news, revision: revision() }));
+    }
+    if (address === '/api/tracks/one/liked') {
+      liked = request?.body === 'true' ? ['one'] : [];
+      return Promise.resolve(new Response(null, { status: 204 }));
     }
     reads++;
     const answer = isAway ? new Response(null, { status: 500 }) : Response.json(library());
@@ -178,6 +182,40 @@ test('a like of the Mac app shows also when it was taken back and that was read 
   expect(like(true)).not.toBeNull();
   await passSeconds(10);
   expect(reads).toBe(4);
+});
+
+test('a like of this page that the Mac app takes back before the next news is gone here too', async () => {
+  const like = (pressed: boolean) => screen.queryByRole('button', { name: 'Like', pressed });
+  names = ['one'];
+  await pass(2 * SECOND);
+  expect(reads).toBe(2);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+  await pass(0.1 * SECOND);
+  expect(liked).toEqual(['one']);
+  expect(like(true)).not.toBeNull();
+  liked = []; // the library is as it was when this page read it
+  await pass(2 * SECOND);
+  expect(like(false)).not.toBeNull();
+  for (let i = 0; i < 10; i++) await pass(2 * SECOND);
+  expect(reads).toBe(3);
+});
+
+test('a change of this page is read once, and with each news until that can be done', async () => {
+  names = ['one'];
+  await pass(2 * SECOND);
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+  for (let i = 0; i < 10; i++) await pass(2 * SECOND);
+  expect(reads).toBe(3);
+
+  isAway = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Like' }));
+  for (let i = 0; i < 3; i++) await pass(2 * SECOND);
+  expect(reads).toBe(6);
+  isAway = false;
+  for (let i = 0; i < 10; i++) await pass(2 * SECOND);
+  expect(reads).toBe(7);
+  expect(screen.getByRole('button', { name: 'Like', pressed: false })).toBeDefined();
 });
 
 test.each([false, true])(

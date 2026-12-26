@@ -39,7 +39,10 @@ export interface Library {
   /** The last ones, of either app. */
   selection: Selection;
   pulse: PulseStrength;
-  /** Another one whenever anybody has changed the tracks. The news of the session has it too. */
+  /**
+   * Another one whenever anybody has changed the tracks. The news of the session has it too. Empty here from a change
+   * of this page until the library is read again.
+   */
   revision: string;
 }
 
