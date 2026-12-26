@@ -27,6 +27,9 @@ import SyntoneViews
         switch line {
         case "like":
             if let track = app.player.track { app.player.setLiked(true, of: track.id) }
+        // What macOS asks when the icon of the app that runs is clicked.
+        case "click":
+            _ = app.applicationShouldHandleReopen(.shared, hasVisibleWindows: app.window.isVisible)
         case "close": app.window.performClose(nil)
         // What macOS does with a key of a menu. It is not sent as an event, for which it could beep.
         case "cmd-q":

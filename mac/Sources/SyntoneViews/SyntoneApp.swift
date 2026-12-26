@@ -12,6 +12,8 @@ import SyntoneKit
     private let isTrial: Bool
     private var controlCentre: ControlCentre?
     private var menuBar: MenuBar?
+    /// It waits for the last save, and then the app ends.
+    private var ending: Task<Void, Never>?
     /// `make install-mac` asks a copy that runs to end by this.
     private let endSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 
@@ -35,7 +37,7 @@ import SyntoneKit
         if isTrial { application.setActivationPolicy(.prohibited) }
         guard comesFirst(copy) else { return }
         let app = SyntoneApp(playing: library, isTrial: isTrial)
-        copy.onAsked = app.presence.open
+        copy.onAsked = app.open
         application.delegate = app
         application.mainMenu = .main()
         withExtendedLifetime((app, copy)) { application.run() }
@@ -74,7 +76,7 @@ import SyntoneKit
         if !isTrial {
             controlCentre = ControlCentre(for: player)
             menuBar = MenuBar(
-                for: player, open: presence.open, quit: { NSApplication.shared.terminate(nil) })
+                for: player, open: open, quit: { NSApplication.shared.terminate(nil) })
         }
         signal(SIGTERM, SIG_IGN)
         endSignal.setEventHandler {
@@ -88,11 +90,22 @@ import SyntoneKit
         Task { await player.load() }
     }
 
+    /// Whoever asks for its window wants the app to be there: when it is about to end it stays. A copy that was
+    /// started meanwhile has left by then, and there would be none.
+    private func open() {
+        if let ending {
+            ending.cancel()
+            self.ending = nil
+            NSApplication.shared.reply(toApplicationShouldTerminate: false)
+        }
+        presence.open()
+    }
+
     /// It was started again, or its icon in the Dock was clicked.
     public func applicationShouldHandleReopen(
         _ sender: NSApplication, hasVisibleWindows: Bool
     ) -> Bool {
-        presence.open()
+        open()
         return false
     }
 
@@ -101,10 +114,13 @@ import SyntoneKit
         _ sender: NSApplication
     ) -> NSApplication.TerminateReply {
         guard player.isSaving else { return .terminateNow }
-        Task {
-            await player.saved()
-            sender.reply(toApplicationShouldTerminate: true)
-        }
+        // Asked twice it waits once.
+        ending =
+            ending
+            ?? Task {
+                await player.saved()
+                if !Task.isCancelled { sender.reply(toApplicationShouldTerminate: true) }
+            }
         return .terminateLater
     }
 

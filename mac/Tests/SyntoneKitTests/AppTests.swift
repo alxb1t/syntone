@@ -136,4 +136,31 @@ import Testing
         let third = try start()
         #expect(try await third.tell("how") == "open, saved")
     }
+
+    /// Whoever starts it wants it to be there, also when it was asked to end a moment before: by another copy
+    /// of it, or by its icon.
+    @Test(arguments: [true, false])
+    func startedOnceMoreWhileItWaitsForTheLastSaveItStays(byACopy: Bool) async throws {
+        try folder.addLibrary(of: [track])
+        let first = try start()
+        try await first.tell("close")
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = schema_version")
+        #expect(try await first.tell("like") == "closed, saving")
+        try await first.tell("cmd-q")
+        try await first.tell("cmd-q")  // twice is as once
+
+        if byACopy {
+            let second = try start()
+            try await first.becomes("open, saving")
+            try await second.hasEnded()
+        } else {
+            #expect(try await first.tell("click") == "open, saving")
+        }
+        try server.commit()
+        try await first.becomes("open, saved")
+        #expect(try isLiked)
+
+        try await first.tell("cmd-q")
+        try await first.hasEnded()
+    }
 }

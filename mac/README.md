@@ -14,7 +14,7 @@ The red button and Cmd-W close the window, and the app leaves the Dock. The musi
 bar have the popover of frame 06, with *Open Syntone* and *Quit*. *Open Syntone* brings the window back as it was, with the
 picker shut. So does starting the app again: by its icon, or as another copy of it, which then ends by itself, for one copy at
 most plays a library (`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
-*Quit* and Cmd-Q end it, once what was pressed last is saved.
+*Quit* and Cmd-Q end it, once what was pressed last is saved. Started again while it waits for that, it stays.
 
 It does not start by itself when you log in. macOS can do that: *Open at Login* in the settings, under *Login Items*.
 
