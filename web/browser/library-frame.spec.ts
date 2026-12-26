@@ -61,7 +61,7 @@ async function openLibrary(page: Page) {
   await press(page, 'Play Slow Lantern');
   await press(page, 'Not for me 6');
   await press(page, 'Rename Low Tide Engine');
-  await page.keyboard.press('End'); // its name is no longer marked
+  await page.keyboard.press('ArrowRight'); // its name is no longer marked
   await leaveOut(page.getByRole('row').filter({ hasText: 'not drawn' }), 'gone');
   await page.mouse.move(0, 0);
 }
