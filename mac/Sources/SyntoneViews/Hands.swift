@@ -13,14 +13,16 @@ import SyntoneKit
     let question: TwoSteps
     /// The control that asks it, from the top left corner of the window.
     @ObservationIgnored var questionPlace = CGRect.null
-    /// Where the mouse is. macOS keeps the keyboard there until it is closed, so a test puts its own here.
-    @ObservationIgnored var openMenu: (NSMenu) -> Void = {
-        $0.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-    }
+    let picker: Picker
+    /// Whether the picker was open as the last click began.
+    @ObservationIgnored private var wasPickerOpen = false
     /// Whether the last press was the second one of a double click, or of a key that is held down.
     @ObservationIgnored private var isRepeat = false
 
-    init(question: TwoSteps = TwoSteps()) { self.question = question }
+    init(for player: Player, question: TwoSteps = TwoSteps()) {
+        picker = Picker(for: player)
+        self.question = question
+    }
 
     /// The window calls it with each event, before a control has it. `place` is where the mouse is, from
     /// the top left corner.
@@ -35,6 +37,42 @@ import SyntoneKit
             if event.keyCode == Key.escape { question.callOff() }
         default: break
         }
+    }
+
+    /// Whether this event is the picker's, and nobody else's. `see` has seen it before.
+    func isForPicker(_ event: NSEvent, at place: CGPoint) -> Bool {
+        switch event.type {
+        case .leftMouseDown, .rightMouseDown, .otherMouseDown: isClickForPicker(event, at: place)
+        case .keyDown: picker.isOpen && isKeyForPicker(event)
+        default: false
+        }
+    }
+
+    /// One beside it closes it, and does nothing else.
+    private func isClickForPicker(_ event: NSEvent, at place: CGPoint) -> Bool {
+        // The first press of a double click has opened it or closed it, and what the second one would
+        // press came or was uncovered by that.
+        if event.clickCount > 1 { return picker.isOpen != wasPickerOpen }
+        wasPickerOpen = picker.isOpen
+        guard picker.isOpen, !picker.place.contains(place), !picker.controlPlace.contains(place)
+        else { return false }
+        picker.close()
+        // The title bar has the buttons of the window, and moves it.
+        return place.y >= PlayerWindow.titleBar
+    }
+
+    private func isKeyForPicker(_ event: NSEvent) -> Bool {
+        var key = PickerKey(event)
+        if key == nil, isFocusShown, PlayerKey(event) == .playOrPause { key = .choose }
+        guard let key else { return false }
+        switch key {
+        // Held down since it has opened the picker, it would choose at once.
+        case .choose: if event.isARepeat { return true }
+        case .move, .next: isFocusShown = true
+        case .close: break
+        }
+        picker.press(key)
+        return true
     }
 
     /// Tab was pressed. The first one shows where the focus is, and gives false: it is not to move.

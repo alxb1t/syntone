@@ -13,6 +13,8 @@ struct Look {
     let radius: Double
     /// From its edge to the ring of the focus.
     var ringOffset = 2.0
+    /// While it cannot be pressed.
+    var opacityOff = 0.4
 }
 
 /// A button of the design, in its states: `docs/design/spec.md`, section 4. The label gives it its size.
@@ -30,6 +32,7 @@ struct Control<Label: View>: View {
 
     @Environment(Hands.self) private var hands
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isOutOfReach) private var isOutOfReach
     @FocusState private var isFocused: Bool
 
     private var showsFocus: Bool { isFocused && hands.isFocusShown }
@@ -40,7 +43,7 @@ struct Control<Label: View>: View {
             .accessibilityLabel(name)
             .disabled(isAtItsEnd)
             .focusable(false)
-            .focusable(isEnabled && (!isAtItsEnd || showsFocus))
+            .focusable(isEnabled && !isOutOfReach && (!isAtItsEnd || showsFocus))
             .focused($isFocused)
             .focusEffectDisabled()
             .onKeyPress(keys: [.space, .return], phases: .down) { _ in
@@ -50,7 +53,12 @@ struct Control<Label: View>: View {
             }
     }
 
-    private func act() { if !isAtItsEnd { press() } }
+    private func act() { if !isAtItsEnd && !isOutOfReach { press() } }
+}
+
+extension EnvironmentValues {
+    /// Whether something lies over it that is to be done with first. It looks as ever, and does nothing.
+    @Entry var isOutOfReach = false
 }
 
 private struct ControlStyle: ButtonStyle {
@@ -88,7 +96,7 @@ private struct ControlFace<Label: View>: View {
                 }
             }
             .overlay { if let edge = look.edge { shape.strokeBorder(edge) } }
-            .opacity(isOff ? 0.4 : 1)
+            .opacity(isOff ? look.opacityOff : 1)
             .overlay {
                 if style.showsFocus { FocusRing(radius: look.radius, offset: look.ringOffset) }
             }

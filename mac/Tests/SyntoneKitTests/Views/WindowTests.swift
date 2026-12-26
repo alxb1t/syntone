@@ -20,6 +20,14 @@ import Testing
         }
     }
 
+    @Test func itsNameStandsOnTheLineOfTheButtonsOfTheWindow() async throws {
+        let window = await openWindow(for: try await open([left]))
+        let button = try #require(window.window.standardWindowButton(.closeButton))
+        let place = button.convert(button.bounds, to: nil)
+        #expect(try window.place(of: "syntone").midY == window.window.frame.height - place.midY)
+        #expect(try window.place(of: "syntone").midX == 200)
+    }
+
     @Test func itOpensPausedWithWhatWasPlayedLast() async throws {
         let calm = Self.tone("calm", 0.5, 0, category: "Cinematic", mood: "Calm")
         let selection = "category = 'Cinematic', mood = 'Calm', pulse = 'Low'"
@@ -32,32 +40,13 @@ import Testing
         #expect(recorder.loudspeakers.connected.isEmpty)
     }
 
-    @Test func theSelectionControlOffersAllThereIsAndPlaysWhatIsChosen() async throws {
-        let calm = Self.tone("calm", 0.5, 0, category: "Cinematic", mood: "Calm")
-        let player = try await open([left, calm])
-        let window = await openWindow(for: player)
-        try await window.click("Everything, 2 tracks")
-        let menu = try #require(window.menu)
-        #expect(
-            menu.items.map(\.title)
-                == player.library.selections.map {
-                    "\($0.label) (\(player.library.count(of: $0)))"
-                })
-        #expect(menu.items.filter { $0.state == .on }.map(\.title) == ["Everything (2)"])
-        #expect(menu.item(withTitle: "Favourites (0)")?.isEnabled == false)
-        menu.performActionForItem(at: menu.indexOfItem(withTitle: "Cinematic · Calm (1)"))
-        await window.rest()
-        #expect(window.has("Cinematic · Calm, 1 track"))
-        #expect(player.track?.name == "calm")
-    }
-
     /// The numbers are those of frame 01.
     @Test func eachControlStandsInItsPlaceAndHasItsSize() async throws {
         let window = await openWindow(for: try await open([left, right]))
         let places = [
             ("Everything, 2 tracks", CGRect(x: 24, y: 44, width: 352, height: 44)),
             ("left", CGRect(x: 24, y: 369, width: 0, height: 26)),
-            ("Pulse", CGRect(x: 76, y: 448, width: 300, height: 32)),
+            ("Pulse", CGRect(x: 24, y: 448, width: 352, height: 32)),  // with its word
             ("Off", CGRect(x: 79, y: 451, width: 72, height: 26)),
             ("High", CGRect(x: 301, y: 451, width: 72, height: 26)),
             ("Like", CGRect(x: 24, y: 504, width: 44, height: 44)),
@@ -106,6 +95,21 @@ import Testing
         try await window.click("Previous")
         try await until { window.has("left") }
         #expect(try window.part("Like").value == "1")
+    }
+
+    /// What only repeats a name, or is drawn beside one, is not among them.
+    @Test func voiceOverReadsAllThatIsSeenAndNothingTwice() async throws {
+        let window = await openWindow(for: try await open([left, right]))
+        let read = window.parts.map { "\($0.role) \($0.name.isEmpty ? $0.value : $0.name)" }
+        #expect(
+            read == [
+                "AXGroup ", "AXHeading syntone", "AXButton Everything, 2 tracks",
+                "AXStaticText Session clock 0:00:00, paused", "AXHeading left",
+                "AXStaticText Electronic", "AXStaticText Calm", "AXGroup Pulse", "AXCheckBox Off",
+                "AXCheckBox Low", "AXCheckBox Medium", "AXCheckBox High", "AXCheckBox Like",
+                "AXButton Not for me", "AXButton Previous", "AXButton Play", "AXButton Next",
+                "AXSlider Volume", "AXValueIndicator 100",
+            ])
     }
 
     @Test func untilTheLibraryIsReadThereIsOnlyTheNameOfTheApp() async throws {

@@ -117,6 +117,39 @@ final class Pictures: PlayerSuite {
         try await take("paused", of: window, beside: "02-mac-paused")
     }
 
+    /// The library of the frames 03 and 04: so many tracks of each kind, of which 9 are liked.
+    private static let library = [
+        "Electronic": [4, 5, 3], "Classical": [5, 4, 0], "Cinematic": [4, 4, 6],
+    ].sorted { $0.key < $1.key }.flatMap { category, counts in
+        zip(["Calm", "Steady", "Driving"], counts).flatMap { mood, count in
+            (0..<count).map {
+                track("\(category) \(mood) \($0)", category, mood, isLiked: mood == "Driving")
+            }
+        }
+    }
+
+    @Test func picker() async throws {
+        let (_, window) = try await openWindow(of: Self.library)
+        try await window.click("Cinematic · Calm, 4 tracks")
+        try await take("picker", of: window, beside: "03-mac-picker")
+    }
+
+    private func openNothing() async throws -> (Player, TestWindow) {
+        try await openWindow(
+            of: Self.library, plays: false, selection: "category = 'Classical', mood = 'Driving'")
+    }
+
+    @Test func nothingMatches() async throws {
+        let (_, window) = try await openNothing()
+        try await take("nothing-matches", of: window, beside: "04-mac-nothing-matches")
+    }
+
+    @Test func emptyLibrary() async throws {
+        let (_, window) = try await openWindow(
+            of: [], plays: false, selection: "category = NULL, mood = NULL", played: .zero)
+        try await take("empty-library", of: window, beside: "05-mac-empty-library")
+    }
+
     // MARK: The states of the controls: `web/src/parts/round.module.css` has their colours
 
     @Test func notLiked() async throws {
@@ -150,6 +183,40 @@ final class Pictures: PlayerSuite {
         let (_, window) = try await openWindow()
         for _ in 1...tabs { await window.press(.tab) }
         try await take("focus-\(tabs)", of: window)
+    }
+
+    @Test(arguments: [
+        ("Favourites, 9 tracks", "Favourites"), ("Electronic, Steady, 5 tracks", "cell"),
+        ("Cinematic, Calm, 4 tracks", "on"),
+    ]) func hoverInPicker(name: String, picture: String) async throws {
+        let (_, window) = try await openWindow(of: Self.library)
+        try await window.click("Cinematic · Calm, 4 tracks")
+        try await window.move(to: name)
+        try await take("picker-hover-\(picture)", of: window)
+    }
+
+    /// On the one that is on, on one like any other, and on the Favourites.
+    @Test(arguments: [0, 2, 4]) func focusInPicker(ups: Int) async throws {
+        let (_, window) = try await openWindow(of: Self.library)
+        await window.press(.tab)
+        await window.press(.enter)
+        await window.press(.up, times: ups)
+        try await take("picker-focus-\(ups)", of: window)
+    }
+
+    @Test(arguments: [
+        ("Classical · Steady, 4 tracks", "nearest"), ("Classical, 9 tracks", "wider"),
+    ])
+    func hoverOverAnOffer(name: String, picture: String) async throws {
+        let (_, window) = try await openNothing()
+        try await window.move(to: name)
+        try await take("offer-hover-\(picture)", of: window)
+    }
+
+    @Test(arguments: [2, 3]) func focusOnAnOffer(tabs: Int) async throws {
+        let (_, window) = try await openNothing()
+        await window.press(.tab, times: tabs)
+        try await take("offer-focus-\(tabs - 1)", of: window)
     }
 
     // MARK: What no frame has
@@ -200,14 +267,51 @@ final class Pictures: PlayerSuite {
         try await take("cannot-be-played", of: TestWindow(for: player))
     }
 
-    @Test func nothingMatches() async throws {
+    @Test func favouritesWithoutALike() async throws {
         let (_, window) = try await openWindow(
-            plays: false, selection: "category = 'Classical', mood = 'Driving'")
-        try await take("nothing-matches", of: window)
+            of: [Self.track("Low Tide")], plays: false, selection: "favourites = 1")
+        try await take("no-favourites", of: window)
     }
 
-    @Test func emptyLibrary() async throws {
-        let (_, window) = try await openWindow(of: [], plays: false, played: .zero)
-        try await take("empty-library", of: window)
+    @Test func nothingMatchesWithLongNames() async throws {
+        let (category, mood) = ("Contemporary orchestral music", "Contemplative and slow")
+        try folder.addLibrary(of: Self.library)
+        try folder.setKinds(
+            categories: ["Electronic", "Classical", category], moods: ["Calm", "Steady", mood])
+        try folder.run("UPDATE player SET category = '\(category)', mood = '\(mood)'")
+        let window = TestWindow(for: await start())
+        try await take("nothing-matches-long-names", of: window)
+    }
+
+    @Test func pickerWithLongNames() async throws {
+        let (category, mood) = ("Contemporary orchestral music", "Contemplative and slow")
+        let (player, window) = try await openWindow(
+            of: Self.library + (0..<120).map { Self.track("\($0)", category, mood) })
+        player.choose(.tracks(category: category, mood: mood))
+        await window.press(.tab)
+        await window.press(.enter)
+        try await take("picker-long-names", of: window)
+    }
+
+    @Test func pickerOf8By5() async throws {
+        let tracks = (0..<40).flatMap { kind in
+            (0..<(kind * 7) % 23).map {
+                Self.track("\(kind) \($0)", "Category \(kind / 5)", "Mood \(kind % 5)")
+            }
+        }
+        try folder.addLibrary(of: tracks)
+        try folder.setKinds(
+            categories: (0..<8).map { "Category \($0)" }, moods: (0..<5).map { "Mood \($0)" })
+        try folder.run("UPDATE player SET category = 'Category 7', mood = 'Mood 4'")
+        let window = TestWindow(for: await start())
+        await window.press(.tab)
+        await window.press(.enter)
+        try await take("picker-8-by-5", of: window)
+    }
+
+    @Test func pickerOverNothingToPlay() async throws {
+        let (_, window) = try await openNothing()
+        try await window.click("Classical · Driving, 0 tracks")
+        try await take("picker-when-nothing-matches", of: window)
     }
 }

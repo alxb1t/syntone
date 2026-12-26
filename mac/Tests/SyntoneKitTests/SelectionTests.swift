@@ -119,14 +119,4 @@ import Testing
     func whatIsGoneFallsOutOfASavedSelection(saved: Selection, left: String) {
         #expect(library().existing(saved).label == left)
     }
-
-    @Test func thePickerHasEachSelectionInTheOrderOfTheLibrary() {
-        #expect(
-            library().selections.map(\.label) == [
-                "Favourites", "Everything", "Calm", "Steady", "Driving",
-                "Electronic", "Electronic · Calm", "Electronic · Steady", "Electronic · Driving",
-                "Classical", "Classical · Calm", "Classical · Steady", "Classical · Driving",
-                "Cinematic", "Cinematic · Calm", "Cinematic · Steady", "Cinematic · Driving",
-            ])
-    }
 }

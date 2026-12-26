@@ -60,3 +60,30 @@ enum PlayerKey: Equatable {
         }
     }
 }
+
+/// What the keys do while the picker is open: `docs/design/spec.md`, section 5.2. Space chooses too, but
+/// only where the focus shows, as on any control. The rest are the player's.
+enum PickerKey: Equatable {
+    case move(Choices.Way)
+    case next(isBackwards: Bool)
+    case choose, close
+
+    init?(_ event: NSEvent) {
+        if event.specialKey == .tab || event.specialKey == .backTab {
+            self = .next(isBackwards: event.modifierFlags.contains(.shift))
+            return
+        }
+        let modifiers: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
+        guard event.modifierFlags.isDisjoint(with: modifiers) else { return nil }
+        switch event.specialKey {
+        case .upArrow: self = .move(.up)
+        case .downArrow: self = .move(.down)
+        case .leftArrow: self = .move(.left)
+        case .rightArrow: self = .move(.right)
+        case .carriageReturn, .enter: self = .choose
+        default:
+            guard event.keyCode == Key.escape else { return nil }
+            self = .close
+        }
+    }
+}

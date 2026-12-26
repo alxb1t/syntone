@@ -66,7 +66,7 @@ struct Names {
 
 /// Comes, and then leaves, each in so many seconds. The two are apart, as the fades of the sound are two
 /// gains: what has to go before it was wholly there goes from what is seen of it.
-private struct Fading<Content: View>: View {
+struct Fading<Content: View>: View {
     let comes: Double?
     let leaves: Double?
     @ViewBuilder let content: Content

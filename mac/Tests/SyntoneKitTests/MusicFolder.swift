@@ -52,6 +52,17 @@ final class MusicFolder {
             """)
     }
 
+    /// These alone, in this order.
+    func setKinds(categories: [String], moods: [String]) throws {
+        try run("DELETE FROM categories; DELETE FROM moods")
+        for (i, name) in categories.enumerated() {
+            try run("INSERT INTO categories VALUES ('\(name)', \(45 * i), \(i))")
+        }
+        for (i, name) in moods.enumerated() {
+            try run("INSERT INTO moods VALUES ('\(name)', \(i))")
+        }
+    }
+
     func removeLibrary() throws {
         for name in try names() where name.hasPrefix("syntone.db") {
             try FileManager.default.removeItem(at: url.appending(path: name))

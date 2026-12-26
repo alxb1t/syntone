@@ -10,21 +10,20 @@ import Testing
 /// takes the focus from nobody.
 @MainActor final class TestWindow {
     let window: PlayerWindow
-    /// The last one that was opened. A real one would take the keyboard of whoever sits at this Mac.
-    private(set) var menu: NSMenu?
 
     init(for player: Player, question: TwoSteps = TwoSteps(), reducesMotion: Bool = false) {
         TestApplication.begin()
-        let hands = Hands(question: question)
+        let hands = Hands(for: player, question: question)
         window = PlayerWindow(for: player, hands: hands)
         if reducesMotion {
             // As the setting of macOS does it.
             let content = PlayerView(player: player).environment(hands)
                 .environment(\._accessibilityReduceMotion, true)
-            window.contentView = NSHostingView(rootView: content)
+            let view = NSHostingView(rootView: content)
+            view.safeAreaRegions = []
+            window.contentView = view
             window.setContentSize(PlayerWindow.size)
         }
-        hands.openMenu = { [weak self] in self?.menu = $0 }
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         TestApplication.key = window
@@ -50,13 +49,19 @@ import Testing
         var role: String { ask("accessibilityRole") ?? "" }
         var name: String { ask("accessibilityLabel") ?? "" }
         var value: String { node.value(forKey: "accessibilityValue").map { "\($0)" } ?? "" }
+        /// VoiceOver goes where the keyboard is.
+        var isFocused: Bool { ask("accessibilityFocused") ?? false }
         var isEnabled: Bool { ask("accessibilityEnabled") ?? false }
         fileprivate var frame: CGRect {
             (node.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue ?? .null
         }
         fileprivate var children: [NSObject] { ask("accessibilityChildren") ?? [] }
+        /// False when it is nothing that can be pressed.
         func press() -> Bool {
-            (node as? any NSAccessibilityProtocol)?.accessibilityPerformPress() ?? false
+            let press = #selector((any NSAccessibilityProtocol).accessibilityPerformPress)
+            guard node.responds(to: press) else { return false }
+            typealias Press = @convention(c) (NSObject, Selector) -> Bool
+            return unsafeBitCast(node.method(for: press), to: Press.self)(node, press)
         }
     }
 
@@ -68,6 +73,15 @@ import Testing
         }
         return window.contentView.map(all) ?? []
     }
+
+    /// All that can be pressed or moved.
+    var controls: [Part] {
+        parts.filter {
+            ["AXButton", "AXCheckBox", "AXSlider"].contains($0.role) && !$0.name.isEmpty
+        }
+    }
+
+    var isPickerOpen: Bool { has("Selection") }
 
     func has(_ name: String) -> Bool { parts.contains { $0.name == name || $0.value == name } }
 
@@ -121,6 +135,9 @@ import Testing
         static let tab = Key(types: "\t", code: 48)
         static let enter = Key(types: "\r", code: 36)
         static let escape = Key(types: "\u{1B}", code: 53)
+        static let backTab = Key(types: "\u{19}", code: 48)
+        static let up = Key(types: "\u{F700}", code: 126)
+        static let down = Key(types: "\u{F701}", code: 125)
         static let left = Key(types: "\u{F702}", code: 123)
         static let right = Key(types: "\u{F703}", code: 124)
         static let like = Key(types: "l", code: 37)
@@ -162,20 +179,28 @@ import Testing
         for time in 1...times {
             send(.leftMouseDown, at: place, clicks: time)
             send(.leftMouseUp, at: place, clicks: time)
+            await rest()  // the window has long answered when a hand clicks again
         }
-        await rest()
     }
 
     /// It stays there. SwiftUI believes it only when the real mouse was in the window as its view came, so
     /// the window goes there, and its view comes again.
     func move(to name: String) async throws {
+        try await move { try self.place(of: name) }
+    }
+
+    func move(to place: CGPoint) async throws {
+        try await move { CGRect(origin: place, size: .zero) }
+    }
+
+    private func move(to place: () throws -> CGRect) async throws {
         let real = NSEvent.mouseLocation
         window.setFrameOrigin(CGPoint(x: real.x - 2, y: real.y - 2))
         let content = try #require(window.contentView)
         window.contentView = nil
         window.contentView = content
         await rest()
-        let place = try place(of: name)
+        let place = try place()
         let event = event(.mouseMoved, at: CGPoint(x: place.midX, y: place.midY))
         content.mouseMoved(with: event)
         await rest()

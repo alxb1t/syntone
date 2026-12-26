@@ -5,11 +5,14 @@ import SyntoneKit
 /// The one window of the app: 400 × 700 points, always dark. Its views are `PlayerView`.
 public class PlayerWindow: NSWindow {
     static let size = CGSize(width: 400, height: 700)
+    static let titleBar = Tokens.Height.button
 
     private let player: Player
     private let hands: Hands
 
-    public convenience init(for player: Player) { self.init(for: player, hands: Hands()) }
+    public convenience init(for player: Player) {
+        self.init(for: player, hands: Hands(for: player))
+    }
 
     init(for player: Player, hands: Hands) {
         (self.player, self.hands) = (player, hands)
@@ -45,6 +48,7 @@ public class PlayerWindow: NSWindow {
     public override func sendEvent(_ event: NSEvent) {
         let place = contentView?.convert(event.locationInWindow, from: nil) ?? .zero
         hands.see(event, at: place)
+        if hands.isForPicker(event, at: place) { return }
         if event.type == .keyDown, event.specialKey == .tab || event.specialKey == .backTab {
             let isOnControl = firstResponder !== self
             guard hands.moveFocus(from: isOnControl) else { return }

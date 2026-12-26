@@ -26,12 +26,12 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
 | `web/browser/rented.spec.ts` | the whole path, from the presets to the last verdict, on the code for the real GPU: `tests/rented_app.py` starts that app against `tests/fake_runpod.py`, and it reaches no other machine |
 | `mac/` | the Mac app, a Swift package. `Sources/SyntoneKit/` is all that has no looks: the library, the player, the sound; `Sources/SyntoneViews/` is all that is seen; `Sources/syntone/` starts the app |
-| `mac/Sources/SyntoneKit/Player.swift` | all that a window shows and its buttons do; the rules under it, `Order`, `Selection`, `Sitting`, `Unsaved`, are those of `web/src/player/` |
+| `mac/Sources/SyntoneKit/Player.swift` | all that a window shows and its buttons do; the rules under it, `Order`, `Selection`, `Sitting`, `Unsaved`, are those of `web/src/player/`, and `Choices`, the picker's, that of `web/src/listen/grid.ts` |
 | `mac/Sources/SyntoneKit/Library/` | the one way to the database, `LibraryFile`: it checks the schema version before each write |
 | `mac/Sources/SyntoneKit/Sound/` | from the disk to the loudspeakers: `Voice` reads a track on, `Stage` is what the audio thread runs, `Output` is the engine, `Loudspeakers` what Core Audio tells. A test hears it through `Recorder`, without a loudspeaker |
 | `mac/Sources/SyntoneKit/ControlCentre.swift`, `Sleep.swift` | the app holds one of each: media keys and Control Centre; a pause before the Mac sleeps |
 | `mac/Sources/SyntoneKit/Backdrop.swift` | the drawn background as numbers, as `web/src/background/backdrop.ts`, with its motion and colours |
-| `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers |
+| `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers |
 | `mac/Tests/SyntoneKitTests/Views/` | the tests of the window: `TestWindow` opens the real one where nobody sees it, and has a mouse, keys and VoiceOver's eyes. `Pictures` is `make mac-pictures` |
 | `mac/Tests/SyntoneKitTests/PlayerSuite.swift` | the base of a test that plays: its library, time, chance and loudspeakers are the test's own |
 | `mac/Sources/hour/` | `make mac-hour`: `mac/README.md` |
