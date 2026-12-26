@@ -15,6 +15,13 @@ public actor LibraryFile {
         self.folder = folder
     }
 
+    /// The music folder that `SYNTONE_FOLDER` names in this environment, or else the operator's.
+    public static func folder(_ environment: [String: String]) -> URL {
+        let set = environment["SYNTONE_FOLDER"] ?? ""
+        let path = set.isEmpty ? "~/Music/syntone" : set
+        return URL(filePath: NSString(string: path).expandingTildeInPath)
+    }
+
     /// The tracks to play. None when there is no library yet.
     public func read() throws(LibraryRefusal) -> [Track] {
         do {

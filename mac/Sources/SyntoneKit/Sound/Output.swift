@@ -21,7 +21,7 @@ import AVFoundation
         do {
             try engine.connectNode(node, to: engine.mainMixerNode, format: TrackFile.format)
         } catch {
-            fatalError("the engine does not take 48 kHz: \(error)")  // it takes any format of numbers
+            fatalError("The mixer takes any rate, and yet: \(error)")
         }
         engine.mainMixerNode.outputVolume = Float(volume / 100)
     }

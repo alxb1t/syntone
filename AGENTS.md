@@ -25,12 +25,16 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `web/src/background/` | the drawn background: the rule as numbers, and the picture on Listen |
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
 | `web/browser/rented.spec.ts` | the whole path, from the presets to the last verdict, on the code for the real GPU: `tests/rented_app.py` starts that app against `tests/fake_runpod.py`, and it reaches no other machine |
-| `mac/` | the Mac app, once its iteration has made it |
+| `mac/` | the Mac app, a Swift package. `Sources/SyntoneKit/` is all that has no looks: the library, the player, the sound; `Sources/syntone/` is the window on it |
+| `mac/Sources/SyntoneKit/Sound/` | from the disk to the loudspeakers: `Voice` reads a track on, `Stage` is what the audio thread runs, `Output` is the engine. A test hears it through `Recorder`, without a loudspeaker |
 
 ## Rules
 
 - **`make check` is the one answer to "is it done".** A new kind of check is added to it.
+- **`make check-mac` is that answer for `mac/`**, on a Mac with Xcode. GitHub does not run it, so run it before a merge.
 - **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
+- **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:
+  the operator sits at that Mac.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
 - **`make check` holds on a Mac and on Linux**, and GitHub's Linux has the last word: only there is a menu's list, with
   its keys, the browser's own (`openLists` in `web/browser/libraryPage.ts`), the dialog of Make compared to the last

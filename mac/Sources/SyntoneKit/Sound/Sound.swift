@@ -61,7 +61,8 @@ struct Sound: ~Copyable {
     func play(
         _ toLeft: UnsafeMutablePointer<Float>, _ toRight: UnsafeMutablePointer<Float>, _ frames: Int
     ) -> Int {
-        let isWhole = end.load(ordering: .acquiring) != .max  // before `written`, which grows no more then
+        // Asked before `written` is, which then grows no more.
+        let isWhole = end.load(ordering: .acquiring) != .max
         let from = played.load(ordering: .relaxed)
         let count = min(frames, written.load(ordering: .acquiring) - from)
         for i in 0..<count {

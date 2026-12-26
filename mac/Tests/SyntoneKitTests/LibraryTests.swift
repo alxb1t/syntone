@@ -135,6 +135,20 @@ import Testing
         #expect(try Data(contentsOf: folder.database) == before)
     }
 
+    /// The same places as the server's: `src/syntone/settings.py`.
+    @Test func theFolderIsTheOneThatIsSetOrTheOperators() {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let here = FileManager.default.currentDirectoryPath
+
+        #expect(LibraryFile.folder([:]).path == "\(home)/Music/syntone")
+        for (set, folder) in [
+            "": "\(home)/Music/syntone", "/a b/c": "/a b/c", "~/c": "\(home)/c",
+            "sample": "\(here)/sample",
+        ] {
+            #expect(LibraryFile.folder(["SYNTONE_FOLDER": set]).path == folder)
+        }
+    }
+
     @Test func theAudioOfATrackIsInTheFolderByItsId() async throws {
         try folder.addLibrary()
         let track = try #require(try await library.read().min { $0.id < $1.id })
