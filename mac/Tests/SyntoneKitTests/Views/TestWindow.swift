@@ -27,6 +27,7 @@ import Testing
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         TestApplication.key = window
+        Beeps.counts[ObjectIdentifier(window)] = 0  // another one may have had its address
         window.orderFrontRegardless()
         // Away from the real mouse, which a control would answer to.
         window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
@@ -36,6 +37,9 @@ import Testing
         window.close()
         if TestApplication.key === window { TestApplication.key = nil }
     }
+
+    /// So often macOS would have beeped, for a key that nothing has taken.
+    var beeps: Int { Beeps.counts[ObjectIdentifier(window)] ?? 0 }
 
     // MARK: What is there
 
@@ -303,6 +307,32 @@ func numbers(_ colour: Color) -> [Int] {
     return [parts.red, parts.green, parts.blue].map { Int(($0 * 255).rounded()) }
 }
 
+/// Whoever sits at this Mac would hear the beeps of the tests. They are counted, for the whole process,
+/// from the first window on.
+@MainActor private enum Beeps {
+    static var counts: [ObjectIdentifier: Int] = [:]
+
+    static func silence() {
+        let count = { (window: NSWindow?) in
+            if let window { counts[ObjectIdentifier(window), default: 0] += 1 }
+        }
+        // For a key that no one takes AppKit beeps in the first, and for Esc in the second.
+        let refuse: @convention(block) (NSResponder, Selector) -> Void = { responder, event in
+            guard event == #selector(NSResponder.keyDown) else { return }
+            count(responder as? NSWindow ?? (responder as? NSView)?.window)
+        }
+        let cancel: @convention(block) (NSWindow, Any?) -> Void = { window, _ in count(window) }
+        replace(#selector(NSResponder.noResponder(for:)), of: NSResponder.self, by: refuse)
+        replace(#selector(NSResponder.noResponder(for:)), of: NSWindow.self, by: refuse)
+        replace(#selector(NSResponder.cancelOperation), of: NSWindow.self, by: cancel)
+    }
+
+    private static func replace(_ selector: Selector, of type: AnyClass, by block: Any) {
+        let method = class_getInstanceMethod(type, selector)!
+        method_setImplementation(method, imp_implementationWithBlock(block))
+    }
+}
+
 /// For tests of the window: it plays as in a `PlayerSuite`, and what they open is closed after them.
 @MainActor class WindowSuite: PlayerSuite {
     private var windows: [TestWindow] = []
@@ -330,6 +360,7 @@ private final class TestApplication: NSApplication {
         guard !(NSApplication.shared is TestApplication) else { return }
         object_setClass(NSApplication.shared, TestApplication.self)
         NSApplication.shared.setActivationPolicy(.prohibited)
+        Beeps.silence()
         // SwiftUI tells what is there only when somebody asks, as VoiceOver does by this.
         let set = NSSelectorFromString("accessibilitySetValue:forAttribute:")
         NSApplication.shared.perform(set, with: true, with: "AXEnhancedUserInterface")

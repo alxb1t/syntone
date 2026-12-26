@@ -176,6 +176,31 @@ import Testing
         try await focus(is: "Calm, 1 track", in: window)
     }
 
+    @Test func noKeyThatHasAMeaningBeepsWhileItIsOpen() async throws {
+        let window = await openWindow(for: try await open([left, steady]))
+        let open = { () async throws in
+            if !window.isPickerOpen { await window.press(.space) }
+            try #require(window.isPickerOpen)
+        }
+        await window.press(.tab)
+        let keys = [Key.up, .down, .left, .right, .tab, .backTab, .enter, .space, .like, .escape]
+        for key in keys + Key.steps {
+            try await open()
+            await window.press(key, isHeld: true)
+            #expect(window.beeps == 0, "\(key)")
+        }
+        try await open()
+        await window.press(Key(types: "x", code: 7))
+        #expect(window.beeps == 1)
+        await window.press(.escape)
+
+        // Opened by a click, the space is the player's.
+        await window.click(at: CGPoint(x: 200, y: 66))
+        await window.press(.space, isHeld: true)
+        #expect(window.isPickerOpen)
+        #expect(window.beeps == 1)
+    }
+
     // MARK: Nothing under it can be pressed
 
     @Test func aClickBesideItClosesItAndPressesNothing() async throws {

@@ -179,6 +179,47 @@ import Testing
         try #require(try window.focused() == name)
     }
 
+    // MARK: The beep of macOS
+
+    @Test func onlyAKeyThatMeansNothingBeeps() async throws {
+        let window = await openWindow(for: try await open([left, right]))
+        await window.press(Key(types: "x", code: 7), isHeld: true)
+        #expect(window.beeps == 1)
+        await window.press(.right, .command)
+        #expect(window.beeps == 2)
+    }
+
+    /// Also where there is nothing for it to do, and as often as it repeats itself.
+    @Test func aKeyOfThePlayerNeverBeeps() async throws {
+        let keys = [Key.left, .space, .right, .like, .escape, .tab] + Key.steps
+        for tracks in [[left, right], []] {
+            let window = await openWindow(for: try await open(tracks))
+            for key in keys {
+                await window.press(key, isHeld: true)
+                #expect(window.beeps == 0, "\(key) with \(tracks.count) tracks")
+            }
+            window.close()
+            try folder.removeLibrary()
+        }
+    }
+
+    @Test func aKeyOnAControlNeverBeeps() async throws {
+        let player = try await open([left, right])
+        player.next()
+        let window = await openWindow(for: player)
+        for _ in 0..<11 {
+            await window.press(.tab)
+            let name = try #require(try window.focused())
+            let isVolume = name == "Volume"
+            for key in [Key.space] + (isVolume ? [.left, .right, .up, .down] : [.enter]) {
+                await window.press(key, isHeld: true)
+                #expect(window.beeps == 0, "\(key) on \(name)")
+            }
+            await window.press(.escape, times: 2)
+            #expect(window.beeps == 0, "Esc on \(name)")
+        }
+    }
+
     // MARK: Not for me
 
     @Test func theFirstPressAsksAndTheSecondRemoves() async throws {
