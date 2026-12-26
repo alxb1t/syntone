@@ -8,9 +8,14 @@ final class MusicFolder {
     let url: URL
     var database: URL { url.appending(path: "syntone.db") }
 
+    /// What the Mac app keeps for itself, in this folder too. Named by a path, they are not among those
+    /// of the operator.
+    let defaults: UserDefaults
+
     /// Without a library, and empty.
     init() throws {
         url = FileManager.default.temporaryDirectory.appending(path: "syntone-\(UUID())")
+        defaults = UserDefaults(suiteName: url.appending(path: "defaults").path)!
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 

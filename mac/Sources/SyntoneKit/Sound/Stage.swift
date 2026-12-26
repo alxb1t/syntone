@@ -22,7 +22,14 @@ final class Stage: @unchecked Sendable {
     private let wantedDepth = Atomic(0.0)
     /// How far it is on the way to the full sound, from 0 to `soft`.
     private let level = Atomic(0)
+    private let wantedVolume = Atomic(1.0)
+    /// Only the audio thread touches it.
+    private let smoothVolume = UnsafeMutablePointer<Smooth>.allocate(capacity: 1)
     private let late = Atomic(0)
+
+    init() { smoothVolume.initialize(to: Smooth(1, constant: 0.01)) }
+
+    deinit { smoothVolume.deallocate() }
 
     /// Whether it is to be heard. When not, all voices stand still, once the sound has gone out.
     var isOn: Bool {
@@ -34,6 +41,12 @@ final class Stage: @unchecked Sendable {
     var depth: Double {
         get { wantedDepth.load(ordering: .relaxed) }
         set { wantedDepth.store(newValue, ordering: .relaxed) }
+    }
+
+    /// What all the sound is multiplied by. It goes there smoothly.
+    var volume: Double {
+        get { wantedVolume.load(ordering: .relaxed) }
+        set { wantedVolume.store(newValue, ordering: .relaxed) }
     }
 
     var isSilent: Bool { !isOn && level.load(ordering: .acquiring) == 0 }
@@ -89,10 +102,12 @@ final class Stage: @unchecked Sendable {
             if sound.pointee.isOver { places[i].store(nil, ordering: .releasing) }
         }
 
-        if isOn && level == Self.soft { return }
+        let volume = wantedVolume.load(ordering: .relaxed)
+        if level == 0 { smoothVolume.pointee.now = volume }  // in silence nothing can click
         for i in 0..<count {
             level = isOn ? min(level + 1, Self.soft) : level - 1
-            let gain = Float(level) / Float(Self.soft)
+            let gain = Float(
+                smoothVolume.pointee.next(to: volume) * Double(level) / Double(Self.soft))
             left[i] *= gain
             right[i] *= gain
         }

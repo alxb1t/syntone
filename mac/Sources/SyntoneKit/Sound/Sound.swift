@@ -23,8 +23,12 @@ struct Sound: ~Copyable {
     /// Only the audio thread touches it.
     private let pulse = UnsafeMutablePointer<Pulse>.allocate(capacity: 1)
 
+    /// What each sample is multiplied by, besides its pulse.
+    private let gain: Double
+
     /// `beats` are those of the track, in seconds.
-    init(beats: [Double]) {
+    init(beats: [Double], gain: Double) {
+        self.gain = gain
         pulse.initialize(to: Pulse(beats: beats))
     }
 
@@ -80,7 +84,8 @@ struct Sound: ~Copyable {
         let count = min(frames, written.load(ordering: .acquiring) - from)
         for i in 0..<count {
             let place = (from + i) & (Self.capacity - 1)
-            let gain = Float(pulse.pointee.next(at: Double(from + i) / Self.rate, depth: depth))
+            let pulse = self.pulse.pointee.next(at: Double(from + i) / Self.rate, depth: depth)
+            let gain = Float(pulse * self.gain)
             toLeft[i] += left[place] * gain
             toRight[i] += right[place] * gain
         }

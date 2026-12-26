@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 /// What a window shows and its buttons do. There is one for the whole app.
@@ -12,17 +13,25 @@ import Observation
     public private(set) var isPlaying = false
     /// At the last press of Play the track could not be played.
     public private(set) var isBroken = false
+    /// From 0 to 100.
+    public private(set) var volume: Double
 
     private let library: LibraryFile
     private let output: Output
+    private let defaults: UserDefaults
     /// The turn of the track that sounds, or is paused.
     private var voice: Voice?
     /// The first seconds are being read.
     private(set) var isOpening = false
 
-    public init(library: LibraryFile, output: Output) {
+    /// `defaults` keep the volume, which is this app's own. One from the command line, `-volume 0`,
+    /// goes before it.
+    public init(library: LibraryFile, output: Output, defaults: UserDefaults) {
         self.library = library
         self.output = output
+        self.defaults = defaults
+        volume = Self.volume(in: defaults) ?? 100
+        output.volume = volume
         output.onEnded = { [weak self] in self?.ended($0) }
     }
 
@@ -52,8 +61,27 @@ import Observation
         output.pause()
     }
 
+    public func setVolume(_ volume: Double) {
+        self.volume = volume
+        output.volume = volume
+        defaults.set(volume, forKey: Self.volumeKey)
+    }
+
+    private static let volumeKey = "volume"
+
+    /// Nil when there is none, or something else.
+    private static func volume(in defaults: UserDefaults) -> Double? {
+        let kept = defaults.object(forKey: volumeKey)
+        // From the command line comes a text.
+        guard let volume = kept as? Double ?? (kept as? String).flatMap(Double.init),
+            (0...100).contains(volume)
+        else { return nil }
+        return volume
+    }
+
     private func open(_ track: Track) async {
-        let opened = try? await Voice.open(library.audio(of: track))
+        let opened = try? await Voice.open(
+            library.audio(of: track), beats: track.beats, loudness: track.loudness)
         isOpening = false
         guard let opened, output.add(opened) else {
             broken()

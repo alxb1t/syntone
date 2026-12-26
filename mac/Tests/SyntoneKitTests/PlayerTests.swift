@@ -8,19 +8,27 @@ import Testing
     let folder: MusicFolder
     let recorder: Recorder
     /// Of the one track in the library: 2 seconds.
-    let noise = Noise(frames: 96_000)
+    let noise = Noise(frames: 96_000, isLoud: true)
     var audio: URL { folder.url.appending(path: "library/20260301-090200-classical.flac") }
 
     init() throws {
         folder = try MusicFolder()
         recorder = try Recorder()
         try folder.addLibrary()
-        try folder.run("DELETE FROM tracks WHERE id <> '20260301-090200-classical'")
+        // Neither its pulse nor its loudness changes what is heard, if a test does not say so.
+        try folder.run(
+            """
+            DELETE FROM tracks WHERE id <> '20260301-090200-classical';
+            UPDATE tracks SET loudness = -16;
+            UPDATE player SET pulse = 'Off'
+            """)
         try noise.write(to: audio)
     }
 
     private func opened() async -> Player {
-        let player = Player(library: LibraryFile(in: folder.url), output: recorder.output)
+        let player = Player(
+            library: LibraryFile(in: folder.url), output: recorder.output, defaults: folder.defaults
+        )
         await player.load()
         return player
     }
@@ -118,5 +126,52 @@ import Testing
 
         player.play()
         #expect(!player.isPlaying)
+    }
+
+    /// What the track is multiplied by at each sample, once it has come in.
+    private func gains(_ player: Player, frames: Int) async throws -> [Double] {
+        player.play()
+        try await until { recorder.isRunning }
+        let left = try recorder.record(frames).left
+        return zip(left[soft...], noise.left[soft...]).map { Double($0) / Double($1) }
+    }
+
+    @Test func aQuietTrackIsTurnedUpToTheLoudnessThatAllHave() async throws {
+        try folder.run("UPDATE tracks SET loudness = -22")
+
+        let gains = try await gains(await opened(), frames: 5_000)
+
+        #expect(gains.allSatisfy { abs(20 * log10($0) - 6) < 0.000_1 })
+    }
+
+    @Test func theVolumeIsFullUntilItIsSetAndIsKept() async throws {
+        let player = await opened()
+        #expect(player.volume == 100)
+
+        player.setVolume(50)
+        #expect(player.volume == 50)
+
+        // The app is started again.
+        let next = await opened()
+        #expect(next.volume == 50)
+        let gains = try await gains(next, frames: 5_000)
+        #expect(gains.allSatisfy { abs($0 - 0.25) < 1e-6 })
+    }
+
+    /// `-volume 0`: macOS puts it before the one that is kept, as a text.
+    @Test func theVolumeOfTheCommandLineIsAText() async throws {
+        folder.defaults.set("0", forKey: "volume")
+
+        let player = await opened()
+
+        #expect(player.volume == 0)
+        #expect(try await gains(player, frames: 5_000).allSatisfy { $0 == 0 })
+    }
+
+    @Test(arguments: ["loud", "-1", "101", "nan"])
+    func whatIsNoVolumeIsNotTaken(kept: String) async throws {
+        folder.defaults.set(kept, forKey: "volume")
+
+        #expect(await opened().volume == 100)
     }
 }

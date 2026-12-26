@@ -15,10 +15,12 @@ import Testing
         recorder = try Recorder()
     }
 
-    private func voice(of noise: Noise, _ name: String = "a.flac") async throws -> Voice {
+    private func voice(
+        of noise: Noise, _ name: String = "a.flac", loudness: Double? = nil
+    ) async throws -> Voice {
         let file = folder.url.appending(path: name)
         try noise.write(to: file)
-        return try await Voice.open(file)
+        return try await Voice.open(file, loudness: loudness)
     }
 
     private func comingIn(_ samples: some Collection<Float>) -> [Float] {
@@ -187,5 +189,63 @@ import Testing
                 try await Voice.open(folder.url.appending(path: name))
             }
         }
+    }
+
+    /// What the samples were multiplied by, on their way from the file.
+    private func gains(_ recording: some Collection<Float>, _ file: some Collection<Float>)
+        -> [Double]
+    {
+        zip(recording, file).map { Double($0) / Double($1) }
+    }
+
+    /// The cases of the web app: `web/src/player/loudness.test.ts`.
+    @Test(
+        arguments: [
+            (-10, -6),  // a loud track is turned down to -16 LUFS
+            (-16, 0),
+            (-25, 9),  // a quiet one is turned up,
+            (-40, 12),  // but by no more than 12 dB
+            (nil, 0),  // one of which it is not known stays
+        ] as [(Double?, Double)])
+    func allTracksAreAboutAsLoud(loudness: Double?, decibels: Double) async throws {
+        let noise = Noise(frames: 5_000, isLoud: true)
+        #expect(recorder.output.add(try await voice(of: noise, loudness: loudness)))
+        try recorder.output.play()
+
+        let (left, right) = try recorder.record(5_000)
+
+        for (heard, file) in [(left, noise.left), (right, noise.right)] {
+            let gains = gains(heard[soft...], file[soft...])
+            #expect(gains.allSatisfy { abs(20 * log10($0) - decibels) < 0.000_01 })
+        }
+    }
+
+    @Test(arguments: [(100, 1), (62, 0.3844), (50, 0.25), (0, 0)] as [(Double, Double)])
+    func theVolumeIsSquaredAsOnTheWeb(volume: Double, gain: Double) async throws {
+        let noise = Noise(frames: 5_000, isLoud: true)
+        #expect(recorder.output.add(try await voice(of: noise)))
+        recorder.output.volume = volume
+        try recorder.output.play()
+
+        let left = try recorder.record(5_000).left
+
+        // From the first sample on: nothing was heard that could click.
+        let expected = (0..<5_000).map { gain * min(1, Double($0 + 1) / Double(soft)) }
+        #expect(zip(gains(left, noise.left), expected).allSatisfy { abs($0 - $1) < 1e-6 })
+    }
+
+    /// With the time constant of the web app: 10 ms.
+    @Test func aChangeOfVolumeIsHeardAtOnceAndDoesNotClick() async throws {
+        let noise = Noise(frames: 20_000, isLoud: true)
+        #expect(recorder.output.add(try await voice(of: noise)))
+        try recorder.output.play()
+        _ = try recorder.record(5_000)
+
+        recorder.output.volume = 50
+        let left = try recorder.record(10_000).left
+
+        let expected = (1...10_000).map { 0.25 + 0.75 * exp(-Double($0) / 480) }
+        #expect(
+            zip(gains(left, noise.left[5_000...]), expected).allSatisfy { abs($0 - $1) < 1e-6 })
     }
 }

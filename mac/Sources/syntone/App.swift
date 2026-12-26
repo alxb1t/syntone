@@ -7,11 +7,8 @@ struct SyntoneApp: App {
 
     init() {
         let folder = LibraryFile.folder(ProcessInfo.processInfo.environment)
-        // Only from the command line so far: `make mac MAC_ARGS="-volume 0"` is without a sound.
-        let volume = UserDefaults.standard.object(forKey: "volume").map { _ in
-            UserDefaults.standard.double(forKey: "volume")
-        }
-        player = Player(library: LibraryFile(in: folder), output: Output(volume: volume ?? 100))
+        player = Player(
+            library: LibraryFile(in: folder), output: Output(), defaults: .standard)
     }
 
     var body: some Scene {

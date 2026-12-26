@@ -10,6 +10,11 @@ import AVFoundation
     private let reader = DispatchQueue(
         label: "syntone.reader", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private var timer: (any DispatchSourceTimer)?
+    /// From 0 to 100.
+    var volume = 100.0 {
+        // Squared, a step sounds about as large anywhere on the way, as on the web.
+        didSet { stage.volume = (volume / 100) * (volume / 100) }
+    }
     /// How strong all tracks pulse. A change is heard at once.
     var strength = PulseStrength.off {
         didSet { stage.depth = strength.depth }
@@ -17,8 +22,7 @@ import AVFoundation
     /// Called for each voice that has come to its end.
     var onEnded: (Voice) -> Void = { _ in }
 
-    /// `volume` is from 0 to 100.
-    public init(volume: Double = 100, engine: AVAudioEngine = AVAudioEngine()) {
+    public init(engine: AVAudioEngine = AVAudioEngine()) {
         self.engine = engine
         let node = stage.node()
         engine.attach(node)
@@ -27,7 +31,6 @@ import AVFoundation
         } catch {
             fatalError("The mixer takes any rate, and yet: \(error)")
         }
-        engine.mainMixerNode.outputVolume = Float(volume / 100)
     }
 
     isolated deinit { rest() }
