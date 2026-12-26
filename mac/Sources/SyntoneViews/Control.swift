@@ -38,7 +38,7 @@ struct Control<Label: View>: View {
         Button(action: act) { label }
             .buttonStyle(ControlStyle(look: look, isAtItsEnd: isAtItsEnd, showsFocus: showsFocus))
             .accessibilityLabel(name)
-            .disabled(isAtItsEnd && !showsFocus)
+            .disabled(isAtItsEnd)
             .focusable(false)
             .focusable(isEnabled && (!isAtItsEnd || showsFocus))
             .focused($isFocused)
