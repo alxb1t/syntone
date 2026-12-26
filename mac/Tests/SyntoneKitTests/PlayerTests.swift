@@ -7,8 +7,8 @@ import Testing
     let soft = Stage.soft
     let folder: MusicFolder
     let recorder: Recorder
-    /// Of the one track in the library: 2 seconds.
-    let noise = Noise(frames: 96_000, isLoud: true)
+    /// Of the one track in the library, whose end begins at 100,000.
+    let noise = Noise(frames: 200_000, isLoud: true)
     var audio: URL { folder.url.appending(path: "library/20260301-090200-classical.flac") }
 
     init() throws {
@@ -78,7 +78,7 @@ import Testing
         player.play()
         try await until { recorder.isRunning }
 
-        _ = try recorder.record(100_000)
+        _ = try recorder.record(210_000)
         try await until { !player.isPlaying }
         _ = try recorder.record(soft)
         try await until { !recorder.isRunning }

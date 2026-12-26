@@ -11,14 +11,18 @@ final class Voice: @unchecked Sendable {
     /// Nobody holds it but to read on. The audio thread never does.
     private let file: Mutex<TrackFile>
 
+    struct Silent: Error {}
+
     /// Its first seconds are read then. Away from the caller, who need not wait for the disk.
     /// `beats` are those of the track, in seconds, and `loudness` is its own, in LUFS.
     @concurrent static func open(
         _ url: URL, beats: [Double] = [], loudness: Double? = nil
     ) async throws -> Voice {
+        let file = try TrackFile(url)
         let voice = Voice(
-            try TrackFile(url), Sound(beats: beats, gain: Loudness.gain(for: loudness)))
+            file, Sound(length: file.length, beats: beats, gain: Loudness.gain(for: loudness)))
         voice.readOn()
+        if voice.read == 0 { throw Silent() }
         return voice
     }
 
@@ -37,6 +41,9 @@ final class Voice: @unchecked Sendable {
     var read: Int { sound.pointee.written.load(ordering: .acquiring) }
     /// So much of it was played, in frames.
     var played: Int { sound.pointee.played.load(ordering: .acquiring) }
+    var hasStarted: Bool { sound.pointee.hasStarted }
+    /// Nothing is heard of it any more, whether it has started or not.
+    var isOver: Bool { sound.pointee.isOver }
 
     /// Fills the memory up. A track that cannot be read any further ends there.
     func readOn() {
@@ -45,7 +52,7 @@ final class Voice: @unchecked Sendable {
                 if let piece = try? file.next(sound.pointee.space), piece.frameLength > 0 {
                     sound.pointee.write(piece.floatChannelData!, Int(piece.frameLength))
                 } else {
-                    sound.pointee.finish()
+                    sound.pointee.breakOff()
                 }
             }
         }

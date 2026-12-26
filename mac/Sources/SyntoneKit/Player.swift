@@ -41,7 +41,7 @@ import Observation
         self.defaults = defaults
         volume = Self.volume(in: defaults) ?? 100
         output.volume = volume
-        output.onEnded = { [weak self] in self?.ended($0) }
+        output.onProgress = { [weak self] in self?.progress() }
     }
 
     public func load() async {
@@ -113,10 +113,11 @@ import Observation
         let opened = try? await Voice.open(
             library.audio(of: track), beats: track.beats, loudness: track.loudness)
         isOpening = false
-        guard let opened, output.add(opened) else {
+        guard let opened else {
             broken()
             return
         }
+        output.start(opened)
         voice = opened
         if isPlaying { sound() }  // or it was paused meanwhile
     }
@@ -134,8 +135,8 @@ import Observation
         isBroken = true
     }
 
-    private func ended(_ voice: Voice) {
-        guard voice === self.voice else { return }
+    private func progress() {
+        guard let voice, voice.isOver else { return }
         self.voice = nil
         pause()
     }

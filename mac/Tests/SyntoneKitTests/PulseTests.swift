@@ -36,14 +36,15 @@ import Testing
         recorder = try Recorder()
     }
 
-    /// Plays a track with these beats, already at the full sound. Gives what its file holds.
+    /// Plays a track with these beats, already at the full sound, whose end is not in the first `frames`.
+    /// Gives what its file holds.
     private func play(beats: [Double], frames: Int) async throws -> [Float] {
         try recorder.output.play()
         _ = try recorder.record(Stage.soft)
-        let noise = Noise(frames: frames, isLoud: true)
+        let noise = Noise(frames: 2 * frames, isLoud: true)
         let file = folder.url.appending(path: "track.flac")
         try noise.write(to: file)
-        #expect(recorder.output.add(try await Voice.open(file, beats: beats)))
+        recorder.output.start(try await Voice.open(file, beats: beats))
         return noise.left
     }
 
@@ -191,9 +192,9 @@ import Testing
     @Test func aTrackStartsAtTheDepthThatIsSetThen() async throws {
         recorder.output.strength = .low
         let file = folder.url.appending(path: "track.flac")
-        let noise = Noise(frames: 5_000, isLoud: true)
+        let noise = Noise(frames: 10_000, isLoud: true)
         try noise.write(to: file)
-        #expect(recorder.output.add(try await Voice.open(file)))  // it waits for the first press
+        recorder.output.start(try await Voice.open(file))  // it waits for the first press
 
         recorder.output.strength = .high
         try recorder.output.play()

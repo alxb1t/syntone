@@ -17,6 +17,9 @@ final class TrackFile {
         guard file.processingFormat == Self.format else { throw OtherFormat() }
     }
 
+    /// In frames, as the file says. It may break off before that.
+    var length: Int { Int(file.length) }
+
     /// What follows on the last piece: at most `frames`, and none at the end. It is there until the
     /// next call.
     func next(_ frames: Int) throws -> AVAudioPCMBuffer {

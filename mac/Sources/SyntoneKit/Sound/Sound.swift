@@ -18,30 +18,38 @@ struct Sound: ~Copyable {
     let written = Atomic(0)
     /// Counted from the start of the track. It stands still while the player is paused.
     let played = Atomic(0)
-    /// Where the track ends, once that is known.
-    private let end = Atomic(Int.max)
-    /// Only the audio thread touches it.
+    /// Where the track ends. That is where its file says, or before, when it cannot be read so far.
+    private let end: Atomic<Int>
+    /// Whether it has started, and is over: see `Stage`.
+    private let state = Atomic(0)
+    /// Only the audio thread touches them, from the start of the track on.
     private let pulse = UnsafeMutablePointer<Pulse>.allocate(capacity: 1)
+    private let fades = UnsafeMutablePointer<Fades>.allocate(capacity: 1)
+    /// In how many frames it comes in after a press, before it is on the stage.
+    let fade = Atomic(0)
 
-    /// What each sample is multiplied by, besides its pulse.
+    /// What each sample is multiplied by, besides its pulse and its fades.
     private let gain: Double
 
-    /// `beats` are those of the track, in seconds.
-    init(beats: [Double], gain: Double) {
+    /// `length` is the one of the track, in frames, and `beats` are its own, in seconds.
+    init(length: Int, beats: [Double], gain: Double) {
+        end = Atomic(length)
         self.gain = gain
         pulse.initialize(to: Pulse(beats: beats))
+        fades.initialize(to: Fades(length: length))
     }
 
     deinit {
         pulse.deinitialize(count: 1)
         pulse.deallocate()
+        fades.deallocate()
         left.deallocate()
         right.deallocate()
     }
 
     // MARK: For the thread that writes
 
-    var isWhole: Bool { end.load(ordering: .relaxed) != .max }
+    var isWhole: Bool { written.load(ordering: .relaxed) >= end.load(ordering: .relaxed) }
 
     /// How much more it takes.
     var space: Int {
@@ -60,36 +68,78 @@ struct Sound: ~Copyable {
         written.store(from + frames, ordering: .releasing)
     }
 
-    /// All of the track is written.
-    func finish() {
+    /// There is no more of the track than what is written.
+    func breakOff() {
         end.store(written.load(ordering: .relaxed), ordering: .releasing)
     }
 
+    // MARK: For all threads
+
+    var hasStarted: Bool { state.load(ordering: .acquiring) > 0 }
+
+    /// Nothing is heard of it any more, and the audio thread will not touch it again.
+    var isOver: Bool { state.load(ordering: .acquiring) == 2 }
+
+    /// For the one that it belongs to now. It is the last thing that does with it.
+    @_noLocks
+    func letGo() { state.store(2, ordering: .releasing) }
+
     // MARK: For the audio thread
 
-    var isOver: Bool {
-        @_noLocks get { played.load(ordering: .relaxed) == end.load(ordering: .acquiring) }
+    /// It comes in over at most so many frames.
+    @_noLocks
+    func start(in frames: Int) {
+        fades.pointee.end(at: end.load(ordering: .acquiring), from: 0)
+        fades.pointee.come(in: frames)
+        state.store(1, ordering: .releasing)
     }
 
-    /// Adds what comes next to what is in `left` and `right`, with a pulse of this depth. Gives how
-    /// much of it was not there in time. That is not skipped: it comes late.
+    /// It goes, over at most so many frames from now on.
+    @_noLocks
+    func leave(in frames: Int) {
+        fades.pointee.leave(in: frames, from: played.load(ordering: .relaxed))
+    }
+
+    /// So many frames of it are still to be heard.
+    var remaining: Int {
+        @_noLocks get { fades.pointee.stop - played.load(ordering: .relaxed) }
+    }
+
+    /// So many are played before the fade at its end begins. None or fewer: it has begun.
+    var beforeItsEnd: Int {
+        @_noLocks get { fades.pointee.endsFrom - played.load(ordering: .relaxed) }
+    }
+
+    /// How long the fade at its end is, in frames.
+    var atItsEnd: Int {
+        @_noLocks get { fades.pointee.atItsEnd }
+    }
+
+    /// How loud it is now, compared with others.
+    var level: Double {
+        @_noLocks get { gain * fades.pointee.gain(at: played.load(ordering: .relaxed)) }
+    }
+
+    /// Adds what comes next to what is in `left` and `right`, with a pulse of this depth. Gives how much
+    /// that was, and how much more it was to be that was not there in time. That is not skipped: it
+    /// comes late.
     @_noLocks
     func play(
         _ toLeft: UnsafeMutablePointer<Float>, _ toRight: UnsafeMutablePointer<Float>,
         _ frames: Int, depth: Double
-    ) -> Int {
-        // Asked before `written` is, which then grows no more.
-        let isWhole = end.load(ordering: .acquiring) != .max
+    ) -> (played: Int, missed: Int) {
         let from = played.load(ordering: .relaxed)
-        let count = min(frames, written.load(ordering: .acquiring) - from)
+        fades.pointee.end(at: end.load(ordering: .acquiring), from: from)
+        let wanted = max(0, min(frames, remaining))
+        let count = min(wanted, written.load(ordering: .acquiring) - from)
         for i in 0..<count {
-            let place = (from + i) & (Self.capacity - 1)
-            let pulse = self.pulse.pointee.next(at: Double(from + i) / Self.rate, depth: depth)
-            let gain = Float(pulse * self.gain)
-            toLeft[i] += left[place] * gain
-            toRight[i] += right[place] * gain
+            let place = from + i
+            let pulse = self.pulse.pointee.next(at: Double(place) / Self.rate, depth: depth)
+            let gain = Float(pulse * self.gain * fades.pointee.gain(at: place))
+            toLeft[i] += left[place & (Self.capacity - 1)] * gain
+            toRight[i] += right[place & (Self.capacity - 1)] * gain
         }
         played.store(from + count, ordering: .releasing)
-        return isWhole ? 0 : frames - count
+        return (count, wanted - count)
     }
 }

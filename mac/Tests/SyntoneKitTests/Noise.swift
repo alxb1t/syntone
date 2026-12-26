@@ -26,6 +26,12 @@ struct Noise {
         (self.left, self.right) = (left, right)
     }
 
+    /// A sound that stands still at this level, so that all that moves is what the player does to it.
+    init(frames: Int, level: Float) {
+        left = [Float](repeating: level, count: frames)
+        right = left
+    }
+
     /// As the tracks are: FLAC, 24 bit; 48 kHz and stereo if not said otherwise.
     func write(to file: URL, rate: Double = 48_000, channels: UInt32 = 2) throws {
         try FileManager.default.createDirectory(
