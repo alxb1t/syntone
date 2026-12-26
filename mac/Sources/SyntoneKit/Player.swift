@@ -317,6 +317,7 @@ import Observation
     }
 
     private func tell(_ why: LibraryRefusal, of id: String) {
+        forgetNotSaved(of: id)  // it may be told already, of the other of the two
         tracksNotSaved.append(Unsaved(id: id, name: known[id]?.name ?? id, why: why))
     }
 
@@ -331,22 +332,20 @@ import Observation
     private func look() async {
         if isLooking { return }
         isLooking = true
+        var refusal: LibraryRefusal?
         defer {
             isLooking = false
             looks += 1
+            if self.refusal != refusal { self.refusal = refusal }
         }
         do {
-            guard try await file.hasChanged() else {
-                refusal = nil
-                return
-            }
+            guard try await file.hasChanged() else { return }
             var before: Int
             var read: (library: Library, settings: LibraryFile.Settings?)
             repeat {
                 before = saves
                 read = try await file.contents()
             } while before != saves
-            refusal = nil
             if let settings = read.settings, !hasSettings {
                 hasSettings = true
                 selection = read.library.existing(settings.selection)
@@ -357,7 +356,7 @@ import Observation
             for track in stored.tracks { known[track.id] = track }
             showLibrary()
         } catch {
-            if refusal != error { refusal = error }
+            refusal = error
         }
     }
 

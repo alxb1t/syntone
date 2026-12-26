@@ -95,6 +95,17 @@ import Testing
         #expect(try isLiked(left))
     }
 
+    @Test func aTrackOfWhichBothCouldNotBeSavedIsToldOnce() async throws {
+        let player = try await open([left, right])
+        try folder.run("UPDATE meta SET schema_version = 4")
+
+        player.setLiked(true, of: left.id)
+        player.notForMe(left.id)
+        try await saved(player)
+
+        #expect(player.tracksNotSaved.map(\.name) == ["left"])
+    }
+
     @Test func whoeverHasSeenThatATrackWasNotSavedCanForgetIt() async throws {
         let player = try await open([left, right])
         try folder.run("UPDATE meta SET schema_version = 4")
