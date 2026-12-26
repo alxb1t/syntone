@@ -32,6 +32,9 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **`make check` is the one answer to "is it done".** A new kind of check is added to it.
 - **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
+- **`make check` holds on a Mac and on Linux**, and GitHub's Linux has the last word: only there is a menu's list, with
+  its keys, the browser's own (`openLists` in `web/browser/libraryPage.ts`), the dialog of Make compared to the last
+  grey, and a full or a second disk tried.
 - **No GPU is rented** by a session, a test or a script. Only the operator rents, by hand, in iteration 9. Where
   there is an `.env`, start the app with `SYNTONE_RENT=0`. Tests ask `tests/fake_runpod.py`.
 - **No audio in git.** Tests synthesise their tracks.
