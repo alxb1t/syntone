@@ -128,5 +128,9 @@ mac-format:
 mac-build:
 	swift build --package-path mac --build-tests -Xswiftc -warnings-as-errors
 
-mac-tests:
+# Some of them start the real server, which wants a web app to serve, of whatever age.
+mac-tests: web/dist/index.html
 	swift test --package-path mac --skip-build
+
+web/dist/index.html:
+	$(MAKE) web-packages web-build

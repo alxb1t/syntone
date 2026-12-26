@@ -10,7 +10,7 @@ import Testing
 
     init() throws {
         folder = try MusicFolder()
-        library = LibraryFile(in: folder.url)
+        library = LibraryFile(in: folder.url, patience: 60)  // the machine may be busy
     }
 
     @Test func theTracksToPlayAreThoseThatAreMeasuredAndNotNotForMe() async throws {

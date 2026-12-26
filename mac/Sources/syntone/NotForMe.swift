@@ -9,22 +9,25 @@ struct NotForMe: View {
     let remove: () -> Void
 
     @State private var steps = TwoSteps()
-    @State private var isUnderPointer = false
+    /// Lies behind the button, and tells which clicks are on it.
+    @State private var place = NSView()
+    /// Whether the last click was the second one of a double click, or the last key is held down.
+    @State private var isRepeat = false
     @State private var monitor: Any?
 
     var body: some View {
         let isAsking = steps.isAsking(for: track)
         Button(isAsking ? "Remove?" : "Not for me", systemImage: "xmark.circle") {
-            if steps.press(for: track, isRepeat: Self.isRepeat) { remove() }
+            if steps.press(for: track, isRepeat: isRepeat) { remove() }
+            isRepeat = false
         }
         .foregroundStyle(isAsking ? .red : .primary)
-        .onHover { isUnderPointer = $0 }
+        .background(Behind(view: place))
         .onChange(of: track) { steps.callOff() }
         .onAppear {
             // It sees each event before the window does, and lets all of them pass.
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) {
-                let isEsc = $0.type == .keyDown && $0.keyCode == 53
-                if isEsc || $0.type == .leftMouseDown && !isUnderPointer { steps.callOff() }
+                see($0)
                 return $0
             }
         }
@@ -34,13 +37,25 @@ struct NotForMe: View {
         }
     }
 
-    /// Whether the press is the second one of a double click, or of a key that is held down.
-    private static var isRepeat: Bool {
-        guard let event = NSApp.currentEvent else { return false }
-        return switch event.type {
-        case .leftMouseDown, .leftMouseUp: event.clickCount > 1
-        case .keyDown: event.isARepeat
-        default: false
+    private func see(_ event: NSEvent) {
+        if event.type == .keyDown {
+            isRepeat = event.isARepeat
+            if event.keyCode == 53 { steps.callOff() }  // Esc
+        } else {
+            isRepeat = event.clickCount > 1
+            if !isOnIt(event) { steps.callOff() }
         }
     }
+
+    private func isOnIt(_ click: NSEvent) -> Bool {
+        click.window == place.window
+            && place.bounds.contains(place.convert(click.locationInWindow, from: nil))
+    }
+}
+
+private struct Behind: NSViewRepresentable {
+    let view: NSView
+
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_: NSView, context: Context) {}
 }

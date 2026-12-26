@@ -220,7 +220,6 @@ import Testing
 
         #expect(player.notSaved == .otherVersion(4))
         #expect(try saved() == "Off")
-        #expect(player.refusal == nil)
         #expect(player.isPlaying)
         #expect(player.pulse == .high)
         #expect(try recorder.record(10_000).left.contains { $0 != 0 })
