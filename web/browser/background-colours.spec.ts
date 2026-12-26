@@ -15,6 +15,12 @@ import { control, give, noChance, playOffline, press, track } from './music';
 const FILE = join(PROJECT, 'docs/design/background/backdrop.colours.json');
 const SIZE = { width: 400, height: 700 };
 
+/**
+ * How many of the 255 steps a colour may be from the written one. They are written on a Mac, and Chrome on Linux rounds
+ * its layers differently.
+ */
+const ROUNDING = process.platform === 'darwin' ? 2 : 3;
+
 interface Picture {
   /** Its `id`. Null when there is none, so that there are only the rings. */
   track: string | null;
@@ -134,14 +140,16 @@ test('the background has the colours that the Mac app is held to', async ({ page
   expect(told.map(({ spots, ...picture }) => ({ ...picture, count: spots.length }))).toEqual(
     drawn.map(({ spots, ...picture }) => ({ ...picture, count: spots.length })),
   );
-  for (const [i, { track, state, spots }] of drawn.entries()) {
-    const others = spots.filter(([x, y, colour], k) => {
-      const [toldX, toldY, toldColour = ''] = told[i]?.spots[k] ?? [];
-      const isNear = parts(colour).every(
-        (v, j) => Math.abs(v - (parts(toldColour)[j] ?? NaN)) <= 2,
-      );
-      return x !== toldX || y !== toldY || !isNear;
-    });
-    expect(others, `${String(track)}, ${state}`).toEqual([]);
-  }
+  const furthest = drawn.map(({ track, state, seconds, spots }, i) => ({
+    picture: `${String(track)}, ${state}, ${String(seconds)} s`,
+    steps: Math.max(
+      ...spots.map(([x, y, colour], k) => {
+        const [toldX, toldY, toldColour = ''] = told[i]?.spots[k] ?? [];
+        if (x !== toldX || y !== toldY) return Infinity;
+        const [one, other] = [parts(colour), parts(toldColour)];
+        return Math.max(...one.map((v, j) => Math.abs(v - (other[j] ?? Infinity))));
+      }),
+    ),
+  }));
+  expect(furthest.filter(({ steps }) => steps > ROUNDING)).toEqual([]);
 });
