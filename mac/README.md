@@ -6,7 +6,8 @@
 
 `make install-mac` builds it and puts it into `/Applications`, and `make install-mac TO=~/somewhere` into another folder, which
 has to be there. An older copy in that folder is replaced; if it runs it is asked to end first, saves what was pressed last,
-and is not opened again. No other copy is touched, nor another app of the same name.
+and is not opened again. No other copy is touched, nor another app of the same name. If no app is there after a `kill -9` or a
+power cut, the older one is in the hidden folder `.syntone.…` beside it, and `make install-mac` again puts in the new one.
 
 ## With its window closed
 

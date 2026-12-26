@@ -154,15 +154,16 @@ import Testing
         #expect(try names(in: applications) == ["syntone.app"])
     }
 
-    /// Ctrl-C, or a terminal that is closed, at the one moment at which neither has its name.
-    @Test func stoppedBetweenTheTwoItLeavesTheOlderOne() async throws {
+    /// Ctrl-C, Ctrl-\ or a terminal that is closed, at the one moment at which neither has its name.
+    @Test(arguments: ["INT", "QUIT", "HUP", "TERM"])
+    func stoppedBetweenTheTwoItLeavesTheOlderOne(signal: String) async throws {
         let applications = try applications()
         _ = try await app("1", in: "My Applications")
         let done = try await install(
             try await app("2", in: "new"), in: applications,
             mv: """
                 /bin/mv "$@" || exit 1
-                case $2 in */old) kill -TERM $PPID ;; esac
+                case $2 in */old) kill -\(signal) $PPID ;; esac
                 """)
         #expect(done.code == 130)
         #expect(version(in: applications) == "1")

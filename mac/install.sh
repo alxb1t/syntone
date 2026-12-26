@@ -22,7 +22,7 @@ fi
 work=$(mktemp -d "$folder/.syntone.XXXXXX")
 # However it ends, an app is there again. The older one is deleted only once the new one is.
 end() {
-	trap '' INT TERM HUP
+	trap '' INT QUIT TERM HUP
 	if [ -e "$work/old" ] && [ ! -e "$there" ] && ! mv "$work/old" "$there"; then
 		echo "The app that was there is $work/old now, and could not be moved back." >&2
 		return
@@ -30,7 +30,7 @@ end() {
 	rm -rf "$work"
 }
 trap end EXIT
-trap 'exit 130' INT TERM HUP
+trap 'exit 130' INT QUIT TERM HUP
 ditto "$app" "$work/new"
 
 again=
