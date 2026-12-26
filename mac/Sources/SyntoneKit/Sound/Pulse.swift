@@ -21,6 +21,8 @@ struct Pulse: ~Copyable {
     private let stretches: UnsafeMutableBufferPointer<Stretch>
     /// The one that plays. It only goes forward, as the track does, so to find it is one comparison.
     private var current = 0
+    private var depth = Smooth(0, constant: 0.02)
+    private var isPlaying = false
 
     /// `beats` are in seconds, and rise.
     init(beats: [Double]) {
@@ -39,8 +41,18 @@ struct Pulse: ~Copyable {
 
     deinit { stretches.deallocate() }
 
-    /// What a sample at `time` in the track is multiplied by. `time` is never before that of the last
-    /// call.
+    /// What the next sample is multiplied by, when it is at `time` in the track and `depth` is the one
+    /// that is set. The first one has that depth; a change after it comes smoothly.
+    @_noLocks
+    mutating func next(at time: Double, depth target: Double) -> Double {
+        if !isPlaying {
+            isPlaying = true
+            depth.now = target
+        }
+        return gain(at: time, depth: depth.next(to: target))
+    }
+
+    /// The rule, with a depth that stands still. `time` is never before that of the last call.
     @_noLocks
     mutating func gain(at time: Double, depth: Double) -> Double {
         while current + 1 < stretches.count, stretches[current + 1].beat <= time { current += 1 }

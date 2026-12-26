@@ -53,7 +53,11 @@ import Testing
     {
         recorder.output.strength = strength
         let file = try await play(beats: beats, frames: frames)
-        return zip(try recorder.record(frames).left, file).map { Double($0) / Double($1) }
+        return gains(try recorder.record(frames).left, file)
+    }
+
+    private func gains(_ recording: [Float], _ file: some Collection<Float>) -> [Double] {
+        zip(recording, file).map { Double($0) / Double($1) }
     }
 
     /// The formula of the page, without a thought for speed.
@@ -124,5 +128,78 @@ import Testing
         #expect(try #require(peaks.last) > 12 - 1.0 / 12)
         #expect(abs(try #require(gains.max()) - 1) < 1e-6)
         #expect(abs(try #require(gains.min()) - 0.25) < 1e-6)
+    }
+
+    /// The depths that this change should bring, sample by sample, from `old` on.
+    private func way(from old: Double, to new: Double, frames: Int) -> [Double] {
+        (1...frames).map { new + (old - new) * exp(-Double($0) / (0.02 * rate)) }
+    }
+
+    /// The gains of a track with no beat, at these depths, which begin at the sample `start`.
+    private func gains(depths: [Double], from start: Int) -> [Double] {
+        depths.enumerated().map { expected([], Double(start + $0) / rate, $1) }
+    }
+
+    private func isSame(_ gains: [Double], _ others: [Double]) -> Bool {
+        gains.count == others.count && zip(gains, others).allSatisfy { abs($0 - $1) < 1e-6 }
+    }
+
+    @Test(arguments: PulseVector.page.changes)
+    func aChangeWhileATrackPlaysGoesTheWayOfThePage(change: PulseVector.Change) async throws {
+        let (old, new) = (
+            try #require(PulseStrength(rawValue: change.from)),
+            try #require(PulseStrength(rawValue: change.to))
+        )
+        // No pulse is at its top, where the depth is not heard, at a time that the page names.
+        let start = 10_320
+        recorder.output.strength = old
+        let file = try await play(beats: [], frames: 30_000)
+        let before = try recorder.record(start).left
+
+        recorder.output.strength = new
+        let after = try recorder.record(9_600).left
+
+        #expect(isSame(gains(before, file), gains(depths: before.map { _ in old.depth }, from: 0)))
+        let heard = gains(after, file[start...])
+        #expect(
+            isSame(
+                heard,
+                gains(depths: way(from: old.depth, to: new.depth, frames: 9_600), from: start)))
+        for point in change.points where point.after > 0 {
+            let sample = Int((point.after * rate).rounded()) - 1
+            let dip = 1 - expected([], Double(start + sample) / rate, 1)
+            #expect(abs((1 - heard[sample]) / dip - point.depth) < 1e-6, "after \(point.after)")
+        }
+    }
+
+    @Test func aChangeDuringAChangeStartsFromTheDepthOfThatMoment() async throws {
+        recorder.output.strength = .medium
+        let file = try await play(beats: [], frames: 30_000)
+        _ = try recorder.record(10_320)
+
+        recorder.output.strength = .high
+        let first = try recorder.record(480).left
+        recorder.output.strength = .off
+        let second = try recorder.record(2_000).left
+
+        let up = way(from: 0.5, to: 0.75, frames: 480)
+        let down = way(from: up[479], to: 0, frames: 2_000)
+        #expect(
+            isSame(gains(first + second, file[10_320...]), gains(depths: up + down, from: 10_320)))
+    }
+
+    @Test func aTrackStartsAtTheDepthThatIsSetThen() async throws {
+        recorder.output.strength = .low
+        let file = folder.url.appending(path: "track.flac")
+        let noise = Noise(frames: 5_000, isLoud: true)
+        try noise.write(to: file)
+        #expect(recorder.output.add(try await Voice.open(file)))  // it waits for the first press
+
+        recorder.output.strength = .high
+        try recorder.output.play()
+        let left = try recorder.record(5_000).left
+
+        let heard = gains(Array(left[Stage.soft...]), noise.left[Stage.soft...])
+        #expect(isSame(heard, gains(depths: heard.map { _ in 0.75 }, from: Stage.soft)))
     }
 }

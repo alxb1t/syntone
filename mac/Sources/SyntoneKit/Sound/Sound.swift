@@ -80,7 +80,7 @@ struct Sound: ~Copyable {
         let count = min(frames, written.load(ordering: .acquiring) - from)
         for i in 0..<count {
             let place = (from + i) & (Self.capacity - 1)
-            let gain = Float(pulse.pointee.gain(at: Double(from + i) / Self.rate, depth: depth))
+            let gain = Float(pulse.pointee.next(at: Double(from + i) / Self.rate, depth: depth))
             toLeft[i] += left[place] * gain
             toRight[i] += right[place] * gain
         }
