@@ -9,7 +9,8 @@ final class Database {
         let message: String
     }
 
-    /// The code of a write that names what is not there. In C it is a macro: `SQLITE_CONSTRAINT_FOREIGNKEY`.
+    /// The code of a write that names what is not there. In C it is a macro,
+    /// `SQLITE_CONSTRAINT_FOREIGNKEY`.
     static let foreignKey = SQLITE_CONSTRAINT | 3 << 8
 
     /// What a parameter of a statement can be.

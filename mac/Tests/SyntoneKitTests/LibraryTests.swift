@@ -152,7 +152,7 @@ import Testing
         try folder.run("UPDATE tracks SET mood = 'Driving'")
 
         #expect(try await library.hasChanged())
-        try await library.save(liked: true, of: "20260301-090200-classical")
+        _ = try await library.save(liked: true, of: "20260301-090200-classical")
 
         #expect(try verdict("20260301-090200-classical") == "1 1 own")
         #expect(try await library.read().tracks.allSatisfy { $0.mood == "Driving" })

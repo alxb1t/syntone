@@ -181,7 +181,9 @@ public actor LibraryFile {
     }
 
     private static func checkVersion(of database: Database) throws {
-        guard let version = try schemaVersion(of: database) else { throw LibraryRefusal.notALibrary }
+        guard let version = try schemaVersion(of: database) else {
+            throw LibraryRefusal.notALibrary
+        }
         guard version == Self.version else { throw LibraryRefusal.otherVersion(version) }
     }
 
