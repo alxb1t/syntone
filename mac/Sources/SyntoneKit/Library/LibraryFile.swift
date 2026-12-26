@@ -1,0 +1,74 @@
+import Foundation
+import SQLite3
+
+/// The library in the music folder, which the server may use at the same time: `docs/library.md`.
+/// An actor, for a read can wait for the disk.
+public actor LibraryFile {
+    /// The schema version that this app was written for.
+    static let version = 3
+
+    private let folder: URL
+    /// Nil until there is a file.
+    private var database: Database?
+
+    public init(in folder: URL) {
+        self.folder = folder
+    }
+
+    /// The tracks to play. None when there is no library yet.
+    public func read() throws(LibraryRefusal) -> [Track] {
+        do {
+            if database == nil {
+                database = try Database(at: folder.appending(path: "syntone.db"))
+            }
+            guard let database else { return [] }
+            let (version, tracks) = try database.reading { () throws(Database.Failure) in
+                let version = try Self.version(of: database)
+                return (version, version == Self.version ? try Self.tracks(in: database) : [])
+            }
+            guard let version else { throw LibraryRefusal.notALibrary }
+            guard version == Self.version else { throw LibraryRefusal.otherVersion(version) }
+            return tracks
+        } catch let refusal as LibraryRefusal {
+            throw refusal
+        } catch let failure as Database.Failure where failure.code == SQLITE_NOTADB {
+            throw .notALibrary
+        } catch let failure as Database.Failure {
+            throw .unreadable(failure.message)
+        } catch {
+            throw .unreadable(error.localizedDescription)
+        }
+    }
+
+    public nonisolated func audio(of track: Track) -> URL {
+        folder.appending(path: "library/\(track.id).flac")
+    }
+
+    /// Nil when the file has none, and so is no library.
+    private static func version(of database: Database) throws(Database.Failure) -> Int? {
+        let tables = try database.rows(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'meta'"
+        ) { $0.integer(0) }
+        guard tables == [1] else { return nil }
+        return try database.rows("SELECT schema_version FROM meta") { $0.integer(0) }.first
+    }
+
+    private static func tracks(in database: Database) throws(Database.Failure) -> [Track] {
+        try database.rows(
+            """
+            SELECT id, coalesce(own_name, name), category, mood, coalesce(liked, 0),
+                   length, loudness, tempo, beats
+            FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
+            WHERE not_for_me_at IS NULL AND length IS NOT NULL
+            """
+        ) { row throws(Database.Failure) in
+            let id = row.text(0)
+            guard let beats = try? JSONDecoder().decode([Double].self, from: Data(row.text(8).utf8))
+            else { throw .init(code: SQLITE_MISMATCH, message: "the beats of \(id) are no list") }
+            return Track(
+                id: id, name: row.text(1), category: row.text(2), mood: row.text(3),
+                isLiked: row.integer(4) == 1, length: row.real(5), loudness: row.realOrNil(6),
+                tempo: row.realOrNil(7), beats: beats)
+        }
+    }
+}

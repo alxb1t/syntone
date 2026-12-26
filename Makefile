@@ -13,7 +13,11 @@ CHECKS := lock web-lock format lint types \
 
 NPM := npm --prefix web
 
-.PHONY: start practice sample check image image-files pin $(CHECKS)
+# `make check-mac` is the same for the Mac app in `mac/`, on a Mac with Xcode. `make check` is without
+# it, for GitHub runs that on Linux.
+MAC_CHECKS := mac-format mac-build mac-tests
+
+.PHONY: start practice sample check image image-files pin $(CHECKS) check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -95,3 +99,15 @@ web-browser:
 # On every core. `worksteal`: a few tests take seconds, and no worker may end up with all of them.
 tests:
 	uv run --locked pytest -n auto --dist worksteal
+
+check-mac: $(MAC_CHECKS)
+
+# The format and the lint rules, both: it changes nothing. `swift format -i -r mac` repairs the format.
+mac-format:
+	swift format lint --strict --recursive mac/Package.swift mac/Sources mac/Tests
+
+mac-build:
+	swift build --package-path mac --build-tests -Xswiftc -warnings-as-errors
+
+mac-tests:
+	swift test --package-path mac --skip-build

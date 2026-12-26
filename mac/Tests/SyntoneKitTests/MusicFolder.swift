@@ -1,0 +1,41 @@
+import Foundation
+import SQLite3
+import Testing
+
+/// A music folder for one test, gone after it. Never the operator's.
+final class MusicFolder {
+    let url: URL
+    var database: URL { url.appending(path: "syntone.db") }
+
+    /// Without a library.
+    init() throws {
+        url = FileManager.default.temporaryDirectory.appending(path: "syntone-\(UUID())")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    }
+
+    /// With the tables and rows of `sample/library.sql`, and then changed by `sql`.
+    convenience init(sampleWith sql: String) throws {
+        try self.init()
+        let repository = URL(filePath: #filePath).appending(path: "../../../..").standardized
+        let sample = repository.appending(path: "sample/library.sql")
+        try run("PRAGMA journal_mode = WAL")  // as the server does
+        try run(String(contentsOf: sample, encoding: .utf8))
+        try run(sql)
+    }
+
+    deinit { try? FileManager.default.removeItem(at: url) }
+
+    /// On a connection of its own, as the server's is.
+    func run(_ sql: String) throws {
+        var connection: OpaquePointer?
+        defer { sqlite3_close(connection) }
+        try #require(sqlite3_open(database.path, &connection) == SQLITE_OK)
+        let result = sqlite3_exec(connection, sql, nil, nil, nil)
+        try #require(result == SQLITE_OK, "\(String(cString: sqlite3_errmsg(connection)))")
+    }
+
+    /// The names of all that is in it.
+    func names() throws -> [String] {
+        try FileManager.default.subpathsOfDirectory(atPath: url.path).sorted()
+    }
+}
