@@ -27,6 +27,8 @@ import Testing
             ]
             process.standardInput = orders
             said = Said(by: process)
+            // To write to one that is gone is an error then, and not the end of all tests by SIGPIPE.
+            _ = fcntl(orders.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
             try process.run()
         }
 
@@ -75,6 +77,14 @@ import Testing
         let app = try App(on: folder)
         started.append(app)
         return app
+    }
+
+    /// The test that tells it something then fails, and the others run on.
+    @Test func oneThatHasEndedTooEarlyDoesNotEndTheTests() async throws {
+        let app = try start()
+        kill(app.process.processIdentifier, SIGKILL)
+        try await until { !app.process.isRunning }
+        await #expect(throws: (any Error).self) { try await app.tell("how") }
     }
 
     private let track = PlayerSuite.tone("one", 0, 0, seconds: 1)
