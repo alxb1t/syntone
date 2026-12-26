@@ -33,23 +33,32 @@ final class MusicFolder {
     func addLibrary(of tracks: [TestTrack]) throws {
         try addLibrary()
         try run("DELETE FROM tracks; UPDATE player SET category = NULL, pulse = 'Off'")
-        for (i, track) in tracks.enumerated() {
-            try run(
-                """
-                INSERT INTO tracks VALUES ('\(track.id)', '\(track.name)', '\(track.category)',
-                    '\(track.mood)', NULL, '', 0, '', 120, 0,
-                    strftime('%Y-%m-%dT%H:%M:%SZ', '2026-03-01', '-\(i) minutes'),
-                    \(Double(track.sound.left.count) / 48_000), 48000, NULL, NULL, NULL, '[]', NULL);
-                INSERT INTO verdicts (track, liked) VALUES ('\(track.id)', \(track.isLiked ? 1 : 0))
-                """)
-            try track.sound.write(to: audio(of: track))
-        }
+        for (i, track) in tracks.enumerated() { try add(track, older: i) }
+    }
+
+    /// As the server does with one that it has made: the newest, but for so many minutes.
+    func add(_ track: TestTrack, older minutes: Int = 0) throws {
+        try track.sound.write(to: audio(of: track))
+        try run(
+            """
+            INSERT INTO tracks VALUES ('\(track.id)', '\(track.name)', '\(track.category)',
+                '\(track.mood)', NULL, '', 0, '', 120, 0,
+                strftime('%Y-%m-%dT%H:%M:%SZ', '2026-03-01', '-\(minutes) minutes'),
+                \(Double(track.sound.left.count) / 48_000), 48000, NULL, NULL, NULL, '[]', NULL);
+            INSERT INTO verdicts (track, liked) VALUES ('\(track.id)', \(track.isLiked ? 1 : 0))
+            """)
     }
 
     func removeLibrary() throws {
         for name in try names() where name.hasPrefix("syntone.db") {
             try FileManager.default.removeItem(at: url.appending(path: name))
         }
+    }
+
+    /// As the server deletes one: its row, what was said of it, and its audio.
+    func delete(_ track: TestTrack) throws {
+        try run("PRAGMA foreign_keys = ON; DELETE FROM tracks WHERE id = '\(track.id)'")
+        try FileManager.default.removeItem(at: audio(of: track))
     }
 
     func audio(of track: TestTrack) -> URL { url.appending(path: "library/\(track.id).flac") }

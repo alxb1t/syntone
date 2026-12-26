@@ -5,103 +5,7 @@ import Testing
 
 /// How the player goes from track to track, with the cases of the web app: `web/browser/player.spec.ts`,
 /// `picker.spec.ts`, `states.spec.ts` and `sitting.spec.ts`.
-///
-/// Nothing sounds but what a test records, so between two recordings a track has all the time to come.
-@MainActor @Suite struct EndlessPlayTests {
-    let soft = Stage.soft
-    let second = 48_000
-    let folder: MusicFolder
-    let recorder: Recorder
-    let time = TestTime()
-    let files = Files()
-
-    /// The tracks stand still, each at a level of its own: a step from one sample to the next is made by
-    /// the player.
-    let left = tone("left", 0.5, 0)
-    let right = tone("right", 0, 0.5)
-    let both = tone("both", 0.3, 0.3)
-
-    init() throws {
-        folder = try MusicFolder()
-        recorder = try Recorder()
-    }
-
-    private static func tone(
-        _ name: String, _ left: Float, _ right: Float, seconds: Double = 60,
-        category: String = "Electronic", mood: String = "Calm"
-    ) -> TestTrack {
-        TestTrack(
-            name: name, category: category, mood: mood,
-            sound: Noise(frames: Int(seconds * 48_000), level: left, right: right))
-    }
-
-    /// Reads the tracks, and those that a test holds back only once it lets them go.
-    @MainActor final class Files {
-        var held: Set<String> = []
-        private(set) var asked: [String] = []
-
-        func open(_ track: Track, in folder: URL) async throws -> Voice {
-            asked.append(track.name)
-            while held.contains(track.name) { try await Task.sleep(for: .milliseconds(2)) }
-            return try await Voice.open(LibraryFile(in: folder).audio(of: track))
-        }
-    }
-
-    /// The tracks have their turns in this order, round after round. Another selection can be saved, as
-    /// SQL.
-    private func open(_ tracks: [TestTrack], selection: String? = nil) async throws -> Player {
-        try folder.addLibrary(of: tracks)
-        if let selection { try folder.run("UPDATE player SET \(selection)") }
-        return await start()
-    }
-
-    private func start() async -> Player {
-        let player = Player(
-            library: LibraryFile(in: folder.url), output: recorder.output,
-            defaults: folder.defaults,
-            time: time.time, choose: \.lowerBound,
-            open: { [files, folder] in try await files.open($0, in: folder.url) })
-        await player.load()
-        return player
-    }
-
-    /// The current track sounds with the next sample, and the next one waits for its end.
-    private func ready(_ player: Player) async throws { try await until { player.isReady } }
-
-    /// All that was recorded, left and right.
-    struct Heard {
-        var left: [Float] = []
-        var right: [Float] = []
-
-        /// The levels at the end.
-        var levels: [Float] { [left.last ?? 0, right.last ?? 0] }
-
-        var largestStep: Float {
-            [left, right].map { samples in
-                zip(samples, samples.dropFirst()).map { abs($1 - $0) }.max() ?? 0
-            }.max() ?? 0
-        }
-
-        var quietest: Float { zip(left, right).map(max).min() ?? 0 }
-
-        static func + (one: Heard, next: Heard) -> Heard {
-            Heard(left: one.left + next.left, right: one.right + next.right)
-        }
-    }
-
-    private func record(_ frames: Int) throws -> Heard {
-        let (left, right) = try recorder.record(frames)
-        return Heard(left: left, right: right)
-    }
-
-    /// The largest step that is no click: the way from silence to a level of 0.5 in 20 ms makes one of
-    /// 0.0008.
-    let click: Float = 0.001
-
-    private func isLevel(_ heard: Heard, _ left: Float, _ right: Float) -> Bool {
-        abs(heard.levels[0] - left) < 1e-4 && abs(heard.levels[1] - right) < 1e-4
-    }
-
+@MainActor @Suite final class EndlessPlayTests: PlayerSuite {
     // MARK: One track after another
 
     @Test func aTrackEndsWithAFadeOf4SecondsIntoTheNextWhichIsShownThen() async throws {
@@ -325,6 +229,30 @@ import Testing
         #expect(isLevel(heard, 0.3, 0))
         #expect(heard.right.allSatisfy { $0 == 0 })
         #expect(heard.largestStep < click)
+    }
+
+    /// It was wanted, then not, then again: it is opened twice, and the second one comes too late.
+    @Test func aTrackThatIsOpenOnlyWhenItIsNoLongerWantedIsLetGo() async throws {
+        files.held = ["right", "both"]
+        let player = try await open([left, right, both, Self.tone("last", 0.1, 0)])
+        player.play()
+        try await until { files.asked == ["left", "right"] }
+        var heard = try record(second)
+        player.next()
+        player.next()
+        player.previous()
+        try await until { files.asked.count { $0 == "right" } == 2 }
+
+        files.held = []
+        try await until { files.isOpen }
+        await settle()
+        try await ready(player)
+        heard = heard + (try record(2 * second))
+
+        #expect(player.track?.name == "right")
+        #expect(isLevel(heard, 0, 0.5))
+        #expect(heard.largestStep < click)
+        #expect(files.kept("right") == 1)
     }
 
     @Test func backBeforeTheNextTrackHasComeTheFirstPlaysOnAsIfNothingWas() async throws {
@@ -743,10 +671,5 @@ import Testing
             _ = try record(second + 1_000)
             try await until { player.played == quarter }
         }
-    }
-
-    /// Whatever is about to run has run.
-    private func settle() async {
-        for _ in 0..<100 { await Task.yield() }
     }
 }

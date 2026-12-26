@@ -8,6 +8,7 @@ public actor LibraryFile {
     static let version = 3
 
     private let folder: URL
+    private let patience: Int
     /// Nil until there is a file.
     private var database: Database?
     /// Tells whether there was a write by another connection between two of them.
@@ -16,11 +17,15 @@ public actor LibraryFile {
         let place: Database.Place?
         let version: Int?
     }
-    /// That of the last `read`, or the one before when it failed.
+    /// That of the last time that all was read.
     private var seen: Moment?
 
-    public init(in folder: URL) {
+    public init(in folder: URL) { self.init(in: folder, patience: 5) }
+
+    /// `patience` is how long a write waits for the one of the other app, in seconds.
+    init(in folder: URL, patience: Int) {
         self.folder = folder
+        self.patience = patience
     }
 
     /// The music folder that `SYNTONE_FOLDER` names in this environment, or else the operator's.
@@ -31,36 +36,7 @@ public actor LibraryFile {
     }
 
     /// The tracks to play, and what sorts them. An empty one when there is none yet.
-    public func read() throws(LibraryRefusal) -> Library {
-        // Before it: what is written meanwhile counts as a change, whether it is read or not.
-        let moment = try moment()
-        let library =
-            try reading { database in
-                Library(
-                    categories: try database.rows(
-                        "SELECT name, hue FROM categories ORDER BY position"
-                    ) {
-                        .init(name: $0.text(0), hue: $0.integer(1))
-                    },
-                    moods: try database.rows("SELECT name FROM moods ORDER BY position") {
-                        $0.text(0)
-                    },
-                    tracks: try Self.tracks(in: database))
-            } ?? .empty
-        seen = moment
-        return library
-    }
-
-    /// Whether anybody else has written since the last `read`, or a file has come or gone. Cheap
-    /// enough to ask every other second.
-    func hasChanged() throws(LibraryRefusal) -> Bool { try moment() != seen }
-
-    private func moment() throws(LibraryRefusal) -> Moment {
-        try refusing(LibraryRefusal.unreadable) {
-            let database = try opened()
-            return Moment(place: database?.place, version: try database?.version())
-        }
-    }
+    public func read() throws(LibraryRefusal) -> Library { try contents().library }
 
     /// What was set last, in either app.
     struct Settings: Equatable {
@@ -69,16 +45,35 @@ public actor LibraryFile {
     }
 
     /// Nil when there is no library yet.
-    func settings() throws(LibraryRefusal) -> Settings? {
-        try reading { database in
-            try database.rows("SELECT favourites, category, mood, pulse FROM player") { row in
-                Settings(
-                    selection: row.integer(0) == 1
-                        ? .favourites
-                        : .tracks(category: row.textOrNil(1), mood: row.textOrNil(2)),
-                    pulse: PulseStrength(rawValue: row.text(3)) ?? .medium)
-            }.first
-        } ?? nil
+    func settings() throws(LibraryRefusal) -> Settings? { try contents().settings }
+
+    /// Both, of the same moment.
+    func contents() throws(LibraryRefusal) -> (library: Library, settings: Settings?) {
+        // Before it: what is written meanwhile counts as a change, whether it is read or not.
+        let moment = try moment()
+        let contents = try reading { database in
+            let library = Library(
+                categories: try database.rows("SELECT name, hue FROM categories ORDER BY position")
+                {
+                    .init(name: $0.text(0), hue: $0.integer(1))
+                },
+                moods: try database.rows("SELECT name FROM moods ORDER BY position") { $0.text(0) },
+                tracks: try Self.tracks(in: database))
+            return (library: library, settings: try Self.settings(in: database))
+        }
+        seen = moment
+        return contents ?? (.empty, nil)
+    }
+
+    /// Whether anybody else has written since all was read last, or a file has come or gone. Cheap
+    /// enough to ask every other second.
+    func hasChanged() throws(LibraryRefusal) -> Bool { try moment() != seen }
+
+    private func moment() throws(LibraryRefusal) -> Moment {
+        try refusing(LibraryRefusal.unreadable) {
+            let database = try opened()
+            return Moment(place: database?.place, version: try database?.version())
+        }
     }
 
     func save(pulse: PulseStrength) throws(LibraryRefusal) {
@@ -161,7 +156,7 @@ public actor LibraryFile {
         let file = folder.appending(path: "syntone.db")
         if let database, database.place == Database.Place(of: file) { return database }
         database = nil
-        database = try Database(at: file)
+        database = try Database(at: file, patience: patience)
         return database
     }
 
@@ -194,6 +189,15 @@ public actor LibraryFile {
         ) { $0.integer(0) }
         guard tables == [1] else { return nil }
         return try database.rows("SELECT schema_version FROM meta") { $0.integer(0) }.first
+    }
+
+    private static func settings(in database: Database) throws(Database.Failure) -> Settings? {
+        try database.rows("SELECT favourites, category, mood, pulse FROM player") { row in
+            Settings(
+                selection: row.integer(0) == 1
+                    ? .favourites : .tracks(category: row.textOrNil(1), mood: row.textOrNil(2)),
+                pulse: PulseStrength(rawValue: row.text(3)) ?? .medium)
+        }.first
     }
 
     private static func tracks(in database: Database) throws(Database.Failure) -> [Track] {

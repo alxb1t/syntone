@@ -14,7 +14,7 @@ public struct Library: Equatable, Sendable {
     /// From calm to driving.
     public let moods: [String]
     /// Those that can be played, the newest first.
-    public let tracks: [Track]
+    public internal(set) var tracks: [Track]
 
     /// All that can be selected: the Favourites, then any category with any mood and with each, then
     /// each category in the same way.

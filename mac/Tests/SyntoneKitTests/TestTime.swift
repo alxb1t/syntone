@@ -8,10 +8,15 @@
     var time: Time {
         Time(
             now: { self.now },
-            sleep: { until in
+            sleep: { until, _ in
                 if until <= self.now { return }
                 await withCheckedContinuation { self.sleepers.append((until, $0)) }
             })
+    }
+
+    /// Whether somebody wakes up by then.
+    func isAwaited(within duration: Duration) -> Bool {
+        sleepers.contains { $0.until <= now + duration }
     }
 
     func pass(_ duration: Duration) {

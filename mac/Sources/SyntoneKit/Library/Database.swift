@@ -40,8 +40,9 @@ final class Database {
     let place: Place?
     private let connection: OpaquePointer
 
-    /// Nil when there is no file. None is made.
-    init?(at file: URL) throws(Failure) {
+    /// Nil when there is no file. None is made. `patience` is how long a write waits for another, in
+    /// seconds.
+    init?(at file: URL, patience: Int) throws(Failure) {
         // Before it is opened. When another file takes its place just then, this is not the one of the
         // file that is open, and it is opened once more.
         place = Place(of: file)
@@ -56,7 +57,7 @@ final class Database {
         }
         self.connection = connection
         try run("PRAGMA foreign_keys = ON")
-        try run("PRAGMA busy_timeout = 5000")
+        try run("PRAGMA busy_timeout = \(patience * 1000)")
     }
 
     deinit { sqlite3_close(connection) }

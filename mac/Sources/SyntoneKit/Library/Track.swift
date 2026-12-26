@@ -6,7 +6,7 @@ public struct Track: Identifiable, Equatable, Sendable {
     public let name: String
     public let category: String
     public let mood: String
-    public let isLiked: Bool
+    public internal(set) var isLiked: Bool
     /// In seconds.
     public let length: Double
     /// In LUFS. Nil for silence.

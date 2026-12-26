@@ -7,25 +7,34 @@ struct TestWindow: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            if let refusal = player.refusal {
-                Text(refusal.message)
-            } else if player.isLoaded {
-                if player.track == nil, player.library.tracks.isEmpty {
-                    Text("No tracks yet. They are made in the web app.")
+            if let refusal = player.refusal { Text(refusal.message) }
+            // What was read before plays on when the library cannot be used any more.
+            if player.track != nil || !player.library.tracks.isEmpty {
+                selection
+                if let track = player.track {
+                    name(of: track)
+                    verdicts(on: track)
                 } else {
-                    selection
-                    if let track = player.track { name(of: track) } else { nothing }
-                    transport
-                    if player.isBroken { Text("None of these tracks can be played.") }
-                    Text("\(player.clock) this sitting").monospacedDigit()
-                    Picker("Pulse", selection: pulse) {
-                        ForEach(PulseStrength.allCases, id: \.self) { Text($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    Slider(value: volume, in: 0...100) { Text("Volume") }
+                    nothing
                 }
-                if let notSaved = player.notSaved {
-                    Text("Not saved. \(notSaved.message)")
+                transport
+                if player.isBroken { Text("None of these tracks can be played.") }
+                Text("\(player.clock) this sitting").monospacedDigit()
+                Picker("Pulse", selection: pulse) {
+                    ForEach(PulseStrength.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                Slider(value: volume, in: 0...100) { Text("Volume") }
+            } else if player.isLoaded, player.refusal == nil {
+                Text("No tracks yet. They are made in the web app.")
+            }
+            if let notSaved = player.notSaved {
+                Text("Not saved. \(notSaved.message)")
+            }
+            ForEach(player.tracksNotSaved) { track in
+                HStack {
+                    Text("\(track.name) was not saved. \(track.why.message)")
+                    Button("OK") { player.forgetNotSaved(of: track.id) }
                 }
             }
         }
@@ -52,6 +61,17 @@ struct TestWindow: View {
     @ViewBuilder private func name(of track: Track) -> some View {
         Text(track.name).font(.title2)
         Text("\(track.category) · \(track.mood)").foregroundStyle(.secondary)
+    }
+
+    private func verdicts(on track: Track) -> some View {
+        HStack {
+            Button("Like", systemImage: track.isLiked ? "heart.fill" : "heart") {
+                player.setLiked(!track.isLiked, of: track.id)
+            }
+            .accessibilityAddTraits(track.isLiked ? .isSelected : [])
+            Spacer()
+            NotForMe(track: track.id) { player.notForMe(track.id) }
+        }
     }
 
     @ViewBuilder private var nothing: some View {

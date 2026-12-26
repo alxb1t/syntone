@@ -1,0 +1,135 @@
+import Foundation
+import Testing
+
+@testable import SyntoneKit
+
+/// For tests that play: a music folder, and a player whose sound, time and chance they have in hand.
+///
+/// Nothing sounds but what a test records, so between two recordings a track has all the time to come.
+@MainActor class PlayerSuite {
+    let soft = Stage.soft
+    let second = 48_000
+    let folder: MusicFolder
+    let recorder: Recorder
+    let time = TestTime()
+    let files = Files()
+
+    /// The tracks stand still, each at a level of its own: a step from one sample to the next is made by
+    /// the player.
+    let left = PlayerSuite.tone("left", 0.5, 0)
+    let right = PlayerSuite.tone("right", 0, 0.5)
+    let both = PlayerSuite.tone("both", 0.3, 0.3)
+
+    init() throws {
+        folder = try MusicFolder()
+        recorder = try Recorder()
+    }
+
+    static func tone(
+        _ name: String, _ left: Float, _ right: Float, seconds: Double = 60,
+        category: String = "Electronic", mood: String = "Calm"
+    ) -> TestTrack {
+        TestTrack(
+            name: name, category: category, mood: mood,
+            sound: Noise(frames: Int(seconds * 48_000), level: left, right: right))
+    }
+
+    /// Reads the tracks, and those that a test holds back only once it lets them go.
+    @MainActor final class Files {
+        var held: Set<String> = []
+        private(set) var asked: [String] = []
+        private var opened: [(track: String, voice: () -> Voice?)] = []
+        private var underway = 0
+
+        /// All that were asked for are open.
+        var isOpen: Bool { underway == 0 }
+
+        /// So many times the player still holds this track.
+        func kept(_ track: String) -> Int {
+            opened.count { $0.track == track && $0.voice() != nil }
+        }
+
+        func open(_ track: Track, in folder: URL) async throws -> Voice {
+            asked.append(track.name)
+            underway += 1
+            defer { underway -= 1 }
+            while held.contains(track.name) { try await Task.sleep(for: .milliseconds(2)) }
+            let voice = try await Voice.open(LibraryFile(in: folder).audio(of: track))
+            opened.append((track.name, { [weak voice] in voice }))
+            return voice
+        }
+    }
+
+    /// The tracks have their turns in this order, round after round. Another selection can be saved, as
+    /// SQL.
+    func open(_ tracks: [TestTrack], selection: String? = nil) async throws -> Player {
+        try folder.addLibrary(of: tracks)
+        if let selection { try folder.run("UPDATE player SET \(selection)") }
+        return await start()
+    }
+
+    func start() async -> Player {
+        // The tests share the main thread, so one that holds the database may have to wait for the others.
+        let player = Player(
+            library: LibraryFile(in: folder.url, patience: 60), output: recorder.output,
+            defaults: folder.defaults,
+            time: time.time, choose: \.lowerBound,
+            open: { [files, folder] in try await files.open($0, in: folder.url) })
+        await player.load()
+        return player
+    }
+
+    /// What was pressed is saved, or was refused.
+    func saved(_ player: Player) async throws { try await until { !player.isSaving } }
+
+    /// Lets so much time pass that the player has looked once more for what the other app wrote. That is
+    /// never long.
+    func look(_ player: Player) async throws {
+        try await until { time.isAwaited(within: .seconds(3)) }
+        let looks = player.looks
+        time.pass(.seconds(3))
+        try await until { player.looks > looks }
+    }
+
+    /// The current track sounds with the next sample, and the next one waits for its end.
+    func ready(_ player: Player) async throws { try await until { player.isReady } }
+
+    /// All that was recorded, left and right.
+    struct Heard {
+        var left: [Float] = []
+        var right: [Float] = []
+
+        /// The levels at the end.
+        var levels: [Float] { [left.last ?? 0, right.last ?? 0] }
+
+        var largestStep: Float {
+            [left, right].map { samples in
+                zip(samples, samples.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+            }.max() ?? 0
+        }
+
+        var quietest: Float { zip(left, right).map(max).min() ?? 0 }
+
+        static func + (one: Heard, next: Heard) -> Heard {
+            Heard(left: one.left + next.left, right: one.right + next.right)
+        }
+    }
+
+    func record(_ frames: Int) throws -> Heard {
+        let (left, right) = try recorder.record(frames)
+        return Heard(left: left, right: right)
+    }
+
+    /// The largest step that is no click: the way from silence to a level of 0.5 in 20 ms makes one of
+    /// 0.0008.
+    let click: Float = 0.001
+
+    func isLevel(_ heard: Heard, _ left: Float, _ right: Float) -> Bool {
+        abs(heard.levels[0] - left) < 1e-4 && abs(heard.levels[1] - right) < 1e-4
+    }
+
+    /// Whatever is about to run has run.
+    func settle() async {
+        for _ in 0..<100 { await Task.yield() }
+    }
+}
