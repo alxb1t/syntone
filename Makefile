@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin $(CHECKS) mac mac-app mac-hour mac-pictures check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin background-colours $(CHECKS) mac mac-app mac-hour mac-pictures check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -99,6 +99,11 @@ web-browser:
 # On every core. `worksteal`: a few tests take seconds, and no worker may end up with all of them.
 tests:
 	uv run --locked pytest -n auto --dist worksteal
+
+# The colours of the drawn background that the Mac app is held to, as the web app draws them in Chrome: after a
+# change of its rule. `make check` tells when they are not the same any more.
+background-colours: web-packages web-build
+	cd web && BACKGROUND_COLOURS=write npx playwright test background-colours
 
 # `make mac` builds the Mac app and opens it, on the same music folder as `make start`, but for one that
 # only `.env` names. macOS starts an app in no folder of its own, so it is given a whole path.
