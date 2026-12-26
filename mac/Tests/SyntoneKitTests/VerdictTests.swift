@@ -336,6 +336,47 @@ import Testing
         #expect(player.tracksNotSaved.map(\.name) == ["left"])
     }
 
+    /// What can pause it while the save waits for the server.
+    enum Pause: CaseIterable {
+        case press, sleep, unplugDuringTheFade, unplugAfterIt
+    }
+
+    @Test(arguments: Pause.allCases)
+    func theOnlyTrackStaysPausedWhenAPauseCameBeforeThatCouldNotBeSaved(pause: Pause) async throws {
+        recorder.loudspeakers.chosen = TestLoudspeakers.headphones
+        let player = try await open([left])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 4")
+        player.notForMe(left.id)
+        #expect(player.isSaving)
+
+        switch pause {
+        case .press: player.pause()
+        case .sleep: player.pauseAtOnce()
+        case .unplugDuringTheFade:
+            _ = try record(second / 2)
+            recorder.loudspeakers.unplug(TestLoudspeakers.headphones)
+        case .unplugAfterIt:
+            _ = try record(second + 100)
+            try await rested()
+            recorder.loudspeakers.unplug(TestLoudspeakers.headphones)
+        }
+        await settle()
+        try server.commit()
+        try await saved(player)
+        await settle()
+
+        #expect(player.track?.name == "left")
+        #expect(!player.isPlaying)
+        try await rested()
+        #expect(recorder.loudspeakers.connected == [TestLoudspeakers.headphones])
+        player.play()
+        try await ready(player)
+        #expect(isLevel(try record(2 * second), 0.5, 0))
+    }
+
     @Test func theOnlyTrackStaysPausedWhenThatCannotBeSaved() async throws {
         let player = try await open([left])
         try folder.run("UPDATE meta SET schema_version = 4")

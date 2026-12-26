@@ -176,6 +176,13 @@ import Observation
     public func play() {
         guard track != nil else { return }
         progress()
+        output.press()
+        goOn()
+    }
+
+    /// It plays, unless something has paused it since the last press of Play.
+    private func goOn() {
+        guard track != nil, output.isWanted else { return }
         isPlaying = true
         isBroken = false
         hasPlayed = true
@@ -308,7 +315,7 @@ import Observation
         let hadNone = track == nil
         showLibrary()
         // It was the only one, and the music has stopped without it.
-        if hadNone, wasPlaying { play() }
+        if hadNone, wasPlaying { goOn() }
     }
 
     private func tell(_ why: LibraryRefusal, of id: String) {
@@ -464,20 +471,22 @@ import Observation
         return part.turn == order.current && !waiting.voice.hasStarted
     }
 
-    /// The next track does not wait for the end of the current one any longer.
-    private func takeBackWaiting() {
-        guard let waiting else { return }
+    /// The next track does not wait for the end of the current one any longer. False when it has begun at
+    /// this very moment: it is the one that sounds now.
+    @discardableResult private func takeBackWaiting() -> Bool {
+        guard let waiting else { return true }
         self.waiting = nil
         if output.takeBack(waiting.voice) {
             openings[waiting.turn] = .ready(waiting.voice)
-        } else {
-            part = waiting  // it has begun at this very moment
+            return true
         }
+        part = waiting
+        return false
     }
 
     private func sound() {
         do {
-            try output.play()
+            try output.sound()
         } catch {
             pause()
             isBroken = true

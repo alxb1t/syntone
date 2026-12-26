@@ -105,6 +105,29 @@ import Testing
         #expect(output.missed == 0)
     }
 
+    /// Play was pressed, and nothing has sounded there yet.
+    @Test func aDeviceThatGoesAwayBeforeTheTrackIsOpenPausesItToo() async throws {
+        let (device, other) = (try Device(), try Device())
+        loudspeakers.chosen = SystemLoudspeakers.loudspeaker(device.id)
+        let file = folder.url.appending(path: "a.flac")
+        try Noise(frames: 60 * 48_000, level: 0.1).write(to: file)
+        var isTold = false
+        output.onGone = { isTold = true }
+        output.press()
+
+        device.unplug()
+        loudspeakers.chosen = SystemLoudspeakers.loudspeaker(other.id)
+        let voice = try await Voice.open(file)
+        output.start(voice)
+        try output.sound()
+
+        try await until { isTold }
+        // Longer than the audio system takes to begin on another device.
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(voice.played == 0)
+        #expect(!output.isWanted)
+    }
+
     @Test func anotherDeviceThatIsChosenPlaysOn() async throws {
         let (one, other) = (try Device(), try Device())
         loudspeakers.chosen = SystemLoudspeakers.loudspeaker(one.id)

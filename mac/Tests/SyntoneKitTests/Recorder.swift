@@ -41,6 +41,14 @@ import Testing
     }
 }
 
+extension Output {
+    /// As the player does it when Play is pressed and the track is there.
+    func play() throws {
+        press()
+        try sound()
+    }
+}
+
 /// Waits for what comes by itself, however long a busy machine takes.
 @MainActor func until(_ isSo: () throws -> Bool) async throws {
     let clock = ContinuousClock()

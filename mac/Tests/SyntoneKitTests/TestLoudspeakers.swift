@@ -61,6 +61,13 @@ import AVFoundation
         onChange()
     }
 
+    /// The same, up to the moment in which the app has not had a turn on the main thread yet.
+    func beginToUnplug(_ loudspeaker: Loudspeaker) {
+        gone.append(loudspeaker)
+        onLost()
+        chosen = Self.ofTheMac
+    }
+
     /// The engine stops by itself then, and tells it.
     func changeRate(to rate: Double) {
         self.rate = rate

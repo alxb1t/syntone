@@ -27,15 +27,26 @@ import AVFoundation
     var onGone: () -> Void = {}
     /// Called before each start of the engine.
     package var onStart: () -> Void = {}
-    /// Counts the calls of `play`, `pause` and `stop`.
-    private var presses = 0
+
+    /// The one rule for all that sounds: it takes a press of Play, and whatever pauses after that press
+    /// goes before all that was under way, until the next one.
+    private enum Asked {
+        /// Nothing may sound: `pause` was called last, or it has paused by itself.
+        case toPause
+        /// Play was pressed. There is nothing to play yet, or any more.
+        case toWait
+        /// There is something to play.
+        case toPlay
+    }
+    private var asked = Asked.toPause
+    /// Whether Play was pressed and nothing has paused since, neither a press nor the Mac.
+    var isWanted: Bool { asked != .toPause }
 
     private let loudspeakers: any Loudspeakers
     private let time: Time
-    /// Where the sound goes since the last start of the engine.
+    /// Where the sound goes, or is to: those that were chosen at the last press of Play, or that it has
+    /// moved to since. The engine plays to no others.
     private(set) var loudspeaker: Loudspeaker?
-    /// It was asked to play, and not to pause since.
-    private var isWanted = false
     /// On the way to other loudspeakers.
     private var moving: Task<Void, Never>?
     private var watching: (any NSObjectProtocol)?
@@ -84,10 +95,10 @@ import AVFoundation
     /// In so many frames there was sound so far, a fade counted once.
     package var sounded: Int { stage.sounded }
 
-    /// Whether a voice sounds or is still to come, or would with `play`.
+    /// Whether a voice sounds or is still to come, or would with `sound`.
     var isBusy: Bool { stage.isBusy }
 
-    /// The voice starts at once, or with the next `play`. It comes in over `fade` frames while all
+    /// The voice starts at once, or with the next `sound`. It comes in over `fade` frames while all
     /// others leave, or quickly when there are none.
     func start(_ voice: Voice, fade: Int = 0) { stage.start(voice, fade: fade) }
 
@@ -102,26 +113,38 @@ import AVFoundation
     /// Paused, with nothing left of what was paused: it is not heard again.
     func empty() { stage.empty(in: Stage.soft) }
 
-    /// All goes on where it was paused. On the way to other loudspeakers it does so anyhow, once it is
-    /// there.
-    func play() throws {
-        presses += 1
-        if moving != nil { return }
-        try start()
-        isWanted = true
+    /// Play was pressed. From now on it counts when the loudspeakers go, also while nothing sounds yet.
+    /// The sound comes with `sound`.
+    func press() {
+        if isWanted { return look() }
+        // While it was paused anything may have changed.
+        if stage.isCut || loudspeakers.chosen != loudspeaker { rest() }
+        loudspeaker = loudspeakers.chosen
+        asked = .toWait
+    }
+
+    /// There is something to play: all goes on where it was paused. Without a press of Play since then it
+    /// stays paused. On the way to other loudspeakers it sounds once it is there. When it cannot it has
+    /// paused.
+    func sound() throws {
+        guard isWanted else { return }
+        asked = .toPlay
+        guard moving == nil, isInPlace() else { return }
+        do {
+            try start()
+        } catch is Gone {
+            giveUp()
+        } catch {
+            pause()
+            throw error
+        }
     }
 
     func pause() {
-        presses += 1
-        isWanted = false
+        asked = .toPause
         moving?.cancel()
         moving = nil
-        stage.isOn = false
-        Task {
-            guard await fallSilent(unless: { self.isWanted }) else { return }
-            rest()
-            onProgress()
-        }
+        restOnceSilent()
     }
 
     /// Paused when it returns, for the Mac is about to sleep. It waits for the sound to go out softly,
@@ -135,29 +158,29 @@ import AVFoundation
         onProgress()
     }
 
-    /// All fades out over so many frames, and then it pauses.
+    /// All fades out over so many frames, for there is nothing more to play. Then the engine rests.
     func stop(fade: Int) {
-        presses += 1
-        let press = presses
         stage.empty(in: fade)
+        guard asked == .toPlay else { return }
+        asked = .toWait
         Task {
             while stage.isBusy, engine.isRunning {
                 try? await Task.sleep(for: .milliseconds(10))
-                if press != presses { return }
+                if asked != .toWait { return }
             }
-            pause()
+            restOnceSilent()
         }
     }
 
     /// The engine runs, and the stage is on.
     private func start() throws {
-        if !engine.isRunning || stage.isCut || loudspeakers.chosen != loudspeaker {
+        if !engine.isRunning || stage.isCut {
             engine.stop()
             stage.mend()
-            // Anew each time: while it was paused anything may have changed.
-            guard let chosen = loudspeakers.chosen else { throw NoLoudspeakers() }
-            loudspeaker = chosen
-            try loudspeakers.connect(to: chosen)
+            guard let loudspeaker else { throw NoLoudspeakers() }
+            // After `mend`: when they go later than this, the stage is cut again.
+            guard loudspeakers.isThere(loudspeaker) else { throw Gone() }
+            try loudspeakers.connect(to: loudspeaker)
             let format = engine.outputNode.outputFormat(forBus: 0)
             guard format.channelCount > 0 else { throw NoLoudspeakers() }
             try engine.connectNode(
@@ -177,6 +200,8 @@ import AVFoundation
         self.timer = timer
     }
 
+    /// Those that it was to play to are not there any more.
+    private struct Gone: Error {}
     private struct NoLoudspeakers: Error {}
 
     /// The stage is off: waits until nothing is heard any more. An engine that has stopped by itself is
@@ -186,6 +211,15 @@ import AVFoundation
             if isCalledOff() { return false }
             if stage.isSilent || !engine.isRunning { return true }
             try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private func restOnceSilent() {
+        stage.isOn = false
+        Task {
+            guard await fallSilent(unless: { self.asked == .toPlay }) else { return }
+            rest()
+            onProgress()
         }
     }
 
@@ -208,11 +242,27 @@ import AVFoundation
     private static let tries = 10
     private static let between = Duration.milliseconds(250)
 
-    /// Something may have changed. While it is paused that does not matter before the next `play`.
+    /// Something may have changed. While it is paused that does not matter before the next `press`.
     private func look() {
-        guard isWanted, moving == nil else { return }
-        guard let loudspeaker, loudspeakers.isThere(loudspeaker) else { return giveUp() }
-        if loudspeakers.chosen == loudspeaker, engine.isRunning, !stage.isCut { return }
+        guard isWanted, moving == nil, isInPlace() else { return }
+        if asked == .toPlay, !engine.isRunning { move() }
+    }
+
+    /// Whether the sound goes where it is to go, or would. When not it pauses, or is on its way there.
+    private func isInPlace() -> Bool {
+        let chosen = loudspeakers.chosen
+        if loudspeaker == nil { loudspeaker = chosen }  // there were none at the press of Play
+        if let loudspeaker, !loudspeakers.isThere(loudspeaker) {
+            giveUp()
+            return false
+        }
+        if chosen == loudspeaker, !(engine.isRunning && stage.isCut) { return true }
+        move()
+        return false
+    }
+
+    private func move() {
+        guard let loudspeaker else { return }
         stage.isOn = false
         moving = Task { await move(from: loudspeaker) }
     }
@@ -231,7 +281,9 @@ import AVFoundation
             if Task.isCancelled { return }
             guard loudspeakers.isThere(old) else { break }
             do {
-                try start()
+                guard let chosen = loudspeakers.chosen else { throw NoLoudspeakers() }
+                loudspeaker = chosen
+                if asked == .toPlay { try start() }
                 moving = nil
                 return look()  // it may have changed again meanwhile
             } catch {
