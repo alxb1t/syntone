@@ -17,12 +17,19 @@ The operator is away. Decide what the plan leaves to you; what you cannot decide
 
 **The hand-off.** Every sub-agent is a new general-purpose agent. It may run in the background: wait for its report, and
 never run two at once. It knows only its brief: name the branch, the plan's path, the run folder, and what it must send
-back.
+back. Every brief ends with this:
 
-When it returns, look for yourself: `git status` is clean, `git log` shows its commits, and it reports `make check` green
-on the last one. Then push the branch; only you push. GitHub's run on that push is the second look, so don't repeat
-`make check`. Start the next sub-agent while it runs, unless that one needs what the run shows or makes; read the run when
-the sub-agent is back. Red: a new builder or fixer repairs it before anything else starts.
+> Others work on this machine too. Your scratch files go in a folder of your own, from `mktemp -d`, never straight in
+> `/tmp`. Never use `git stash`. Before you commit, look at each file you add: nothing that a tool left, such as a cache.
+> Stop what you started, and leave the tree clean.
+> A test never counts on a fast machine: it waits for what it needs, not for a fixed time. Run each new test in a
+> browser, or of sound or time, once more with the answers it waits for half a second late; then take the delay out.
+
+Your own scratch files go in such a folder too. When the sub-agent returns, look for yourself: `git status` is clean,
+`git stash list` has nothing new, `git log --stat` shows its commits and no file that a tool left, and it reports
+`make check` green on the last one. Then push the branch; only you push. GitHub's run on that push is the second look, so
+don't repeat `make check`. Start the next sub-agent while it runs, unless that one needs what the run shows or makes; read
+the run when the sub-agent is back. Red: a new builder or fixer repairs it before anything else starts.
 
 **Attribution.** When the session asks for attribution lines, every commit message ends with them, yours and the
 sub-agents'. Write them out in each brief that commits, in place of `<attribution>`.
@@ -33,7 +40,7 @@ number; the other works with a stand-in until the [join](#the-join). Message the
 you can't reach them:
 
 - before you change an interface on `main` that their plan uses, and when you settle one that they wait for;
-- when you have merged: the commit, and what it changes for them;
+- when GitHub's check on your merge is green, and not before: the commit, and what it changes for them;
 - when `main` is red, and when it is repaired.
 
 ## 1. Start
@@ -86,7 +93,6 @@ Start a **builder** with this brief:
 > interface a user or caller has. Finish with the formatter, the linter and `make check`, all green, and for a screen a
 > picture of yours beside the frame.
 > Commit as you go, each message `<NN>: <what now works>`, ending with `<attribution>`. Never push; the conductor does.
-> Leave the tree clean.
 > Build only this phase. Send back: what now works, which *Done when* points a named test proves, which only a GitHub run
 > can prove, anything the next phase must know, and anything you could not do.
 
@@ -102,6 +108,9 @@ yours. The iteration that brought it repairs it; when that one has ended, you do
 so that it is done once. Go on meanwhile, and take the repair in when it is on `main`. Until then merge into `main` only
 when your merge brings the repair.
 
+**Green on the branch, red on `main`, with the same code.** Most likely the test counts on a fast machine, or the code
+does. Make the answers late to see which, and repair that. A run that is green the next time proves nothing.
+
 **What only GitHub can build.** GitHub offers a workflow that is started by hand only once it is on `main`. Until then the
 builder gives it a `push` trigger for this branch, and takes that away before the phase ends. A test that needs what the
 workflow makes may stay red until it is made; that is no failed try.
@@ -109,14 +118,16 @@ workflow makes may stay red until it is made; that is no failed try.
 ### The join
 
 After the last phase take in `main`, so that the simplifier and the reviewer see the code as `main` will have it:
-`git fetch origin`, then merge `origin/main` into the branch. In a conflict keep what both sides meant; read the other
-iteration's plan to know it. Both cannot hold: stuck.
+`git fetch origin`, wait until GitHub's check on `origin/main` has finished (red: see *Red from `main`*), then merge it
+into the branch. In a conflict keep what both sides meant; read the other iteration's plan to know it. Both cannot hold:
+stuck.
 
 - No conflict, and nothing left to connect: run `make check`, and push.
 - Otherwise the join is a phase: `git merge --abort` if you began, write it in `phases.md`, and start a builder that does
   the merge too. Put the rule for conflicts in its brief.
 - An iteration that you must connect to is not on `main` yet: don't wait for it. Agree with its session that it builds that
-  part when it joins, being the last to merge, and say so in both reports.
+  part when it joins, being the last to merge. The part is then **handed over**: write it in `phases.md`, with who builds
+  it, and in both reports. Your merge doesn't wait for it. The other writes it in its own `phases.md`, and must prove it.
 
 **Done when** `origin/main` is in the branch, and every phase is pushed, and green here and on GitHub.
 
@@ -139,7 +150,8 @@ Start a **reviewer**. It has seen none of the work, and it changes no code:
 > against the code and the tests: is it met, and does a test prove it?
 > Write `<run folder>/review.md`: each finding with its file and line, what goes wrong and when, and how sure you are; the
 > worst first. Then the *Done when* points with the test that proves each, or the GitHub run where no test can, or
-> "unproven". Send back the number of findings and the unproven points.
+> "handed over" where `<run folder>/phases.md` says so, or "unproven". Send back the number of findings and the
+> unproven points.
 
 [Keep](#2-phases) `review.md` as `<NN>: review`, and push.
 
@@ -166,8 +178,8 @@ The fixer's commits are new code that no one has reviewed. Start a new **reviewe
 With findings, start one more fixer on that part, and keep `review.md`. Its commits, and those of any fixer in
 [Merge](#7-merge), get no reviewer: read them yourself. Code that a builder writes there for a second join does get one.
 
-**Done when** every finding is fixed or refused with a reason, every point is proven or on the operator's list, and every
-fixer's commits have been read by someone else.
+**Done when** every finding is fixed or refused with a reason, every point is proven, handed over or on the operator's list,
+and every fixer's commits have been read by someone else.
 
 ## 7. Merge
 
@@ -176,7 +188,7 @@ Other iterations may reach `main` while you work.
 1. Do [the join](#the-join) again for what is new on `main`. Nothing is new, and the last commit that is no note is green
    on GitHub: go to step 4. A builder had to write code: start a new reviewer, with the brief of the second review, on
    `<the merge commit>..HEAD` and on `git show --remerge-diff <the merge commit>`, which shows how conflicts were solved.
-   Then go on as after a second review.
+   Then go on as after a second review. The simplifier doesn't run again.
 2. `make check` green, then push the branch.
 3. When the repo has a GitHub workflow, wait for its run on this commit, in the background: poll
    `gh api "repos/{owner}/{repo}/commits/<sha>/check-runs"` until a finished run appears. An empty list means wait; only
@@ -203,6 +215,7 @@ One screen, for a person who did not watch:
 
 - what now works, and how to see it, as a command;
 - what is left to the operator: the points on their list;
+- what is handed over, and to which iteration;
 - findings refused, with the reason;
 - what surprised you and matters to a later iteration. When a later plan is wrong because of it, say which line.
 
