@@ -28,24 +28,36 @@ enum Limit {
     /// not be measured. The mean counts, and the last quarter by itself too: with the time it may not become more.
     static func faults(in pieces: [Scene: [Double?]]) -> [String] {
         var faults: [String] = []
+        let inTheEnd = " in the last quarter"
         for scene in Scene.allCases {
             let pieces = pieces[scene, default: []]
             let limit = scene == .paused ? paused : playing
-            let end = Array(pieces.suffix((pieces.count + 3) / 4))
-            let inTheEnd = " in the last quarter"
+            let end = lastQuarter(of: pieces)
             if let few = few(pieces) ?? few(end, inTheEnd), scene != .covered {
                 faults.append("\(scene.rawValue): \(few)")
             } else if let much = above(limit, mean(pieces)) ?? above(limit, mean(end), inTheEnd) {
                 faults.append("\(scene.rawValue): \(much)")
             }
         }
-        if let closed = mean(pieces[.closed, default: []]),
-            let seen = mean(pieces[.seen, default: []]),
-            let much = above(window, seen - closed, " more than closed")
+        let (closed, seen) = (pieces[.closed, default: []], pieces[.seen, default: []])
+        let more = " more than closed"
+        if let much = above(window, difference(seen, closed), more)
+            ?? above(
+                window, difference(lastQuarter(of: seen), lastQuarter(of: closed)), more + inTheEnd)
         {
             faults.append("the window seen: \(much)")
         }
         return faults
+    }
+
+    private static func lastQuarter(of pieces: [Double?]) -> [Double?] {
+        Array(pieces.suffix((pieces.count + 3) / 4))
+    }
+
+    /// Of their means. Nil when one of them was not measured.
+    private static func difference(_ pieces: [Double?], _ others: [Double?]) -> Double? {
+        guard let mean = mean(pieces), let other = Self.mean(others) else { return nil }
+        return mean - other
     }
 
     /// Of those that were measured. Nil when none was.

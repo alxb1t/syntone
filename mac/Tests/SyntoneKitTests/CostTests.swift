@@ -62,6 +62,16 @@ import Testing
             ])
     }
 
+    /// Each of them is within its own limit, and over the whole time so is what the window adds.
+    @Test func aWindowThatGrowsDearerWithTheTimeIsAFaultByTheLastQuarter() {
+        #expect(
+            Limit.faults(in: pieces(closed: [3, 3, 3, 3], seen: [3, 3, 3, 4.5])) == [
+                "the window seen: 1.50 % more than closed in the last quarter, and at most 0.5 %"
+            ])
+        // Both alike is not the window.
+        #expect(Limit.faults(in: pieces(closed: [3, 3, 3, 4.5], seen: [3, 3, 3, 4.6])) == [])
+    }
+
     /// Only a covered window can be impossible to have.
     @Test func whatWasNotMeasuredIsNotRight() {
         #expect(
