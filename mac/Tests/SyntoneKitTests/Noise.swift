@@ -1,0 +1,43 @@
+import AVFoundation
+
+@testable import SyntoneKit
+
+/// Sound of which no two moments are alike, so that a sample tells where in the file it is from.
+/// Each is one that 24 bits hold.
+struct Noise {
+    let left: [Float]
+    let right: [Float]
+
+    init(frames: Int, seed: UInt64 = 1) {
+        var state = seed
+        func next() -> Float {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Float(Int32(truncatingIfNeeded: state >> 32) >> 8) / Float(1 << 23)
+        }
+        var (left, right) = ([Float](), [Float]())
+        for _ in 0..<frames {
+            left.append(next())
+            right.append(next())
+        }
+        (self.left, self.right) = (left, right)
+    }
+
+    /// As the tracks are: FLAC, 24 bit; 48 kHz and stereo if not said otherwise.
+    func write(to file: URL, rate: Double = 48_000, channels: UInt32 = 2) throws {
+        try FileManager.default.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: rate, AVNumberOfChannelsKey: channels,
+            AVEncoderBitDepthHintKey: 24,
+        ]
+        let audio = try AVAudioFile(forWriting: file, settings: settings)
+        defer { audio.close() }
+        let count = AVAudioFrameCount(left.count)
+        let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: count)!
+        buffer.frameLength = count
+        for (channel, samples) in [left, right].prefix(Int(channels)).enumerated() {
+            buffer.floatChannelData![channel].update(from: samples, count: samples.count)
+        }
+        try audio.write(from: buffer)
+    }
+}

@@ -2,25 +2,24 @@ import Foundation
 import SQLite3
 import Testing
 
-/// A music folder for one test, gone after it. Never the operator's.
+/// A music folder for one test, gone after it. Never the operator's. A suite holds it, for Swift lets
+/// go of a local one at its last use, before the test is over.
 final class MusicFolder {
     let url: URL
     var database: URL { url.appending(path: "syntone.db") }
 
-    /// Without a library.
+    /// Without a library, and empty.
     init() throws {
         url = FileManager.default.temporaryDirectory.appending(path: "syntone-\(UUID())")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
-    /// With the tables and rows of `sample/library.sql`, and then changed by `sql`.
-    convenience init(sampleWith sql: String) throws {
-        try self.init()
+    /// Makes the library in it: the tables and rows of `sample/library.sql`.
+    func addLibrary() throws {
         let repository = URL(filePath: #filePath).appending(path: "../../../..").standardized
         let sample = repository.appending(path: "sample/library.sql")
         try run("PRAGMA journal_mode = WAL")  // as the server does
         try run(String(contentsOf: sample, encoding: .utf8))
-        try run(sql)
     }
 
     deinit { try? FileManager.default.removeItem(at: url) }
