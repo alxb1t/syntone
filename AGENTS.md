@@ -26,7 +26,13 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
 | `web/browser/rented.spec.ts` | the whole path, from the presets to the last verdict, on the code for the real GPU: `tests/rented_app.py` starts that app against `tests/fake_runpod.py`, and it reaches no other machine |
 | `mac/` | the Mac app, a Swift package. `Sources/SyntoneKit/` is all that has no looks: the library, the player, the sound; `Sources/syntone/` is the window on it |
-| `mac/Sources/SyntoneKit/Sound/` | from the disk to the loudspeakers: `Voice` reads a track on, `Stage` is what the audio thread runs, `Output` is the engine. A test hears it through `Recorder`, without a loudspeaker |
+| `mac/Sources/SyntoneKit/Player.swift` | all that a window shows and its buttons do; the rules under it, `Order`, `Selection`, `Sitting`, `Unsaved`, are those of `web/src/player/` |
+| `mac/Sources/SyntoneKit/Library/` | the one way to the database, `LibraryFile`: it checks the schema version before each write |
+| `mac/Sources/SyntoneKit/Sound/` | from the disk to the loudspeakers: `Voice` reads a track on, `Stage` is what the audio thread runs, `Output` is the engine, `Loudspeakers` what Core Audio tells. A test hears it through `Recorder`, without a loudspeaker |
+| `mac/Sources/SyntoneKit/ControlCentre.swift`, `Sleep.swift` | the app holds one of each: media keys and Control Centre; a pause before the Mac sleeps |
+| `mac/Sources/SyntoneKit/Backdrop.swift` | the drawn background as numbers, as `web/src/background/backdrop.ts`, with its motion and colours |
+| `mac/Tests/SyntoneKitTests/PlayerSuite.swift` | the base of a test that plays: its library, time, chance and loudspeakers are the test's own |
+| `mac/Sources/hour/` | `make mac-hour`: `mac/README.md` |
 
 ## Rules
 
@@ -34,6 +40,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **`make check-mac` is that answer for `mac/`**, on a Mac with Xcode. GitHub does not run it, so run it before a merge.
   It tries the app with the real server too, so it needs what `make check` needs.
 - **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
+- **`make mac-hour`** plays for an hour, silently, while the Mac is busy: before a merge that changes the Mac app's sound.
 - **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:
   the operator sits at that Mac.
 - **Test first.** A test fails for the right reason before the code that makes it pass.

@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin $(CHECKS) mac mac-app check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin $(CHECKS) mac mac-app mac-hour check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -127,6 +127,11 @@ mac-format:
 
 mac-build:
 	swift build --package-path mac --build-tests -Xswiftc -warnings-as-errors
+
+# An hour of playing while the Mac is busy: mac/README.md. `MINUTES=5 make mac-hour` is shorter. It is no
+# part of `make check-mac`, for the time that it takes.
+mac-hour:
+	mac/hour.sh
 
 # Some of them start the real server, which wants a web app to serve, of whatever age.
 mac-tests: web/dist/index.html

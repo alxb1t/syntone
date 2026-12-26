@@ -6,7 +6,7 @@ import Synchronization
 /// Unchecked: `sound` is a pointer, as the audio thread may touch no object, whose references are
 /// counted. It points to one place for as long as the voice lives, and what is there is made for
 /// two threads.
-final class Voice: @unchecked Sendable {
+package final class Voice: @unchecked Sendable {
     let sound: UnsafeMutablePointer<Sound>
     /// Nobody holds it but to read on. The audio thread never does.
     private let file: Mutex<TrackFile>
@@ -15,7 +15,7 @@ final class Voice: @unchecked Sendable {
 
     /// Its first seconds are read then. Away from the caller, who need not wait for the disk.
     /// `beats` are those of the track, in seconds, and `loudness` is its own, in LUFS.
-    @concurrent static func open(
+    @concurrent package static func open(
         _ url: URL, beats: [Double] = [], loudness: Double? = nil
     ) async throws -> Voice {
         let file = try TrackFile(url)

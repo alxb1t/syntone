@@ -35,6 +35,7 @@ final class Stage: @unchecked Sendable {
     private let isShut = Atomic(false)
     private let late = Atomic(0)
     private let heard = Atomic(0)
+    private let hollow = Atomic(0)
 
     /// What only the audio thread touches.
     private struct Scene {
@@ -91,6 +92,10 @@ final class Stage: @unchecked Sendable {
 
     /// In so many frames there was sound so far, of one track or of more.
     var sounded: Int { heard.load(ordering: .relaxed) }
+
+    /// In so many frames it was on and there was no sound, for the next track was not there yet or none
+    /// was to come.
+    var unfilled: Int { hollow.load(ordering: .relaxed) }
 
     /// Whether a voice sounds or is still to come, or would if the stage were on.
     var isBusy: Bool { voices.withLock { $0.contains { !$0.isOver } } }
@@ -177,7 +182,7 @@ final class Stage: @unchecked Sendable {
         if level == 0, scene.pointee.isUnwanted { drop() }
         if let coming, !start(coming) { waiting = nil }
 
-        var done = 0
+        var (done, filled) = (0, 0)
         while true {
             if isOn, let waiting { goOver(to: waiting) }
             if done == count { break }
@@ -185,9 +190,11 @@ final class Stage: @unchecked Sendable {
             if let current = scene.pointee.current, current.pointee.beforeItsEnd > 0 {
                 part = min(part, current.pointee.beforeItsEnd)
             }
-            play(left + done, right + done, part, depth: depth)
+            filled += play(left + done, right + done, part, depth: depth)
             done += part
         }
+
+        if isOn { hollow.add(count - filled, ordering: .relaxed) }
 
         let volume = wantedVolume.load(ordering: .relaxed)
         if level == 0 { scene.pointee.volume.now = volume }  // in silence nothing can click
@@ -201,12 +208,12 @@ final class Stage: @unchecked Sendable {
         self.level.store(level, ordering: .releasing)
     }
 
-    /// Adds up the next `frames` of all that sound.
+    /// Adds up the next `frames` of all that sound. Gives in how many of them there was any.
     @_noLocks
     private func play(
         _ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ frames: Int,
         depth: Double
-    ) {
+    ) -> Int {
         var longest = 0
         for i in scene.pointee.places.indices {
             guard let sound = scene.pointee.places[i] else { continue }
@@ -216,6 +223,7 @@ final class Stage: @unchecked Sendable {
             if sound.pointee.remaining <= 0 { empty(i) }
         }
         heard.add(longest, ordering: .relaxed)
+        return longest
     }
 
     /// The voice in `now` starts, if it is still there. False when no place is free: it stays in its

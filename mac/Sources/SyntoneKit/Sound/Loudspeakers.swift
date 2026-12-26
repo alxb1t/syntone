@@ -37,19 +37,15 @@ struct Loudspeaker: Equatable, Sendable {
 /// the loudspeakers when headphones are unplugged. Even so it goes to another device when its own is
 /// gone, but tells it before it plays there.
 @MainActor final class SystemLoudspeakers: Loudspeakers {
-    /// What is told on the threads of Core Audio.
+    /// What the threads of Core Audio may touch. There is no telling when the last of their calls is over,
+    /// so each of these stays for good, with nothing in it once the loudspeakers are gone.
     private final class Watch: Sendable {
         let device = Atomic(AudioObjectID(kAudioObjectUnknown))
         let onLost = Mutex<@Sendable () -> Void>({})
+        let onChange = Mutex<@Sendable () -> Void>({})
     }
 
     private struct Refused: Error { let code: OSStatus }
-
-    private struct Listener {
-        let object: AudioObjectID
-        let property: AudioObjectPropertyAddress
-        let tell: AudioObjectPropertyListenerBlock
-    }
 
     var onChange: () -> Void = {}
     var onLost: @Sendable () -> Void {
@@ -59,30 +55,42 @@ struct Loudspeaker: Equatable, Sendable {
 
     private let engine: AVAudioEngine
     private let watch = Watch()
-    private var ofSystem: Listener?
-    private var ofDevice: [Listener] = []
+    /// The same, as Core Audio hands it back.
+    private let pointer: UnsafeMutableRawPointer
+    private var connected: AudioObjectID?
 
     private static let system = AudioObjectID(kAudioObjectSystemObject)
+    private static let ofSystem = [property(kAudioHardwarePropertyDefaultOutputDevice)]
+    private static let ofDevice = [
+        property(kAudioDevicePropertyDeviceIsAlive),
+        property(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput),
+    ]
 
     init(engine: AVAudioEngine) {
         self.engine = engine
-        ofSystem = listen(to: Self.system, kAudioHardwarePropertyDefaultOutputDevice)
-        let watch = Unmanaged.passUnretained(watch).toOpaque()
-        engine.outputNode.withAudioUnit { unit in
+        pointer = Unmanaged.passRetained(watch).toOpaque()
+        let tell: @Sendable () -> Void = { [weak self] in
+            Task { @MainActor in self?.onChange() }
+        }
+        watch.onChange.withLock { $0 = tell }
+        listen(to: Self.system, Self.ofSystem)
+        engine.outputNode.withAudioUnit { [pointer] unit in
             guard let unit else { return }
             AudioUnitAddPropertyListener(
-                unit, kAudioOutputUnitProperty_CurrentDevice, Self.hasMoved, watch)
+                unit, kAudioOutputUnitProperty_CurrentDevice, Self.hasMoved, pointer)
         }
     }
 
     isolated deinit {
-        for listener in ofDevice + [ofSystem].compactMap(\.self) { stop(listener) }
-        let watch = Unmanaged.passUnretained(watch).toOpaque()
-        engine.outputNode.withAudioUnit { unit in
+        ignore(Self.system, Self.ofSystem)
+        if let connected { ignore(connected, Self.ofDevice) }
+        engine.outputNode.withAudioUnit { [pointer] unit in
             guard let unit else { return }
             AudioUnitRemovePropertyListenerWithUserData(
-                unit, kAudioOutputUnitProperty_CurrentDevice, Self.hasMoved, watch)
+                unit, kAudioOutputUnitProperty_CurrentDevice, Self.hasMoved, pointer)
         }
+        onLost = {}
+        watch.onChange.withLock { $0 = {} }
     }
 
     var chosen: Loudspeaker? {
@@ -106,13 +114,9 @@ struct Loudspeaker: Equatable, Sendable {
                 unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, 4)
         }
         guard result == noErr else { throw Refused(code: result) }
-        ofDevice.forEach(stop)
-        ofDevice = [
-            listen(to: loudspeaker.id, kAudioDevicePropertyDeviceIsAlive),
-            listen(
-                to: loudspeaker.id, kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput,
-                isLost: true),
-        ].compactMap(\.self)
+        if let connected { ignore(connected, Self.ofDevice) }
+        connected = loudspeaker.id
+        listen(to: loudspeaker.id, Self.ofDevice)
     }
 
     static func loudspeaker(_ device: AudioObjectID) -> Loudspeaker {
@@ -153,31 +157,37 @@ struct Loudspeaker: Equatable, Sendable {
     }
 
     private static func property(
-        _ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope
+        _ selector: AudioObjectPropertySelector,
+        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
     ) -> AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(
             mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    /// Nil when it has no such property. With `isLost` the sound stops at once.
-    private func listen(
-        to object: AudioObjectID, _ selector: AudioObjectPropertySelector,
-        _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal, isLost: Bool = false
-    ) -> Listener? {
-        var property = Self.property(selector, scope)
-        guard AudioObjectHasProperty(object, &property) else { return nil }
-        let tell: AudioObjectPropertyListenerBlock = { @Sendable [weak self, watch] _, _ in
-            if isLost { watch.onLost.withLock(\.self)() }
-            Task { @MainActor in self?.onChange() }
+    /// On a thread of Core Audio. When the headphones have left the way out that they were plugged in at,
+    /// the sound has to stop before anything else.
+    private static let hasChanged: AudioObjectPropertyListenerProc = {
+        _, count, properties, watch in
+        guard let watch else { return noErr }
+        let told = Unmanaged<Watch>.fromOpaque(watch).takeUnretainedValue()
+        let isSource = (0..<Int(count)).contains {
+            properties[$0].mSelector == kAudioDevicePropertyDataSource
         }
-        // Nil is a thread of Core Audio, which need not wait for the main one.
-        AudioObjectAddPropertyListenerBlock(object, &property, nil, tell)
-        return Listener(object: object, property: property, tell: tell)
+        if isSource { told.onLost.withLock(\.self)() }
+        told.onChange.withLock(\.self)()
+        return noErr
     }
 
-    private func stop(_ listener: Listener) {
-        var property = listener.property
-        AudioObjectRemovePropertyListenerBlock(
-            listener.object, &property, nil, listener.tell)
+    // With a function, not with a closure: Core Audio does not let go of one, also when it is removed.
+    private func listen(to object: AudioObjectID, _ properties: [AudioObjectPropertyAddress]) {
+        for var property in properties where AudioObjectHasProperty(object, &property) {
+            AudioObjectAddPropertyListener(object, &property, Self.hasChanged, pointer)
+        }
+    }
+
+    private func ignore(_ object: AudioObjectID, _ properties: [AudioObjectPropertyAddress]) {
+        for var property in properties {
+            AudioObjectRemovePropertyListener(object, &property, Self.hasChanged, pointer)
+        }
     }
 }

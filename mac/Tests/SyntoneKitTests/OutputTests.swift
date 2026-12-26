@@ -159,11 +159,27 @@ import Testing
         stage.render(&left, &right, frames)
         #expect(left[Sound.capacity...].allSatisfy { $0 == 0 })
         #expect(stage.missed == 1_000)
+        #expect(stage.unfilled == 1_000)
 
         stage.feed()
         stage.render(&left, &right, 5_000)
         #expect(left[..<5_000] == noise.left[Sound.capacity..<Sound.capacity + 5_000])
         #expect(stage.missed == 1_000)
+        #expect(stage.unfilled == 1_000)
+    }
+
+    @Test func theSilenceWhileNoTrackIsThereIsCountedAndThatOfAPauseIsNot() async throws {
+        recorder.output.start(try await voice(of: Noise(frames: 10_000)))
+        try recorder.output.play()
+        _ = try recorder.record(10_500)
+        #expect(recorder.output.unfilled == 500)
+
+        recorder.output.start(try await voice(of: Noise(frames: 10_000), "b.flac"))
+        _ = try recorder.record(5_000)
+        recorder.output.pause()
+        _ = try recorder.record(5_000)
+        #expect(recorder.output.unfilled == 500)
+        #expect(recorder.output.missed == 0)
     }
 
     @Test func whatIsNoTrackIsRefused() async throws {

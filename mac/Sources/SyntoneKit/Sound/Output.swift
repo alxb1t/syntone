@@ -25,6 +25,8 @@ import AVFoundation
     /// Called when it has paused by itself: the headphones were unplugged, or there is nothing else that
     /// it could play to.
     var onGone: () -> Void = {}
+    /// Called before each start of the engine.
+    package var onStart: () -> Void = {}
     /// Counts the calls of `play`, `pause` and `stop`.
     private var presses = 0
 
@@ -74,10 +76,13 @@ import AVFoundation
     }
 
     /// So many frames were not there in time, and were a hole in the sound.
-    var missed: Int { stage.missed }
+    package var missed: Int { stage.missed }
+
+    /// In so many frames it played and there was nothing to play. That is a hole too.
+    package var unfilled: Int { stage.unfilled }
 
     /// In so many frames there was sound so far, a fade counted once.
-    var sounded: Int { stage.sounded }
+    package var sounded: Int { stage.sounded }
 
     /// Whether a voice sounds or is still to come, or would with `play`.
     var isBusy: Bool { stage.isBusy }
@@ -160,6 +165,7 @@ import AVFoundation
                 format: AVAudioFormat(
                     standardFormatWithSampleRate: format.sampleRate,
                     channels: min(2, format.channelCount)))
+            onStart()
             try engine.start()
         }
         stage.isOn = true

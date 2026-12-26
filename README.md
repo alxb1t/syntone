@@ -36,6 +36,10 @@ what will happen: a normal run, no stock, a track that fails, the spend limit, a
 ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. How to prepare it, what
 it costs and how to see that a GPU is gone: [docs/gpu.md](docs/gpu.md).
 
+**The Mac app** plays the same music folder, without the server: `make mac` builds it and opens it, on a Mac with macOS 27
+and Xcode. So far it has a plain window to listen in, the media keys and Control Centre. `MAC_ARGS="-volume 0" make mac`
+is without a sound.
+
 What is in the music folder: [docs/library.md](docs/library.md). `make sample` makes a small one with synthesised tracks in
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.
 
@@ -56,6 +60,9 @@ It checks the lock files, format, lint, types and tests of the Python code and o
 stops at the first that is red, and changes no file in git. uv fetches Python and the tools by itself, npm the packages of
 the web app. GitHub runs the same command on every push. To repair the format: `uv run ruff format`, and
 `npm --prefix web run format -- --write`.
+
+The Mac app has a check of its own, `make check-mac`, which GitHub does not run; it needs what `make check` needs, and Xcode.
+`make mac-hour` plays for an hour while the Mac is busy, and looks for holes in the sound: [mac/README.md](mac/README.md).
 
 ## How it is built
 

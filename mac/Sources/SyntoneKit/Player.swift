@@ -123,7 +123,7 @@ import Observation
     }
 
     /// `choose` gives one number of those, by chance. `open` reads the first seconds of a track.
-    init(
+    package init(
         library: LibraryFile, output: Output, defaults: UserDefaults, time: Time,
         choose: @escaping (Range<Int>) -> Int = { .random(in: $0) },
         open: ((Track) async throws -> Voice)? = nil

@@ -127,6 +127,23 @@ import Testing
         #expect(output.missed == 0)
     }
 
+    /// What macOS holds of them holds nothing else.
+    @Test func whenTheyAreGoneSoIsAllThatTheyPlayed() async throws {
+        let file = folder.url.appending(path: "a.flac")
+        try Noise(frames: 60 * 48_000, level: 0.1).write(to: file)
+        weak var gone: Voice?
+        do {
+            let output = Output()
+            output.volume = 0
+            let voice = try await Voice.open(file)
+            gone = voice
+            output.start(voice)
+            try output.play()
+            try await until { voice.played > 1_000 }
+        }
+        try await until { gone == nil }
+    }
+
     @Test func theMacTellsOfTheOneInItsSettings() throws {
         let system = SystemLoudspeakers(engine: AVAudioEngine())
         let chosen = try #require(system.chosen)

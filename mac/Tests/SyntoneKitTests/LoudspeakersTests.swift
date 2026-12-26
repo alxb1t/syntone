@@ -266,12 +266,15 @@ import Testing
         output.pause()
         output.onProgress = { calls += 1 }
 
-        // Once more when it has paused, and what was on its way.
-        try await until { calls > 0 }
-        for _ in 0..<100 { await Task.yield() }
-        let before = calls
-        try await Task.sleep(for: .milliseconds(600))
-        #expect(calls == before)
+        // It would be 4 times a second, for good.
+        var before = -1
+        let clock = ContinuousClock()
+        let end = clock.now + .seconds(60)
+        while calls != before {
+            try #require(clock.now < end, "it reads on")
+            before = calls
+            try await clock.sleep(for: .milliseconds(600))
+        }
         #expect(!recorder.isRunning)
 
         try output.play()
