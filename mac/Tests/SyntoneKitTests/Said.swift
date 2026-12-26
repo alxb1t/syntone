@@ -1,0 +1,27 @@
+import Foundation
+import Synchronization
+
+/// What a program has said so far. It is read for as long as the program runs, or that would have to wait.
+final class Said: Sendable {
+    private let all = Mutex((bytes: Data(), isOver: false))
+
+    /// Before it runs.
+    init(by process: Process) {
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        output.fileHandleForReading.readabilityHandler = { [self] output in
+            let bytes = output.availableData
+            if bytes.isEmpty { output.readabilityHandler = nil }
+            all.withLock {
+                $0.bytes += bytes
+                $0.isOver = bytes.isEmpty
+            }
+        }
+    }
+
+    /// `isOver` once nobody can say anything any more.
+    var now: (text: String, isOver: Bool) {
+        all.withLock { (String(decoding: $0.bytes, as: UTF8.self), $0.isOver) }
+    }
+}

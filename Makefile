@@ -133,9 +133,6 @@ mac-build:
 mac-hour:
 	mac/hour.sh
 
-# Some of them start the real server, which wants a web app to serve, of whatever age.
-mac-tests: web/dist/index.html
+# Some of them start the real server, and one opens the web app that it serves, in Chrome.
+mac-tests: web-packages web-build
 	swift test --package-path mac --skip-build
-
-web/dist/index.html:
-	$(MAKE) web-packages web-build

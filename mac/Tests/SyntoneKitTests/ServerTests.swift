@@ -65,6 +65,25 @@ import Testing
         #expect(try await server.tracks().first { $0.id == electronic }?.liked == true)
     }
 
+    /// The whole way: from a press in the Mac app to the page, which nobody touches. The third like is the
+    /// first one again for whoever remembers what the library was like.
+    @Test func aLikeOfTheMacAppShowsOnAnOpenPageOfTheWebApp() async throws {
+        try folder.addLibrary()
+        let server = try await Server(in: folder.url)
+        let player = await start()
+        let track = try #require(track(player, classical))
+        let page = try OpenPage(of: server, showing: track.name)
+        var shown = [track.isLiked]
+        try await until { try page.likes() == shown }
+
+        for _ in 1...3 {
+            shown.append(!shown.last!)
+            player.setLiked(shown.last!, of: classical)
+            try await until { try page.likes() == shown }
+        }
+        #expect(player.tracksNotSaved.isEmpty)
+    }
+
     @Test func theLibraryThatTheServerMakesTurnsUp() async throws {
         let player = await start()
         #expect(player.isLoaded && player.library == .empty)
@@ -97,5 +116,22 @@ import Testing
         player.setLiked(true, of: classical)
         try await until { !player.isSaving }
         #expect(try await server.tracks().first { $0.id == classical }?.liked == true)
+    }
+
+    // MARK: The server of these tests
+
+    @Test func aServerThatCannotStartIsToldWithWhatItSaid() async throws {
+        let failure = await #expect(throws: Server.NotThere.self) {
+            _ = try await Server(in: folder.url, command: "no-such-program")
+        }
+        #expect(failure?.description.contains("no-such-program: command not found") == true)
+    }
+
+    @Test func aServerThatNeverSaysWhereItIsIsNotWaitedForForGood() async throws {
+        let failure = await #expect(throws: Server.NotThere.self) {
+            _ = try await Server(
+                in: folder.url, command: "sleep 3600", patience: .milliseconds(200))
+        }
+        #expect(failure?.description.contains("no server after") == true)
     }
 }

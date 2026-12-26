@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 import Testing
 
 /// The real server on a music folder, started as `make start` does it, but that it reads no `.env` and
@@ -8,14 +7,27 @@ final class Server {
     private let process = Process()
     /// The server runs until this is closed, by us or by our end.
     private let leash = Pipe()
-    private let address: URL
+    private(set) var address: URL
 
-    init(in folder: URL) async throws {
-        // `uv` passes the signal on, and the server ends in order.
+    /// Why there is no server, with all that it said.
+    struct NotThere: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    /// `command` starts it. Without its address after so long there is none: nobody may be there to stop a
+    /// test that waits for good.
+    init(
+        in folder: URL, command: String = "uv run --locked syntone start",
+        patience: Duration = .seconds(120)
+    ) async throws {
+        // `uv` passes the signal on, and the server ends in order. When it ends by itself, so does this,
+        // and nothing holds its output open.
         let script = """
-            uv run --locked syntone start & server=$!
-            cat > /dev/null
-            kill $server; wait $server
+            exec 3<&0
+            \(command) 3<&- & server=$!
+            { cat <&3; kill $server; } > /dev/null 2>&1 & leash=$!
+            exec 3<&-
+            wait $server; kill $leash 2> /dev/null; wait $server
             """
         process.executableURL = URL(filePath: "/bin/sh")
         process.arguments = ["-c", script]
@@ -25,23 +37,28 @@ final class Server {
             .merging(
                 ["SYNTONE_FOLDER": folder.path, "SYNTONE_PORT": "0", "SYNTONE_RENT": "0"]
             ) { $1 }
-        let output = Pipe()
+        address = folder
         process.standardInput = leash
-        process.standardOutput = output
-        process.standardError = output
+        let said = Said(by: process)
         try process.run()
 
-        var said = ""
-        for try await line in output.fileHandleForReading.bytes.lines {
-            said += line + "\n"
-            if let found = try /http:\/\/127\.0\.0\.1:\d+/.firstMatch(in: line) {
-                address = URL(string: String(found.output))!
+        let clock = ContinuousClock()
+        let end = clock.now + patience
+        while true {
+            let (text, isOver) = said.now
+            // The whole line, or a part of the number could be missing.
+            if let found = try /(http:\/\/127\.0\.0\.1:\d+)\s/.firstMatch(in: text) {
+                address = URL(string: String(found.1))!
                 return
             }
+            if isOver {
+                throw NotThere(description: "the server ended before it was there:\n\(text)")
+            }
+            if clock.now > end {
+                throw NotThere(description: "no server after \(patience). It said:\n\(text)")
+            }
+            try await clock.sleep(for: .milliseconds(20))
         }
-        address = folder
-        Issue.record("the server ended before it was there:\n\(said)")
-        throw CancellationError()
     }
 
     deinit {
