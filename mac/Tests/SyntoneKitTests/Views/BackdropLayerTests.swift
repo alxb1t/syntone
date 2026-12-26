@@ -58,18 +58,26 @@ struct WebPicture: Decodable, CustomTestStringConvertible {
     /// them after each of the seven layers of a spot, so they can differ by one or two and nobody sees that.
     private let distance = 2
 
+    /// What is seen of it in the size of the window.
+    private func draw(_ frame: Scenery.Frame, in layer: BackdropLayer = BackdropLayer()) throws
+        -> Screen
+    {
+        layer.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
+        layer.draw(frame)
+        return try Screen(layer)
+    }
+
+    /// How far the spot is from the web app's that is furthest from it.
+    private func furthest(_ screen: Screen, from web: WebPicture) throws -> Int {
+        try #require(
+            web.spots.flatMap { spot in
+                zip(screen.colour(spot.x, spot.y), spot.colour).map { abs($0 - $1) }
+            }.max())
+    }
+
     @Test(arguments: WebPicture.all)
     func aTrackHasThePictureOfTheWebApp(web: WebPicture) throws {
-        let layer = BackdropLayer()
-        layer.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
-        layer.draw(web.frame)
-        let screen = try Screen(layer)
-        var furthest = 0
-        for spot in web.spots {
-            let colour = screen.colour(spot.x, spot.y)
-            furthest = max(furthest, zip(colour, spot.colour).map { abs($0 - $1) }.max()!)
-        }
-        #expect(furthest <= distance)
+        #expect(try furthest(draw(web.frame), from: web) <= distance)
     }
 
     @Test func inAnotherSizeItIsDrawnAnew() throws {
@@ -77,22 +85,13 @@ struct WebPicture: Decodable, CustomTestStringConvertible {
         let layer = BackdropLayer()
         layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
         layer.draw(web.frame)
-        layer.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
-        layer.draw(web.frame)
-        let screen = try Screen(layer)
-        for spot in web.spots {
-            let colour = screen.colour(spot.x, spot.y)
-            #expect(zip(colour, spot.colour).allSatisfy { abs($0 - $1) <= distance })
-        }
+        #expect(try furthest(draw(web.frame, in: layer), from: web) <= distance)
     }
 
     /// Two pictures at once: what is between them is as much of each as is told.
     @Test func duringAFadeItIsBetweenTheTwoPictures() throws {
         func colours(_ frame: Scenery.Frame) throws -> [[Int]] {
-            let layer = BackdropLayer()
-            layer.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
-            layer.draw(frame)
-            let screen = try Screen(layer)
+            let screen = try draw(frame)
             return [(60, 300), (200, 100), (330, 640)].map { screen.colour($0, $1) }
         }
         let one = Scenery.State(track: "Glass Harbor", hue: 200, fade: 4, reducesMotion: true)

@@ -17,7 +17,7 @@ struct Popover: View {
         VStack(alignment: .leading, spacing: 14) {
             about
             if player.track != nil, let told = Told(by: player) {
-                Notice(told: told) { told.tracks.forEach(player.forgetNotSaved) }
+                Notice(told: told, player: player)
             }
             HStack(spacing: Tokens.Space.s2) {
                 PlayButton(player: player, size: Tokens.Height.button, icon: 16)
@@ -26,16 +26,16 @@ struct Popover: View {
                 ) { player.next() }
                 Spacer()
                 if let track = player.track {
-                    Like(isOn: track.isLiked) { player.setLiked(!track.isLiked, of: track.id) }
+                    Like(track: track, player: player)
                 }
             }
             .disabled(player.track == nil)
             if player.track != nil { PulseControl(player: player, width: 36) }
             Tokens.Colour.line.frame(height: 1)
             HStack {
-                word("Open Syntone", press: open)
+                WordButton(word: "Open Syntone", press: open)
                 Spacer()
-                word("Quit", press: quit)
+                WordButton(word: "Quit", press: quit)
             }
         }
         .padding(Tokens.Space.s4 + 1)
@@ -81,13 +81,6 @@ struct Popover: View {
         .lineLimit(3)
         .fixedSize(horizontal: false, vertical: true)
     }
-
-    private func word(_ text: String, press: @escaping () -> Void) -> some View {
-        let look = Look(fill: .clear, edge: Tokens.Colour.line2, radius: Tokens.Radius.r1)
-        return Control(name: text, look: look, press: press) {
-            Text(text).style(.label).padding(.horizontal, 10).frame(height: Tokens.Height.small)
-        }
-    }
 }
 
 /// `Popover` as AppKit takes it, with the keys of the player.
@@ -98,16 +91,24 @@ final class PopoverContent: NSView {
     /// Called when it needs another height than its frame has.
     var onSize: (CGSize) -> Void = { _ in }
 
-    /// `close` closes the popover.
+    /// `close` closes the popover, which it does before `open` and `quit` too.
     init(
         for player: Player, close: @escaping () -> Void, open: @escaping () -> Void,
         quit: @escaping () -> Void
     ) {
         (self.player, hands, self.close) = (player, Hands(for: player), close)
         super.init(frame: .zero)
-        let popover = Popover(player: player, open: open, quit: quit) { [weak self] in
-            self?.onSize(CGSize(width: Popover.width, height: $0))
-        }
+        let popover = Popover(
+            player: player,
+            open: {
+                close()
+                open()
+            },
+            quit: {
+                close()
+                quit()
+            },
+            onHeight: { [weak self] in self?.onSize(CGSize(width: Popover.width, height: $0)) })
         let view = NSHostingView(rootView: popover.environment(hands))
         view.sizingOptions = .intrinsicContentSize
         view.autoresizingMask = [.width, .height]

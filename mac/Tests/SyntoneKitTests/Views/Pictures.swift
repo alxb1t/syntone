@@ -14,10 +14,7 @@ private let pictures = ProcessInfo.processInfo.environment["MAC_PICTURES"].map {
 /// that has the same state. It is no test, for whoever looks at them judges, and `make check-mac` leaves
 /// it out.
 @MainActor @Suite(.enabled(if: pictures != nil), .serialized)
-final class Pictures: PlayerSuite {
-    /// That of the drawn background, which stands still so that each picture has the same moment: the first.
-    private let sceneryTime = TestTime()
-
+final class Pictures: WindowSuite {
     /// The sample data of the frames. The first one is over already, so that there is one to go back to.
     private static let tracks =
         [track("Low Tide"), track("Slow Lantern", isLiked: true)]
@@ -44,15 +41,7 @@ final class Pictures: PlayerSuite {
             tracks, selection: "\(selection), pulse = 'Medium'", played: played)
         if tracks.count > 1 { player.next() }
         if plays { player.play() }
-        let window = window(for: player, reducesMotion: reducesMotion)
-        await window.rest()
-        return (player, window)
-    }
-
-    private func window(for player: Player, reducesMotion: Bool = false) -> TestWindow {
-        TestWindow(
-            for: player, question: TwoSteps(time: time.time), time: sceneryTime.time,
-            reducesMotion: reducesMotion)
+        return (player, await openWindow(for: player, reducesMotion: reducesMotion))
     }
 
     /// Once nothing moves any more.
@@ -60,7 +49,8 @@ final class Pictures: PlayerSuite {
         async throws
     {
         defer { window.close() }
-        // The scrim under the picker has come by then, and the fields have hardly moved.
+        // The background stands still, so that each picture has the same moment of it: the first. But the
+        // scrim under the picker has come by then, and the fields have hardly moved.
         if window.isPickerOpen { sceneryTime.pass(.milliseconds(1200)) }
         var picture = try window.picture()
         while true {
@@ -113,10 +103,7 @@ final class Pictures: PlayerSuite {
     }
 
     private static func canvas(_ width: Int, _ height: Int, draw: () -> Void) -> NSBitmapImageRep {
-        let canvas = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
-            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
-            bytesPerRow: 0, bitsPerPixel: 0)!.retagging(with: .sRGB)!
+        let canvas = NSBitmapImageRep.empty(width, height)
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: canvas)
         draw()
@@ -306,11 +293,8 @@ final class Pictures: PlayerSuite {
 
     @Test func popoverWithALongName() async throws {
         let (player, window) = try await openWindow(
-            of: [
-                Self.track(
-                    "The long way home through the harbour, past the lanterns, with rain on every roof",
-                    "Contemporary orchestral music", "Contemplative and slow")
-            ], selection: "category = NULL, mood = NULL")
+            of: [Self.track(Long.name, Long.category, Long.mood)],
+            selection: "category = NULL, mood = NULL")
         window.close()
         try await take("popover-long-name", of: popover(for: player))
     }
@@ -347,11 +331,9 @@ final class Pictures: PlayerSuite {
     }
 
     @Test func longNames() async throws {
-        let (category, mood) = ("Contemporary orchestral music", "Contemplative and slow")
-        let name =
-            "The long way home through the harbour, past the lanterns, with rain on every roof"
+        let (category, mood) = (Long.category, Long.mood)
         let (_, window) = try await openWindow(
-            of: [Self.track(name, category, mood)],
+            of: [Self.track(Long.name, category, mood)],
             selection: "category = '\(category)', mood = '\(mood)'")
         try await take("long-names", of: window)
     }
@@ -374,7 +356,7 @@ final class Pictures: PlayerSuite {
     @Test func refused() async throws {
         try folder.addLibrary(of: Self.tracks)
         try folder.run("UPDATE meta SET schema_version = 4")
-        let window = window(for: await start())
+        let window = await openWindow(for: await start())
         try await take("refused", of: window)
     }
 
@@ -384,7 +366,7 @@ final class Pictures: PlayerSuite {
         let player = await start()
         player.play()
         try await until { player.isBroken }
-        try await take("cannot-be-played", of: window(for: player))
+        try await take("cannot-be-played", of: openWindow(for: player))
     }
 
     @Test func favouritesWithoutALike() async throws {
@@ -394,17 +376,17 @@ final class Pictures: PlayerSuite {
     }
 
     @Test func nothingMatchesWithLongNames() async throws {
-        let (category, mood) = ("Contemporary orchestral music", "Contemplative and slow")
+        let (category, mood) = (Long.category, Long.mood)
         try folder.addLibrary(of: Self.library)
         try folder.setKinds(
             categories: ["Electronic", "Classical", category], moods: ["Calm", "Steady", mood])
         try folder.run("UPDATE player SET category = '\(category)', mood = '\(mood)'")
-        let window = window(for: await start())
+        let window = await openWindow(for: await start())
         try await take("nothing-matches-long-names", of: window)
     }
 
     @Test func pickerWithLongNames() async throws {
-        let (category, mood) = ("Contemporary orchestral music", "Contemplative and slow")
+        let (category, mood) = (Long.category, Long.mood)
         let (player, window) = try await openWindow(
             of: Self.library + (0..<120).map { Self.track("\($0)", category, mood) })
         player.choose(.tracks(category: category, mood: mood))
@@ -423,7 +405,7 @@ final class Pictures: PlayerSuite {
         try folder.setKinds(
             categories: (0..<8).map { "Category \($0)" }, moods: (0..<5).map { "Mood \($0)" })
         try folder.run("UPDATE player SET category = 'Category 7', mood = 'Mood 4'")
-        let window = window(for: await start())
+        let window = await openWindow(for: await start())
         await window.press(.tab)
         await window.press(.enter)
         try await take("picker-8-by-5", of: window)

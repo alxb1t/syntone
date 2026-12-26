@@ -36,10 +36,7 @@ struct PulseControl: View {
     private func step(_ strength: PulseStrength) -> some View {
         let isOn = player.pulse == strength
         var look = Look(fill: .clear, edge: nil, radius: Tokens.Radius.r1, ringOffset: 1)
-        if isOn {
-            (look.fill, look.fillHover) = (Tokens.Colour.accentWash, Tokens.Colour.accentWash)
-            (look.ink, look.inkHover) = (Tokens.Colour.accent, Tokens.Colour.accent)
-        }
+        if isOn { look.colour(Tokens.Colour.accent, on: Tokens.Colour.accentWash) }
         return Control(name: strength.rawValue, look: look) {
             player.setPulse(strength)
         } label: {
@@ -47,6 +44,6 @@ struct PulseControl: View {
                 .style(.label.with(weight: isOn ? 600 : 500))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+        .isToggle(on: isOn)
     }
 }

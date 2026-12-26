@@ -9,10 +9,7 @@ import Testing
     private let cinematic = PlayerSuite.tone("cinematic", 0.5, 0, category: "Cinematic")
 
     private func background(of window: TestWindow) throws -> BackgroundView {
-        func find(in view: NSView) -> BackgroundView? {
-            view as? BackgroundView ?? view.subviews.lazy.compactMap(find).first
-        }
-        return try #require(window.window.contentView.flatMap(find))
+        try window.view()
     }
 
     /// In steps as small as those of a clock. After each it waits until what was due then is drawn.

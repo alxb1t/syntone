@@ -38,7 +38,7 @@ struct Told: Equatable {
 
 struct Notice: View {
     let told: Told
-    let forget: () -> Void
+    let player: Player
 
     @Environment(\.ground) private var ground
 
@@ -49,7 +49,9 @@ struct Notice: View {
                 .foregroundStyle(Tokens.Colour.text1)
                 .lineLimit(5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !told.tracks.isEmpty { ok }
+            if !told.tracks.isEmpty {
+                WordButton(word: "OK") { told.tracks.forEach(player.forgetNotSaved) }
+            }
         }
         .padding(.horizontal, Tokens.Space.s3)
         .padding(.vertical, 10)
@@ -63,13 +65,5 @@ struct Notice: View {
 
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: Tokens.Radius.r3, style: .circular)
-    }
-
-    private var ok: some View {
-        let look = Look(
-            fill: ground.fill(.clear), edge: ground.edge, radius: Tokens.Radius.r1)
-        return Control(name: "OK", look: look, press: forget) {
-            Text("OK").style(.label).padding(.horizontal, 10).frame(height: Tokens.Height.small)
-        }
     }
 }

@@ -39,25 +39,20 @@ import SyntoneKit
     }
 
     private func see(_ event: NSEvent, at place: CGPoint) {
-        switch event.type {
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown:
+        if event.isClick {
             isRepeat = event.clickCount > 1
             (isFocusShown, isUntouched) = (false, false)
             if !questionPlace.contains(place) { question.callOff() }
-        case .keyDown:
+        } else if event.type == .keyDown {
             isRepeat = event.isARepeat
             if event.keyCode == Key.escape { question.callOff() }
-        default: break
         }
     }
 
     /// Whether this event is the picker's, and nobody else's. `see` has seen it before.
     private func isForPicker(_ event: NSEvent, at place: CGPoint) -> Bool {
-        switch event.type {
-        case .leftMouseDown, .rightMouseDown, .otherMouseDown: isClickForPicker(event, at: place)
-        case .keyDown: picker.isOpen && isKeyForPicker(event)
-        default: false
-        }
+        if event.isClick { return isClickForPicker(event, at: place) }
+        return event.type == .keyDown && picker.isOpen && isKeyForPicker(event)
     }
 
     /// One beside it closes it, and does nothing else.

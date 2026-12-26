@@ -43,25 +43,24 @@ struct PlayerView: View {
             SelectionControl(player: player, picker: hands.picker)
             VStack(spacing: Tokens.Space.s2) {
                 if let told = Told(by: player) {
-                    Notice(told: told) { told.tracks.forEach(player.forgetNotSaved) }
+                    Notice(told: told, player: player)
                 }
                 SessionClock(player: player).frame(maxHeight: .infinity)
             }
-            .padding(.top, Tokens.Space.s2)
-            .padding(.bottom, Tokens.Space.s2)
+            .padding(.vertical, Tokens.Space.s2)
             .frame(maxWidth: .infinity)
-            .stepsBack(from: hands.picker)
+            .stepsBack()
             if let track = player.track {
-                TrackName(track: track, fade: player.fade).stepsBack(from: hands.picker)
-                PulseControl(player: player).stepsBack(from: hands.picker).padding(.top, 18)
-                Verdicts(track: track, player: player).stepsBack(from: hands.picker)
+                TrackName(track: track, fade: player.fade).stepsBack()
+                PulseControl(player: player).stepsBack().padding(.top, 18)
+                Verdicts(track: track, player: player).stepsBack()
                     .padding(.top, Tokens.Space.s5)
                 transport.padding(.top, Tokens.Space.s4)
             } else {
-                NoTrack(player: player).stepsBack(from: hands.picker)
+                NoTrack(player: player).stepsBack()
                 transport.padding(.top, 28)
             }
-            VolumeControl(player: player).stepsBack(from: hands.picker)
+            VolumeControl(player: player).stepsBack()
                 .padding(.top, Tokens.Space.s4)
         }
     }
@@ -69,25 +68,26 @@ struct PlayerView: View {
     private var transport: some View {
         // With 8 categories the picker would leave the half of it.
         let opacity = player.library.categories.count < 8 ? 0.45 : 0
-        return Transport(player: player).stepsBack(from: hands.picker, to: opacity)
+        return Transport(player: player).stepsBack(to: opacity)
     }
 }
 
 extension View {
     /// While the picker is open the rest of the player is out of reach, and as frame 03 has it: only the
     /// transport can still be seen, in part.
-    fileprivate func stepsBack(from picker: Picker, to opacity: Double = 0) -> some View {
-        modifier(StepsBack(picker: picker, opacity: opacity))
+    fileprivate func stepsBack(to opacity: Double = 0) -> some View {
+        modifier(StepsBack(opacity: opacity))
     }
 }
 
 private struct StepsBack: ViewModifier {
-    let picker: Picker
     let opacity: Double
 
+    @Environment(Hands.self) private var hands
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     func body(content: Content) -> some View {
+        let picker = hands.picker
         content
             .animation(Fade.ofState(cuts: reducesMotion)) {
                 $0.opacity(picker.isOpen ? opacity : 1)

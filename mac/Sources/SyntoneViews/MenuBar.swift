@@ -19,15 +19,8 @@ import SyntoneKit
         self.place = place
         // A popover that has closed is not drawn any more, for the next one is made anew.
         place.content = { [weak place] in
-            let close = { place?.closePopover() ?? () }
-            let closing = { (act: @escaping () -> Void) in
-                {
-                    close()
-                    act()
-                }
-            }
-            return PopoverContent(
-                for: player, close: close, open: closing(open), quit: closing(quit))
+            PopoverContent(
+                for: player, close: { place?.closePopover() }, open: open, quit: quit)
         }
     }
 }

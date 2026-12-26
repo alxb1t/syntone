@@ -33,11 +33,7 @@ struct SelectionControl: View {
         .accessibilityValue(picker.isOpen ? "expanded" : "collapsed")
         .disabled(player.library.tracks.isEmpty)
         .focused($isFocused)
-        .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-        } action: {
-            picker.controlPlace = $0
-        }
+        .onPlace { picker.controlPlace = $0 }
         // The focus was in the picker, which goes.
         .onChange(of: picker.isOpen) { if !picker.isOpen { isFocused = true } }
     }

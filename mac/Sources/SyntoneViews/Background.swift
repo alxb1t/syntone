@@ -106,20 +106,20 @@ final class BackgroundView: NSView {
     /// Draws a frame when it is time for one, and waits for the next.
     private func goOn() {
         waiting?.cancel()
-        next = nil
-        let now = time.now()
-        let isDue = { [last] (interval: Double) in
-            last.map { now >= $0 + .seconds(interval) } ?? true
-        }
-        if scenery.interval.map(isDue) ?? true { draw() }
-        guard let interval = scenery.interval, let last else { return }
-        let next = last + .seconds(interval)
-        self.next = next
+        if due.map({ time.now() >= $0 }) ?? true { draw() }
+        next = due
+        guard let next, let interval = scenery.interval else { return }
         waiting = Task { [weak self, time] in
             // A little later is no harm, and lets the Mac do more at once.
             await time.sleep(next, .seconds(interval / 5))
             if !Task.isCancelled { self?.goOn() }
         }
+    }
+
+    /// When the next frame is to be drawn. Nil when that is at once, or not until something changes.
+    private var due: Duration? {
+        guard let last, let interval = scenery.interval else { return nil }
+        return last + .seconds(interval)
     }
 
     private func draw() {

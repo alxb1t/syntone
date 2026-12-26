@@ -15,6 +15,12 @@ struct Look {
     var ringOffset = 2.0
     /// While it cannot be pressed.
     var opacityOff = 0.4
+
+    /// One colour for all of it but the edge, that the mouse does not change: it is on, or it asks.
+    mutating func colour(_ ink: Color, on wash: Color) {
+        (fill, fillHover) = (wash, wash)
+        (self.ink, inkHover) = (ink, ink)
+    }
 }
 
 /// A button of the design, in its states: `docs/design/spec.md`, section 4. The label gives it its size.
@@ -59,6 +65,34 @@ struct Control<Label: View>: View {
 extension EnvironmentValues {
     /// Whether something lies over it that is to be done with first. It looks as ever, and does nothing.
     @Entry var isOutOfReach = false
+}
+
+extension View {
+    /// For VoiceOver: a control that is on or off.
+    func isToggle(on isOn: Bool) -> some View {
+        accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+    }
+
+    /// Tells where it is, from the top left corner of the window, and each time that this changes.
+    func onPlace(_ tell: @escaping (CGRect) -> Void) -> some View {
+        onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: tell)
+    }
+}
+
+/// A small one that is a word alone.
+struct WordButton: View {
+    let word: String
+    let press: () -> Void
+
+    @Environment(\.ground) private var ground
+
+    var body: some View {
+        let look = Look(
+            fill: ground.fill(.clear), edge: ground.edge, radius: Tokens.Radius.r1)
+        Control(name: word, look: look, press: press) {
+            Text(word).style(.label).padding(.horizontal, 10).frame(height: Tokens.Height.small)
+        }
+    }
 }
 
 private struct ControlStyle: ButtonStyle {

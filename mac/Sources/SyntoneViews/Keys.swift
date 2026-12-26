@@ -6,7 +6,19 @@ enum Key {
     static let escape: UInt16 = 53
 }
 
+extension NSEvent.EventTypeMask {
+    /// A button of the mouse goes down, whichever.
+    static let clicks: Self = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+}
+
 extension NSEvent {
+    var isClick: Bool { NSEvent.EventTypeMask.clicks.contains(.init(type: type)) }
+
+    /// Caps Lock is none, nor are the flags that the arrows have.
+    fileprivate var hasModifier: Bool {
+        !modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
+    }
+
     /// Whether it is Tab, also with Shift.
     var isTab: Bool { specialKey == .tab || specialKey == .backTab }
 }
@@ -18,10 +30,7 @@ enum PlayerKey: Equatable {
 
     /// Nil when the key is not one of the player's. With Cmd and the like a key is the menu's or macOS's.
     init?(_ event: NSEvent) {
-        let modifiers: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
-        guard event.type == .keyDown, event.modifierFlags.isDisjoint(with: modifiers) else {
-            return nil
-        }
+        guard event.type == .keyDown, !event.hasModifier else { return nil }
         switch event.specialKey {
         case .leftArrow: self = .previous
         case .rightArrow: self = .next
@@ -86,8 +95,7 @@ enum PickerKey: Equatable {
             self = .next(isBackwards: event.modifierFlags.contains(.shift))
             return
         }
-        let modifiers: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
-        guard event.modifierFlags.isDisjoint(with: modifiers) else { return nil }
+        if event.hasModifier { return nil }
         switch event.specialKey {
         case .upArrow: self = .move(.up)
         case .downArrow: self = .move(.down)

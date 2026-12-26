@@ -39,7 +39,7 @@ public struct Scenery: Sendable {
         public let scrim: Double
     }
 
-    public struct Picture: Equatable, Sendable, Identifiable {
+    public struct Picture: Equatable, Sendable {
         public let id: Int
         public let track: String?
         public let hue: Double

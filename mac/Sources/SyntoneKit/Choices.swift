@@ -23,10 +23,6 @@ public struct Choices: Equatable, Sendable {
         rows = [[cell(.favourites)]] + grid
     }
 
-    public func count(of selection: Selection) -> Int {
-        rows.joined().first { $0.selection == selection }?.count ?? 0
-    }
-
     /// Where it begins: at the current one, or at the first that can be chosen.
     public func start(at current: Selection) -> Selection? {
         let able = rows.joined().filter { $0.count > 0 }

@@ -28,7 +28,7 @@ import SyntoneKit
 
     /// It applies at once. One whose last track has just gone is none.
     func choose(_ selection: Selection) {
-        guard choices.count(of: selection) > 0 else { return }
+        guard player.library.count(of: selection) > 0 else { return }
         player.choose(selection)
         close()
     }
@@ -69,11 +69,7 @@ struct PickerPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Selection")
         .accessibilityAction(.escape) { picker.close() }
-        .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-        } action: {
-            picker.place = $0
-        }
+        .onPlace { picker.place = $0 }
         .onChange(of: picker.at, initial: true) { focus = picker.at }
     }
 
@@ -157,11 +153,9 @@ struct PickerPanel: View {
         let isEmpty = cell.count == 0
         var look = Look(
             fill: Tokens.Colour.bg2, ink: Tokens.Colour.text1, edge: Tokens.Colour.line,
-            radius: radius)
-        look.opacityOff = 0.62
+            radius: radius, opacityOff: 0.62)
         if isOn(cell) {
-            (look.fill, look.fillHover) = (Tokens.Colour.accentWash, Tokens.Colour.accentWash)
-            (look.ink, look.inkHover) = (Tokens.Colour.accent, Tokens.Colour.accent)
+            look.colour(Tokens.Colour.accent, on: Tokens.Colour.accentWash)
             look.edge = Tokens.Colour.accent
         } else if isEmpty {
             (look.fill, look.ink, look.edge) = (.clear, Tokens.Colour.text3, nil)
@@ -173,7 +167,7 @@ struct PickerPanel: View {
         } label: {
             label()
         }
-        .accessibilityAddTraits(isOn(cell) ? [.isToggle, .isSelected] : .isToggle)
+        .isToggle(on: isOn(cell))
         .focused($focus, equals: cell.selection)
     }
 }

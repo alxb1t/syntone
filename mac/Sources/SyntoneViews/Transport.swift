@@ -6,21 +6,16 @@ struct Transport: View {
 
     var body: some View {
         HStack(spacing: 28) {
-            skip("Previous", icon: "backward.end.fill", isAtItsEnd: !player.hasPrevious) {
-                player.previous()
-            }
+            SkipButton(
+                name: "Previous", icon: "backward.end.fill", size: Tokens.Height.skip, iconSize: 19,
+                isAtItsEnd: !player.hasPrevious
+            ) { player.previous() }
             PlayButton(player: player, size: Tokens.Height.play, icon: 22)
-            skip("Next", icon: "forward.end.fill") { player.next() }
+            SkipButton(
+                name: "Next", icon: "forward.end.fill", size: Tokens.Height.skip, iconSize: 19
+            ) { player.next() }
         }
         .disabled(player.track == nil)
-    }
-
-    private func skip(
-        _ name: String, icon: String, isAtItsEnd: Bool = false, press: @escaping () -> Void
-    ) -> some View {
-        SkipButton(
-            name: name, icon: icon, size: Tokens.Height.skip, iconSize: 19, isAtItsEnd: isAtItsEnd,
-            press: press)
     }
 }
 

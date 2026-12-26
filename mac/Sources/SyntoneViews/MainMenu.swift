@@ -3,14 +3,14 @@ import AppKit
 extension NSMenu {
     /// What every app has in the menu bar, and no more: the player's keys are in no menu.
     public static func main() -> NSMenu {
-        let hideOthers = item(
-            "Hide Others", #selector(NSApplication.hideOtherApplications), "h", [.command, .option])
-        return menu([
+        menu([
             menu(items: [
                 item("About syntone", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
                 .separator(),
                 item("Hide syntone", #selector(NSApplication.hide), "h"),
-                hideOthers,
+                item(
+                    "Hide Others", #selector(NSApplication.hideOtherApplications), "h",
+                    [.command, .option]),
                 item("Show All", #selector(NSApplication.unhideAllApplications)),
                 .separator(),
                 item("Quit syntone", #selector(NSApplication.terminate), "q"),

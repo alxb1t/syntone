@@ -122,12 +122,16 @@ import Testing
 
     /// VoiceOver has no place for it, for it is a view of AppKit in one of SwiftUI.
     func slider() throws -> CGRect {
-        func find(in view: NSView) -> NSView? {
-            view is NSSlider ? view : view.subviews.lazy.compactMap(find).first
+        let slider = try view(NSSlider.self)
+        return slider.convert(slider.bounds, to: window.contentView)
+    }
+
+    /// The one of AppKit that is of this kind.
+    func view<Kind: NSView>(_: Kind.Type = Kind.self) throws -> Kind {
+        func find(in view: NSView) -> Kind? {
+            view as? Kind ?? view.subviews.lazy.compactMap(find).first
         }
-        let content = try #require(window.contentView)
-        let slider = try #require(find(in: content))
-        return slider.convert(slider.bounds, to: content)
+        return try #require(window.contentView.flatMap(find))
     }
 
     /// The one that shows that it has the focus. Nil when none does.
@@ -303,12 +307,8 @@ import Testing
     /// 800 × 1400 pixels, with the buttons of the window.
     func picture() throws -> NSBitmapImageRep {
         let all = try #require(window.contentView?.superview)
-        let picture = try #require(
-            NSBitmapImageRep(
-                bitmapDataPlanes: nil, pixelsWide: Int(all.bounds.width) * 2,
-                pixelsHigh: Int(all.bounds.height) * 2, bitsPerSample: 8, samplesPerPixel: 4,
-                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
-                bitsPerPixel: 0)?.retagging(with: .sRGB))
+        let picture = NSBitmapImageRep.empty(
+            Int(all.bounds.width) * 2, Int(all.bounds.height) * 2)
         picture.size = all.bounds.size
         all.cacheDisplay(in: all.bounds, to: picture)
         return picture
@@ -316,6 +316,14 @@ import Testing
 }
 
 extension NSBitmapImageRep {
+    /// Of so many pixels, in sRGB.
+    static func empty(_ width: Int, _ height: Int) -> NSBitmapImageRep {
+        NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0)!.retagging(with: .sRGB)!
+    }
+
     fileprivate func colour(_ x: Int, _ y: Int) -> [Int] {
         var parts = [0, 0, 0, 0]
         getPixel(&parts, atX: x, y: y)
@@ -349,6 +357,14 @@ private final class PopoverWindow: NSWindow {
     override func sendEvent(_ event: NSEvent) {
         if (contentView as? PopoverContent)?.letThrough(event) != false { super.sendEvent(event) }
     }
+}
+
+/// Names as long as they may come.
+enum Long {
+    static let name =
+        "The long way home through the harbour, past the lanterns, with rain on every roof"
+    static let category = "Contemporary orchestral music"
+    static let mood = "Contemplative and slow"
 }
 
 /// Red, green and blue, from 0 to 255.

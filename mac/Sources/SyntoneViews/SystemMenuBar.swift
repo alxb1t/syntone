@@ -53,17 +53,16 @@ final class SystemMenuBar: NSObject, MenuBarPlace,
 
     /// A click anywhere else closes it. One on the item itself is for macOS.
     private func watch(_ content: PopoverContent) {
-        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-        let own = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.keyDown)) {
+        let own = NSEvent.addLocalMonitorForEvents(matching: [.clicks, .keyDown]) {
             [weak self, weak content] event in
             guard let self, let content else { return event }
             if event.window === content.window {
                 return content.letThrough(event) ? event : nil
             }
-            if event.type != .keyDown, event.window !== item.button?.window { closePopover() }
+            if event.isClick, event.window !== item.button?.window { closePopover() }
             return event
         }
-        let others = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in
+        let others = NSEvent.addGlobalMonitorForEvents(matching: .clicks) { [weak self] _ in
             guard let self, !isOnItem(NSEvent.mouseLocation) else { return }
             closePopover()
         }

@@ -9,7 +9,7 @@ struct Verdicts: View {
 
     var body: some View {
         HStack {
-            Like(isOn: track.isLiked) { player.setLiked(!track.isLiked, of: track.id) }
+            Like(track: track, player: player)
             Spacer()
             NotForMe(track: track.id) { player.notForMe(track.id) }
         }
@@ -17,25 +17,27 @@ struct Verdicts: View {
 }
 
 struct Like: View {
-    let isOn: Bool
-    let press: () -> Void
+    let track: Track
+    let player: Player
 
     @Environment(\.ground) private var ground
 
     var body: some View {
+        let isOn = track.isLiked
         let ink = isOn ? Tokens.Colour.accent : Tokens.Colour.text2
         let inkHover = isOn ? Tokens.Colour.accent : Tokens.Colour.text1
         Control(
             name: "Like",
             look: Look(
                 fill: ground.fill(.clear), ink: ink, inkHover: inkHover, edge: ground.edge,
-                radius: Tokens.Height.button / 2),
-            press: press
+                radius: Tokens.Height.button / 2)
         ) {
+            player.setLiked(!isOn, of: track.id)
+        } label: {
             Icon(name: isOn ? "heart.fill" : "heart", size: 14, weight: .medium)
                 .frame(width: Tokens.Height.button, height: Tokens.Height.button)
         }
-        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+        .isToggle(on: isOn)
     }
 }
 
@@ -52,9 +54,8 @@ private struct NotForMe: View {
         let isAsking = hands.question.isAsking(for: track)
         var look = Look(radius: Tokens.Height.button / 2)
         if isAsking {
-            let wash = Tokens.Colour.danger.opacity(0.14)
-            (look.fill, look.fillHover, look.edge) = (wash, wash, Tokens.Colour.danger)
-            (look.ink, look.inkHover) = (Tokens.Colour.danger, Tokens.Colour.danger)
+            look.colour(Tokens.Colour.danger, on: Tokens.Colour.danger.opacity(0.14))
+            look.edge = Tokens.Colour.danger
         }
         // One and the same button in both steps, so that it keeps the focus.
         return Control(name: isAsking ? "Remove?" : "Not for me", look: look) {
@@ -68,11 +69,7 @@ private struct NotForMe: View {
             .padding(.trailing, isAsking ? 16 : 12)
             .frame(height: Tokens.Height.button)
         }
-        .onGeometryChange(for: CGRect.self) {
-            $0.frame(in: .global)
-        } action: {
-            hands.questionPlace = $0
-        }
+        .onPlace { hands.questionPlace = $0 }
         .onChange(of: track) { hands.question.callOff() }
         .onChange(of: hands.picker.isOpen) { hands.question.callOff() }
     }

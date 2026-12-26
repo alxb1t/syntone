@@ -161,7 +161,7 @@ import Testing
     }
 
     @Test func aLongNameGrowsUpwardsHereToo() async throws {
-        let (category, mood) = ("Contemporary orchestral music", "Contemplative and slow")
+        let (category, mood) = (Long.category, Long.mood)
         try folder.addLibrary(of: [left, right])
         try folder.setKinds(categories: ["Electronic", category], moods: ["Calm", mood])
         try folder.run("UPDATE player SET category = '\(category)', mood = '\(mood)'")

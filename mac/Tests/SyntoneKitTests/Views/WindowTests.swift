@@ -159,11 +159,8 @@ import Testing
     }
 
     @Test func aLongNameGrowsUpwardsAndMovesNothing() async throws {
-        let name =
-            "The long way home through the harbour, past the lanterns, with rain on every roof"
         let long = Self.tone(
-            "\(name) and all the way back", 0.5, 0, category: "Contemporary orchestral music",
-            mood: "Contemplative and slow")
+            "\(Long.name) and all the way back", 0.5, 0, category: Long.category, mood: Long.mood)
         let window = await openWindow(for: try await open([long]))
         let place = try window.place(of: long.name)
         #expect(abs(place.maxY - 395) < 0.5)
