@@ -142,5 +142,9 @@ mac-pictures: mac-build
 	@echo "The pictures are in $(MAC_PICTURES)"
 
 # Some of them start the real server, and one opens the web app that it serves, in Chrome.
+# Swift takes it for a success when something quits the tests half way, so their last line has to be there.
+MAC_TESTS_SAID := $(CURDIR)/mac/.build/tests.txt
+
 mac-tests: web-packages web-build
-	swift test --package-path mac --skip-build
+	set -o pipefail; swift test --package-path mac --skip-build | tee $(MAC_TESTS_SAID)
+	@grep -q "Test run with" $(MAC_TESTS_SAID) || { echo "The tests have ended before their end"; exit 1; }

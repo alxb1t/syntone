@@ -10,6 +10,8 @@ import Testing
 /// takes the focus from nobody.
 @MainActor final class TestWindow {
     let window: PlayerWindow
+    /// The last one that was opened. A real one would take the keyboard of whoever sits at this Mac.
+    private(set) var menu: NSMenu?
 
     init(for player: Player, question: TwoSteps = TwoSteps(), reducesMotion: Bool = false) {
         TestApplication.begin()
@@ -22,6 +24,7 @@ import Testing
             window.contentView = NSHostingView(rootView: content)
             window.setContentSize(PlayerWindow.size)
         }
+        hands.openMenu = { [weak self] in self?.menu = $0 }
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         TestApplication.key = window

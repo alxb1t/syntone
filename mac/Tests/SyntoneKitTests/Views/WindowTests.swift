@@ -32,6 +32,25 @@ import Testing
         #expect(recorder.loudspeakers.connected.isEmpty)
     }
 
+    @Test func theSelectionControlOffersAllThereIsAndPlaysWhatIsChosen() async throws {
+        let calm = Self.tone("calm", 0.5, 0, category: "Cinematic", mood: "Calm")
+        let player = try await open([left, calm])
+        let window = await openWindow(for: player)
+        try await window.click("Everything, 2 tracks")
+        let menu = try #require(window.menu)
+        #expect(
+            menu.items.map(\.title)
+                == player.library.selections.map {
+                    "\($0.label) (\(player.library.count(of: $0)))"
+                })
+        #expect(menu.items.filter { $0.state == .on }.map(\.title) == ["Everything (2)"])
+        #expect(menu.item(withTitle: "Favourites (0)")?.isEnabled == false)
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "Cinematic · Calm (1)"))
+        await window.rest()
+        #expect(window.has("Cinematic · Calm, 1 track"))
+        #expect(player.track?.name == "calm")
+    }
+
     /// The numbers are those of frame 01.
     @Test func eachControlStandsInItsPlaceAndHasItsSize() async throws {
         let window = await openWindow(for: try await open([left, right]))

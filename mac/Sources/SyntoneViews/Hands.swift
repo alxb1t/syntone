@@ -13,6 +13,10 @@ import SyntoneKit
     let question: TwoSteps
     /// The control that asks it, from the top left corner of the window.
     @ObservationIgnored var questionPlace = CGRect.null
+    /// Where the mouse is. macOS keeps the keyboard there until it is closed, so a test puts its own here.
+    @ObservationIgnored var openMenu: (NSMenu) -> Void = {
+        $0.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
     /// Whether the last press was the second one of a double click, or of a key that is held down.
     @ObservationIgnored private var isRepeat = false
 

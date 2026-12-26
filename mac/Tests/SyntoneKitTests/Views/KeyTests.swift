@@ -38,7 +38,7 @@ import Testing
         #expect(try window.focused() == nil)
         await window.press(.space)
         #expect(player.isPlaying)
-        #expect(player.selection == .everything)
+        #expect(window.menu == nil)
     }
 
     /// Caps Lock is none, and the arrows have flags of their own.

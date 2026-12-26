@@ -6,6 +6,7 @@ import SyntoneKit
 struct SelectionControl: View {
     let player: Player
 
+    @Environment(Hands.self) private var hands
     @State private var menu = SelectionMenu()
 
     var body: some View {
@@ -15,7 +16,7 @@ struct SelectionControl: View {
             name: "\(label), \(count)",
             look: Look(ink: Tokens.Colour.text1, radius: Tokens.Radius.r3)
         ) {
-            menu.open(for: player)
+            hands.openMenu(menu.items(for: player))
         } label: {
             HStack(spacing: Tokens.Space.s2) {
                 Text(label).style(.control).frame(maxWidth: .infinity, alignment: .leading)
@@ -39,7 +40,7 @@ func inWords(_ count: Int) -> String { "\(count) \(count == 1 ? "track" : "track
 @MainActor private final class SelectionMenu: NSObject {
     private var player: Player?
 
-    func open(for player: Player) {
+    func items(for player: Player) -> NSMenu {
         self.player = player
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -54,7 +55,7 @@ func inWords(_ count: Int) -> String { "\(count) \(count == 1 ? "track" : "track
             item.state = selection == player.selection ? .on : .off
             menu.addItem(item)
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        return menu
     }
 
     @objc private func choose(_ item: NSMenuItem) {
