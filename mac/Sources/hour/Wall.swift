@@ -15,9 +15,34 @@ struct Wall {
     private(set) var lasted = 0.0
     private(set) var asked = 0.0
 
-    /// It was to go on up to `pause`, when that was pressed. The loudspeakers ask for a little more.
-    mutating func add(_ stretch: Stretch, until pause: Double?) {
-        lasted += max(stretch.to, pause ?? stretch.to) - stretch.from
+    /// Where the sound went at the last start of the engine.
+    private(set) var way: Way?
+    /// Play was pressed, and the engine has not started since.
+    private var isPressed = false
+    /// When Pause was pressed, by the clock of the Mac, until the engine starts again.
+    private var pausedAt: Double?
+
+    mutating func play() { isPressed = true }
+
+    /// When the loudspeakers are others already the app may have stopped the engine for that, and waits a
+    /// moment before it goes on: the stretch ends with its last sound then.
+    mutating func pause(at time: Double, on now: Way?) { pausedAt = now == way ? time : nil }
+
+    /// The engine is about to start: after a press of Play, or because the loudspeakers are others now, or
+    /// have another rate. That ends the stretch before. False when there was no reason: the stretch goes on
+    /// then, and the wait for the engine counts as sound that is missing.
+    mutating func start(on now: Way?, after stretch: Stretch?) -> Bool {
+        defer { (way, isPressed, pausedAt) = (now, false, nil) }
+        // Without one since the last start it is only tried again.
+        guard let stretch else { return true }
+        guard isPressed || now != way else { return false }
+        end(stretch)
+        return true
+    }
+
+    /// It was to go on up to the press of Pause. The loudspeakers ask for a little more.
+    mutating func end(_ stretch: Stretch) {
+        lasted += max(stretch.to, pausedAt ?? stretch.to) - stretch.from
         asked += stretch.asked
     }
 

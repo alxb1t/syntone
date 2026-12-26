@@ -62,12 +62,6 @@ import SyntoneKit
     private var player: Player?
     private var memory = Memory()
     private var wall = Wall()
-    /// Where the sound went at the last start of the engine.
-    private var way: Way?
-    /// Play was pressed, and the engine has not started since.
-    private var isPressed = false
-    /// When Pause was pressed, by the clock of the Mac, until the engine starts again.
-    private var pausedAt: Double?
     /// The longest time from Play to the first sound that was asked for, in seconds.
     private var longestStart = 0.0
     private var playedAt: Double?
@@ -136,45 +130,32 @@ import SyntoneKit
     // MARK: Play and Pause, and what comes without them
 
     private func pressPlay() {
-        (isPressed, playedAt) = (true, Probe.now())
+        playedAt = Probe.now()
+        wall.play()
         player?.play()
     }
 
     private func pressPause() {
-        pausedAt = Probe.now()
+        wall.pause(at: Probe.now(), on: .now)
         player?.pause()
     }
 
-    /// The engine is about to start: after a press of Play, or because the loudspeakers are others now, or
-    /// have another rate. When there was no reason, the wait for it counts as sound that is missing.
     private func engineStarts(at rate: Double) {
-        let now = Way.now
-        // Without one since the last start it is only tried again.
-        if probe.stretch != nil {
-            if isPressed || now != way {
-                endStretch()
-            } else {
-                fail("the engine stopped and started by itself, on the same loudspeakers")
-            }
+        if wall.start(on: .now, after: probe.stretch) {
+            probe.endStretch()
+        } else {
+            fail("the engine stopped and started by itself, on the same loudspeakers")
         }
-        (way, isPressed, pausedAt) = (now, false, nil)
         probe.begin(at: rate)
-    }
-
-    /// Only while the engine rests.
-    private func endStretch() {
-        guard let stretch = probe.stretch else { return }
-        wall.add(stretch, until: pausedAt)
-        probe.endStretch()
     }
 
     /// Nobody has pressed Pause. That is right when the headphones are gone, which macOS may tell a little
     /// later.
     private func hasPausedByItself() async throws {
         let end = clock.now + .seconds(3)
-        while !Way.isPauseRight(before: way, now: .now, isThere: way?.isThere ?? false) {
+        while !Way.isPauseRight(before: wall.way, now: .now, isThere: wall.way?.isThere ?? false) {
             if clock.now > end {
-                return fail("it paused by itself, and the sound still goes where it went")
+                return fail("it paused by itself, and its loudspeakers are still there")
             }
             try await Task.sleep(for: .milliseconds(100))
         }
@@ -299,7 +280,7 @@ import SyntoneKit
         }
         pressPause()
         try await Task.sleep(for: .seconds(1))
-        endStretch()
+        if let stretch = probe.stretch { wall.end(stretch) }
         if minute < Int(options.minutes) {
             tell(Int(options.minutes), turns: turns, reached: reached.count)
         }
