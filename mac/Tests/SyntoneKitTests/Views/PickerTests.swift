@@ -366,6 +366,33 @@ import Testing
         #expect(!window.isPickerOpen)
     }
 
+    /// Its disk is away, or its categories are fewer now. The rows of before may be asked for once more.
+    @Test(arguments: [true, false])
+    func aLibraryThatGoesAwayWhileItIsOpenClosesIt(isWhole: Bool) async throws {
+        let player = try await open([left, cinematic])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        let window = await openWindow(for: player)
+        try await window.click("Everything, 2 tracks")
+        try await until { window.isPickerOpen }
+
+        if isWhole {
+            try folder.removeLibrary()
+        } else {
+            try folder.run(
+                """
+                DELETE FROM verdicts; DELETE FROM tracks;
+                DELETE FROM categories; DELETE FROM moods
+                """)
+        }
+        try await look(player)
+        try await until { !window.isPickerOpen }
+        #expect(player.library.categories.isEmpty)
+        #expect(player.isPlaying)
+        #expect(try record(second).left.allSatisfy { $0 == 0.5 })
+    }
+
     // MARK: Its looks
 
     /// The numbers are those of frame 03.

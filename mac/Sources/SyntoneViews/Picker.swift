@@ -51,6 +51,9 @@ struct PickerPanel: View {
 
     var body: some View {
         let choices = picker.choices
+        // As the rows, those of one moment: SwiftUI may ask for the rows of before once more when the library is
+        // another one already.
+        let categories = ["Any"] + player.library.categories.map(\.name)
         VStack(spacing: Tokens.Space.s2) {
             ForEach(choices.rows.first ?? [], id: \.selection, content: favourites)
             VStack(spacing: Tokens.Space.s1) {
@@ -80,7 +83,6 @@ struct PickerPanel: View {
         RoundedRectangle(cornerRadius: Tokens.Radius.r4, style: .circular)
     }
 
-    private var categories: [String] { ["Any"] + player.library.categories.map(\.name) }
     private var moods: [String] { ["Any"] + player.library.moods }
 
     private func isOn(_ cell: Choices.Cell) -> Bool { cell.selection == player.selection }
