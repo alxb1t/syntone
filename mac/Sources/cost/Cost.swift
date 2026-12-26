@@ -2,24 +2,17 @@ import AppKit
 import SyntoneKit
 import SyntoneViews
 
-/// Tells what the app with its window costs this Mac while it plays and while it is paused, at volume 0.
+/// Tells what the app with its window costs this Mac while it plays and while it is paused, at volume 0, and
+/// fails when that is above its `Limit`.
 /// `mac/cost.sh` starts it; `mac/README.md` says how to read what it prints.
 ///
 /// The window is the real one, and in front, or nothing would be drawn. But so little of it shows, 1 %,
 /// that nobody sees it, and the mouse goes through it.
 @main @MainActor final class Cost {
-    private enum State: String, CaseIterable {
-        case closed = "playing, window closed"
-        case seen = "playing, window seen"
-        /// Only where the windows of other apps cover it wholly. Else it has no pieces.
-        case covered = "playing, window covered"
-        case paused = "paused, window seen"
-    }
-
     private let player: Player
     private let window: PlayerWindow
-    /// Of each piece of each state.
-    private var pieces: [State: [Load]] = [:]
+    /// Of each piece of each scene.
+    private var pieces: [Scene: [Load]] = [:]
 
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
@@ -32,8 +25,9 @@ import SyntoneViews
         let cost = Cost(playing: URL(filePath: arguments[0]))
         // AppKit is to have its events, as in the app.
         Task {
-            do { try await cost.run(for: minutes * 60) } catch { fatalError("\(error)") }
-            exit(0)
+            do { exit(try await cost.run(for: minutes * 60) ? 0 : 1) } catch {
+                fatalError("\(error)")
+            }
         }
         NSApplication.shared.run()
     }
@@ -49,29 +43,36 @@ import SyntoneViews
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     }
 
-    /// The states take turns, so that what else goes on at this Mac is in all of them.
-    private func run(for seconds: Double) async throws {
+    /// The scenes take turns, so that what else goes on at this Mac is in all of them. False when the app
+    /// takes too much.
+    private func run(for seconds: Double) async throws -> Bool {
         guard player.volume == 0 else { fatalError("it would sound") }
         await player.load()
         let piece = min(10, seconds)
         let rounds = Int((seconds / piece).rounded(.up))
+        let minutes = Double(rounds * Scene.allCases.count) * (piece + 3) / 60
+        print(String(format: "measuring for %.0f minutes", minutes.rounded(.up)))
+        fflush(stdout)
         for _ in 0..<rounds {
-            for state in State.allCases {
-                bring(about: state)
+            for scene in Scene.allCases {
+                bring(about: scene)
                 try await Task.sleep(for: .seconds(3))  // the fades are over
-                let wasSo = isSo(state)
+                let wasSo = isSo(scene)
                 let load = try await Load.measure(for: piece)
-                if wasSo, isSo(state) { pieces[state, default: []].append(load) }
+                if wasSo, isSo(scene) { pieces[scene, default: []].append(load) }
             }
         }
         window.close()
         report()
+        let faults = Limit.faults(in: pieces.mapValues { $0.map(\.app) })
+        print(faults.isEmpty ? "PASS" : "FAIL\n" + faults.joined(separator: "\n"))
+        return faults.isEmpty
     }
 
-    private func bring(about state: State) {
-        if state == .paused { player.pause() } else if !player.isPlaying { player.play() }
-        window.level = state == .covered ? .normal : .floating
-        switch state {
+    private func bring(about scene: Scene) {
+        if scene == .paused { player.pause() } else if !player.isPlaying { player.play() }
+        window.level = scene == .covered ? .normal : .floating
+        switch scene {
         case .closed: window.orderOut(nil)
         case .covered: window.orderBack(nil)
         case .seen, .paused: window.orderFrontRegardless()
@@ -79,8 +80,8 @@ import SyntoneViews
     }
 
     /// Whether macOS says so too.
-    private func isSo(_ state: State) -> Bool {
-        window.occlusionState.contains(.visible) == (state == .seen || state == .paused)
+    private func isSo(_ scene: Scene) -> Bool {
+        window.occlusionState.contains(.visible) == (scene == .seen || scene == .paused)
     }
 
     private func report() {
@@ -88,14 +89,18 @@ import SyntoneViews
             print(zip([28, 9, 9, 9, 9, 0], parts).map { $1.padded(to: $0) }.joined())
         }
         line(["", "app", "its GPU", "server", "its GPU", "pieces"])
-        for state in State.allCases {
-            let loads = pieces[state, default: []]
-            let parts: [KeyPath<Load, Double>] = [\.app, \.appGPU, \.server, \.serverGPU]
-            let middles = parts.map { part in
-                let sorted = loads.map { $0[keyPath: part] }.sorted()
-                return sorted.isEmpty ? "-" : String(format: "%.2f", sorted[sorted.count / 2])
+        for scene in Scene.allCases {
+            let loads = pieces[scene, default: []]
+            guard !loads.isEmpty else {
+                line([scene.rawValue, "-", "-", "-", "-", "0"])
+                continue
             }
-            line([state.rawValue] + middles + ["\(loads.count)"])
+            // Its own limits are for the mean. What goes on besides it shows least in the middle.
+            let middles = [\Load.appGPU, \.server, \.serverGPU].map { part in
+                loads.map { $0[keyPath: part] }.sorted()[loads.count / 2]
+            }
+            let numbers = [Limit.mean(loads.map(\.app))] + middles
+            line([scene.rawValue] + numbers.map { String(format: "%.2f", $0) } + ["\(loads.count)"])
         }
     }
 }

@@ -107,7 +107,8 @@ background-colours: web-packages web-build
 
 # `make mac` builds the Mac app and opens it, on the same music folder as `make start`, but for one that
 # only `.env` names. macOS starts an app in no folder of its own, so it is given a whole path.
-# `make mac MAC_ARGS="-volume 0"` is without a sound.
+# `make mac MAC_ARGS="-volume 0"` is without a sound. A copy that already plays this folder comes forward in
+# its place, so quit that one first to see a change.
 MAC_APP := mac/.build/syntone.app
 
 mac: mac-app
@@ -155,7 +156,8 @@ mac-hour:
 	mac/hour.sh
 
 # What the app takes of the processor and of the GPU, playing and paused, with its window seen, covered and
-# closed: mac/README.md. `MINUTES=0.2 make mac-cost` is shorter.
+# closed: mac/README.md. It fails above the limit for the processor. `MINUTES=0.2 make mac-cost` is shorter,
+# and with `MINUTES=20` it plays for an hour in all.
 mac-cost:
 	mac/cost.sh
 

@@ -1,6 +1,8 @@
 #!/bin/sh
-# What the app costs this Mac: `make mac-cost`. mac/README.md says how to read what it prints.
+# What the app costs this Mac: `make mac-cost`. mac/README.md says how to read what it prints, and what makes
+# it fail.
 set -eu
+set -o pipefail
 cd "$(dirname "$0")/.."
 
 swift build --package-path mac --configuration release --product hour

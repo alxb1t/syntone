@@ -10,7 +10,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 |---|---|
 | `.factory/iterations/` | the plan of each iteration: what is made, the decisions, "done when" |
 | `.factory/seed/` | the prototype's code, as reference; read it, never import it, never change it |
-| `docs/design/` | the design; `README.md` there says how to read it and what wins |
+| `docs/design/` | the design; `README.md` there says how to read it and what wins. `icon/` has the drawings of the Mac app's icon |
 | `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it |
 | `src/syntone/gpu/runpod/` | the real GPU, rented through gpunit; `money.py` keeps the spend limit, `image.txt` pins the image |
 | `image/` | what a rented GPU runs; GitHub builds it, `make pin` pins it |
@@ -29,9 +29,11 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `mac/Sources/SyntoneKit/Player.swift` | all that a window shows and its buttons do; the rules under it, `Order`, `Selection`, `Sitting`, `Unsaved`, are those of `web/src/player/`, and `Choices`, the picker's, that of `web/src/listen/grid.ts` |
 | `mac/Sources/SyntoneKit/Library/` | the one way to the database, `LibraryFile`: it checks the schema version before each write |
 | `mac/Sources/SyntoneKit/Sound/` | from the disk to the loudspeakers: `Voice` reads a track on, `Stage` is what the audio thread runs, `Output` is the engine, `Loudspeakers` what Core Audio tells. A test hears it through `Recorder`, without a loudspeaker |
-| `mac/Sources/SyntoneKit/ControlCentre.swift`, `Sleep.swift` | the app holds one of each: media keys and Control Centre; a pause before the Mac sleeps |
+| `mac/Sources/SyntoneKit/ControlCentre.swift`, `Sleep.swift`, `OnlyCopy.swift` | the app holds one of each: media keys and Control Centre; a pause before the Mac sleeps; one copy at most plays a library |
 | `mac/Sources/SyntoneKit/Backdrop.swift` | the drawn background as numbers, as `web/src/background/backdrop.ts`, with its motion and colours; `Scenery.swift` beside it is the background as time goes by: fades, states, and when it is still |
 | `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers. `Background` keeps the time of the drawn background, and `BackdropLayer` draws it with Core Animation |
+| `mac/Sources/SyntoneViews/Presence.swift`, `MenuBar.swift` | the window closed and opened again, with the Dock; the item in the menu bar. `Popover` is what is under it, and `SystemMenuBar` the menu bar of macOS, which no test opens: a test has its own `MenuBarPlace` and `Desktop` |
+| `mac/bundle/` | what makes a program an app: its `Info.plist`, and the icon in all sizes, made from the drawings |
 | `mac/Tests/SyntoneKitTests/Views/` | the tests of the window: `TestWindow` opens the real one where nobody sees it, and has a mouse, keys and VoiceOver's eyes. It counts the beeps of macOS, which nobody hears. `Pictures` is `make mac-pictures` |
 | `mac/Tests/SyntoneKitTests/PlayerSuite.swift` | the base of a test that plays: its library, time, chance and loudspeakers are the test's own |
 | `mac/Sources/hour/`, `mac/Sources/cost/` | `make mac-hour`, `make mac-cost`: `mac/README.md` |
@@ -43,13 +45,18 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
   It tries the app with the real server too, so it needs what `make check` needs.
 - **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **`make mac-hour`** plays for an hour, silently, while the Mac is busy: before a merge that changes the Mac app's sound.
-- **`make mac-cost`** tells what the Mac app takes of the processor and the GPU: after a change of what it draws or how often.
+- **`make mac-cost`** tells what the Mac app takes of the processor and the GPU, and fails above its limit: after a change of
+  what it draws or how often. With `MINUTES=20` it plays for an hour in all: before a merge of such a change.
+- **`make install-mac`** puts the Mac app into Applications: the operator's to do, never a session's. A session names a folder
+  of its own, `TO=…`.
+- **`make mac-icon`**, after a change of `docs/design/icon/`, makes the Mac app's icon anew in all sizes.
 - **`make background-colours`**, after a change of the background's rule, writes the colours of the web app anew that both
   apps are held to: `docs/design/background/backdrop.colours.json`.
 - **`make mac-pictures`** draws the Mac app's window in each state, beside the frames: look at them after a change of its
   looks. A new state is a new picture.
 - **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:
-  the operator sits at that Mac.
+  the operator sits at that Mac. The operator's own copy may be running: a trial has a bundle identifier and a
+  `SYNTONE_FOLDER` of its own, and stops only what it started, by its number.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
 - **`make check` holds on a Mac and on Linux**, and GitHub's Linux has the last word: only there is a menu's list, with
   its keys, the browser's own (`openLists` in `web/browser/libraryPage.ts`), the dialog of Make compared to the last

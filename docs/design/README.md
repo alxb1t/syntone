@@ -8,6 +8,7 @@ look like one product: same tokens, same components, same order of parts.
 | `spec.md` | every screen, its states, keys, wording and formulas |
 | `html/` | one static page per frame: 01–06 the Mac app, 07–14 the web app, 15–17 the system; sizes in `frames.json` |
 | `tokens/` | colours, type, spacing, as CSS, JSON and Swift |
+| `icon/` | the drawings of the app icon: `icon-small.svg` for 16 and 32 pixels, and its bars for the menu bar; `icon.svg` for the rest |
 | `background/` | the reference code of the drawn background, and its expected numbers |
 
 ## What wins

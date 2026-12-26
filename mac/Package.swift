@@ -16,6 +16,7 @@ let package = Package(
         // What the app costs the Mac: `make mac-cost`.
         .executableTarget(name: "cost", dependencies: ["SyntoneKit", "SyntoneViews"]),
         // Of both, for the tests of a window play too.
-        .testTarget(name: "SyntoneKitTests", dependencies: ["SyntoneKit", "SyntoneViews", "hour"]),
+        .testTarget(
+            name: "SyntoneKitTests", dependencies: ["SyntoneKit", "SyntoneViews", "hour", "cost"]),
     ]
 )

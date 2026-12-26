@@ -2,6 +2,28 @@
 
 `make mac` builds it and opens it, `make check-mac` checks it: [README.md](../README.md). It wants macOS 27 and Xcode.
 
+## In Applications
+
+`make install-mac` builds it and puts it into `/Applications`, and `make install-mac TO=~/somewhere` into another folder, which
+has to be there. An older copy in that folder is replaced; if it runs it is asked to end first, saves what was pressed last,
+and is not opened again. No other copy is touched, nor another app of the same name.
+
+## With its window closed
+
+The red button and Cmd-W close the window, and the app leaves the Dock. The music goes on, and the three bars in the menu
+bar have the popover of frame 06, with *Open Syntone* and *Quit*. *Open Syntone* brings the window back as it was, with the
+picker shut. So does starting the app again: by its icon, or as another copy of it, which then ends by itself, for one copy at
+most plays a library (`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
+*Quit* and Cmd-Q end it, once what was pressed last is saved.
+
+It does not start by itself when you log in. macOS can do that: *Open at Login* in the settings, under *Login Items*.
+
+## The icon
+
+`make mac-icon` makes it in all sizes from the two drawings in `docs/design/icon/`, with Chrome. They are in git, in
+`bundle/Assets.xcassets`, so that the build needs no Chrome, and `make check-mac` fails when they are not as the drawings. The
+corners, the margin and the shadow are not in them: macOS adds those.
+
 ## Pictures of the window
 
 `make mac-pictures` draws the window in each of its states to `mac/.build/pictures/`, 800 × 1400 pixels each, and those that
@@ -11,7 +33,10 @@ screen shows, so it does not have:
 
 - the red, yellow and green of the window's buttons, which are grey in a window that is not in front,
 - the blur of the glass, for the material is drawn as a plain tint,
-- the shadow and the round corners of the window.
+- the shadow and the round corners of the window,
+- the arrow, the edge and the round corners of the popover, which are those of macOS.
+
+`menu-bar-item.png` is the image of the menu bar, on a light one and on a dark one, at rest and pressed.
 
 The drawn background stands at the first moment of its motion, as the frames 01 and 02 do. Two things of the frames are not
 those of the web app, which goes before them: frame 02 leaves the ground as bright as it was, and frame 03 has no rings.
@@ -19,7 +44,13 @@ those of the web app, which goes before them: frame 02 leaves the ground as brig
 ## What it costs
 
 `make mac-cost` plays a library of its own at volume 0 for a minute in each of four states, which take turns, and prints what
-the app and the window server take of one core of the processor and of the GPU, in %: the middle of the pieces of each state.
+the app and the window server take of one core of the processor and of the GPU, in %: the mean of the pieces of each state for
+the app, and for the rest the middle one.
+
+The last line is `PASS`, or it fails and says what was above the limit for the app: 5 % while it plays, 0.5 % while it is
+paused, and 0.5 % more with its window seen than with it closed (`Sources/cost/Limit.swift`). The last quarter of the time is held
+to it by itself too, so that nothing grows. `MINUTES=20 make mac-cost` plays for an hour in all, and takes about 105 minutes.
+
 The window is the real one and in front, or macOS would not draw it, but so faint that nobody sees it, and the mouse goes
 through it. It counts as drifting whatever is set for Reduce Motion. `MINUTES=0.2 make mac-cost` is shorter; the last table
 is in `mac/.build/cost.txt`.
