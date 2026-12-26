@@ -15,11 +15,8 @@ import { control, give, noChance, playOffline, press, track } from './music';
 const FILE = join(PROJECT, 'docs/design/background/backdrop.colours.json');
 const SIZE = { width: 400, height: 700 };
 
-/**
- * How many of the 255 steps a colour may be from the written one. They are written on a Mac, and Chrome on Linux rounds
- * its layers differently.
- */
-const ROUNDING = process.platform === 'darwin' ? 2 : 3;
+/** How many of the 255 steps a colour may be from the written one: each machine rounds the layers in its own way. */
+const ROUNDING = 2;
 
 interface Picture {
   /** Its `id`. Null when there is none, so that there are only the rings. */
@@ -45,9 +42,16 @@ const PICTURES: Omit<Picture, 'spots'>[] = [
   { track: null, hue: 0, state: 'playing', seconds: 0 },
 ];
 
+// A graphics card made of software, the same on every machine. With none, as on GitHub, Chrome puts the layers together
+// in sRGB, and the strongest colours of Display P3 are lost.
 test.use({
   launchOptions: {
-    args: ['--force-color-profile=display-p3-d65', '--disable-gpu-rasterization'],
+    args: [
+      '--force-color-profile=display-p3-d65',
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+    ],
   },
 });
 
