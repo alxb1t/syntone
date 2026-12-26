@@ -9,8 +9,8 @@ import SyntoneViews
     @MainActor static func main() {
         Thread.detachNewThread {
             while let line = readLine() {
-                // Not on the main queue, which stands still while the app waits for its end.
-                RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { obey(line) } }
+                // Not by `perform`: what stands behind an end there waits until that one is over.
+                DispatchQueue.main.async { MainActor.assumeIsolated { obey(line) } }
             }
             _exit(9)
         }
@@ -33,14 +33,22 @@ import SyntoneViews
         case "close": app.window.performClose(nil)
         // What macOS does with a key of a menu. It is not sent as an event, for which it could beep.
         case "cmd-q":
-            say("quits")
-            if !press("q", 12) { say("no such key") }
+            // Not from the main queue, which would stand still while the app waits for its end.
+            RunLoop.main.perform(inModes: [.common]) {
+                MainActor.assumeIsolated {
+                    say("quits")
+                    if !press("q", 12) { say("no such key") }
+                }
+            }
             return
         default: break
         }
         say(
             (app.window.isVisible ? "open" : "closed")
-                + (app.player.isSaving ? ", saving" : ", saved"))
+                + (app.player.isSaving ? ", saving" : ", saved")
+                // While the app waits for its end, and for a moment after that was called off, macOS has its
+                // loop in this mode, and is deaf to another Cmd-Q.
+                + (RunLoop.main.currentMode == .modalPanel ? ", ending" : ""))
     }
 
     @MainActor private static func press(_ key: String, _ code: UInt16) -> Bool {

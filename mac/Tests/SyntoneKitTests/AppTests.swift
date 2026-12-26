@@ -100,7 +100,8 @@ import Testing
         case .key: #expect(try await app.tell("cmd-q") == "quits")
         case .signal: kill(app.process.processIdentifier, SIGTERM)
         }
-        for _ in 0..<20 { #expect(try await app.tell("how") == "open, saving") }
+        try await app.becomes("open, saving, ending")
+        for _ in 0..<20 { #expect(try await app.tell("how") == "open, saving, ending") }
         #expect(try !isLiked)
 
         try server.commit()
@@ -150,12 +151,11 @@ import Testing
         try await first.tell("cmd-q")  // twice is as once
 
         if byACopy {
-            let second = try start()
-            try await first.becomes("open, saving")
-            try await second.hasEnded()
+            try await start().hasEnded()
         } else {
-            #expect(try await first.tell("click") == "open, saving")
+            #expect(try await first.tell("click").hasPrefix("open, saving"))
         }
+        try await first.becomes("open, saving")
         try server.commit()
         try await first.becomes("open, saved")
         #expect(try isLiked)
