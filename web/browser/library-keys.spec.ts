@@ -1,12 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { names, removed } from './libraryPage';
+import { names, openLists, removed } from './libraryPage';
 import { bar, BOTH, give, LEFT, noChance, press, RIGHT, type Tone } from './music';
 
 /** Library without a mouse: every control is reached and used by keyboard, and the focus is never lost. */
 
-test.beforeEach(({ page }) => noChance(page));
+test.beforeEach(async ({ page }) => {
+  await noChance(page);
+  await openLists(page);
+});
 
 const field = (page: Page, name: string) => page.getByRole('textbox', { name: `Rename ${name}` });
 

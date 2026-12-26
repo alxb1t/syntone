@@ -6,13 +6,17 @@ import { bar } from './music';
 /**
  * Library with 500 tracks, through the server. Each time is the quickest of some tries: a machine that is busy with
  * other tests is slow now and then, and a page that is slow by itself is so each time. Measured on 4 cores of a cloud
- * machine, and hardly more with twice as many busy programs beside it: 140 ms to open, 115 to filter or sort, 12 for a
- * press in the player. The limits, in milliseconds, leave room for a machine a third as quick.
+ * machine, and hardly more with twice as many busy programs beside it: 140 ms to open, 115 to filter or sort. The
+ * limits, in milliseconds, leave room for a machine a third as quick.
  */
 const TO_OPEN = 1000;
 const TO_FIND = 300;
-/** It took 50 when each press in the player drew all the rows again. */
-const TO_PRESS = 40;
+/**
+ * A press in the player has no limit in milliseconds, which a slow machine would miss: it is held against bringing
+ * all the rows back, on the same machine and in the same minute. It takes a twentieth of that, and took half of it when
+ * each press drew all the rows again.
+ */
+const OF_ALL_ROWS = 0.25;
 
 const TRIES = 5;
 
@@ -26,6 +30,17 @@ const press = (control: Locator) =>
     const start = performance.now();
     (control as HTMLElement).click();
     await drawn();
+    return performance.now() - start;
+  });
+
+/** How long the page itself is busy with a press, until all is in its new place. It does not wait for a frame. */
+const work = (control: Locator) =>
+  control.evaluate(async (control) => {
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    const start = performance.now();
+    (control as HTMLElement).click();
+    await new Promise((resolve) => setTimeout(resolve));
+    document.body.getBoundingClientRect(); // the browser has to know by now where everything is
     return performance.now() - start;
   });
 
@@ -63,16 +78,25 @@ test('a press in the player, and a like, do not wait for the rows', async ({ pag
   await page.route('/api/tracks/*/audio', () => undefined);
   await page.goto('/library');
   const inBar = (name: string) => bar(page).getByRole('button', { name, exact: true });
+  const filter = (name: string) =>
+    page.getByRole('main').getByRole('button', { name, exact: true });
+  const rows = page.locator('tbody tr');
   const like = page.locator('tbody').getByRole('button', { name: /^Like/ }).first();
   await expect(like).toHaveAttribute('aria-pressed', 'false');
   const [pulses, plays, likes]: [number[], number[], number[]] = [[], [], []];
+  const all: number[] = [];
   for (let i = 1; i <= TRIES; i++) {
-    pulses.push(await press(inBar(i % 2 ? 'Low' : 'High')));
-    plays.push(await press(inBar(i % 2 ? 'Play' : 'Pause')));
-    likes.push(await press(like));
+    pulses.push(await work(inBar(i % 2 ? 'Low' : 'High')));
+    plays.push(await work(inBar(i % 2 ? 'Play' : 'Pause')));
+    likes.push(await work(like));
     await expect(like).toHaveAttribute('aria-pressed', String(i % 2 === 1));
+    await filter('Classical').click();
+    await expect(rows).toHaveCount(167);
+    all.push(await work(filter('Any category')));
+    await expect(rows).toHaveCount(500);
   }
-  expect(Math.min(...pulses), 'the pulse').toBeLessThan(TO_PRESS);
-  expect(Math.min(...plays), 'Play and Pause').toBeLessThan(TO_PRESS);
-  expect(Math.min(...likes), 'a like').toBeLessThan(TO_PRESS);
+  const limit = Math.min(...all) * OF_ALL_ROWS;
+  expect(Math.min(...pulses), 'the pulse').toBeLessThan(limit);
+  expect(Math.min(...plays), 'Play and Pause').toBeLessThan(limit);
+  expect(Math.min(...likes), 'a like').toBeLessThan(limit);
 });

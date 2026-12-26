@@ -3,7 +3,7 @@
 import { vi } from 'vitest';
 
 import type { AuditionNews } from '../audition/api';
-import type { AuditionTrack } from '../audition/audition';
+import type { AuditionTrack } from '../audition/rule';
 import type { Kinds, News, Offers, Practice, Preset, Session, SessionTrack } from '../session/api';
 
 const preset = (name: string, category: string, mood: string, tempo: number): Preset => ({

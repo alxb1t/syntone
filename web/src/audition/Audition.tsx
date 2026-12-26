@@ -18,7 +18,7 @@ import { usePlayer } from '../player/PlayerProvider';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay, tracks as countOf } from '../session/words';
 import styles from './Audition.module.css';
 import type { AuditionNews } from './api';
-import { type AuditionTrack, currentOf, heardOf, toNextNew, type Verdict } from './audition';
+import { type AuditionTrack, currentOf, heardOf, toNextNew, type Verdict } from './rule';
 import { useAudition, useAuditionPlace, useHearing } from './AuditionProvider';
 import { useAuditionKeys } from './keys';
 

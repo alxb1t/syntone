@@ -1,6 +1,6 @@
 import type { Guest, Playable } from '../player/guest';
 import type { Turn } from '../player/order';
-import { type Audition, cardBefore, currentOf, nextNew, startOf } from './audition';
+import { type Audition, cardBefore, currentOf, nextNew, startOf } from './rule';
 
 /** The page that it is the order of. */
 interface Page {

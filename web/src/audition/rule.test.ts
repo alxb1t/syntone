@@ -15,7 +15,7 @@ import {
   type Verdict,
   withoutUndo,
   withTracks,
-} from './audition';
+} from './rule';
 import { track } from './fakeTracks';
 
 /** With these tracks on the page. */

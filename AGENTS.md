@@ -21,7 +21,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
 | `web/src/player/` | the web app's one player, above its places; `usePlayer()` gives it to a page |
 | `web/src/library/` | the web app's Library: the table, its filters and order in `view.ts`, its focus in `useRowFocus.ts`, and the *not for me* list |
-| `web/src/audition/` | the page after a batch, where new tracks are judged by key; `audition.ts` is its rule, and `src/syntone/server/audition.py` keeps the verdicts |
+| `web/src/audition/` | the page after a batch, where new tracks are judged by key; `rule.ts` is its rule, and `src/syntone/server/audition.py` keeps the verdicts |
 | `web/src/background/` | the drawn background: the rule as numbers, and the picture on Listen |
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |
 | `web/browser/rented.spec.ts` | the whole path, from the presets to the last verdict, on the code for the real GPU: `tests/rented_app.py` starts that app against `tests/fake_runpod.py`, and it reaches no other machine |
@@ -32,6 +32,9 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **`make check` is the one answer to "is it done".** A new kind of check is added to it.
 - **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
+- **`make check` holds on a Mac and on Linux**, and GitHub's Linux has the last word: only there is a menu's list, with
+  its keys, the browser's own (`openLists` in `web/browser/libraryPage.ts`), the dialog of Make compared to the last
+  grey, and a full or a second disk tried.
 - **No GPU is rented** by a session, a test or a script. Only the operator rents, by hand, in iteration 9. Where
   there is an `.env`, start the app with `SYNTONE_RENT=0`. Tests ask `tests/fake_runpod.py`.
 - **No audio in git.** Tests synthesise their tracks.

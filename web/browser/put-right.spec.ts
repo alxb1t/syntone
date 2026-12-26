@@ -272,7 +272,7 @@ test('a name that cannot be saved stays in its field, with a word, until it can'
   await expect(names(page)).toHaveText(['left', 'right']);
 
   await rename(page, 'left').click();
-  await page.keyboard.press('Control+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type(' ');
   await page.keyboard.press('Enter');
   await expect(notSaved(page)).toBeVisible();

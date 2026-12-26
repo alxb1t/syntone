@@ -18,7 +18,7 @@ import {
   withUndo,
   withTracks,
   withVerdict,
-} from './audition';
+} from './rule';
 import { AuditionOrder } from './order';
 
 /** What the page shows. */
