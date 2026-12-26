@@ -32,6 +32,7 @@ final class Stage: @unchecked Sendable {
     /// How far it is on the way to the full sound, from 0 to `soft`.
     private let level = Atomic(0)
     private let wantedVolume = Atomic(1.0)
+    private let isShut = Atomic(false)
     private let late = Atomic(0)
     private let heard = Atomic(0)
 
@@ -69,7 +70,21 @@ final class Stage: @unchecked Sendable {
         set { wantedVolume.store(newValue, ordering: .relaxed) }
     }
 
-    var isSilent: Bool { !isOn && level.load(ordering: .acquiring) == 0 }
+    var isSilent: Bool { isCut || (!isOn && level.load(ordering: .acquiring) == 0) }
+
+    // MARK: When the sound cannot go where it went
+
+    /// From the very next sample on nothing is heard, and all voices stand still. Any thread may call
+    /// it. It is no soft way out: this is for when there is nobody left to hear one.
+    func cut() { isShut.store(true, ordering: .sequentiallyConsistent) }
+
+    var isCut: Bool { isShut.load(ordering: .sequentiallyConsistent) }
+
+    /// The way back, from silence. Only while no audio thread runs.
+    func mend() {
+        level.store(0, ordering: .relaxed)
+        isShut.store(false, ordering: .sequentiallyConsistent)
+    }
 
     /// So many frames were not read in time, of all voices so far. Each was a hole in the sound.
     var missed: Int { late.load(ordering: .relaxed) }
@@ -147,6 +162,7 @@ final class Stage: @unchecked Sendable {
     ) {
         left.update(repeating: 0, count: frames)
         right.update(repeating: 0, count: frames)
+        if isShut.load(ordering: .sequentiallyConsistent) { return }
         let isOn = wanted.load(ordering: .acquiring)
         var level = level.load(ordering: .relaxed)
         let count = isOn ? frames : min(frames, level)

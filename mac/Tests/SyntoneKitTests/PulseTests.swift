@@ -33,7 +33,7 @@ import Testing
 
     init() throws {
         folder = try MusicFolder()
-        recorder = try Recorder()
+        recorder = Recorder()
     }
 
     /// Plays a track with these beats, already at the full sound, whose end is not in the first `frames`.

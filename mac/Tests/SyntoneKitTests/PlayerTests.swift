@@ -13,7 +13,7 @@ import Testing
 
     init() throws {
         folder = try MusicFolder()
-        recorder = try Recorder()
+        recorder = Recorder()
         try folder.addLibrary()
         // Neither its pulse nor its loudness changes what is heard, if a test does not say so.
         try folder.run(

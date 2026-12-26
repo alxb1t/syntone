@@ -22,7 +22,7 @@ import Testing
 
     init() throws {
         folder = try MusicFolder()
-        recorder = try Recorder()
+        recorder = Recorder(time: time.time)
     }
 
     static func tone(

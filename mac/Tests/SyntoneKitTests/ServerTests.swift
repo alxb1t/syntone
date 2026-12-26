@@ -13,7 +13,7 @@ import Testing
 
     init() throws {
         folder = try MusicFolder()
-        recorder = try Recorder()
+        recorder = Recorder()
     }
 
     private func start() async -> Player {

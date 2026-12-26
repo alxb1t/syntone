@@ -37,6 +37,12 @@ import Observation
     /// said of it or `forgetNotSaved`.
     public private(set) var tracksNotSaved: [Unsaved] = []
 
+    /// How much of the current track was played, in seconds. It moves on without telling.
+    public var place: Double {
+        guard let part, part.turn == order.current else { return 0 }
+        return Self.seconds(part.voice.played)
+    }
+
     /// The session clock: `1:24:07`.
     public var clock: String { Sitting.face(of: played) }
     /// What to offer when nothing matches: the nearest selection that has tracks, and the next wider.
@@ -135,6 +141,7 @@ import Observation
         volume = Self.volume(in: defaults) ?? 100
         output.volume = volume
         output.onProgress = { [weak self] in self?.progress() }
+        output.onGone = { [weak self] in self?.pause() }
         ending = Task { [weak self] in
             while !Task.isCancelled, let end = self?.sitting.end {
                 await time.sleep(end, .seconds(1))
@@ -178,6 +185,12 @@ import Observation
     public func pause() {
         isPlaying = false
         output.pause()
+    }
+
+    /// Paused and silent when it returns, for the Mac is about to sleep.
+    func pauseAtOnce() {
+        isPlaying = false
+        output.pauseAtOnce()
     }
 
     // Without a track there is nothing to skip, though there may be a history.

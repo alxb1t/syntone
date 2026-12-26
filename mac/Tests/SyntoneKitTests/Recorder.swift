@@ -7,22 +7,22 @@ import Testing
 /// can be.
 @MainActor final class Recorder {
     let output: Output
+    let loudspeakers: TestLoudspeakers
     private let engine = AVAudioEngine()
-    private let buffer: AVAudioPCMBuffer
 
-    init() throws {
-        try engine.enableManualRenderingMode(
-            .offline, format: TrackFile.format, maximumFrameCount: 1024)
-        buffer = AVAudioPCMBuffer(pcmFormat: TrackFile.format, frameCapacity: 1024)!
-        output = Output(engine: engine)
+    init(time: Time = .system) {
+        loudspeakers = TestLoudspeakers(engine: engine)
+        output = Output(engine: engine, loudspeakers: loudspeakers, time: time)
     }
 
     /// Whether the audio system asks for sound at all.
     var isRunning: Bool { engine.isRunning }
 
-    /// The next `frames`, left and right. The tracks are read on before each piece, so that none can
+    /// The next `frames` at the rate of the loudspeakers, left and right. The tracks are read on before each piece, so that none can
     /// be late; not so with `reading: false`.
     func record(_ frames: Int, reading: Bool = true) throws -> (left: [Float], right: [Float]) {
+        let format = engine.manualRenderingFormat
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024)!
         var (left, right) = ([Float](), [Float]())
         while left.count < frames {
             let count = min(1024, frames - left.count)

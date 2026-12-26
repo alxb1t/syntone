@@ -22,11 +22,31 @@ import AVFoundation
     /// Called a few times a second while it plays, and once more when it has paused: a voice may have
     /// started or be over since, and more has sounded.
     var onProgress: () -> Void = {}
+    /// Called when it has paused by itself: the headphones were unplugged, or there is nothing else that
+    /// it could play to.
+    var onGone: () -> Void = {}
     /// Counts the calls of `play`, `pause` and `stop`.
     private var presses = 0
 
-    public init(engine: AVAudioEngine = AVAudioEngine()) {
+    private let loudspeakers: any Loudspeakers
+    private let time: Time
+    /// Where the sound goes since the last start of the engine.
+    private(set) var loudspeaker: Loudspeaker?
+    /// It was asked to play, and not to pause since.
+    private var isWanted = false
+    /// On the way to other loudspeakers.
+    private var moving: Task<Void, Never>?
+    private var watching: (any NSObjectProtocol)?
+
+    /// The engine plays to the loudspeakers that are chosen in the Mac's settings.
+    public convenience init(engine: AVAudioEngine = AVAudioEngine()) {
+        self.init(engine: engine, loudspeakers: SystemLoudspeakers(engine: engine), time: .system)
+    }
+
+    init(engine: AVAudioEngine, loudspeakers: any Loudspeakers, time: Time) {
         self.engine = engine
+        self.loudspeakers = loudspeakers
+        self.time = time
         let node = stage.node()
         engine.attach(node)
         do {
@@ -34,9 +54,24 @@ import AVFoundation
         } catch {
             fatalError("The mixer takes any rate, and yet: \(error)")
         }
+        loudspeakers.onLost = { [weak self, stage] in
+            stage.cut()
+            Task { @MainActor in self?.look() }
+        }
+        loudspeakers.onChange = { [weak self] in self?.look() }
+        // The engine has stopped by itself, as the loudspeakers have another rate now, or more channels.
+        watching = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor in self?.look() }
+        }
     }
 
-    isolated deinit { rest() }
+    isolated deinit {
+        watching.map(NotificationCenter.default.removeObserver)
+        moving?.cancel()
+        rest()
+    }
 
     /// So many frames were not there in time, and were a hole in the sound.
     var missed: Int { stage.missed }
@@ -62,31 +97,37 @@ import AVFoundation
     /// Paused, with nothing left of what was paused: it is not heard again.
     func empty() { stage.empty(in: Stage.soft) }
 
-    /// All goes on where it was paused.
+    /// All goes on where it was paused. On the way to other loudspeakers it does so anyhow, once it is
+    /// there.
     func play() throws {
         presses += 1
-        if !engine.isRunning { try engine.start() }
-        stage.isOn = true
-        guard timer == nil else { return }
-        let timer = DispatchSource.makeTimerSource(queue: reader)
-        timer.setEventHandler { @Sendable [weak self] in self?.feed() }
-        timer.schedule(deadline: .now(), repeating: Self.interval)
-        timer.resume()
-        self.timer = timer
+        if moving != nil { return }
+        try start()
+        isWanted = true
     }
 
     func pause() {
         presses += 1
+        isWanted = false
+        moving?.cancel()
+        moving = nil
         stage.isOn = false
         Task {
-            while !stage.isSilent {
-                // Meanwhile it plays again, or the engine has stopped by itself.
-                guard !stage.isOn, engine.isRunning else { return }
-                try? await Task.sleep(for: .milliseconds(10))
-            }
+            guard await fallSilent(unless: { self.isWanted }) else { return }
             rest()
             onProgress()
         }
+    }
+
+    /// Paused when it returns, for the Mac is about to sleep. It waits for the sound to go out softly,
+    /// which is a moment.
+    func pauseAtOnce() {
+        pause()
+        let clock = ContinuousClock()
+        let end = clock.now + .milliseconds(200)
+        while !stage.isSilent, engine.isRunning, clock.now < end { usleep(1_000) }
+        rest()
+        onProgress()
     }
 
     /// All fades out over so many frames, and then it pauses.
@@ -103,11 +144,103 @@ import AVFoundation
         }
     }
 
-    /// Nothing is read or asked for until the next `play`.
+    /// The engine runs, and the stage is on.
+    private func start() throws {
+        if !engine.isRunning || stage.isCut || loudspeakers.chosen != loudspeaker {
+            engine.stop()
+            stage.mend()
+            // Anew each time: while it was paused anything may have changed.
+            guard let chosen = loudspeakers.chosen else { throw NoLoudspeakers() }
+            loudspeaker = chosen
+            try loudspeakers.connect(to: chosen)
+            let format = engine.outputNode.outputFormat(forBus: 0)
+            guard format.channelCount > 0 else { throw NoLoudspeakers() }
+            try engine.connectNode(
+                engine.mainMixerNode, to: engine.outputNode,
+                format: AVAudioFormat(
+                    standardFormatWithSampleRate: format.sampleRate,
+                    channels: min(2, format.channelCount)))
+            try engine.start()
+        }
+        stage.isOn = true
+        guard timer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: reader)
+        timer.setEventHandler { @Sendable [weak self] in self?.feed() }
+        timer.schedule(deadline: .now(), repeating: Self.interval)
+        timer.resume()
+        self.timer = timer
+    }
+
+    private struct NoLoudspeakers: Error {}
+
+    /// The stage is off: waits until nothing is heard any more. An engine that has stopped by itself is
+    /// silent already. False when it is called off.
+    private func fallSilent(unless isCalledOff: () -> Bool) async -> Bool {
+        while true {
+            if isCalledOff() { return false }
+            if stage.isSilent || !engine.isRunning { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    /// Nothing is read or asked for until the next start.
     private func rest() {
-        engine.pause()
+        engine.stop()
+        stage.cut()
         timer?.cancel()
         timer = nil
+    }
+
+    // MARK: Other loudspeakers
+
+    /// So long it waits when others are chosen than headphones, or anything that can be unplugged. The
+    /// Mac may choose the loudspeakers a moment before it tells that the headphones are gone, and
+    /// nothing of the music is to be heard from them then.
+    static let doubt = Duration.seconds(1)
+    /// So often it tries to play on, every so many milliseconds: loudspeakers that have just come may
+    /// not be ready.
+    private static let tries = 10
+    private static let between = Duration.milliseconds(250)
+
+    /// Something may have changed. While it is paused that does not matter before the next `play`.
+    private func look() {
+        guard isWanted, moving == nil else { return }
+        guard let loudspeaker, loudspeakers.isThere(loudspeaker) else { return giveUp() }
+        if loudspeakers.chosen == loudspeaker, engine.isRunning, !stage.isCut { return }
+        stage.isOn = false
+        moving = Task { await move(from: loudspeaker) }
+    }
+
+    /// It plays on where the sound is to go now, from the sample on that is next. Those that the old
+    /// loudspeakers had asked for and not played yet are lost, a few hundredths of a second, for nobody
+    /// knows which these are.
+    private func move(from old: Loudspeaker) async {
+        guard await fallSilent(unless: { Task.isCancelled }) else { return }
+        stage.cut()
+        engine.stop()
+        if old.canGo, loudspeakers.chosen != old {
+            await time.sleep(time.now() + Self.doubt, .zero)
+        }
+        for _ in 0..<Self.tries {
+            if Task.isCancelled { return }
+            guard loudspeakers.isThere(old) else { break }
+            do {
+                try start()
+                moving = nil
+                return look()  // it may have changed again meanwhile
+            } catch {
+                await time.sleep(time.now() + Self.between, .zero)
+            }
+        }
+        if Task.isCancelled { return }
+        moving = nil
+        giveUp()
+    }
+
+    private func giveUp() {
+        stage.cut()
+        pause()
+        onGone()
     }
 
     /// Reads all voices on. The timer calls it.

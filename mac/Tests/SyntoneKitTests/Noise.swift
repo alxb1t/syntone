@@ -32,6 +32,12 @@ struct Noise {
         self.right = [Float](repeating: right ?? level, count: frames)
     }
 
+    /// A tone of so many waves a second.
+    init(frames: Int, waves: Double) {
+        left = (0..<frames).map { Float(0.5 * sin(2 * .pi * waves * Double($0) / 48_000)) }
+        right = left
+    }
+
     /// As the tracks are: FLAC, 24 bit; 48 kHz and stereo if not said otherwise.
     func write(to file: URL, rate: Double = 48_000, channels: UInt32 = 2) throws {
         try FileManager.default.createDirectory(
