@@ -47,10 +47,11 @@ struct Fades {
         return Way(from: end - length, length: length)
     }
 
-    /// It comes in, over at most so many frames.
+    /// It comes in, over at most so many frames. Gives how many it takes.
     @_noLocks
-    mutating func come(in frames: Int) {
+    mutating func come(in frames: Int) -> Int {
         coming = Way(from: 0, length: min(frames, ending.end / 2))
+        return coming.length
     }
 
     /// The track ends there, which is sooner than its file said, and it is at `place` now.

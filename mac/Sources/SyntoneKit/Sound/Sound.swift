@@ -20,12 +20,12 @@ struct Sound: ~Copyable {
     let played = Atomic(0)
     /// Where the track ends. That is where its file says, or before, when it cannot be read so far.
     private let end: Atomic<Int>
-    /// Whether it has started, and is over: see `Stage`.
+    /// 0 before its start, 1 while it sounds, 2 when it is over or never will.
     private let state = Atomic(0)
     /// Only the audio thread touches them, from the start of the track on.
     private let pulse = UnsafeMutablePointer<Pulse>.allocate(capacity: 1)
     private let fades = UnsafeMutablePointer<Fades>.allocate(capacity: 1)
-    /// In how many frames it comes in after a press, before it is on the stage.
+    /// In how many frames it comes in. Until it has started, those that were asked for.
     let fade = Atomic(0)
 
     /// What each sample is multiplied by, besides its pulse and its fades.
@@ -90,7 +90,7 @@ struct Sound: ~Copyable {
     @_noLocks
     func start(in frames: Int) {
         fades.pointee.end(at: end.load(ordering: .acquiring), from: 0)
-        fades.pointee.come(in: frames)
+        fade.store(fades.pointee.come(in: frames), ordering: .relaxed)
         state.store(1, ordering: .releasing)
     }
 

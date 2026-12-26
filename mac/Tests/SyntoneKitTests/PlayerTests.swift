@@ -20,7 +20,7 @@ import Testing
             """
             DELETE FROM tracks WHERE id <> '20260301-090200-classical';
             UPDATE tracks SET loudness = -16;
-            UPDATE player SET pulse = 'Off'
+            UPDATE player SET category = NULL, pulse = 'Off'
             """)
         try noise.write(to: audio)
     }
@@ -65,27 +65,12 @@ import Testing
 
         player.play()
         player.pause()
-        try await until { !player.isOpening }
+        try await until { player.isOpen }
         #expect(!player.isPlaying)
         #expect(try recorder.record(5_000).left.allSatisfy { $0 == 0 })
 
         player.play()
         #expect(try recorder.record(5_000).left[soft...] == noise.left[soft..<5_000])
-    }
-
-    @Test func atItsEndItStopsAndTheNextPressPlaysItFromTheStart() async throws {
-        let player = await opened()
-        player.play()
-        try await until { recorder.isRunning }
-
-        _ = try recorder.record(210_000)
-        try await until { !player.isPlaying }
-        _ = try recorder.record(soft)
-        try await until { !recorder.isRunning }
-
-        player.play()
-        try await until { recorder.isRunning }
-        #expect(try recorder.record(10_000).left[soft...] == noise.left[soft..<10_000])
     }
 
     @Test func aTrackWithoutItsFileIsToldAndCanBeTriedAgain() async throws {

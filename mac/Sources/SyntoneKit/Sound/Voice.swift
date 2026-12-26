@@ -42,6 +42,8 @@ final class Voice: @unchecked Sendable {
     /// So much of it was played, in frames.
     var played: Int { sound.pointee.played.load(ordering: .acquiring) }
     var hasStarted: Bool { sound.pointee.hasStarted }
+    /// Once it has started: in how many frames it comes in.
+    var fadeIn: Int { sound.pointee.fade.load(ordering: .relaxed) }
     /// Nothing is heard of it any more, whether it has started or not.
     var isOver: Bool { sound.pointee.isOver }
 

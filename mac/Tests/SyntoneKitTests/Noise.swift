@@ -27,9 +27,9 @@ struct Noise {
     }
 
     /// A sound that stands still at this level, so that all that moves is what the player does to it.
-    init(frames: Int, level: Float) {
+    init(frames: Int, level: Float, right: Float? = nil) {
         left = [Float](repeating: level, count: frames)
-        right = left
+        self.right = [Float](repeating: right ?? level, count: frames)
     }
 
     /// As the tracks are: FLAC, 24 bit; 48 kHz and stereo if not said otherwise.

@@ -27,6 +27,26 @@ final class MusicFolder {
         try run(String(contentsOf: sample, encoding: .utf8))
     }
 
+    /// Makes a library of these tracks alone, the newest first, with Everything selected. Neither a
+    /// pulse nor a loudness changes what is heard of them.
+    func addLibrary(of tracks: [TestTrack]) throws {
+        try addLibrary()
+        try run("DELETE FROM tracks; UPDATE player SET category = NULL, pulse = 'Off'")
+        for (i, track) in tracks.enumerated() {
+            try run(
+                """
+                INSERT INTO tracks VALUES ('\(track.id)', '\(track.name)', '\(track.category)',
+                    '\(track.mood)', NULL, '', 0, '', 120, 0,
+                    strftime('%Y-%m-%dT%H:%M:%SZ', '2026-03-01', '-\(i) minutes'),
+                    \(Double(track.sound.left.count) / 48_000), 48000, NULL, NULL, NULL, '[]', NULL);
+                INSERT INTO verdicts (track, liked) VALUES ('\(track.id)', \(track.isLiked ? 1 : 0))
+                """)
+            try track.sound.write(to: audio(of: track))
+        }
+    }
+
+    func audio(of track: TestTrack) -> URL { url.appending(path: "library/\(track.id).flac") }
+
     deinit { try? FileManager.default.removeItem(at: url) }
 
     /// On a connection of its own, as the server's is.
@@ -79,4 +99,15 @@ final class MusicFolder {
     func names() throws -> [String] {
         try FileManager.default.subpathsOfDirectory(atPath: url.path).sorted()
     }
+}
+
+/// A track of a library that a test makes.
+struct TestTrack {
+    let name: String
+    var category = "Electronic"
+    var mood = "Calm"
+    var isLiked = false
+    let sound: Noise
+
+    var id: String { "20260301-090000-\(name)" }
 }
