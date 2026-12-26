@@ -18,6 +18,8 @@ final class Stage: @unchecked Sendable {
     /// The same voices, for all other threads.
     private let voices = Mutex<[Voice]>([])
     private let wanted = Atomic(false)
+    /// Of the pulse, for all voices.
+    private let wantedDepth = Atomic(0.0)
     /// How far it is on the way to the full sound, from 0 to `soft`.
     private let level = Atomic(0)
     private let late = Atomic(0)
@@ -26,6 +28,12 @@ final class Stage: @unchecked Sendable {
     var isOn: Bool {
         get { wanted.load(ordering: .acquiring) }
         set { wanted.store(newValue, ordering: .releasing) }
+    }
+
+    /// How far the pulse dips, in all voices from now on.
+    var depth: Double {
+        get { wantedDepth.load(ordering: .relaxed) }
+        set { wantedDepth.store(newValue, ordering: .relaxed) }
     }
 
     var isSilent: Bool { !isOn && level.load(ordering: .acquiring) == 0 }
@@ -72,10 +80,11 @@ final class Stage: @unchecked Sendable {
         let isOn = wanted.load(ordering: .acquiring)
         var level = level.load(ordering: .relaxed)
         let count = isOn ? frames : min(frames, level)
+        let depth = wantedDepth.load(ordering: .relaxed)
 
         for i in places.indices {
             guard let sound = places[i].load(ordering: .acquiring) else { continue }
-            let missed = sound.pointee.play(left, right, count)
+            let missed = sound.pointee.play(left, right, count, depth: depth)
             if missed > 0 { late.add(missed, ordering: .relaxed) }
             if sound.pointee.isOver { places[i].store(nil, ordering: .releasing) }
         }

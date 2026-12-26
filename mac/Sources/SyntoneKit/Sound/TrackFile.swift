@@ -3,7 +3,7 @@ import AVFoundation
 /// The audio of a track, read from the disk piece by piece.
 final class TrackFile {
     /// What all tracks are, and what is played: 48 kHz, stereo.
-    static let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+    static let format = AVAudioFormat(standardFormatWithSampleRate: Sound.rate, channels: 2)!
 
     struct OtherFormat: Error {}
 

@@ -8,11 +8,15 @@ struct Noise {
     let left: [Float]
     let right: [Float]
 
-    init(frames: Int, seed: UInt64 = 1) {
+    /// With `isLoud` no sample is near 0: divided by it, what was played gives the gain.
+    init(frames: Int, seed: UInt64 = 1, isLoud: Bool = false) {
         var state = seed
         func next() -> Float {
             state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Float(Int32(truncatingIfNeeded: state >> 32) >> 8) / Float(1 << 23)
+            let sample = Int32(truncatingIfNeeded: state >> 32) >> 8
+            let half: Int32 = 1 << 22
+            return Float(isLoud ? (sample < 0 ? -1 : 1) * (sample & (half - 1) | half) : sample)
+                / Float(1 << 23)
         }
         var (left, right) = ([Float](), [Float]())
         for _ in 0..<frames {

@@ -10,6 +10,10 @@ import AVFoundation
     private let reader = DispatchQueue(
         label: "syntone.reader", qos: .userInitiated, autoreleaseFrequency: .workItem)
     private var timer: (any DispatchSourceTimer)?
+    /// How strong all tracks pulse. A change is heard at once.
+    var strength = PulseStrength.off {
+        didSet { stage.depth = strength.depth }
+    }
     /// Called for each voice that has come to its end.
     var onEnded: (Voice) -> Void = { _ in }
 

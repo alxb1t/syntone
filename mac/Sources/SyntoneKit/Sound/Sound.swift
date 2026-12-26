@@ -9,6 +9,9 @@ struct Sound: ~Copyable {
     /// In frames, as all here: 5.5 seconds. A power of two.
     static let capacity = 1 << 18
 
+    /// Frames a second.
+    static let rate = 48_000.0
+
     private let left = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
     private let right = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
     /// Counted from the start of the track.
@@ -17,8 +20,17 @@ struct Sound: ~Copyable {
     let played = Atomic(0)
     /// Where the track ends, once that is known.
     private let end = Atomic(Int.max)
+    /// Only the audio thread touches it.
+    private let pulse = UnsafeMutablePointer<Pulse>.allocate(capacity: 1)
+
+    /// `beats` are those of the track, in seconds.
+    init(beats: [Double]) {
+        pulse.initialize(to: Pulse(beats: beats))
+    }
 
     deinit {
+        pulse.deinitialize(count: 1)
+        pulse.deallocate()
         left.deallocate()
         right.deallocate()
     }
@@ -55,21 +67,22 @@ struct Sound: ~Copyable {
         @_noLocks get { played.load(ordering: .relaxed) == end.load(ordering: .acquiring) }
     }
 
-    /// Adds what comes next to what is in `left` and `right`. Gives how much of it was not there in
-    /// time. That is not skipped: it comes late.
+    /// Adds what comes next to what is in `left` and `right`, with a pulse of this depth. Gives how
+    /// much of it was not there in time. That is not skipped: it comes late.
     @_noLocks
     func play(
-        _ toLeft: UnsafeMutablePointer<Float>, _ toRight: UnsafeMutablePointer<Float>, _ frames: Int
+        _ toLeft: UnsafeMutablePointer<Float>, _ toRight: UnsafeMutablePointer<Float>,
+        _ frames: Int, depth: Double
     ) -> Int {
         // Asked before `written` is, which then grows no more.
         let isWhole = end.load(ordering: .acquiring) != .max
         let from = played.load(ordering: .relaxed)
         let count = min(frames, written.load(ordering: .acquiring) - from)
         for i in 0..<count {
-            // Here each sample has its time in the track, `from + i`.
             let place = (from + i) & (Self.capacity - 1)
-            toLeft[i] += left[place]
-            toRight[i] += right[place]
+            let gain = Float(pulse.pointee.gain(at: Double(from + i) / Self.rate, depth: depth))
+            toLeft[i] += left[place] * gain
+            toRight[i] += right[place] * gain
         }
         played.store(from + count, ordering: .releasing)
         return isWhole ? 0 : frames - count

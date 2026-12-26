@@ -12,16 +12,17 @@ final class Voice: @unchecked Sendable {
     private let file: Mutex<TrackFile>
 
     /// Its first seconds are read then. Away from the caller, who need not wait for the disk.
-    @concurrent static func open(_ url: URL) async throws -> Voice {
-        let voice = Voice(try TrackFile(url))
+    /// `beats` are those of the track, in seconds, for its pulse.
+    @concurrent static func open(_ url: URL, beats: [Double] = []) async throws -> Voice {
+        let voice = Voice(try TrackFile(url), beats: beats)
         voice.readOn()
         return voice
     }
 
-    private init(_ file: sending TrackFile) {
+    private init(_ file: sending TrackFile, beats: [Double]) {
         self.file = Mutex(file)
         sound = .allocate(capacity: 1)
-        sound.initialize(to: Sound())
+        sound.initialize(to: Sound(beats: beats))
     }
 
     deinit {
