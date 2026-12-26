@@ -418,7 +418,7 @@ import Testing
         let below = CGRect(x: 0, y: 410, width: 400, height: 150)
         #expect(try !clear.ink(in: below).isNull)
         try await clear.click("Everything, 2 tracks")
-        let ground = numbers(Tokens.Colour.bg0)
+        let ground = try clear.colour(play.x, 560)
         let dimmed = zip(atRest, ground).map { Double($0) * 0.45 + Double($1) * 0.55 }
         #expect(
             zip(try clear.colour(play.x, play.y), dimmed).allSatisfy { abs(Double($0) - $1) < 2 })

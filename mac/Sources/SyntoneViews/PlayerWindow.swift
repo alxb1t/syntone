@@ -14,7 +14,12 @@ public class PlayerWindow: NSWindow {
         self.init(for: player, hands: Hands(for: player))
     }
 
-    init(for player: Player, hands: Hands) {
+    /// Whatever macOS says of Reduce Motion, for a measurement.
+    package convenience init(for player: Player, reducesMotion: Bool) {
+        self.init(for: player, hands: Hands(for: player), reducesMotion: reducesMotion)
+    }
+
+    init(for player: Player, hands: Hands, reducesMotion: Bool? = nil) {
         (self.player, self.hands) = (player, hands)
         super.init(
             contentRect: CGRect(origin: .zero, size: Self.size),
@@ -36,7 +41,9 @@ public class PlayerWindow: NSWindow {
         self.toolbar = toolbar
         toolbarStyle = .unifiedCompact
 
-        let content = NSHostingView(rootView: PlayerView(player: player).environment(hands))
+        let view = PlayerView(player: player).environment(hands)
+            .transformEnvironment(\._accessibilityReduceMotion) { $0 = reducesMotion ?? $0 }
+        let content = NSHostingView(rootView: view)
         content.sizingOptions = []
         content.safeAreaRegions = []
         contentView = content

@@ -29,11 +29,11 @@ import Testing
 
     static func tone(
         _ name: String, _ left: Float, _ right: Float, seconds: Double = 60,
-        category: String = "Electronic", mood: String = "Calm"
+        category: String = "Electronic", mood: String = "Calm", id: String? = nil
     ) -> TestTrack {
         TestTrack(
             name: name, category: category, mood: mood,
-            sound: Noise(frames: Int(seconds * 48_000), level: left, right: right))
+            sound: Noise(frames: Int(seconds * 48_000), level: left, right: right), ownID: id)
     }
 
     /// Reads the tracks, and those that a test holds back only once it lets them go.

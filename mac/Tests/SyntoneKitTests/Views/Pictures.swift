@@ -15,6 +15,9 @@ private let pictures = ProcessInfo.processInfo.environment["MAC_PICTURES"].map {
 /// it out.
 @MainActor @Suite(.enabled(if: pictures != nil), .serialized)
 final class Pictures: PlayerSuite {
+    /// That of the drawn background, which stands still so that each picture has the same moment: the first.
+    private let sceneryTime = TestTime()
+
     /// The sample data of the frames. The first one is over already, so that there is one to go back to.
     private static let tracks =
         [track("Low Tide"), track("Slow Lantern", isLiked: true)]
@@ -22,26 +25,34 @@ final class Pictures: PlayerSuite {
 
     private static func track(
         _ name: String, _ category: String = "Cinematic", _ mood: String = "Calm",
-        isLiked: Bool = false
+        isLiked: Bool = false, id: String? = nil
     ) -> TestTrack {
         TestTrack(
             name: name, category: category, mood: mood, isLiked: isLiked,
-            sound: Noise(frames: 48_000, level: 0, right: 0))
+            sound: Noise(frames: 48_000, level: 0, right: 0),
+            // The frames have drawn the background of `Slow Lantern` from its name.
+            ownID: id ?? name)
     }
 
     private func openWindow(
         of tracks: [TestTrack] = Pictures.tracks, plays: Bool = true,
         selection: String = "category = 'Cinematic', mood = 'Calm'",
-        played: Duration = .seconds(5047)
+        played: Duration = .seconds(5047), reducesMotion: Bool = false
     ) async throws -> (Player, TestWindow) {
         folder.defaults.set(62.0, forKey: "volume")
         let player = try await open(
             tracks, selection: "\(selection), pulse = 'Medium'", played: played)
         if tracks.count > 1 { player.next() }
         if plays { player.play() }
-        let window = TestWindow(for: player, question: TwoSteps(time: time.time))
+        let window = window(for: player, reducesMotion: reducesMotion)
         await window.rest()
         return (player, window)
+    }
+
+    private func window(for player: Player, reducesMotion: Bool = false) -> TestWindow {
+        TestWindow(
+            for: player, question: TwoSteps(time: time.time), time: sceneryTime.time,
+            reducesMotion: reducesMotion)
     }
 
     /// Once nothing moves any more.
@@ -49,6 +60,8 @@ final class Pictures: PlayerSuite {
         async throws
     {
         defer { window.close() }
+        // The scrim under the picker has come by then, and the fields have hardly moved.
+        if window.isPickerOpen { sceneryTime.pass(.milliseconds(1200)) }
         var picture = try window.picture()
         while true {
             try await Task.sleep(for: .milliseconds(400))
@@ -81,6 +94,8 @@ final class Pictures: PlayerSuite {
             "--headless=new", "--no-first-run", "--hide-scrollbars",
             "--user-data-dir=\(profile.path)", "--force-device-scale-factor=2",
             "--window-size=400,700", "--virtual-time-budget=3000",
+            // Whatever is set on this Mac.
+            "--force-prefers-no-reduced-motion",
             "--screenshot=\(picture.path)", page.absoluteString,
         ]
         chrome.standardError = FileHandle.nullDevice
@@ -123,13 +138,18 @@ final class Pictures: PlayerSuite {
     ].sorted { $0.key < $1.key }.flatMap { category, counts in
         zip(["Calm", "Steady", "Driving"], counts).flatMap { mood, count in
             (0..<count).map {
-                track("\(category) \(mood) \($0)", category, mood, isLiked: mood == "Driving")
+                let name = "\(category) \(mood) \($0)"
+                // The one that plays has the background of the frame.
+                return track(
+                    name, category, mood, isLiked: mood == "Driving",
+                    id: name == "Cinematic Calm 1" ? "Slow Lantern" : nil)
             }
         }
     }
 
     @Test func picker() async throws {
-        let (_, window) = try await openWindow(of: Self.library)
+        // The fields of this frame are not on their way.
+        let (_, window) = try await openWindow(of: Self.library, reducesMotion: true)
         try await window.click("Cinematic · Calm, 4 tracks")
         try await take("picker", of: window, beside: "03-mac-picker")
     }
@@ -254,7 +274,7 @@ final class Pictures: PlayerSuite {
     @Test func refused() async throws {
         try folder.addLibrary(of: Self.tracks)
         try folder.run("UPDATE meta SET schema_version = 4")
-        let window = TestWindow(for: await start())
+        let window = window(for: await start())
         try await take("refused", of: window)
     }
 
@@ -264,7 +284,7 @@ final class Pictures: PlayerSuite {
         let player = await start()
         player.play()
         try await until { player.isBroken }
-        try await take("cannot-be-played", of: TestWindow(for: player))
+        try await take("cannot-be-played", of: window(for: player))
     }
 
     @Test func favouritesWithoutALike() async throws {
@@ -279,7 +299,7 @@ final class Pictures: PlayerSuite {
         try folder.setKinds(
             categories: ["Electronic", "Classical", category], moods: ["Calm", "Steady", mood])
         try folder.run("UPDATE player SET category = '\(category)', mood = '\(mood)'")
-        let window = TestWindow(for: await start())
+        let window = window(for: await start())
         try await take("nothing-matches-long-names", of: window)
     }
 
@@ -303,7 +323,7 @@ final class Pictures: PlayerSuite {
         try folder.setKinds(
             categories: (0..<8).map { "Category \($0)" }, moods: (0..<5).map { "Mood \($0)" })
         try folder.run("UPDATE player SET category = 'Category 7', mood = 'Mood 4'")
-        let window = TestWindow(for: await start())
+        let window = window(for: await start())
         await window.press(.tab)
         await window.press(.enter)
         try await take("picker-8-by-5", of: window)

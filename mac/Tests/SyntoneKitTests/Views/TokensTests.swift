@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import Testing
 
+@testable import SyntoneKit
 @testable import SyntoneViews
 
 /// The numbers of `docs/design/tokens/tokens.json`, which both apps have.
@@ -58,10 +59,6 @@ private struct DesignTokens: Decodable {
             "glass-line": Tokens.Colour.glassLine,
         ]
         #expect(colours.mapValues(all) == design.color.mapValues { all($0.value) })
-
-        #expect(all(Tokens.Colour.scrim)[3] == Int(design.background.scrimAlpha * 100))
-        let pickerOpen = Int(design.background.scrimAlphaPickerOpen * 100)
-        #expect(all(Tokens.Colour.scrimPicker)[3] == pickerOpen)
     }
 
     /// But for the figures and captions that only the web app has.
@@ -99,6 +96,9 @@ private struct DesignTokens: Decodable {
                 "skip": Tokens.Height.skip, "play": Tokens.Height.play,
             ])
         #expect(design.motion.fadeStateSeconds == Tokens.Motion.fadeState)
+        #expect(design.motion.fadeStateSeconds == Scenery.fadeOfState)
+        #expect(design.background.scrimAlpha == Scenery.scrim)
+        #expect(design.background.scrimAlphaPickerOpen == Scenery.scrimUnderPicker)
         #expect(design.motion.fadeTrackSeconds == Tokens.Motion.fadeTrack)
     }
 }

@@ -44,6 +44,7 @@ final class MusicFolder {
         ] { try run("INSERT OR IGNORE INTO \(table) VALUES ('\(name)', \(rest))") }
         try run(
             """
+            PRAGMA ignore_check_constraints = \(track.ownID == nil ? "OFF" : "ON");
             INSERT INTO tracks VALUES ('\(track.id)', '\(track.name)', '\(track.category)',
                 '\(track.mood)', NULL, '', 0, '', 120, 0,
                 strftime('%Y-%m-%dT%H:%M:%SZ', '2026-03-01', '-\(minutes) minutes'),
@@ -149,8 +150,10 @@ struct TestTrack {
     var mood = "Calm"
     var isLiked = false
     let sound: Noise
+    /// One that the server would not give it.
+    var ownID: String?
 
     var id: String {
-        "20260301-090000-" + name.lowercased().replacing(/[^a-z0-9]+/, with: "-")
+        ownID ?? "20260301-090000-" + name.lowercased().replacing(/[^a-z0-9]+/, with: "-")
     }
 }

@@ -13,6 +13,9 @@ screen shows, so it does not have:
 - the blur of the glass, for the material is drawn as a plain tint,
 - the shadow and the round corners of the window.
 
+The drawn background stands at the first moment of its motion, as the frames 01 and 02 do. Two things of the frames are not
+those of the web app, which goes before them: frame 02 leaves the ground as bright as it was, and frame 03 has no rings.
+
 ## An hour of playing
 
 `make mac-hour` shows that the sound holds for an hour while the Mac is busy, and that the memory stays as it is. It is

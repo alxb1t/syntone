@@ -77,12 +77,13 @@ private struct ControlFace<Label: View>: View {
     let label: Label
 
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.isOutOfReach) private var isOutOfReach
     @State private var isUnderMouse = false
 
     var body: some View {
         let look = style.look
         let isOff = !isEnabled || style.isAtItsEnd
-        let isHovered = !isOff && (isUnderMouse || isPressed)
+        let isHovered = !isOff && !isOutOfReach && (isUnderMouse || isPressed)
         let shape = RoundedRectangle(cornerRadius: look.radius, style: .circular)
         label
             .foregroundStyle(isHovered ? look.inkHover : look.ink)

@@ -9,7 +9,7 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Tokens.Colour.bg0  // the place of the drawn background
+            Background(player: player)
             VStack(spacing: 0) {
                 Text("syntone")
                     .style(.wordmark)

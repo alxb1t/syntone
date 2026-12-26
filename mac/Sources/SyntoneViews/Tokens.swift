@@ -32,9 +32,6 @@ enum Tokens {
         /// Over `.ultraThinMaterial`, for what stands on the drawn background.
         static let glass = bg0.opacity(0.5)
         static let glassLine = text1.opacity(0.16)
-        /// Over the drawn background.
-        static let scrim = bg0.opacity(0.4)
-        static let scrimPicker = bg0.opacity(0.68)
 
         private static func hex(_ value: Int) -> Color {
             let part = { (shift: Int) in Double(value >> shift & 255) / 255 }

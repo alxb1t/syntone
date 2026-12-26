@@ -11,19 +11,14 @@ import Testing
 @MainActor final class TestWindow {
     let window: PlayerWindow
 
-    init(for player: Player, question: TwoSteps = TwoSteps(), reducesMotion: Bool = false) {
+    /// `time` is that of the drawn background. What macOS says of Reduce Motion does not count.
+    init(
+        for player: Player, question: TwoSteps = TwoSteps(), time: Time = .system,
+        reducesMotion: Bool = false
+    ) {
         TestApplication.begin()
-        let hands = Hands(for: player, question: question)
-        window = PlayerWindow(for: player, hands: hands)
-        if reducesMotion {
-            // As the setting of macOS does it.
-            let content = PlayerView(player: player).environment(hands)
-                .environment(\._accessibilityReduceMotion, true)
-            let view = NSHostingView(rootView: content)
-            view.safeAreaRegions = []
-            window.contentView = view
-            window.setContentSize(PlayerWindow.size)
-        }
+        let hands = Hands(for: player, question: question, time: time)
+        window = SeenWindow(for: player, hands: hands, reducesMotion: reducesMotion)
         window.alphaValue = 0
         window.ignoresMouseEvents = true
         TestApplication.key = window
@@ -40,6 +35,16 @@ import Testing
 
     /// So often macOS would have beeped, for a key that nothing has taken.
     var beeps: Int { Beeps.counts[ObjectIdentifier(window)] ?? 0 }
+
+    /// Whether macOS says that somebody can see it.
+    var isSeen: Bool {
+        get { (window as? SeenWindow)?.isSeen ?? false }
+        set {
+            (window as? SeenWindow)?.isSeen = newValue
+            NotificationCenter.default.post(
+                name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        }
+    }
 
     // MARK: What is there
 
@@ -254,12 +259,15 @@ import Testing
         return brightest
     }
 
-    /// How wide the control is that lies across this part, from edge to edge.
+    /// How wide the control is that lies across this part, from edge to edge. It is brighter than the
+    /// background, which begins the part.
     func edges(in place: CGRect) throws -> Double {
         let picture = try picture()
-        let ground = numbers(Tokens.Colour.bg0)
         let across = Int(place.minX * 2)..<Int(place.maxX * 2)
-        let drawn = across.filter { picture.colour($0, Int(place.midY * 2)) != ground }
+        let ground = picture.colour(across.lowerBound, Int(place.midY * 2)).reduce(0, +)
+        let drawn = across.filter {
+            picture.colour($0, Int(place.midY * 2)).reduce(0, +) > ground + 40
+        }
         return Double((drawn.last ?? 0) - (drawn.first ?? 0) + 1) / 2
     }
 
@@ -301,6 +309,13 @@ extension NSBitmapImageRep {
     }
 }
 
+/// Nobody sees the window of a test, but it believes that somebody does, until the test says otherwise.
+private final class SeenWindow: PlayerWindow {
+    var isSeen = true
+
+    override var occlusionState: NSWindow.OcclusionState { isSeen ? .visible : [] }
+}
+
 /// Red, green and blue, from 0 to 255.
 func numbers(_ colour: Color) -> [Int] {
     let parts = colour.resolve(in: EnvironmentValues())
@@ -336,11 +351,14 @@ func numbers(_ colour: Color) -> [Int] {
 /// For tests of the window: it plays as in a `PlayerSuite`, and what they open is closed after them.
 @MainActor class WindowSuite: PlayerSuite {
     private var windows: [TestWindow] = []
+    /// That of the drawn background. It is apart from that of the player, which waits for other things.
+    let sceneryTime = TestTime()
 
     /// The 4 seconds of a question are in the hands of the test, as all other time.
     func openWindow(for player: Player, reducesMotion: Bool = false) async -> TestWindow {
         let question = TwoSteps(time: time.time)
-        let window = TestWindow(for: player, question: question, reducesMotion: reducesMotion)
+        let window = TestWindow(
+            for: player, question: question, time: sceneryTime.time, reducesMotion: reducesMotion)
         windows.append(window)
         await window.rest()
         return window

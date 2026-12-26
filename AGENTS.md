@@ -30,8 +30,8 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `mac/Sources/SyntoneKit/Library/` | the one way to the database, `LibraryFile`: it checks the schema version before each write |
 | `mac/Sources/SyntoneKit/Sound/` | from the disk to the loudspeakers: `Voice` reads a track on, `Stage` is what the audio thread runs, `Output` is the engine, `Loudspeakers` what Core Audio tells. A test hears it through `Recorder`, without a loudspeaker |
 | `mac/Sources/SyntoneKit/ControlCentre.swift`, `Sleep.swift` | the app holds one of each: media keys and Control Centre; a pause before the Mac sleeps |
-| `mac/Sources/SyntoneKit/Backdrop.swift` | the drawn background as numbers, as `web/src/background/backdrop.ts`, with its motion and colours |
-| `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers |
+| `mac/Sources/SyntoneKit/Backdrop.swift` | the drawn background as numbers, as `web/src/background/backdrop.ts`, with its motion and colours; `Scenery.swift` beside it is the background as time goes by: fades, states, and when it is still |
+| `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers. `Background` keeps the time of the drawn background, and `BackdropLayer` draws it with Core Animation |
 | `mac/Tests/SyntoneKitTests/Views/` | the tests of the window: `TestWindow` opens the real one where nobody sees it, and has a mouse, keys and VoiceOver's eyes. It counts the beeps of macOS, which nobody hears. `Pictures` is `make mac-pictures` |
 | `mac/Tests/SyntoneKitTests/PlayerSuite.swift` | the base of a test that plays: its library, time, chance and loudspeakers are the test's own |
 | `mac/Sources/hour/` | `make mac-hour`: `mac/README.md` |

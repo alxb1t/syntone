@@ -201,9 +201,12 @@ import Testing
             window.brightest(in: window.place(of: "Next"))
         )
         #expect(next == numbers(Tokens.Colour.text1))
-        let ground = numbers(Tokens.Colour.bg0)
+        // Beside its icon, for the button has no colour of its own.
+        let place = try window.place(of: "Previous")
+        let ground = try window.colour(place.midX, place.midY - 12)
         let dimmed = zip(next, ground).map { Int(Double($0) * 0.4 + Double($1) * 0.6) }
-        #expect(zip(previous, dimmed).allSatisfy { abs($0 - $1) <= 2 })
+        // A ring of the background may lie under it.
+        #expect(zip(previous, dimmed).allSatisfy { abs($0 - $1) <= 5 })
     }
 
     @Test func whatIsOnIsInTheAccentAndPlayNeverIs() async throws {

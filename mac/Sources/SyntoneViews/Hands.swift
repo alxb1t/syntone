@@ -19,9 +19,12 @@ import SyntoneKit
     /// Whether the last press was the second one of a double click, or of a key that is held down.
     @ObservationIgnored private var isRepeat = false
 
-    init(for player: Player, question: TwoSteps = TwoSteps()) {
+    /// That of the drawn background.
+    @ObservationIgnored let time: Time
+
+    init(for player: Player, question: TwoSteps = TwoSteps(), time: Time = .system) {
         picker = Picker(for: player)
-        self.question = question
+        (self.question, self.time) = (question, time)
     }
 
     /// The window calls it with each event, before a control has it. `place` is where the mouse is, from
