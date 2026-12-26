@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 
 import { expect, type Page } from '@playwright/test';
 
-import type { AuditionTrack, Verdict } from '../src/audition/audition';
+import type { AuditionTrack, Verdict } from '../src/audition/rule';
 import { test } from './app';
 import { card, cards, judge, panel, toJudge } from './audition';
 import { gainOf, peaksOf } from './gains';

@@ -1,7 +1,7 @@
 /** What the server says of the audition, and what it saves: `src/syntone/server/audition.py`. */
 
 import { ask } from '../session/api';
-import type { AuditionTrack, Verdict } from './audition';
+import type { AuditionTrack, Verdict } from './rule';
 
 export interface AuditionNews {
   /** Every new one, the oldest first, and beside them those of the newest session and those that were asked for. */

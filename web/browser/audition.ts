@@ -3,7 +3,7 @@
 import type { Page } from '@playwright/test';
 
 import type { AuditionNews } from '../src/audition/api';
-import type { AuditionTrack, Verdict } from '../src/audition/audition';
+import type { AuditionTrack, Verdict } from '../src/audition/rule';
 
 export const cards = (page: Page) =>
   page.getByRole('group', { name: 'Tracks' }).getByRole('button');

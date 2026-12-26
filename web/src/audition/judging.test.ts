@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import type { Verdict } from './audition';
+import type { Verdict } from './rule';
 import { track } from './fakeTracks';
 import type { Guest } from '../player/guest';
 import { Refused } from '../session/api';

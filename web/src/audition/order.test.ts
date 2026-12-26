@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 
-import { type Audition, goTo, NOTHING_YET, withTracks, withVerdict } from './audition';
+import { type Audition, goTo, NOTHING_YET, withTracks, withVerdict } from './rule';
 import { track } from './fakeTracks';
 import { AuditionOrder } from './order';
 

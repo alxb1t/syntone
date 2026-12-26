@@ -1,6 +1,6 @@
 /** For tests: tracks to judge. */
 
-import type { AuditionTrack, Verdict } from './audition';
+import type { AuditionTrack, Verdict } from './rule';
 
 /** Its name is its id. */
 export const track = (id: string, verdict: Verdict = 'new'): AuditionTrack => ({

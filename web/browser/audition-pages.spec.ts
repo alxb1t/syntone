@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, type Route } from '@playwright/test';
 
 import type { AuditionNews } from '../src/audition/api';
-import type { AuditionTrack, Verdict } from '../src/audition/audition';
+import type { AuditionTrack, Verdict } from '../src/audition/rule';
 import { track as newTrack } from '../src/audition/fakeTracks';
 import { test } from './app';
 import { answerAudition, panel } from './audition';
