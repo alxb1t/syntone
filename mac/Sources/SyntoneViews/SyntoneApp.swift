@@ -1,0 +1,114 @@
+import AppKit
+import SyntoneKit
+
+/// The app from its start to its end. AppKit starts it and not SwiftUI, for the window is a class of its own:
+/// `PlayerWindow`. It runs on without the window, in the menu bar: `Presence`.
+@MainActor public final class SyntoneApp: NSObject, NSApplicationDelegate {
+    package let player: Player
+    package let window: PlayerWindow
+    private let sleep: Sleep
+    private let presence: Presence
+    /// Nobody sees a trial, and it takes nothing that whoever sits at this Mac may be using.
+    private let isTrial: Bool
+    private var controlCentre: ControlCentre?
+    private var menuBar: MenuBar?
+    /// `make install-mac` asks a copy that runs to end by this.
+    private let endSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+
+    /// Returns when another copy plays the library already. Else the app ends the process.
+    public static func start() {
+        start(LibraryFile(in: folder), isTrial: false)
+    }
+
+    /// The same without a Dock icon, an item in the menu bar and the media keys, and with a window that is not
+    /// seen: a test starts it as a process of its own. A save waits so many seconds for the other app.
+    package static func startTrial(patience: Int) {
+        start(LibraryFile(in: folder, patience: patience), isTrial: true)
+    }
+
+    private static var folder: URL { LibraryFile.folder(ProcessInfo.processInfo.environment) }
+
+    private static func start(_ library: LibraryFile, isTrial: Bool) {
+        NSApplication.drawTextAsDesigned()
+        let copy = OnlyCopy(playing: folder)
+        let application = NSApplication.shared
+        if isTrial { application.setActivationPolicy(.prohibited) }
+        guard comesFirst(copy) else { return }
+        let app = SyntoneApp(playing: library, isTrial: isTrial)
+        copy.onAsked = app.presence.open
+        application.delegate = app
+        application.mainMenu = .main()
+        withExtendedLifetime((app, copy)) { application.run() }
+    }
+
+    /// False when another copy plays this library, which shows its window then. That one may be about to
+    /// end, so this one waits for a moment.
+    private static func comesFirst(_ copy: OnlyCopy) -> Bool {
+        if copy.isTheOne() { return true }
+        // macOS lets no app come to the front but by the one that is there.
+        if let other = copy.other.flatMap(NSRunningApplication.init(processIdentifier:)) {
+            NSApplication.shared.yieldActivation(to: other)
+            other.activate(from: .current)
+        }
+        copy.ask()
+        for _ in 0..<10 {
+            Thread.sleep(forTimeInterval: 0.1)
+            if copy.isTheOne() { return true }
+        }
+        return false
+    }
+
+    private init(playing library: LibraryFile, isTrial: Bool) {
+        self.isTrial = isTrial
+        player = Player(library: library, output: Output(), defaults: .standard)
+        window = PlayerWindow(for: player)
+        if isTrial {
+            window.alphaValue = 0
+            window.ignoresMouseEvents = true
+        }
+        sleep = Sleep(pausing: player)
+        presence = Presence(of: window, on: isTrial ? .none : .system)
+    }
+
+    public func applicationDidFinishLaunching(_ notification: Notification) {
+        if !isTrial {
+            controlCentre = ControlCentre(for: player)
+            menuBar = MenuBar(
+                for: player, open: presence.open, quit: { NSApplication.shared.terminate(nil) })
+        }
+        signal(SIGTERM, SIG_IGN)
+        endSignal.setEventHandler {
+            // Not from the main queue itself: it would stand still while the app waits for the last save.
+            RunLoop.main.perform {
+                MainActor.assumeIsolated { NSApplication.shared.terminate(nil) }
+            }
+        }
+        endSignal.resume()
+        presence.begin()
+        Task { await player.load() }
+    }
+
+    /// It was started again, or its icon in the Dock was clicked.
+    public func applicationShouldHandleReopen(
+        _ sender: NSApplication, hasVisibleWindows: Bool
+    ) -> Bool {
+        presence.open()
+        return false
+    }
+
+    /// What was pressed last is saved first. The library may be in use, and then that takes a moment.
+    public func applicationShouldTerminate(
+        _ sender: NSApplication
+    ) -> NSApplication.TerminateReply {
+        guard player.isSaving else { return .terminateNow }
+        Task {
+            await player.saved()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+}

@@ -41,6 +41,8 @@ import AppKit
     /// The app that was in front before has the keyboard again.
     let giveWay: () -> Void
 
+    static let none = Desktop(showInDock: { _ in }, comeToFront: {}, giveWay: {})
+
     static let system = Desktop(
         showInDock: { NSApplication.shared.setActivationPolicy($0 ? .regular : .accessory) },
         comeToFront: { NSApplication.shared.activate() },

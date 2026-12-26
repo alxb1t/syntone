@@ -23,7 +23,7 @@ public actor LibraryFile {
     public init(in folder: URL) { self.init(in: folder, patience: 5) }
 
     /// `patience` is how long a write waits for the one of the other app, in seconds.
-    init(in folder: URL, patience: Int) {
+    package init(in folder: URL, patience: Int) {
         self.folder = folder
         self.patience = patience
     }

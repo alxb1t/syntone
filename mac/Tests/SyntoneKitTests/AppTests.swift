@@ -1,0 +1,139 @@
+import AppKit
+import Testing
+
+@testable import SyntoneViews
+
+/// The app as a process of its own, from its start to its end: `Tests/trial`. Nobody sees it, and what it keeps
+/// for itself is in the folder of the test.
+@MainActor @Suite final class AppTests {
+    private let folder = try! MusicFolder()
+    private var started: [App] = []
+
+    isolated deinit { for app in started { app.end() } }
+
+    @MainActor private final class App {
+        let process = Process()
+        private let orders = Pipe()
+        private let said: Said
+
+        init(on folder: MusicFolder) throws {
+            let products = Bundle(for: AppTests.self).bundleURL.deletingLastPathComponent()
+            process.executableURL = products.appending(path: "trial")
+            process.arguments = ["-volume", "0"]
+            process.environment = [
+                "SYNTONE_FOLDER": folder.url.path,
+                // For macOS it is where `~/Library` is.
+                "CFFIXED_USER_HOME": folder.url.appending(path: "home").path,
+            ]
+            process.standardInput = orders
+            said = Said(by: process)
+            try process.run()
+        }
+
+        private var lines: [Substring] {
+            // Without the last one, which is not whole yet, or empty.
+            said.now.text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+        }
+
+        /// What it says to that. Asked before it is there, it is asked again.
+        @discardableResult func tell(_ order: String) async throws -> String {
+            let clock = ContinuousClock()
+            let end = clock.now + .seconds(60)
+            while true {
+                let before = lines.count
+                try orders.fileHandleForWriting.write(contentsOf: Data("\(order)\n".utf8))
+                try await until { lines.count > before || said.now.isOver }
+                let answer = try #require(lines.dropFirst(before).first, "it has ended")
+                if answer != "not yet" { return String(answer) }
+                try #require(clock.now < end, "it does not begin")
+            }
+        }
+
+        /// It is like that at once, or a moment later.
+        func becomes(_ state: String) async throws {
+            let clock = ContinuousClock()
+            let end = clock.now + .seconds(60)
+            while try await tell("how") != state {
+                try #require(clock.now < end, "it did not become \(state)")
+            }
+        }
+
+        func hasEnded() async throws {
+            try await until { !process.isRunning && said.now.isOver }
+            #expect(process.terminationReason == .exit && process.terminationStatus == 0)
+        }
+
+        /// Whatever it does.
+        func end() {
+            try? orders.fileHandleForWriting.close()
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.waitUntilExit()
+        }
+    }
+
+    private func start() throws -> App {
+        let app = try App(on: folder)
+        started.append(app)
+        return app
+    }
+
+    private let track = PlayerSuite.tone("one", 0, 0, seconds: 1)
+
+    /// As the library has it.
+    private var isLiked: Bool {
+        get throws {
+            try folder.value("SELECT liked FROM verdicts WHERE track = '\(track.id)'") == "1"
+        }
+    }
+
+    enum Way: CaseIterable { case key, signal }
+
+    /// Cmd-Q, and what `make install-mac` does. The server holds the library meanwhile.
+    @Test(arguments: Way.allCases)
+    func itEndsOnceWhatWasPressedLastIsSaved(way: Way) async throws {
+        try folder.addLibrary(of: [track])
+        let app = try start()
+        #expect(try await app.tell("how") == "open, saved")
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = schema_version")
+        #expect(try await app.tell("like") == "open, saving")
+        switch way {
+        case .key: #expect(try await app.tell("cmd-q") == "quits")
+        case .signal: kill(app.process.processIdentifier, SIGTERM)
+        }
+        for _ in 0..<20 { #expect(try await app.tell("how") == "open, saving") }
+        #expect(try !isLiked)
+
+        try server.commit()
+        try await app.hasEnded()
+        #expect(try isLiked)
+    }
+
+    @Test(arguments: Way.allCases)
+    func withNothingToSaveItEndsAtOnce(way: Way) async throws {
+        try folder.addLibrary(of: [track])
+        let app = try start()
+        // Without its window it is as much an app.
+        #expect(try await app.tell("close") == "closed, saved")
+        switch way {
+        case .key: #expect(try await app.tell("cmd-q") == "quits")
+        case .signal: kill(app.process.processIdentifier, SIGTERM)
+        }
+        try await app.hasEnded()
+    }
+
+    @Test func startedOnceMoreItLeavesAndTheFirstOneOpensItsWindow() async throws {
+        try folder.addLibrary(of: [track])
+        let first = try start()
+        #expect(try await first.tell("close") == "closed, saved")
+        let second = try start()
+        try await second.hasEnded()
+        try await first.becomes("open, saved")
+        #expect(first.process.isRunning)
+
+        // The next one is the only one again.
+        try await first.tell("cmd-q")
+        try await first.hasEnded()
+        let third = try start()
+        #expect(try await third.tell("how") == "open, saved")
+    }
+}
