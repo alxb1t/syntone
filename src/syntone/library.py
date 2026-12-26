@@ -3,6 +3,7 @@
 docs/library.md says what each table and column means, for whoever reads it without this code.
 """
 
+import hashlib
 import json
 import sqlite3
 from dataclasses import asdict, astuple, dataclass, fields
@@ -195,6 +196,15 @@ class Library:
             " AND NOT heard AND NOT liked AND not_for_me_at IS NULL"
         ).fetchone()
         return count
+
+    def revision(self) -> str:
+        """Another text whenever either app has changed what a page shows of the tracks. As it is
+        asked for as often as `new_tracks`, it reads no beats."""
+        rows = self._database.execute(
+            "SELECT id, name, own_name, category, mood, tempo, length, loudness, made_at,"
+            f" liked, heard, not_for_me_at FROM ({_TRACKS}) ORDER BY id"
+        )
+        return hashlib.sha256(repr([tuple(row) for row in rows]).encode()).hexdigest()
 
     def audio(self, id: str) -> Path:
         """Where the audio of a track is, or has to be put."""

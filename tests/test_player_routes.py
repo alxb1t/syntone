@@ -69,6 +69,7 @@ def test_the_player_gets_all_it_needs_to_choose_from_at_once(
         "not_for_me": [],
         "selection": {"favourites": False, "category": "Electronic", "mood": "Calm"},
         "pulse": "Low",
+        "revision": library.revision(),
     }
 
 
@@ -127,6 +128,7 @@ def test_the_list_does_not_read_the_beats(
         database.execute("UPDATE tracks SET beats = 'whoever reads this fails'")
 
     assert len(client.get("/api/player").json()["tracks"]) == 1
+    assert client.get("/api/session").json()["revision"]
 
 
 def test_what_the_other_app_writes_is_in_the_next_answer(
@@ -137,6 +139,21 @@ def test_what_the_other_app_writes_is_in_the_next_answer(
     library.set_pulse(Pulse.HIGH)
 
     assert client.get("/api/player").json()["pulse"] == "High"
+
+
+def test_the_news_say_that_the_other_app_has_changed_a_track(
+    client: TestClient, library: Library
+) -> None:
+    """The page asks for them every 2 seconds, and reads the library at another revision."""
+    library.add(LANTERN, MEASURED)
+    read = client.get("/api/player").json()["revision"]
+    assert client.get("/api/session").json()["revision"] == read
+
+    library.set_liked(LANTERN.id, True)
+
+    news = client.get("/api/session").json()["revision"]
+    assert news != read
+    assert client.get("/api/player").json()["revision"] == news
 
 
 def test_the_beats_come_one_track_at_a_time(client: TestClient, library: Library) -> None:

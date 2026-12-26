@@ -54,6 +54,18 @@ test('a like and a not for me are there after a reload', async ({ page }) => {
   expect(await isLiked()).toBeUndefined();
 });
 
+test('what another program says of a track shows within 5 seconds on a page that nobody touches', async ({
+  page,
+}) => {
+  await page.goto('/library');
+  const heart = page.getByRole('button', { name: 'Like Glass Pier' });
+  const isLiked = (await heart.getAttribute('aria-pressed')) === 'true';
+  for (const liked of [!isLiked, isLiked]) {
+    await page.request.put('/api/tracks/20260301-090600-cinematic/liked', { data: liked });
+    await expect(heart).toHaveAttribute('aria-pressed', String(liked), { timeout: 5000 });
+  }
+});
+
 test('not for me fades to the next track in a second, and going back passes it by', async ({
   page,
 }) => {

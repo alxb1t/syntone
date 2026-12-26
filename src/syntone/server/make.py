@@ -113,13 +113,15 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
     @app.get("/api/session")
     def news() -> dict[str, Any]:
         """The newest session, unless it was given up; whether an earlier GPU, of any session, may
-        still be rented; and how many tracks are new. The page reads it every 2 seconds."""
+        still be rented; how many tracks are new; and the revision of the library, by which a page
+        knows that it has changed. The page reads it every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
         shown = runner.known(newest) if newest and _has_something_to_say(newest) else None
         with open_library(runner.folder) as library:
             session = shown and _shown(shown, runner, library)
             new_tracks = library.new_tracks()
+            revision = library.revision()
         return {
             "practice": practice,
             "release": {
@@ -129,6 +131,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             },
             "session": session,
             "new_tracks": new_tracks,
+            "revision": revision,
         }
 
     @app.post("/api/session", status_code=201)

@@ -17,6 +17,7 @@ export class HeldServer {
     not_for_me: [],
     selection: ALL,
     pulse: 'Low',
+    revision: '',
   };
   /** Every request that waits for its answer, the oldest first. A read is answered with what was there at its time. */
   open: {

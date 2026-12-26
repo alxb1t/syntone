@@ -27,11 +27,21 @@ export interface Tone {
   removed_at?: string;
 }
 
+/**
+ * The one of the server's own library. Whatever a test says in the place of the library, or of the news, has it too: at
+ * another one the page would read the library again, at a moment that no test has chosen.
+ */
+export async function revisionOf(page: Page): Promise<string> {
+  return ((await (await page.request.get('/api/player')).json()) as Library).revision;
+}
+
 /** Gives the app these tracks and no others, without a pulse. What is said of them is taken, and not kept. */
 export async function give(page: Page, tones: Tone[], selection: Partial<Selection> = {}) {
+  const revision = await revisionOf(page);
   await page.route('/api/player', (route) =>
     route.fulfill({
       json: {
+        revision,
         categories: [
           { name: 'Electronic', hue: 200 },
           { name: 'Classical', hue: 25 },

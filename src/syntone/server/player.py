@@ -57,6 +57,7 @@ class PlayerLibrary:
     not_for_me: list[RemovedTrack]  # the last removed first
     selection: Selection
     pulse: Pulse
+    revision: str  # of the tracks; the news of the session tell when it is another one
 
 
 @contextmanager
@@ -85,6 +86,8 @@ def add_player(app: FastAPI, folder: Path) -> None:
 
     @routes.get("/player")
     def player(library: Opened) -> PlayerLibrary:
+        # Before the tracks: what is changed meanwhile is read once too often, and not missed.
+        revision = library.revision()
         saved = library.player()
         tracks = library.tracks(beats=False)
         return PlayerLibrary(
@@ -119,6 +122,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
             ),
             selection=saved.selection,
             pulse=saved.pulse,
+            revision=revision,
         )
 
     @routes.put("/player/selection", status_code=204)

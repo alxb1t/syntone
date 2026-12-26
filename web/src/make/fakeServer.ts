@@ -95,6 +95,7 @@ export function fakeServer(changes: Partial<Said> = {}) {
     release: { unconfirmed: false, asking: false },
     session: null,
     new_tracks: 0,
+    revision: '',
     offers: [{ gpu: 'RTX A4500', price: 0.19, in_stock: true, beside: 0, kept: 0 }],
     why_none: null,
     presets: PRESETS,
@@ -107,8 +108,8 @@ export function fakeServer(changes: Partial<Said> = {}) {
   };
   const asked: string[] = [];
   const news = (): News => {
-    const { practice, release, session, new_tracks } = said;
-    return { practice, release, session, new_tracks };
+    const { practice, release, session, new_tracks, revision } = said;
+    return { practice, release, session, new_tracks, revision };
   };
   const change = (presets: Preset[]) => (said.presets = presets);
   const answers: Record<string, (body: unknown) => unknown> = {

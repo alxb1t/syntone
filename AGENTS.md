@@ -32,6 +32,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 
 - **`make check` is the one answer to "is it done".** A new kind of check is added to it.
 - **`make check-mac` is that answer for `mac/`**, on a Mac with Xcode. GitHub does not run it, so run it before a merge.
+  It tries the app with the real server too, so it needs what `make check` needs.
 - **`make start` runs the app**, `make practice` the same on a pretend GPU and a library of its own. A session or a test sets `SYNTONE_FOLDER` to a folder of its own, never the operator's.
 - **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:
   the operator sits at that Mac.

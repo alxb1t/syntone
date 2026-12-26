@@ -14,6 +14,7 @@ const NEWS: News = {
   release: { unconfirmed: false, asking: false },
   session: null,
   new_tracks: 0,
+  revision: '',
 };
 const nothing = () => undefined;
 

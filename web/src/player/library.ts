@@ -39,6 +39,8 @@ export interface Library {
   /** The last ones, of either app. */
   selection: Selection;
   pulse: PulseStrength;
+  /** Another one whenever anybody has changed the tracks. The news of the session has it too. */
+  revision: string;
 }
 
 export async function fetchLibrary(): Promise<Library> {
