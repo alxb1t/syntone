@@ -19,11 +19,14 @@ names another file), and the last one is `PASS`, or `FAIL` with the reasons:
 |---|---|
 | missed | frames that were not read from the disk in time |
 | holes | frames in which it played and had no track |
+| the clock on the wall | less sound was asked for than it was to play, without the pauses: over 0.1 s, and 0.36 s more in an hour, for the loudspeakers have a clock of their own |
+| by itself | it paused, or the engine stopped and started again, though nobody pressed anything and the loudspeakers are the same |
 | too long, skipped, overloads | a piece of sound that was made too slowly; the loudspeakers went on without one, as they tell or as macOS does |
 | tracks in memory | more than 4 at once, or any after the player is gone |
 | memory | the last third takes over 4 MB more than the first, after a warm-up |
 | turns | a track that does not begin, stands still, cannot be played, or is left out of a round |
 
-Headphones that are switched off meanwhile are no fault: it pauses, as the app has to, and goes on without them. The lid
-has to stay open, and `leaks`, `heap` or a debugger stop the program for a moment, which it counts as skipped.
-`FAULT=hole` and `FAULT=leak` make up a fault, to see that it is found.
+Headphones that are switched off meanwhile are no fault: it pauses, as the app has to, and goes on without them. The
+program asks macOS itself whether they are gone. The lid has to stay open, and `leaks`, `heap` or a debugger stop the
+program for a moment, which it counts as skipped. `FAULT=` with `hole`, `leak`, `pause` or `gap` makes up a fault, to see
+that it is found.

@@ -11,7 +11,7 @@ import SyntoneKit
         var folder = URL(filePath: "/")
         var log = URL(filePath: "/dev/null")
         var minutes = 60.0
-        /// A fault that is made up, to see that the run fails: `hole` or `leak`.
+        /// A fault that is made up, to see that the run fails: `hole`, `leak`, `pause` or `gap`.
         var fault = ""
         var music: URL { folder.appending(path: "music") }
         /// Of the longest track, in seconds: 5 minutes at most, as of real ones, and in a short run so
@@ -61,6 +61,16 @@ import SyntoneKit
     private var output: Output?
     private var player: Player?
     private var memory = Memory()
+    private var wall = Wall()
+    /// Where the sound went at the last start of the engine.
+    private var way: Way?
+    /// Play was pressed, and the engine has not started since.
+    private var isPressed = false
+    /// When Pause was pressed, by the clock of the Mac, until the engine starts again.
+    private var pausedAt: Double?
+    /// The longest time from Play to the first sound that was asked for, in seconds.
+    private var longestStart = 0.0
+    private var playedAt: Double?
     /// Of the late renders so many are no fault.
     private var forgiven = 0
     /// What is wrong, each once.
@@ -123,6 +133,54 @@ import SyntoneKit
         return faults
     }
 
+    // MARK: Play and Pause, and what comes without them
+
+    private func pressPlay() {
+        (isPressed, playedAt) = (true, Probe.now())
+        player?.play()
+    }
+
+    private func pressPause() {
+        pausedAt = Probe.now()
+        player?.pause()
+    }
+
+    /// The engine is about to start: after a press of Play, or because the loudspeakers are others now, or
+    /// have another rate. When there was no reason, the wait for it counts as sound that is missing.
+    private func engineStarts(at rate: Double) {
+        let now = Way.now
+        // Without one since the last start it is only tried again.
+        if probe.stretch != nil {
+            if isPressed || now != way {
+                endStretch()
+            } else {
+                fail("the engine stopped and started by itself, on the same loudspeakers")
+            }
+        }
+        (way, isPressed, pausedAt) = (now, false, nil)
+        probe.begin(at: rate)
+    }
+
+    /// Only while the engine rests.
+    private func endStretch() {
+        guard let stretch = probe.stretch else { return }
+        wall.add(stretch, until: pausedAt)
+        probe.endStretch()
+    }
+
+    /// Nobody has pressed Pause. That is right when the headphones are gone, which macOS may tell a little
+    /// later.
+    private func hasPausedByItself() async throws {
+        let end = clock.now + .seconds(3)
+        while !Way.isPauseRight(before: way, now: .now, isThere: way?.isThere ?? false) {
+            if clock.now > end {
+                return fail("it paused by itself, and the sound still goes where it went")
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        say("  headphones were unplugged or switched off, and it paused: on without them")
+    }
+
     // MARK: The run
 
     /// What is pressed during one turn of a track, at which second of it.
@@ -147,8 +205,8 @@ import SyntoneKit
         let library = LibraryFile(in: options.music)
         let output = Output(engine: engine)
         probe.watch(engine)
-        output.onStart = { [probe, engine] in
-            probe.begin(at: engine.outputNode.outputFormat(forBus: 0).sampleRate)
+        output.onStart = { [weak self, unowned engine] in
+            self?.engineStarts(at: engine.outputNode.outputFormat(forBus: 0).sampleRate)
         }
         if let device = try? AudioHardwareSystem.shared.defaultOutputDevice {
             probe.watchOverloads(of: device.id)
@@ -168,7 +226,8 @@ import SyntoneKit
         let began = clock.now
         let end = began + .seconds(options.minutes * 60)
         let warm = began + .seconds(Memory.warmUp(options.minutes * 60))
-        player.play()
+        var fault = options.fault
+        pressPlay()
 
         var (reached, turns, minute): (Set<String>, Int, Int) = ([], 0, 0)
         var (most, late) = (0, 0)
@@ -194,12 +253,14 @@ import SyntoneKit
                 guard player.track?.id == track.id else { break }
                 if player.isBroken { fail("a track could not be played") }
                 if !player.isPlaying, !player.isBroken {
-                    // As it has to. What was measured in that moment was no longer of its loudspeakers.
-                    say(
-                        "  headphones were unplugged or switched off, and it paused: on without them"
-                    )
+                    try await hasPausedByItself()
+                    // What was measured in that moment was no longer of its loudspeakers.
                     forgiven += probe.measured.late - late
-                    player.play()
+                    pressPlay()
+                }
+                if let played = playedAt, let stretch = probe.stretch, stretch.from > played {
+                    longestStart = max(longestStart, stretch.from - played)
+                    playedAt = nil
                 }
                 late = probe.measured.late
                 if player.place != lastPlace.place {
@@ -210,13 +271,23 @@ import SyntoneKit
                 }
 
                 let second = (clock.now - turn) / .seconds(1)
+                if second > 3, fault == "pause" {
+                    fault = ""
+                    player.pause()  // and no `pressPause`
+                } else if second > 3, fault == "gap" {
+                    fault = ""
+                    engine.stop()
+                    try await Task.sleep(for: .seconds(2))
+                    NotificationCenter.default.post(
+                        name: .AVAudioEngineConfigurationChange, object: engine)
+                }
                 if let pause = plan.pause, second >= pause {
                     plan = Plan(pause: nil, next: plan.next)
                     let paused = clock.now
-                    player.pause()
+                    pressPause()
                     try await Task.sleep(for: .seconds(5))
                     if engine.isRunning { fail("the loudspeakers do not rest during a pause") }
-                    player.play()
+                    pressPlay()
                     turn += clock.now - paused
                 } else if let next = plan.next, second >= next {
                     player.next()
@@ -226,8 +297,9 @@ import SyntoneKit
                 }
             }
         }
-        player.pause()
+        pressPause()
         try await Task.sleep(for: .seconds(1))
+        endStretch()
         if minute < Int(options.minutes) {
             tell(Int(options.minutes), turns: turns, reached: reached.count)
         }
@@ -262,6 +334,13 @@ import SyntoneKit
         if abs(measured.asked - sounded) > 0.02 * measured.asked {
             fail("it did not make all the sound that was asked for")
         }
+        // To the hundredth: what is missing is little beside an hour.
+        let missing = wall.missing.formatted(.number.precision(.fractionLength(2)))
+        say(
+            "by the clock on the wall it was to play for \(wall.lasted.formatted(Self.one)) s without"
+                + " the pauses, and \(missing) s of sound were not asked for; the slowest start"
+                + " took \(longestStart.formatted(Self.one)) s")
+        if !wall.isWhole { fail("\(missing) s of sound are missing by the clock on the wall") }
     }
 
     private func tell(_ minute: Int, turns: Int, reached: Int) {
