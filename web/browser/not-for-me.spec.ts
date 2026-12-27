@@ -143,7 +143,7 @@ test('the list is closed at first, says when each was removed, and is not there 
   const cells = page.getByRole('table', { name: 'Not for me' }).getByRole('cell');
   await expect(cells).toHaveText(['Classical', 'Calm', /^removed 9 Dec/, 'Delete fileBring back']);
   await press(page, 'Bring back old');
-  await expect(names(page)).toHaveText(['left']);
+  await expect(names(page)).toHaveText(['left', 'old']);
   await give(page, [LEFT]);
   await page.reload();
   await expect(names(page)).toHaveCount(1);
