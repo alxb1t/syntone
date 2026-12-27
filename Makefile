@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin $(CHECKS) mac mac-app mac-hour check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin background-colours $(CHECKS) mac mac-app install-mac mac-icon mac-hour mac-cost mac-pictures check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -100,9 +100,15 @@ web-browser:
 tests:
 	uv run --locked pytest -n auto --dist worksteal
 
+# The colours of the drawn background that the Mac app is held to, as the web app draws them in Chrome: after a
+# change of its rule. `make check` tells when they are not the same any more.
+background-colours: web-packages web-build
+	cd web && BACKGROUND_COLOURS=write npx playwright test background-colours
+
 # `make mac` builds the Mac app and opens it, on the same music folder as `make start`, but for one that
 # only `.env` names. macOS starts an app in no folder of its own, so it is given a whole path.
-# `make mac MAC_ARGS="-volume 0"` is without a sound.
+# `make mac MAC_ARGS="-volume 0"` is without a sound. A copy that already plays this folder comes forward in
+# its place, so quit that one first to see a change.
 MAC_APP := mac/.build/syntone.app
 
 mac: mac-app
@@ -110,14 +116,30 @@ mac: mac-app
 	case "$$folder" in ""|/*|"~"*) ;; *) folder="$(CURDIR)/$$folder" ;; esac; \
 	open -n --env SYNTONE_FOLDER="$$folder" $(MAC_APP) $(if $(MAC_ARGS),--args $(MAC_ARGS))
 
-# The app as macOS wants it: a folder with its Info.plist, signed for this Mac only.
+# The app as macOS wants it: a folder with its Info.plist and its icon, signed for this Mac only.
 mac-app:
 	swift build --package-path mac --configuration release --product syntone
-	mkdir -p $(MAC_APP)/Contents/MacOS
+	mkdir -p $(MAC_APP)/Contents/MacOS $(MAC_APP)/Contents/Resources
 	install -m 644 mac/bundle/Info.plist $(MAC_APP)/Contents
+	xcrun actool mac/bundle/Assets.xcassets --compile $(MAC_APP)/Contents/Resources --app-icon AppIcon \
+		--platform macosx --minimum-deployment-target 27.0 --warnings --errors \
+		--output-partial-info-plist mac/.build/icon.plist >mac/.build/icon.txt || { cat mac/.build/icon.txt; exit 1; }
 	install "$$(swift build --package-path mac --configuration release --show-bin-path)/syntone" \
 		$(MAC_APP)/Contents/MacOS
 	codesign --force --sign - $(MAC_APP)
+
+# Puts the app into Applications, like any other app, also over an older copy that is there and may run:
+# that one ends first. `make install-mac TO=~/somewhere` takes another folder. Only the operator puts it
+# into Applications.
+TO := /Applications
+
+install-mac: mac-app
+	mac/install.sh $(MAC_APP) "$(TO)"
+
+# The icon of the app in all sizes, after a change of the drawings in docs/design/icon: Chrome draws them. They
+# are in git, and `make check-mac` tells when they are not as the drawings any more.
+mac-icon: mac-build
+	MAC_ICON=write swift test --package-path mac --skip-build --filter IconTests
 
 check-mac: $(MAC_CHECKS)
 
@@ -133,6 +155,24 @@ mac-build:
 mac-hour:
 	mac/hour.sh
 
+# What the app takes of the processor and of the GPU, playing and paused, with its window seen, covered and
+# closed: mac/README.md. It fails above the limit for the processor. `MINUTES=0.2 make mac-cost` is shorter,
+# and with `MINUTES=20` it plays for an hour in all.
+mac-cost:
+	mac/cost.sh
+
+# The window in each of its states, as pictures beside the frames of the design: mac/README.md.
+MAC_PICTURES := $(CURDIR)/mac/.build/pictures
+
+mac-pictures: mac-build
+	rm -rf $(MAC_PICTURES)
+	MAC_PICTURES=$(MAC_PICTURES) swift test --package-path mac --skip-build --filter Pictures
+	@echo "The pictures are in $(MAC_PICTURES)"
+
 # Some of them start the real server, and one opens the web app that it serves, in Chrome.
+# Swift takes it for a success when something quits the tests half way, so their last line has to be there.
+MAC_TESTS_SAID := $(CURDIR)/mac/.build/tests.txt
+
 mac-tests: web-packages web-build
-	swift test --package-path mac --skip-build
+	set -o pipefail; swift test --package-path mac --skip-build | tee $(MAC_TESTS_SAID)
+	@grep -q "Test run with" $(MAC_TESTS_SAID) || { echo "The tests have ended before their end"; exit 1; }

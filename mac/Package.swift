@@ -8,9 +8,19 @@ let package = Package(
     targets: [
         // All that has no looks: the library, the player, the sound.
         .target(name: "SyntoneKit"),
-        .executableTarget(name: "syntone", dependencies: ["SyntoneKit"]),
+        // All that is seen of it. It is no part of the app's own target, so that tests can open its window.
+        .target(name: "SyntoneViews", dependencies: ["SyntoneKit"]),
+        .executableTarget(name: "syntone", dependencies: ["SyntoneKit", "SyntoneViews"]),
         // An hour of playing while the Mac is busy: `make mac-hour`.
         .executableTarget(name: "hour", dependencies: ["SyntoneKit"]),
-        .testTarget(name: "SyntoneKitTests", dependencies: ["SyntoneKit", "hour"]),
+        // What the app costs the Mac: `make mac-cost`.
+        .executableTarget(name: "cost", dependencies: ["SyntoneKit", "SyntoneViews"]),
+        // The app as a test can start it, where nobody sees it: `AppTests`.
+        .executableTarget(
+            name: "trial", dependencies: ["SyntoneKit", "SyntoneViews"], path: "Tests/trial"),
+        // Of both, for the tests of a window play too.
+        .testTarget(
+            name: "SyntoneKitTests",
+            dependencies: ["SyntoneKit", "SyntoneViews", "hour", "cost", "trial"]),
     ]
 )

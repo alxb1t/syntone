@@ -414,4 +414,35 @@ import Testing
         #expect(try isLiked(left) && isAway(left))
         #expect(player.tracksNotSaved.isEmpty)
     }
+
+    // MARK: Before the app ends
+
+    @Test func theAppCanWaitUntilAllThatWasPressedIsSaved() async throws {
+        let player = try await open([left, right, both])
+        await player.saved()  // nothing was pressed yet
+
+        player.setLiked(true, of: left.id)
+        player.notForMe(right.id)
+        player.choose(.favourites)
+        for pulse in PulseStrength.allCases { player.setPulse(pulse) }
+        #expect(player.isSaving)
+        await player.saved()
+        #expect(!player.isSaving)
+
+        #expect(try folder.value("SELECT liked FROM verdicts WHERE track = '\(left.id)'") == "1")
+        #expect(
+            try folder.value(
+                "SELECT count(*) FROM verdicts WHERE not_for_me_at IS NOT NULL AND track = '\(right.id)'"
+            ) == "1")
+        #expect(try folder.value("SELECT favourites || pulse FROM player") == "1High")
+    }
+
+    @Test func itDoesNotWaitForWhatCannotBeSaved() async throws {
+        let player = try await open([left, right])
+        try folder.run("UPDATE meta SET schema_version = 4")
+        player.setLiked(true, of: left.id)
+        player.setPulse(.high)
+        await player.saved()
+        #expect(player.tracksNotSaved.map(\.name) == ["left"])
+    }
 }

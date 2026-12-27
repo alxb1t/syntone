@@ -39,14 +39,29 @@ final class MusicFolder {
     /// As the server does with one that it has made: the newest, but for so many minutes.
     func add(_ track: TestTrack, older minutes: Int = 0) throws {
         try track.sound.write(to: audio(of: track))
+        for (table, name, rest) in [
+            ("categories", track.category, "0, 10"), ("moods", track.mood, "10"),
+        ] { try run("INSERT OR IGNORE INTO \(table) VALUES ('\(name)', \(rest))") }
         try run(
             """
+            PRAGMA ignore_check_constraints = \(track.ownID == nil ? "OFF" : "ON");
             INSERT INTO tracks VALUES ('\(track.id)', '\(track.name)', '\(track.category)',
                 '\(track.mood)', NULL, '', 0, '', 120, 0,
                 strftime('%Y-%m-%dT%H:%M:%SZ', '2026-03-01', '-\(minutes) minutes'),
                 \(Double(track.sound.left.count) / 48_000), 48000, NULL, NULL, NULL, '[]', NULL);
             INSERT INTO verdicts (track, liked) VALUES ('\(track.id)', \(track.isLiked ? 1 : 0))
             """)
+    }
+
+    /// These alone, in this order.
+    func setKinds(categories: [String], moods: [String]) throws {
+        try run("DELETE FROM categories; DELETE FROM moods")
+        for (i, name) in categories.enumerated() {
+            try run("INSERT INTO categories VALUES ('\(name)', \(45 * i), \(i))")
+        }
+        for (i, name) in moods.enumerated() {
+            try run("INSERT INTO moods VALUES ('\(name)', \(i))")
+        }
     }
 
     func removeLibrary() throws {
@@ -71,7 +86,9 @@ final class MusicFolder {
     /// The one value that this asks for, as text, on a connection of its own too.
     func value(_ sql: String) throws -> String? { try Connection(database).value(sql) }
 
-    /// A write as the server has it, which holds the lock until it is committed.
+    /// A write as the server has it, which holds the lock until it is committed. A player that wants to save
+    /// waits for it on a thread of its own: with as many of these at once as the Mac has cores, all tests
+    /// stand still for a minute.
     func beginWriting(_ sql: String) throws -> Connection {
         let connection = try Connection(database)
         try connection.run("BEGIN IMMEDIATE; \(sql)")
@@ -135,6 +152,10 @@ struct TestTrack {
     var mood = "Calm"
     var isLiked = false
     let sound: Noise
+    /// One that the server would not give it.
+    var ownID: String?
 
-    var id: String { "20260301-090000-\(name)" }
+    var id: String {
+        ownID ?? "20260301-090000-" + name.lowercased().replacing(/[^a-z0-9]+/, with: "-")
+    }
 }

@@ -16,17 +16,6 @@ public struct Library: Equatable, Sendable {
     /// Those that can be played, the newest first.
     public internal(set) var tracks: [Track]
 
-    /// All that can be selected: the Favourites, then any category with any mood and with each, then
-    /// each category in the same way.
-    public var selections: [Selection] {
-        let categories = [nil] + categories.map(\.name)
-        let moods = [nil] + moods
-        return [.favourites]
-            + categories.flatMap { category in
-                moods.map { .tracks(category: category, mood: $0) }
-            }
-    }
-
     public func count(of selection: Selection) -> Int { tracks.count(where: selection.contains) }
 
     /// What to offer when nothing matches this selection, only what has tracks: the nearest one with a

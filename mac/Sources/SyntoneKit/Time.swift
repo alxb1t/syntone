@@ -2,10 +2,10 @@
 /// that it need not wait.
 package struct Time {
     /// Since some moment. It goes on while the Mac sleeps.
-    let now: @MainActor () -> Duration
+    package let now: @MainActor () -> Duration
     /// Returns when that time has come, or when the task is cancelled. It may be so much later, which
     /// lets the Mac rest.
-    let sleep: @MainActor (_ until: Duration, _ tolerance: Duration) async -> Void
+    package let sleep: @MainActor (_ until: Duration, _ tolerance: Duration) async -> Void
 
     package static var system: Time {
         let clock = ContinuousClock()

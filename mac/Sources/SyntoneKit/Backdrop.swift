@@ -133,17 +133,17 @@ extension Backdrop.Sway {
         let way = ways.rounded(.down)
         let isBack = way.truncatingRemainder(dividingBy: 2) == 1
         let part = ways - way
-        return 0.06 * (2 * Self.eased(isBack ? 1 - part : part) - 1)
+        return 0.06 * (2 * easeInOut(isBack ? 1 - part : part) - 1)
     }
+}
 
-    /// `ease-in-out` of CSS: the curve of Bézier with the points (0.42, 0) and (0.58, 1).
-    private static func eased(_ time: Double) -> Double {
-        // The time of a point rises with `t`, so halves close in on the one that is looked for.
-        var (low, high) = (0.0, 1.0)
-        while high - low > 1e-9 {
-            let t = (low + high) / 2
-            if t * (1.26 + t * (0.52 * t - 0.78)) < time { low = t } else { high = t }
-        }
-        return low * low * (3 - 2 * low)
+/// `ease-in-out` of CSS: the curve of Bézier with the points (0.42, 0) and (0.58, 1).
+func easeInOut(_ time: Double) -> Double {
+    // The time of a point rises with `t`, so halves close in on the one that is looked for.
+    var (low, high) = (0.0, 1.0)
+    while high - low > 1e-9 {
+        let t = (low + high) / 2
+        if t * (1.26 + t * (0.52 * t - 0.78)) < time { low = t } else { high = t }
     }
+    return low * low * (3 - 2 * low)
 }
