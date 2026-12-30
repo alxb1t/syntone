@@ -77,13 +77,13 @@ export function Verdicts({ small }: Size) {
   );
 }
 
-/** With its word before it. */
+/** With its word before it. It counts for the mood of the current track. */
 export function Pulse({ className }: { className?: string }) {
-  const { player, pulse } = usePlayer();
+  const { player, track, pulse } = usePlayer();
   return (
-    <div className={className}>
+    <div className={className} title={track && `For all ${track.mood} tracks`}>
       <span>Pulse</span>
-      <PulseControl strength={pulse} onChange={player.setPulse} />
+      <PulseControl strength={pulse} disabled={!track} onChange={player.setPulse} />
     </div>
   );
 }

@@ -69,7 +69,7 @@ import Testing
         func end() {
             try? orders.fileHandleForWriting.close()
             if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-            process.waitUntilExit()
+            process.waitForItsEnd()
         }
     }
 

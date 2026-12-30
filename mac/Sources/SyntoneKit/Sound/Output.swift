@@ -15,10 +15,6 @@ import AVFoundation
         // Squared, a step sounds about as large anywhere on the way, as on the web.
         didSet { stage.volume = (volume / 100) * (volume / 100) }
     }
-    /// How strong all tracks pulse. A change is heard at once.
-    var strength = PulseStrength.off {
-        didSet { stage.depth = strength.depth }
-    }
     /// Called a few times a second while it plays, and once more when it has paused: a voice may have
     /// started or be over since, and more has sounded.
     var onProgress: () -> Void = {}

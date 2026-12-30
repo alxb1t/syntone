@@ -39,7 +39,7 @@ final class OpenPage {
 
     deinit {
         try? leash.fileHandleForWriting.close()
-        process.waitUntilExit()
+        process.waitForItsEnd()
     }
 
     /// The likes it has shown, one after the other. When it could not go on it throws what it said.

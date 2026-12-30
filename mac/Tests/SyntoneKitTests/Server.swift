@@ -63,7 +63,7 @@ final class Server {
 
     deinit {
         try? leash.fileHandleForWriting.close()
-        process.waitUntilExit()
+        process.waitForItsEnd()
     }
 
     /// What it answers, and nothing when it has nothing to say.

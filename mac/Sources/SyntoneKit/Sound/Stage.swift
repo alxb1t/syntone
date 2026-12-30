@@ -27,8 +27,6 @@ final class Stage: @unchecked Sendable {
     /// which cannot.
     private let voices = Mutex<[Voice]>([])
     private let wanted = Atomic(false)
-    /// Of the pulse, for all voices.
-    private let wantedDepth = Atomic(0.0)
     /// How far it is on the way to the full sound, from 0 to `soft`.
     private let level = Atomic(0)
     private let wantedVolume = Atomic(1.0)
@@ -57,12 +55,6 @@ final class Stage: @unchecked Sendable {
     var isOn: Bool {
         get { wanted.load(ordering: .acquiring) }
         set { wanted.store(newValue, ordering: .releasing) }
-    }
-
-    /// How far the pulse dips, in all voices from now on.
-    var depth: Double {
-        get { wantedDepth.load(ordering: .relaxed) }
-        set { wantedDepth.store(newValue, ordering: .relaxed) }
     }
 
     /// What all the sound is multiplied by. It goes there smoothly.
@@ -171,7 +163,6 @@ final class Stage: @unchecked Sendable {
         let isOn = wanted.load(ordering: .acquiring)
         var level = level.load(ordering: .relaxed)
         let count = isOn ? frames : min(frames, level)
-        let depth = wantedDepth.load(ordering: .relaxed)
 
         // In this order, the other way round than they are filled: whoever is seen in `next` waits for
         // the one that is seen in `now`, or that came before.
@@ -190,7 +181,7 @@ final class Stage: @unchecked Sendable {
             if let current = scene.pointee.current, current.pointee.beforeItsEnd > 0 {
                 part = min(part, current.pointee.beforeItsEnd)
             }
-            filled += play(left + done, right + done, part, depth: depth)
+            filled += play(left + done, right + done, part)
             done += part
         }
 
@@ -211,13 +202,12 @@ final class Stage: @unchecked Sendable {
     /// Adds up the next `frames` of all that sound. Gives in how many of them there was any.
     @_noLocks
     private func play(
-        _ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ frames: Int,
-        depth: Double
+        _ left: UnsafeMutablePointer<Float>, _ right: UnsafeMutablePointer<Float>, _ frames: Int
     ) -> Int {
         var longest = 0
         for i in scene.pointee.places.indices {
             guard let sound = scene.pointee.places[i] else { continue }
-            let (played, missed) = sound.pointee.play(left, right, frames, depth: depth)
+            let (played, missed) = sound.pointee.play(left, right, frames)
             longest = max(longest, played)
             if missed > 0 { late.add(missed, ordering: .relaxed) }
             if sound.pointee.remaining <= 0 { empty(i) }

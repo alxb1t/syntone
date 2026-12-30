@@ -1,7 +1,18 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
-import { alter, blocksOf, give, levelOf, longestSilence, record, stateOf, swingOf } from './music';
+import {
+  alter,
+  blocksOf,
+  give,
+  hears,
+  levelOf,
+  longestSilence,
+  noChance,
+  record,
+  stateOf,
+  swingOf,
+} from './music';
 
 test.use({ music: 'sample' });
 
@@ -41,10 +52,45 @@ test('a track plays, its pulse follows the strength, and it pauses', async ({ pa
   await expect.poll(stateOf(page)).toBe('running');
 });
 
-test('the pulse strength is there again after a reload', async ({ page }) => {
+test('each track pulses as its mood does, also while two fade into each other', async ({
+  page,
+}) => {
+  await record(page);
+  await noChance(page);
+  await give(page, [
+    { name: 'calm', level: [1, 0], length: 60, mood: 'Calm' },
+    { name: 'driving', level: [0, 1], length: 60, mood: 'Driving' },
+  ]);
+  await page.goto('/listen');
+  await expect(page.getByTitle('For all Calm tracks')).toBeVisible();
+  await page.getByRole('button', { name: 'High' }).click();
+  await page.getByRole('button', { name: 'Play' }).click();
+  await expect.poll(swingOf(page)).toEqual(['0.25', '1.00']);
+
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByTitle('For all Driving tracks')).toBeVisible();
+  await expect(strengthOf(page)).toHaveText('Off');
+  await hears(page, 0, 1);
+  const blocks = await blocksOf(page);
+  const comes = blocks.findIndex(({ right }) => right > 0);
+  const during = blocks.slice(
+    comes,
+    blocks.findIndex(({ right }) => right > 0.99),
+  );
+  // The one that comes has no pulse, and only gets louder; the one that leaves has its own to the end.
+  expect(during.every(({ right }, i) => right >= (during[i - 1]?.right ?? 0) - 0.001)).toBe(true);
+  expect(during.some(({ left }, i) => left > (during[i - 1]?.left ?? 1) + 0.01)).toBe(true);
+
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(strengthOf(page)).toHaveText('High');
+  await expect.poll(swingOf(page)).toEqual(['0.25', '1.00']);
+});
+
+test('the pulse strength of a mood is there again after a reload', async ({ page }) => {
+  await alter(page, { selection: { favourites: false, category: null, mood: 'Steady' } });
   await page.goto('/listen');
   for (const strength of ['Low', 'High']) {
-    const saved = page.waitForResponse('/api/player/pulse');
+    const saved = page.waitForResponse('/api/moods/Steady/pulse');
     await page.getByRole('button', { name: strength }).click();
     await saved;
     await page.reload();

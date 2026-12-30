@@ -18,21 +18,19 @@ afterEach(() => {
 
 const ids = (player: Player) => player.getState().library?.tracks.map(({ id }) => id);
 
-test('new tracks are there, and the track, the selection and the pulse of this page stay', async () => {
+test('new tracks are there, and the track and the selection of this page stay', async () => {
   const player = await server.loaded();
-  player.setPulse('High');
   server.has({
     tracks: [track('c', { category: 'Classical' }), track('b'), ...server.saved.tracks],
     selection: CLASSICAL, // the other app's
-    pulse: 'Off',
   });
   void player.readAgain();
   await server.answer('/api/player');
 
-  const { library, track: current, pulse, playing } = player.getState();
+  const { library, track: current, playing } = player.getState();
   expect(ids(player)).toEqual(['c', 'b', 'a']);
   expect(library?.selection).toEqual(ALL);
-  expect([current?.id, pulse, playing]).toEqual(['a', 'High', false]);
+  expect([current?.id, playing]).toEqual(['a', false]);
 });
 
 test.each([

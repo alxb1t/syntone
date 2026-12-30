@@ -63,12 +63,14 @@ import Testing
     }
 
     /// The tracks have their turns in this order, round after round. Another selection can be saved, as
-    /// SQL.
+    /// SQL, and a pulse, for all moods.
     func open(
-        _ tracks: [TestTrack], selection: String? = nil, played: Duration = .zero
+        _ tracks: [TestTrack], selection: String? = nil, pulse: PulseStrength = .off,
+        played: Duration = .zero
     ) async throws -> Player {
         try folder.addLibrary(of: tracks)
         if let selection { try folder.run("UPDATE player SET \(selection)") }
+        try folder.run("UPDATE moods SET pulse = '\(pulse.rawValue)'")
         return await start(played: played)
     }
 

@@ -37,7 +37,7 @@ final class Pictures: WindowSuite {
     ) async throws -> (Player, TestWindow) {
         folder.defaults.set(62.0, forKey: "volume")
         let player = try await open(
-            tracks, selection: "\(selection), pulse = 'Medium'", played: played)
+            tracks, selection: selection, pulse: .medium, played: played)
         if tracks.count > 1 { player.next() }
         if plays { player.play() }
         return (player, await openWindow(for: player, reducesMotion: reducesMotion))
@@ -239,7 +239,7 @@ final class Pictures: WindowSuite {
 
     @Test func notSaved() async throws {
         let (player, window) = try await openWindow()
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         try await window.click("Like")
         try await saved(player)
         try await take("not-saved", of: window)
@@ -247,14 +247,14 @@ final class Pictures: WindowSuite {
 
     @Test func refusedWhileItPlays() async throws {
         let (player, window) = try await openWindow()
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         try await look(player)
         try await take("refused-while-it-plays", of: window)
     }
 
     @Test func refused() async throws {
         try folder.addLibrary(of: Self.tracks)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         let window = await openWindow(for: await start())
         try await take("refused", of: window)
     }

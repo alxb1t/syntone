@@ -24,10 +24,8 @@ import Observation
     public private(set) var isBroken = false
     /// How long sound has played in this sitting, in whole seconds.
     public private(set) var played = 0
-    /// How strong the music pulses. A change is heard at once.
-    public private(set) var pulse = PulseStrength.medium {
-        didSet { output.strength = pulse }
-    }
+    /// How strong the current track pulses: as its mood does.
+    public var pulse: PulseStrength { track.map(pulse(of:)) ?? .medium }
     /// From 0 to 100.
     public private(set) var volume: Double
     /// Why the last change of the selection, or of the pulse, could not be saved. It holds until the
@@ -79,15 +77,21 @@ import Observation
     /// The likes that were set here and may not be saved yet, by the `id` of the track. They go before
     /// what is read.
     private var likes: [String: Bool] = [:]
+    /// The strengths that were set here and are not saved yet, by the mood. They go before what is read,
+    /// and one that could not be saved is tried again with the next.
+    private var strengths: [String: PulseStrength] = [:]
     /// Those that are not for me since a moment ago, which may not be saved yet either.
     private var leaving: Set<String> = []
-    /// Counts what was saved of a track. What was read before the last of them is old.
+    /// Counts what was saved of a track or a mood. What was read before the last of them is old.
     private var saves = 0
     /// The one that sounds as the current track, or is paused. While that is on its way here, it is the
     /// one before.
     private var part: Part?
     /// The next one. The audio thread starts it, at the very sample where the current one begins to end.
     private var waiting: Part?
+    /// All that may be heard, by its track: also what fades out.
+    private var voices: [(track: String, voice: Weak)] = []
+    private struct Weak { weak var voice: Voice? }
     /// The current turn and the next one, as long as they are not heard.
     private var openings: [Turn: Opening] = [:]
     /// Those that could not be opened since the last press, or since the last track began.
@@ -105,12 +109,10 @@ import Observation
     /// So often it has looked. For tests.
     private(set) var looks = 0
     let selections: InTurn<Selection>
-    let pulses: InTurn<PulseStrength>
-    /// The selection and the pulse are read once, as soon as there is a library: what the other app
-    /// plays after that does not follow.
-    private var hasSettings = false
-    /// It was set here, which goes before what the library says when it is read after that.
-    private var isPulseSet = false
+    let pulses: InTurn<[String: PulseStrength]>
+    /// The selection is read once, as soon as there is a library: the one that the other app plays after
+    /// that does not follow.
+    private var hasSelection = false
 
     /// `defaults` keep the volume, which is this app's own. One from the command line, `-volume 0`,
     /// goes before it.
@@ -140,12 +142,12 @@ import Observation
         selections = InTurn { selection throws(LibraryRefusal) in
             try await library.save(selection: selection)
         }
-        pulses = InTurn { pulse throws(LibraryRefusal) in
-            try await library.save(pulse: pulse)
+        pulses = InTurn { strengths throws(LibraryRefusal) in
+            try await library.save(pulses: strengths)
         }
         volume = Self.volume(in: defaults) ?? 100
         output.volume = volume
-        output.strength = pulse
+        pulses.onSaved = { [weak self] in self?.haveSaved($0) }
         output.onProgress = { [weak self] in self?.progress() }
         output.onGone = { [weak self] in self?.pause() }
         ending = Task { [weak self] in
@@ -219,7 +221,7 @@ import Observation
     /// It goes on with another track of the new selection, unless the one that plays is the only one
     /// there. When there is none at all that one plays to its end.
     public func choose(_ selection: Selection) {
-        guard hasSettings, selection != self.selection else { return }
+        guard hasSelection, selection != self.selection else { return }
         follow {
             self.selection = selection
             fillOrder()
@@ -253,10 +255,12 @@ import Observation
     /// Whoever was told has seen it.
     public func forgetNotSaved(of id: String) { tracksNotSaved.removeAll { $0.id == id } }
 
+    /// For every track of the mood that the current one has. It is heard at once.
     public func setPulse(_ pulse: PulseStrength) {
-        isPulseSet = true
-        self.pulse = pulse
-        pulses.save(pulse)
+        guard let track else { return }
+        strengths[track.mood] = pulse
+        showLibrary()
+        pulses.save(strengths)
     }
 
     public func setVolume(_ volume: Double) {
@@ -321,6 +325,14 @@ import Observation
         if hadNone, wasPlaying { goOn() }
     }
 
+    private func haveSaved(_ saved: [String: PulseStrength]) {
+        saves += 1
+        for (mood, pulse) in saved {
+            stored.pulses[mood] = pulse
+            if strengths[mood] == pulse { strengths[mood] = nil }
+        }
+    }
+
     private func tell(_ why: LibraryRefusal, of id: String) {
         forgetNotSaved(of: id)  // it may be told already, of the other of the two
         tracksNotSaved.append(Unsaved(id: id, name: known[id]?.name ?? id, why: why))
@@ -351,17 +363,19 @@ import Observation
         do {
             guard try await file.hasChanged() else { return }
             var before: Int
-            var read: (library: Library, settings: LibraryFile.Settings?)
+            var read: (library: Library, selection: Selection?)
             repeat {
                 before = saves
                 read = try await file.contents()
             } while before != saves
-            if let settings = read.settings, !hasSettings {
-                hasSettings = true
-                selection = read.library.existing(settings.selection)
-                if !isPulseSet { pulse = settings.pulse }
+            if let selection = read.selection, !hasSelection {
+                hasSelection = true
+                self.selection = read.library.existing(selection)
             }
+            let pulses = stored.pulses
             stored = read.library
+            // The library may have gone away, and what plays goes on as it was.
+            stored.pulses.merge(pulses) { now, _ in now }
             for track in stored.tracks { known[track.id] = track }
             showLibrary()
         } catch {
@@ -376,17 +390,33 @@ import Observation
         return track
     }
 
-    /// Called after every change of what is known of the tracks. The sound goes on, also when the
-    /// selection has one more now, or one less.
+    private func pulse(of track: Track) -> PulseStrength { library.pulses[track.mood] ?? .medium }
+
+    /// Called after every change of what is known of the tracks and the moods. The sound goes on, also
+    /// when the selection has one more now, or one less.
     private func showLibrary() {
         var library = stored
         library.tracks = stored.tracks.filter { !leaving.contains($0.id) }
             .compactMap { shown($0.id) }
+        library.pulses.merge(strengths) { $1 }
         if library != self.library { self.library = library }
+        setPulses()
         follow {
             fillOrder()
             if order.current == nil { order.forward() }  // nothing matched until now
         }
+    }
+
+    /// Two tracks that fade into each other may be of two moods.
+    private func setPulses() {
+        for (track, voice) in voices { known[track].map { voice.voice?.pulse(pulse(of: $0)) } }
+    }
+
+    /// From here on it may be heard.
+    private func add(_ voice: Voice, of track: String) {
+        voices.removeAll { $0.voice.voice == nil || $0.voice.voice === voice }
+        voices.append((track, Weak(voice: voice)))
+        setPulses()
     }
 
     // MARK: The order, and the sound that follows it
@@ -443,6 +473,7 @@ import Observation
                 guard isPlaying else { return }  // Play comes here again
                 openings[turn] = nil
                 part = Part(turn: turn, voice: voice)
+                add(voice, of: turn.track)
                 output.start(voice, fade: Self.press)
                 sound()
             }
@@ -456,6 +487,7 @@ import Observation
             case .ready(let voice):
                 openings[turn] = nil
                 waiting = Part(turn: turn, voice: voice)
+                add(voice, of: turn.track)
                 output.queue(voice, late: Self.press)
             }
         }

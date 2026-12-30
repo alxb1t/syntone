@@ -22,7 +22,7 @@ import Testing
     {
         Library(
             categories: ["Electronic", "Classical", "Cinematic"].map { .init(name: $0, hue: 0) },
-            moods: ["Calm", "Steady", "Driving"],
+            moods: ["Calm", "Steady", "Driving"], pulses: [:],
             tracks: kinds.enumerated().map { i, kind in
                 Track(
                     id: "\(i)", name: "\(i)", category: kind.category, mood: kind.mood,

@@ -5,7 +5,7 @@ import SQLite3
 /// An actor, for a read can wait for the disk.
 public actor LibraryFile {
     /// The schema version that this app was written for.
-    static let version = 3
+    static let version = 4
 
     private let folder: URL
     private let patience: Int
@@ -35,26 +35,24 @@ public actor LibraryFile {
         return URL(filePath: NSString(string: path).expandingTildeInPath)
     }
 
-    /// What was set last, in either app.
-    struct Settings: Equatable {
-        var selection: Selection
-        var pulse: PulseStrength
-    }
-
-    /// The tracks to play and what sorts them, and the settings of the same moment. When there is no
-    /// library yet, an empty one and none.
-    func contents() throws(LibraryRefusal) -> (library: Library, settings: Settings?) {
+    /// The tracks to play and what sorts them, and the last selection, of either app, at the same
+    /// moment. When there is no library yet, an empty one and none.
+    func contents() throws(LibraryRefusal) -> (library: Library, selection: Selection?) {
         // Before it: what is written meanwhile counts as a change, whether it is read or not.
         let moment = try moment()
         let contents = try reading { database in
+            let moods = try database.rows("SELECT name, pulse FROM moods ORDER BY position") {
+                (name: $0.text(0), pulse: PulseStrength(rawValue: $0.text(1)) ?? .medium)
+            }
             let library = Library(
                 categories: try database.rows("SELECT name, hue FROM categories ORDER BY position")
                 {
                     .init(name: $0.text(0), hue: $0.integer(1))
                 },
-                moods: try database.rows("SELECT name FROM moods ORDER BY position") { $0.text(0) },
+                moods: moods.map(\.name),
+                pulses: Dictionary(uniqueKeysWithValues: moods.map { ($0.name, $0.pulse) }),
                 tracks: try Self.tracks(in: database))
-            return (library: library, settings: try Self.settings(in: database))
+            return (library: library, selection: try Self.selection(in: database))
         }
         seen = moment
         return contents ?? (.empty, nil)
@@ -71,9 +69,13 @@ public actor LibraryFile {
         }
     }
 
-    func save(pulse: PulseStrength) throws(LibraryRefusal) {
+    /// Of each of these moods, or of none.
+    func save(pulses: [String: PulseStrength]) throws(LibraryRefusal) {
         try writing { database in
-            try database.run(Statement.pulse, [":pulse": .text(pulse.rawValue)])
+            for (mood, pulse) in pulses {
+                try database.run(
+                    Statement.pulse, [":mood": .text(mood), ":pulse": .text(pulse.rawValue)])
+            }
         }
     }
 
@@ -191,12 +193,10 @@ public actor LibraryFile {
         return try database.rows("SELECT schema_version FROM meta") { $0.integer(0) }.first
     }
 
-    private static func settings(in database: Database) throws(Database.Failure) -> Settings? {
-        try database.rows("SELECT favourites, category, mood, pulse FROM player") { row in
-            Settings(
-                selection: row.integer(0) == 1
-                    ? .favourites : .tracks(category: row.textOrNil(1), mood: row.textOrNil(2)),
-                pulse: PulseStrength(rawValue: row.text(3)) ?? .medium)
+    private static func selection(in database: Database) throws(Database.Failure) -> Selection? {
+        try database.rows("SELECT favourites, category, mood FROM player") { row in
+            row.integer(0) == 1
+                ? .favourites : .tracks(category: row.textOrNil(1), mood: row.textOrNil(2))
         }.first
     }
 

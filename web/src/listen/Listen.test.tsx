@@ -28,7 +28,7 @@ beforeEach(async () => {
         tracks: [TRACK],
         not_for_me: [],
         selection,
-        pulse: 'Off',
+        pulses: {},
       };
       return Promise.resolve(Response.json(library));
     }

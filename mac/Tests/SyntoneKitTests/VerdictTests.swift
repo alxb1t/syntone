@@ -61,7 +61,7 @@ import Testing
         player.play()
         try await ready(player)
         _ = try record(second)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         player.setLiked(true, of: left.id)
         #expect(player.track?.isLiked == true)
@@ -69,9 +69,9 @@ import Testing
         try await saved(player)
         #expect(player.track?.isLiked == false)
         #expect(player.library.count(of: .favourites) == 0)
-        let ofLeft = Unsaved(id: left.id, name: "left", why: .otherVersion(4))
+        let ofLeft = Unsaved(id: left.id, name: "left", why: .otherVersion(5))
         #expect(player.tracksNotSaved == [ofLeft])
-        #expect(player.notSaved == .otherVersion(4))
+        #expect(player.notSaved == .otherVersion(5))
         #expect(player.isPlaying)
         #expect(try record(second).left.allSatisfy { $0 > 0.1 })
 
@@ -79,7 +79,7 @@ import Testing
         player.setLiked(true, of: right.id)
         try await saved(player)
         #expect(player.tracksNotSaved.map(\.name) == ["left", "right"])
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         player.setLiked(true, of: right.id)
         player.setPulse(.off)
         try await saved(player)
@@ -95,7 +95,7 @@ import Testing
 
     @Test func aTrackOfWhichBothCouldNotBeSavedIsToldOnce() async throws {
         let player = try await open([left, right])
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         player.setLiked(true, of: left.id)
         player.notForMe(left.id)
@@ -106,7 +106,7 @@ import Testing
 
     @Test func whoeverHasSeenThatATrackWasNotSavedCanForgetIt() async throws {
         let player = try await open([left, right])
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         for track in [left, right] { player.setLiked(true, of: track.id) }
         try await saved(player)
 
@@ -117,7 +117,7 @@ import Testing
 
     @Test func aLikeThatCannotBeSavedIsOfNoMatterWhenAnotherPressTookItBack() async throws {
         let player = try await open([left, right])
-        let server = try folder.beginWriting("UPDATE meta SET schema_version = 4")
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 5")
 
         player.setLiked(true, of: left.id)
         await settle()
@@ -299,14 +299,14 @@ import Testing
         player.play()
         try await ready(player)
         _ = try record(second)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         player.notForMe(left.id)
         try await saved(player)
 
         #expect(names(player) == ["left", "right", "both"])
         #expect(
-            player.tracksNotSaved == [Unsaved(id: left.id, name: "left", why: .otherVersion(4))])
+            player.tracksNotSaved == [Unsaved(id: left.id, name: "left", why: .otherVersion(5))])
         #expect(player.track?.name == "right")
         #expect(player.isPlaying)
         try await ready(player)
@@ -322,7 +322,7 @@ import Testing
         player.play()
         try await ready(player)
         var heard = try record(second)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         player.notForMe(left.id)
         try await saved(player)
@@ -348,7 +348,7 @@ import Testing
         player.play()
         try await ready(player)
         _ = try record(second)
-        let server = try folder.beginWriting("UPDATE meta SET schema_version = 4")
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 5")
         player.notForMe(left.id)
         #expect(player.isSaving)
 
@@ -379,7 +379,7 @@ import Testing
 
     @Test func theOnlyTrackStaysPausedWhenThatCannotBeSaved() async throws {
         let player = try await open([left])
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         player.notForMe(left.id)
         try await saved(player)
@@ -434,12 +434,14 @@ import Testing
             try folder.value(
                 "SELECT count(*) FROM verdicts WHERE not_for_me_at IS NOT NULL AND track = '\(right.id)'"
             ) == "1")
-        #expect(try folder.value("SELECT favourites || pulse FROM player") == "1High")
+        #expect(
+            try folder.value("SELECT favourites || pulse FROM player, moods WHERE name = 'Calm'")
+                == "1High")
     }
 
     @Test func itDoesNotWaitForWhatCannotBeSaved() async throws {
         let player = try await open([left, right])
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         player.setLiked(true, of: left.id)
         player.setPulse(.high)
         await player.saved()

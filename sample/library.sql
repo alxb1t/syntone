@@ -8,23 +8,22 @@ INSERT INTO "categories" VALUES('Electronic',200,1);
 INSERT INTO "categories" VALUES('Classical',25,2);
 INSERT INTO "categories" VALUES('Cinematic',285,3);
 CREATE TABLE meta (schema_version INTEGER NOT NULL) STRICT;
-INSERT INTO "meta" VALUES(3);
+INSERT INTO "meta" VALUES(4);
 CREATE TABLE moods (
         name TEXT NOT NULL PRIMARY KEY,
         position INTEGER NOT NULL UNIQUE
-    ) STRICT;
-INSERT INTO "moods" VALUES('Calm',1);
-INSERT INTO "moods" VALUES('Steady',2);
-INSERT INTO "moods" VALUES('Driving',3);
+    , pulse TEXT NOT NULL DEFAULT 'Medium' CHECK (pulse IN ('Off', 'Low', 'Medium', 'High'))) STRICT;
+INSERT INTO "moods" VALUES('Calm',1,'Low');
+INSERT INTO "moods" VALUES('Steady',2,'High');
+INSERT INTO "moods" VALUES('Driving',3,'High');
 CREATE TABLE player (
         id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
         favourites INTEGER NOT NULL DEFAULT 0 CHECK (favourites IN (0, 1)),
         category TEXT REFERENCES categories (name),
         mood TEXT REFERENCES moods (name),
-        pulse TEXT NOT NULL DEFAULT 'Medium' CHECK (pulse IN ('Off', 'Low', 'Medium', 'High')),
         CHECK (NOT favourites OR (category IS NULL AND mood IS NULL))
     ) STRICT;
-INSERT INTO "player" VALUES(1,0,'Electronic',NULL,'High');
+INSERT INTO "player" VALUES(1,0,'Electronic',NULL);
 CREATE TABLE presets (
         name TEXT NOT NULL PRIMARY KEY,
         prompt TEXT NOT NULL,

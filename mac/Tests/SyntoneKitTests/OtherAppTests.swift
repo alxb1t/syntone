@@ -35,15 +35,60 @@ import Testing
         #expect(files.asked == ["left", "right"])  // neither was opened again
     }
 
-    @Test func theSelectionAndThePulseOfTheOtherAppDoNotFollow() async throws {
+    @Test func theSelectionOfTheOtherAppDoesNotFollow() async throws {
         let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady")])
 
-        try folder.run("UPDATE player SET mood = 'Steady', pulse = 'High'")
+        try folder.run("UPDATE player SET mood = 'Steady'")
         try await look(player)
 
         #expect(player.selection == .everything)
-        #expect(player.pulse == .off)
         #expect(player.track?.name == "left")
+    }
+
+    @Test func thePulseThatTheOtherAppSetsForAMoodIsHeard() async throws {
+        let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady")])
+        player.play()
+        try await ready(player)
+        #expect(try record(second).left.dropFirst(soft).allSatisfy { $0 == 0.5 })
+
+        try folder.run("UPDATE moods SET pulse = 'High' WHERE name = 'Calm'")
+        try await look(player)
+
+        #expect(player.pulse == .high)
+        #expect(abs(try record(second).left.min()! - 0.125) < 0.001)
+        player.next()
+        #expect(player.pulse == .off)
+        try await ready(player)
+        _ = try record(second)
+        #expect(try record(second).right.allSatisfy { $0 == 0.5 })
+    }
+
+    @Test func aTrackWhoseMoodIsPutRightPulsesAsThatOne() async throws {
+        let player = try await open([left, right])
+        try folder.run("UPDATE moods SET pulse = 'High' WHERE name = 'Driving'")
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+
+        try folder.run("UPDATE tracks SET mood = 'Driving' WHERE id = '\(left.id)'")
+        try await look(player)
+
+        #expect(player.pulse == .high)
+        #expect(abs(try record(second).left.min()! - 0.125) < 0.001)
+    }
+
+    @Test func whatIsSetHereGoesBeforeWhatTheOtherAppSetMeanwhile() async throws {
+        let player = try await open([left, right])
+        let server = try folder.beginWriting("UPDATE moods SET pulse = 'Medium'")
+        player.setPulse(.high)
+        try server.commit()
+        try await look(player)
+        #expect(player.pulse == .high)
+
+        try await saved(player)
+        #expect(player.library.pulses["Calm"] == .high)
+        #expect(player.library.pulses["Steady"] == .medium)
+        #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Calm'") == "High")
     }
 
     @Test func newTracksPlayInThisRoundAndDisturbNeitherTheSoundNorTheNextTrack() async throws {
@@ -306,17 +351,16 @@ import Testing
         #expect(player.selection == .everything)  // there is nothing to choose from yet
 
         try folder.addLibrary(of: [])
-        try folder.run("UPDATE player SET mood = 'Steady', pulse = 'High'")
+        try folder.run("UPDATE player SET mood = 'Steady'; UPDATE moods SET pulse = 'High'")
         try await look(player)
         #expect(player.library.moods.count == 3)
         #expect(player.track == nil)
         #expect(player.selection == .tracks(mood: "Steady"))
-        #expect(player.pulse == .high)
-        #expect(recorder.output.strength == .high)
 
         try folder.add(Self.tone("right", 0, 0.5, mood: "Steady"))
         try await look(player)
         #expect(player.track?.name == "right")
+        #expect(player.pulse == .high)
         player.play()
         try await ready(player)
     }
@@ -356,7 +400,7 @@ import Testing
         player.notForMe(both.id)
     }
 
-    @Test(arguments: [2, 4])
+    @Test(arguments: [2, 5])
     func whenTheVersionChangesItSaysSoWritesNothingAndPlaysOnUntilItIsRightAgain(
         version: Int
     ) async throws {
@@ -387,7 +431,7 @@ import Testing
         #expect(player.library.tracks.map(\.isLiked) == [false, true, false])
         #expect(player.isPlaying)
 
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         try await look(player)
         #expect(player.refusal == nil)
         player.setLiked(true, of: left.id)
@@ -400,7 +444,7 @@ import Testing
         try folder.addLibrary(of: [left, right])
         try folder.run(
             """
-            UPDATE player SET pulse = 'High'; UPDATE meta SET schema_version = 2;
+            UPDATE moods SET pulse = 'High'; UPDATE meta SET schema_version = 2;
             PRAGMA wal_checkpoint(TRUNCATE)
             """)
         let before = try Data(contentsOf: folder.database)
@@ -416,11 +460,11 @@ import Testing
         #expect(try !other.sawAWrite())
         #expect(try Data(contentsOf: folder.database) == before)
 
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         try await look(player)
         #expect(player.refusal == nil)
         #expect(player.track?.name == "left")
-        #expect(player.pulse == .low)  // set here, which goes first
+        #expect(player.pulse == .high)  // without a track nothing was set
     }
 
     @Test func loadedOnceMoreItStaysAsItIs() async throws {

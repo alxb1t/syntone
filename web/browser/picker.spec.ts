@@ -363,7 +363,7 @@ test('with 8 categories and 5 moods it still fits, at 1024 too', async ({ page }
           liked: false,
         })),
         selection: { favourites: false, category: 'Category 7', mood: 'Mood 4' },
-        pulse: 'Off',
+        pulses: {},
       },
     }),
   );

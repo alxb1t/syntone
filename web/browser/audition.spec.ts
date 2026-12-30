@@ -305,8 +305,8 @@ test('a track that starts inside its audio pulses on its beats from the first mo
   const render = async (page: Page, strength: string) => {
     await playOffline(page, { sampleRate, seconds: seconds + 1 });
     await page.goto('/make/audition');
-    await bar(page).getByRole('button', { name: strength }).click();
     await card(page, name).click();
+    await bar(page).getByRole('button', { name: strength }).click(); // for the mood of this one
     await expect(page.getByRole('slider', { name: `Position in ${name}` })).toHaveValue('0');
     // The next one waits for its end already, so that the third start is the one after this.
     await page.waitForFunction(() => (window as { starts?: unknown[] }).starts?.length === 2);

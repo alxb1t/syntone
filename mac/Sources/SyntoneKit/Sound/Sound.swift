@@ -27,6 +27,8 @@ struct Sound: ~Copyable {
     private let fades = UnsafeMutablePointer<Fades>.allocate(capacity: 1)
     /// In how many frames it comes in. Until it has started, those that were asked for.
     let fade = Atomic(0)
+    /// How far its pulse dips. Any thread may change it, and it goes there smoothly.
+    let depth = Atomic(0.0)
 
     /// What each sample is multiplied by, besides its pulse and its fades.
     private let gain: Double
@@ -120,18 +122,18 @@ struct Sound: ~Copyable {
         @_noLocks get { gain * fades.pointee.gain(at: played.load(ordering: .relaxed)) }
     }
 
-    /// Adds what comes next to what is in `left` and `right`, with a pulse of this depth. Gives how much
-    /// that was, and how much more it was to be that was not there in time. That is not skipped: it
-    /// comes late.
+    /// Adds what comes next to what is in `left` and `right`. Gives how much that was, and how much
+    /// more it was to be that was not there in time. That is not skipped: it comes late.
     @_noLocks
     func play(
         _ toLeft: UnsafeMutablePointer<Float>, _ toRight: UnsafeMutablePointer<Float>,
-        _ frames: Int, depth: Double
+        _ frames: Int
     ) -> (played: Int, missed: Int) {
         let from = played.load(ordering: .relaxed)
         fades.pointee.end(at: end.load(ordering: .acquiring), from: from)
         let wanted = max(0, min(frames, remaining))
         let count = min(wanted, written.load(ordering: .acquiring) - from)
+        let depth = depth.load(ordering: .relaxed)
         for i in 0..<count {
             let place = from + i
             let pulse = self.pulse.pointee.next(at: Double(place) / Self.rate, depth: depth)

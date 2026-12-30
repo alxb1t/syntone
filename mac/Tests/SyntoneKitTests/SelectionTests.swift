@@ -12,7 +12,7 @@ import Testing
         }
         return Library(
             categories: ["Electronic", "Classical", "Cinematic"].map { .init(name: $0, hue: 0) },
-            moods: ["Calm", "Steady", "Driving"], tracks: tracks)
+            moods: ["Calm", "Steady", "Driving"], pulses: [:], tracks: tracks)
     }
 
     private func track(

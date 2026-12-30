@@ -92,22 +92,24 @@ import Testing
 
         try await until { player.library.categories.count == 3 }
         #expect(player.refusal == nil)
-        try await server.ask("PUT", "api/player/pulse", "\"High\"")
-        player.setPulse(.low)
+        try await server.ask("PUT", "api/moods/Calm/pulse", "\"High\"")
+        player.choose(.favourites)
         try await until { !player.isSaving }
+        try await until { player.library.pulses["Calm"] == .high }
         #expect(player.notSaved == nil)
     }
 
-    /// The tables of the version before are those of today without the ones of the sessions.
+    /// The tables of the version before are those of today, but for the pulse.
     @Test func whileTheLibraryIsOldItSaysSoAndAfterTheUpgradeOfTheServerItIsThere() async throws {
         try folder.addLibrary()
         try folder.run(
             """
-            DROP TABLE session_steps; DROP TABLE session_tracks; DROP TABLE sessions;
-            UPDATE meta SET schema_version = 2
+            ALTER TABLE moods DROP COLUMN pulse;
+            ALTER TABLE player ADD COLUMN pulse TEXT NOT NULL DEFAULT 'High';
+            UPDATE meta SET schema_version = 3
             """)
         let player = await start()
-        #expect(player.refusal == .otherVersion(2))
+        #expect(player.refusal == .otherVersion(3))
         #expect(player.library == .empty)
 
         let server = try await Server(in: folder.url)

@@ -44,6 +44,10 @@ package final class Voice: @unchecked Sendable {
     var hasStarted: Bool { sound.pointee.hasStarted }
     /// Once it has started: in how many frames it comes in.
     var fadeIn: Int { sound.pointee.fade.load(ordering: .relaxed) }
+    /// How strong it pulses. A change is heard at once.
+    func pulse(_ strength: PulseStrength) {
+        sound.pointee.depth.store(strength.depth, ordering: .relaxed)
+    }
     /// Nothing is heard of it any more, whether it has started or not.
     var isOver: Bool { sound.pointee.isOver }
 

@@ -34,8 +34,9 @@ import Testing
 
     @Test func itOpensPausedWithWhatWasPlayedLast() async throws {
         let calm = Self.tone("calm", 0.5, 0, category: "Cinematic", mood: "Calm")
-        let selection = "category = 'Cinematic', mood = 'Calm', pulse = 'Low'"
-        let window = await openWindow(for: try await open([left, calm], selection: selection))
+        let selection = "category = 'Cinematic', mood = 'Calm'"
+        let window = await openWindow(
+            for: try await open([left, calm], selection: selection, pulse: .low))
         #expect(window.has("Cinematic · Calm, 1 track"))
         #expect(window.has("calm"))
         #expect(window.has("Play"))
@@ -66,7 +67,7 @@ import Testing
     }
 
     @Test func eachControlHasANameAndSaysHowItIs() async throws {
-        let player = try await open([left, right], selection: "pulse = 'Medium'")
+        let player = try await open([left, right], pulse: .medium)
         let window = await openWindow(for: player)
         let controls = window.parts.filter {
             ["AXButton", "AXCheckBox", "AXSlider"].contains($0.role)
@@ -97,7 +98,7 @@ import Testing
     /// What only repeats a name, or is drawn beside one, is not among them.
     @Test func voiceOverReadsAllThatIsSeenAndNothingTwice() async throws {
         let window = await openWindow(
-            for: try await open([left, right], selection: "pulse = 'Medium'"))
+            for: try await open([left, right], pulse: .medium))
         let read = window.parts.map { "\($0.role) \($0.name.isEmpty ? $0.value : $0.name)" }
         #expect(
             read == [
@@ -111,7 +112,7 @@ import Testing
 
     /// Nothing else says how strong it is, or that a key has changed it.
     @Test func theStrengthOfThePulseIsReadBesideTheMood() async throws {
-        let window = await openWindow(for: try await open([left], selection: "pulse = 'Low'"))
+        let window = await openWindow(for: try await open([left], pulse: .low))
         #expect(window.has("Pulse low"))
         await window.press(TestWindow.Key.steps[3])
         try await until { window.has("Pulse high") && !window.has("Pulse low") }

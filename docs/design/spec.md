@@ -56,7 +56,9 @@ Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 
 | both | `Cinematic · Calm` |
 | favourites | `Favourites` |
 
-**Playback** is endless. Within a selection, shuffle without repeats until every track has played, then reshuffle. Tracks cross-fade over 4 s. Previous walks back through this sitting's history. The selection and the pulse strength persist between launches and are shared by both surfaces.
+**Playback** is endless. Within a selection, shuffle without repeats until every track has played, then reshuffle. Tracks cross-fade over 4 s. Previous walks back through this sitting's history. The selection persists between launches and is shared by both surfaces.
+
+**The pulse** follows the mood of the track that plays: Low for Calm, Medium for Steady, High for Driving. The pulse control and the keys 1 to 4 set it for that mood, so for all its tracks, on both surfaces, and it persists. Two tracks that cross-fade each keep their own.
 
 **Session clock** counts the time audio has been playing this sitting, shown as `h:mm:ss`. It stops while paused. A sitting ends when the app quits (assumption: or after 30 min paused; confirm).
 
@@ -163,7 +165,7 @@ Top to bottom, 24 pt padding on each side:
 
 1. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
 2. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
-3. **Track**: name (`title`); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the keys 1 to 4 change it, and so does the web app.
+3. **Track**: name (`title`); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood.
 4. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
 5. **Transport**: previous, play/pause, next, centred, 28 apart.
 6. **Volume**: icon + slider; at its right **Quit**, a quiet `power` icon of 28.
@@ -207,7 +209,7 @@ Template glyph: the three bars of the app icon, 13 wide and 16 high, as high as 
 | `→` | next |
 | `←` | previous |
 | `L` | like / unlike |
-| `1` `2` `3` `4` | pulse Off, Low, Medium, High |
+| `1` `2` `3` `4` | pulse Off, Low, Medium, High, for the mood of this track |
 | `Esc` | calls off what waits for an answer; else closes the panel |
 | `Cmd-W`, `Cmd-Q` | close the panel; quit |
 
@@ -228,7 +230,7 @@ Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind
 
 The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `Release again` button (state not drawn).
 
-- **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; like, not for me; pulse control; volume. Listen has no bar because it is the player.
+- **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Listen has no bar because it is the player.
 
 ### 6.2 Listen
 

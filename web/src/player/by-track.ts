@@ -1,6 +1,6 @@
 /**
- * Saves one thing about each track, which is on screen before that. Of one track there is one save at a time, so that
- * quick changes cannot overtake each other on their way, and the last one counts.
+ * Saves one thing about each track, or about each mood, which is on screen before that. Of one there is one save at a
+ * time, so that quick changes cannot overtake each other on their way, and the last one counts.
  */
 export class ByTrack<T> {
   private readonly saves = new Map<string, { saved: T; wanted: T }>();

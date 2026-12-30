@@ -11,7 +11,7 @@ import pytest
 
 from copies import PROJECT
 from syntone.database import UPGRADES, open_database
-from syntone.library import Library, Player, Pulse, Selection, open_library
+from syntone.library import Library, Pulse, Selection, open_library
 from tracks import LANTERN, MEASURED, NOON, another
 
 PAGE = (PROJECT / "docs/library.md").read_text()
@@ -108,9 +108,11 @@ def test_its_selection_and_pulse_are_the_ones_the_server_reads(
     library: Library, tmp_path: Path
 ) -> None:
     run(tmp_path, "The selection", favourites=0, category="Cinematic", mood=None)
-    run(tmp_path, "The pulse", pulse="High")
+    run(tmp_path, "The pulse of a mood", mood="Calm", pulse="High")
 
-    assert library.player() == Player(Selection(category="Cinematic"), Pulse.HIGH)
+    assert library.selection() == Selection(category="Cinematic")
+    assert library.pulses()["Calm"] == Pulse.HIGH
+    assert library.pulses()["Steady"] == Pulse.MEDIUM
 
 
 def test_its_list_of_tracks_leaves_out_what_is_not_for_me_and_not_measured(

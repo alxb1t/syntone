@@ -70,7 +70,7 @@ def make_sample(folder: Path) -> None:
         for number, sample in enumerate(SAMPLES):
             _add(library, number, sample)
         library.set_selection(Selection(category="Electronic"))
-        library.set_pulse(Pulse.HIGH)
+        library.set_pulse("Steady", Pulse.HIGH)
     with closing(sqlite3.connect(folder / "syntone.db")) as database:
         text = "\n".join(database.iterdump())
     (folder / "library.sql").write_text(f"{text}\n")

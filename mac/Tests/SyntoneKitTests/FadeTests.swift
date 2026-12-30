@@ -155,20 +155,25 @@ import Testing
     @Test func throughAFadeEachTrackKeepsItsOwnPulseLoudnessAndTime() async throws {
         let noises = noises(300_000, 300_000)
         let beats = [[0.2, 0.71, 1.9, 4.4], [0.33, 0.8, 1.21]]
-        output.strength = .high
-        output.start(try await voice(of: noises[0], beats: beats[0], loudness: -10))
-        output.queue(try await voice(of: noises[1], beats: beats[1], loudness: -40))
+        let voices = [
+            try await voice(of: noises[0], beats: beats[0], loudness: -10),
+            try await voice(of: noises[1], beats: beats[1], loudness: -40),
+        ]
+        voices[0].pulse(.high)
+        voices[1].pulse(.low)
+        output.start(voices[0])
+        output.queue(voices[1])
         try output.play()
 
         let heard = try recorder.record(300_000).left
 
-        func pulsing(_ beats: [Double]) -> [Double] {
+        func pulsing(_ beats: [Double], _ strength: PulseStrength) -> [Double] {
             var pulse = Pulse(beats: beats)
             return (0..<300_000).map {
-                pulse.gain(at: Double($0) / Sound.rate, depth: PulseStrength.high.depth)
+                pulse.gain(at: Double($0) / Sound.rate, depth: strength.depth)
             }
         }
-        let pulses = beats.map(pulsing)
+        let pulses = [pulsing(beats[0], .high), pulsing(beats[1], .low)]
         let gains = [pow(10, -6.0 / 20), pow(10, 12.0 / 20)]
         let expected = sum(
             [

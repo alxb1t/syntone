@@ -38,22 +38,25 @@ import Testing
 
     /// Plays a track with these beats, already at the full sound, whose end is not in the first `frames`.
     /// Gives what its file holds.
-    private func play(beats: [Double], frames: Int) async throws -> [Float] {
+    private func play(
+        beats: [Double], _ strength: PulseStrength, frames: Int
+    ) async throws -> (file: [Float], voice: Voice) {
         try recorder.output.play()
         _ = try recorder.record(Stage.soft)
         let noise = Noise(frames: 2 * frames, isLoud: true)
         let file = folder.url.appending(path: "track.flac")
         try noise.write(to: file)
-        recorder.output.start(try await Voice.open(file, beats: beats))
-        return noise.left
+        let voice = try await Voice.open(file, beats: beats)
+        voice.pulse(strength)
+        recorder.output.start(voice)
+        return (noise.left, voice)
     }
 
     /// The gain at each sample of a track with these beats, from its start.
     private func gains(beats: [Double], _ strength: PulseStrength, frames: Int) async throws
         -> [Double]
     {
-        recorder.output.strength = strength
-        let file = try await play(beats: beats, frames: frames)
+        let (file, _) = try await play(beats: beats, strength, frames: frames)
         return try recorder.record(frames).left.gains(over: file)
     }
 
@@ -149,11 +152,10 @@ import Testing
         )
         // No pulse is at its top, where the depth is not heard, at a time that the page names.
         let start = 10_320
-        recorder.output.strength = old
-        let file = try await play(beats: [], frames: 30_000)
+        let (file, voice) = try await play(beats: [], old, frames: 30_000)
         let before = try recorder.record(start).left
 
-        recorder.output.strength = new
+        voice.pulse(new)
         let after = try recorder.record(9_600).left
 
         #expect(
@@ -171,13 +173,12 @@ import Testing
     }
 
     @Test func aChangeDuringAChangeStartsFromTheDepthOfThatMoment() async throws {
-        recorder.output.strength = .medium
-        let file = try await play(beats: [], frames: 30_000)
+        let (file, voice) = try await play(beats: [], .medium, frames: 30_000)
         _ = try recorder.record(10_320)
 
-        recorder.output.strength = .high
+        voice.pulse(.high)
         let first = try recorder.record(480).left
-        recorder.output.strength = .off
+        voice.pulse(.off)
         let second = try recorder.record(2_000).left
 
         let up = way(from: 0.5, to: 0.75, frames: 480)
@@ -189,13 +190,14 @@ import Testing
     }
 
     @Test func aTrackStartsAtTheDepthThatIsSetThen() async throws {
-        recorder.output.strength = .low
         let file = folder.url.appending(path: "track.flac")
         let noise = Noise(frames: 10_000, isLoud: true)
         try noise.write(to: file)
-        recorder.output.start(try await Voice.open(file))  // it waits for the first press
+        let voice = try await Voice.open(file)
+        voice.pulse(.low)
+        recorder.output.start(voice)  // it waits for the first press
 
-        recorder.output.strength = .high
+        voice.pulse(.high)
         try recorder.output.play()
         let left = try recorder.record(5_000).left
 

@@ -6,7 +6,7 @@ import Testing
 /// Each alone, of the two that are read at once.
 extension LibraryFile {
     fileprivate func read() throws(LibraryRefusal) -> Library { try contents().library }
-    fileprivate func settings() throws(LibraryRefusal) -> Settings? { try contents().settings }
+    fileprivate func selection() throws(LibraryRefusal) -> Selection? { try contents().selection }
 }
 
 /// What the app plays is what `docs/library.md` says.
@@ -152,7 +152,7 @@ extension LibraryFile {
     @Test func whenAnotherFileTakesThePlaceTheAppGoesOnWithThatOne() async throws {
         try folder.addLibrary()
         _ = try await library.read()
-        try await library.save(pulse: .low)
+        try await library.save(pulses: ["Calm": .off])
         try folder.removeLibrary()
         try folder.addLibrary()
         try folder.run("UPDATE tracks SET mood = 'Driving'")
@@ -163,7 +163,7 @@ extension LibraryFile {
         #expect(try verdict("20260301-090200-classical") == "1 1 own")
         #expect(try await library.read().tracks.allSatisfy { $0.mood == "Driving" })
         #expect(try folder.value("PRAGMA integrity_check") == "ok")
-        #expect(try folder.value("SELECT pulse FROM player") == "High")
+        #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Calm'") == "Low")
     }
 
     /// A file that was open then is dead, though the one that is back is the same by all that names it.
@@ -175,12 +175,12 @@ extension LibraryFile {
 
         try disk.detach()
         try disk.attach()
-        try? await library.save(pulse: .high)  // that is when the app finds out
+        try? await library.save(pulses: ["Calm": .high])  // that is when the app finds out
 
         #expect(try await library.hasChanged())
         #expect(try await library.read().tracks.count == 6)
-        try await library.save(pulse: .low)
-        #expect(try await library.settings()?.pulse == .low)
+        try await library.save(pulses: ["Calm": .low])
+        #expect(try await library.read().pulses["Calm"] == .low)
         #expect(try await library.hasChanged() == false)
     }
 
@@ -214,7 +214,7 @@ extension LibraryFile {
             process.executableURL = URL(filePath: "/usr/bin/hdiutil")
             process.arguments = arguments + ["-quiet"]
             try process.run()
-            process.waitUntilExit()
+            process.waitForItsEnd()
             try #require(process.terminationStatus == 0, "hdiutil \(arguments)")
         }
     }
@@ -222,20 +222,20 @@ extension LibraryFile {
     @Test func aLibraryThatCannotBeUsedIsLookedAtUntilItCan() async throws {
         try folder.addLibrary()
         _ = try await library.read()
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         for _ in 1...2 {
             #expect(try await library.hasChanged())
-            await #expect(throws: LibraryRefusal.otherVersion(4)) { try await library.read() }
+            await #expect(throws: LibraryRefusal.otherVersion(5)) { try await library.read() }
         }
 
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         #expect(try await library.hasChanged())
         _ = try await library.read()
         #expect(try await library.hasChanged() == false)
     }
 
-    @Test(arguments: [2, 4]) func anotherVersionIsToldAndNotRead(version: Int) async throws {
+    @Test(arguments: [2, 5]) func anotherVersionIsToldAndNotRead(version: Int) async throws {
         try folder.addLibrary()
         try folder.run("UPDATE meta SET schema_version = \(version)")
         let before = try Data(contentsOf: folder.database)
@@ -253,9 +253,9 @@ extension LibraryFile {
         try folder.addLibrary()
         _ = try await library.read()
 
-        try folder.run("UPDATE meta SET schema_version = 4; DROP TABLE verdicts")
+        try folder.run("UPDATE meta SET schema_version = 5; DROP TABLE verdicts")
 
-        await #expect(throws: LibraryRefusal.otherVersion(4)) { try await library.read() }
+        await #expect(throws: LibraryRefusal.otherVersion(5)) { try await library.read() }
     }
 
     @Test func aFileThatIsNoDatabaseIsToldAndLeftAsItIs() async throws {
@@ -300,17 +300,19 @@ extension LibraryFile {
     }
 
     @Test(arguments: PulseStrength.allCases)
-    func theStrengthOfThePulseIsReadAndSaved(strength: PulseStrength) async throws {
+    func thePulseOfEachMoodIsReadAndSaved(strength: PulseStrength) async throws {
         try folder.addLibrary()
-        #expect(try await library.settings()?.pulse == .high)
-        let selection = "SELECT favourites || category || (mood IS NULL) FROM player"
-        let before = try folder.value(selection)
+        #expect(
+            try await library.read().pulses == ["Calm": .low, "Steady": .high, "Driving": .high])
 
-        try await library.save(pulse: strength)
+        try await library.save(pulses: ["Calm": strength, "Driving": .off])
 
-        #expect(try folder.value("SELECT pulse FROM player") == strength.rawValue)
-        #expect(try await library.settings()?.pulse == strength)
-        #expect(try folder.value(selection) == before)
+        #expect(
+            try await library.read().pulses == [
+                "Calm": strength, "Steady": .high, "Driving": .off,
+            ])
+        let saved = "SELECT group_concat(name || ' ' || pulse) FROM moods WHERE name = 'Calm'"
+        #expect(try folder.value(saved) == "Calm \(strength.rawValue)")
     }
 
     @Test func theCategoriesAndTheMoodsAreInTheirOrder() async throws {
@@ -336,19 +338,21 @@ extension LibraryFile {
         ] as [(Selection, String)])
     func theSelectionIsReadAndSaved(selection: Selection, saved: String) async throws {
         try folder.addLibrary()
-        #expect(try await library.settings()?.selection == .tracks(category: "Electronic"))
+        #expect(try await library.selection() == .tracks(category: "Electronic"))
 
         try await library.save(selection: selection)
 
         let sql = "SELECT favourites||' '||ifnull(category,'-')||' '||ifnull(mood,'-') FROM player"
         #expect(try folder.value(sql) == saved)
-        #expect(try await library.settings() == .init(selection: selection, pulse: .high))
+        #expect(try await library.selection() == selection)
     }
 
     @Test func withoutALibraryThereAreNoSettingsAndNoneAreSaved() async throws {
-        #expect(try await library.settings() == nil)
+        #expect(try await library.selection() == nil)
 
-        await #expect(throws: LibraryRefusal.self) { try await library.save(pulse: .low) }
+        await #expect(throws: LibraryRefusal.self) {
+            try await library.save(pulses: ["Calm": .low])
+        }
         await #expect(throws: LibraryRefusal.self) {
             try await library.save(selection: .everything)
         }
@@ -422,7 +426,7 @@ extension LibraryFile {
     @Test(arguments: [
         ("Like", Statement.like), ("Take the like back", Statement.takeLikeBack),
         ("Not for me", Statement.notForMe), ("The selection", Statement.selection),
-        ("The pulse", Statement.pulse),
+        ("The pulse of a mood", Statement.pulse),
     ])
     func eachWriteIsTheOneOfTheLibrarysPage(title: String, statement: String) throws {
         let page = try String(
@@ -446,13 +450,13 @@ extension LibraryFile {
                 _ = try await library.save(liked: false, of: "20260301-090100-electronic")
             case .notForMe: try await library.saveNotForMe("20260301-090200-classical")
             case .selection: try await library.save(selection: .favourites)
-            case .pulse: try await library.save(pulse: .low)
+            case .pulse: try await library.save(pulses: ["Calm": .off])
             }
         }
     }
 
     /// Also when the server upgrades the file while the app has it open.
-    @Test(arguments: Write.allCases, [2, 4])
+    @Test(arguments: Write.allCases, [2, 5])
     func nothingIsWrittenToAnotherVersion(write: Write, version: Int) async throws {
         try folder.addLibrary()
         _ = try await library.read()
@@ -470,7 +474,7 @@ extension LibraryFile {
         try folder.run("BEGIN IMMEDIATE; COMMIT")  // it holds no lock
 
         // The version is right again, and so is the write.
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         #expect(try other.sawAWrite())
         try await write.save(in: library)
         #expect(try other.sawAWrite())
@@ -482,14 +486,14 @@ extension LibraryFile {
         try folder.addLibrary()
         _ = try await library.read()
         let other = try folder.watch()
-        let server = try folder.beginWriting("UPDATE meta SET schema_version = 4")
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 5")
 
         let saving = Task { [library] in try await write.save(in: library) }
         // It is on its way then, as a rule. When it is not, there is less to wait for.
         try await Task.sleep(for: .milliseconds(100))
         try server.commit()
         #expect(try other.sawAWrite())  // that of the server
-        await #expect(throws: LibraryRefusal.otherVersion(4)) { try await saving.value }
+        await #expect(throws: LibraryRefusal.otherVersion(5)) { try await saving.value }
 
         #expect(try !other.sawAWrite())
     }
@@ -498,16 +502,16 @@ extension LibraryFile {
         try folder.addLibrary()
         try folder.run(
             """
-            CREATE TRIGGER refuse BEFORE UPDATE ON player BEGIN SELECT raise(ABORT, 'no'); END
+            CREATE TRIGGER refuse BEFORE UPDATE ON moods BEGIN SELECT raise(ABORT, 'no'); END
             """)
 
         await #expect(throws: LibraryRefusal.unwritable("no")) {
-            try await library.save(pulse: .low)
+            try await library.save(pulses: ["Calm": .low])
         }
 
         try folder.run("DROP TRIGGER refuse")
-        try await library.save(pulse: .low)
-        #expect(try await library.settings()?.pulse == .low)
+        try await library.save(pulses: ["Calm": .low])
+        #expect(try await library.read().pulses["Calm"] == .low)
     }
 
     @Test func aWriteWaitsForTheOneOfTheOtherApp() async throws {
@@ -515,12 +519,14 @@ extension LibraryFile {
         _ = try await library.read()
         let server = try folder.beginWriting("UPDATE player SET mood = 'Calm'")
 
-        let saved = Task { [library] in try await library.save(pulse: .low) }
+        let saved = Task { [library] in try await library.save(pulses: ["Calm": .off]) }
         // It is on its way then, as a rule. When it is not, there is less to wait for.
         try await Task.sleep(for: .milliseconds(200))
         try server.commit()
         try await saved.value
 
-        #expect(try folder.value("SELECT pulse || mood FROM player") == "LowCalm")
+        #expect(
+            try folder.value("SELECT pulse || mood FROM moods JOIN player ON mood = name")
+                == "OffCalm")
     }
 }

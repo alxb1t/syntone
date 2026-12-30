@@ -225,7 +225,7 @@ test('the bar says that nothing matches, and stays as high as it is', async ({ p
   for (const name of ['Previous', 'Play', 'Next', 'Like', 'Not for me']) {
     await expect(button(page, name)).toBeDisabled();
   }
-  await expect(button(page, 'High')).toBeEnabled();
+  await expect(button(page, 'High')).toBeDisabled(); // there is no mood to set it for
   await expect(page.getByRole('slider', { name: 'Volume' })).toBeEnabled();
   expect((await bar(page).boundingBox())?.height).toBe(72);
 });

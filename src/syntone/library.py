@@ -115,10 +115,8 @@ class Pulse(StrEnum):
     HIGH = "High"
 
 
-@dataclass(frozen=True)
-class Player:
-    selection: Selection
-    pulse: Pulse
+class NoSuchMood(LookupError):
+    """The library has no mood of this name."""
 
 
 class NoSuchTrack(LookupError):
@@ -173,6 +171,16 @@ class Library:
             name for (name,) in self._database.execute("SELECT name FROM moods ORDER BY position")
         ]
 
+    def pulses(self) -> dict[str, Pulse]:
+        """How strong the tracks of each mood pulse, in either app."""
+        rows = self._database.execute("SELECT name, pulse FROM moods ORDER BY position")
+        return {name: Pulse(pulse) for name, pulse in rows}
+
+    def set_pulse(self, mood: str, pulse: Pulse) -> None:
+        done = self._database.execute("UPDATE moods SET pulse = ? WHERE name = ?", (pulse, mood))
+        if not done.rowcount:
+            raise NoSuchMood(mood)
+
     def tracks(self, *, beats: bool = True) -> list[Track]:
         """Every track, also the ones that are not for me; the newest first.
 
@@ -198,13 +206,14 @@ class Library:
         return count
 
     def revision(self) -> str:
-        """Another text whenever either app has changed what a page shows of the tracks. As it is
-        asked for as often as `new_tracks`, it reads no beats."""
+        """Another text whenever either app has changed what a page shows of the tracks, or how
+        strong they pulse. As it is asked for as often as `new_tracks`, it reads no beats."""
         rows = self._database.execute(
             "SELECT id, name, own_name, category, mood, tempo, length, loudness, made_at,"
             f" liked, heard, not_for_me_at FROM ({_TRACKS}) ORDER BY id"
         )
-        return hashlib.sha256(repr([tuple(row) for row in rows]).encode()).hexdigest()
+        known = ([tuple(row) for row in rows], self.pulses())
+        return hashlib.sha256(repr(known).encode()).hexdigest()
 
     def audio(self, id: str) -> Path:
         """Where the audio of a track is, or has to be put."""
@@ -341,20 +350,17 @@ class Library:
         """What was made from it stays. One that is not there is removed already."""
         self._database.execute("DELETE FROM presets WHERE name = ?", (name,))
 
-    def player(self) -> Player:
-        """The last selection and pulse strength, of either app."""
-        favourites, category, mood, pulse = self._database.execute(
-            "SELECT favourites, category, mood, pulse FROM player"
+    def selection(self) -> Selection:
+        """The last one, of either app."""
+        favourites, category, mood = self._database.execute(
+            "SELECT favourites, category, mood FROM player"
         ).fetchone()
-        return Player(Selection(bool(favourites), category, mood), Pulse(pulse))
+        return Selection(bool(favourites), category, mood)
 
     def set_selection(self, selection: Selection) -> None:
         self._database.execute(
             "UPDATE player SET favourites = ?, category = ?, mood = ?", astuple(selection)
         )
-
-    def set_pulse(self, pulse: Pulse) -> None:
-        self._database.execute("UPDATE player SET pulse = ?", (pulse,))
 
 
 # A track without a row in `verdicts` has had none.

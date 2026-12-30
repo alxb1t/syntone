@@ -525,22 +525,22 @@ import Testing
 
     @Test func aSelectionThatCannotBeSavedPlaysAllTheSameAndThatIsTold() async throws {
         let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady")])
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         player.play()
         try await ready(player)
         _ = try record(second)
         player.choose(.tracks(mood: "Steady"))
         try await until { player.notSaved != nil }
-        #expect(player.notSaved == .otherVersion(4))
+        #expect(player.notSaved == .otherVersion(5))
         #expect(try folder.value("SELECT mood IS NULL FROM player") == "1")
         try await ready(player)
         #expect(isLevel(try record(2 * second), 0, 0.5))
 
         // It is still not saved when the pulse is, later.
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         player.setPulse(.low)
         try await until { !player.pulses.isSaving }
-        #expect(player.notSaved == .otherVersion(4))
+        #expect(player.notSaved == .otherVersion(5))
         player.choose(.everything)
         try await until { !player.selections.isSaving }
         #expect(player.notSaved == nil)

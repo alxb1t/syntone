@@ -14,7 +14,8 @@ enum SampleLibrary {
         try FileManager.default.createDirectory(
             at: folder.appending(path: "library"), withIntermediateDirectories: true)
         var sql = "PRAGMA journal_mode = WAL;" + (try String(contentsOf: schema, encoding: .utf8))
-        sql += "DELETE FROM tracks; UPDATE player SET category = NULL, pulse = 'Medium';"
+        sql +=
+            "DELETE FROM tracks; UPDATE player SET category = NULL; UPDATE moods SET pulse = 'Medium';"
         try await withThrowingTaskGroup { group in
             for i in 0..<count {
                 let id = "20260301-0900\(10 + i)-hour"

@@ -5,7 +5,7 @@ import { control } from './music';
 
 test.use({ music: 'a sample to change' });
 
-test('the selection, the pulse strength, the volume and the clock are there again after a restart', async ({
+test('the selection, the pulse of a mood, the volume and the clock are there again after a restart', async ({
   page,
   server,
 }) => {
@@ -19,14 +19,14 @@ test('the selection, the pulse strength, the volume and the clock are there agai
   await volume.fill('62');
 
   // Twice, so that neither is what the library had before.
-  for (const [cell, label, strength] of [
-    [/^Cinematic, any mood/, 'Cinematic', 'Low'],
-    [/^Any, Calm/, 'Calm', 'High'],
+  for (const [cell, label, mood, strength] of [
+    [/^Any, Steady/, 'Steady', 'Steady', 'Low'],
+    [/^Any, Calm/, 'Calm', 'Calm', 'High'],
   ] as const) {
     await control(page).click();
     const saved = Promise.all([
       page.waitForResponse('/api/player/selection'),
-      page.waitForResponse('/api/player/pulse'),
+      page.waitForResponse(`/api/moods/${mood}/pulse`),
     ]);
     await page.getByRole('dialog').getByRole('button', { name: cell }).click();
     await page.getByRole('button', { name: strength, exact: true }).click();

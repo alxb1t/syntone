@@ -32,7 +32,8 @@ final class MusicFolder {
     /// pulse nor a loudness changes what is heard of them.
     func addLibrary(of tracks: [TestTrack]) throws {
         try addLibrary()
-        try run("DELETE FROM tracks; UPDATE player SET category = NULL, pulse = 'Off'")
+        try run(
+            "DELETE FROM tracks; UPDATE player SET category = NULL; UPDATE moods SET pulse = 'Off'")
         for (i, track) in tracks.enumerated() { try add(track, older: i) }
     }
 
@@ -40,7 +41,7 @@ final class MusicFolder {
     func add(_ track: TestTrack, older minutes: Int = 0) throws {
         try track.sound.write(to: audio(of: track))
         for (table, name, rest) in [
-            ("categories", track.category, "0, 10"), ("moods", track.mood, "10"),
+            ("categories", track.category, "0, 10"), ("moods", track.mood, "10, 'Off'"),
         ] { try run("INSERT OR IGNORE INTO \(table) VALUES ('\(name)', \(rest))") }
         try run(
             """
@@ -60,7 +61,7 @@ final class MusicFolder {
             try run("INSERT INTO categories VALUES ('\(name)', \(45 * i), \(i))")
         }
         for (i, name) in moods.enumerated() {
-            try run("INSERT INTO moods VALUES ('\(name)', \(i))")
+            try run("INSERT INTO moods VALUES ('\(name)', \(i), 'Off')")
         }
     }
 

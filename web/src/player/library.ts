@@ -32,15 +32,16 @@ export interface Library {
   categories: { name: string; hue: number }[];
   /** From calm to driving. */
   moods: string[];
+  /** How strong the tracks of each mood pulse. */
+  pulses: Record<string, PulseStrength>;
   /** Those that can be played, the newest first. */
   tracks: Track[];
   /** The last removed first. */
   not_for_me: RemovedTrack[];
-  /** The last ones, of either app. */
+  /** The last one, of either app. */
   selection: Selection;
-  pulse: PulseStrength;
   /**
-   * Another one whenever anybody has changed the tracks. The news of the session has it too. Empty here from a change
+   * Another one whenever anybody has changed the tracks or the pulses. The news of the session has it too. Empty here from a change
    * of this page until the library is read again.
    */
   revision: string;
@@ -62,7 +63,8 @@ export async function fetchBeats(id: string, signal: AbortSignal): Promise<numbe
 
 export const saveSelection = (selection: Selection) => save('player/selection', selection);
 
-export const savePulse = (strength: PulseStrength) => save('player/pulse', strength);
+export const savePulse = (mood: string, strength: PulseStrength) =>
+  save(`moods/${encodeURIComponent(mood)}/pulse`, strength);
 
 export const saveLiked = (id: string, liked: boolean) => save(`tracks/${id}/liked`, liked);
 

@@ -18,8 +18,8 @@ from syntone.library import (
     Category,
     Library,
     Measurement,
+    NoSuchMood,
     NoSuchTrack,
-    Player,
     Preset,
     PresetExists,
     Pulse,
@@ -31,6 +31,8 @@ from syntone.library import (
 from syntone.names import name_for
 from syntone.session import TrackState, open_sessions
 from tracks import LANTERN, MEASURED, NOON, another
+
+BY_MOOD = {"Calm": Pulse.LOW, "Steady": Pulse.MEDIUM, "Driving": Pulse.HIGH}
 
 
 @pytest.fixture
@@ -82,8 +84,21 @@ def test_a_library_of_before_the_starter_presets_gets_them_and_keeps_its_own(
     assert len(presets) == 9
 
 
-def test_a_new_library_plays_everything_at_medium(library: Library) -> None:
-    assert library.player() == Player(Selection(), Pulse.MEDIUM)
+def test_a_new_library_plays_everything(library: Library) -> None:
+    assert library.selection() == Selection()
+
+
+def test_in_a_new_library_the_mood_says_how_strong_a_track_pulses(library: Library) -> None:
+    assert library.pulses() == BY_MOOD
+
+
+def test_a_library_of_the_version_before_gets_the_pulses_of_the_moods(tmp_path: Path) -> None:
+    with closing(open_database(tmp_path / "syntone.db", UPGRADES[:3])) as database:
+        database.execute("UPDATE player SET mood = 'Calm', pulse = 'High'")
+
+    with open_library(tmp_path) as library:
+        assert library.pulses() == BY_MOOD
+        assert library.selection() == Selection(mood="Calm")
 
 
 # Tracks
@@ -353,7 +368,8 @@ def test_the_revision_is_another_one_after_every_change_that_a_page_shows(librar
     library.delete(one)
     assert changed()
 
-    library.set_pulse(Pulse.HIGH)
+    library.set_pulse("Steady", Pulse.HIGH)
+    assert changed()
     library.set_selection(Selection(favourites=True))
     assert library.revision() == seen[-1]
 
@@ -471,22 +487,28 @@ def test_the_last_selection_is_kept(library: Library, selection: Selection) -> N
     library.set_selection(Selection(category="Classical", mood="Driving"))
     library.set_selection(selection)
 
-    assert library.player() == Player(selection, Pulse.MEDIUM)
+    assert library.selection() == selection
 
 
 def test_favourites_goes_with_no_category_and_no_mood(library: Library) -> None:
     with pytest.raises(sqlite3.IntegrityError):
         library.set_selection(Selection(favourites=True, mood="Calm"))
 
-    assert library.player().selection == Selection()
+    assert library.selection() == Selection()
 
 
 @pytest.mark.parametrize("pulse", Pulse)
-def test_the_pulse_strength_is_kept(library: Library, pulse: Pulse) -> None:
-    library.set_selection(Selection(mood="Calm"))
-    library.set_pulse(pulse)
+def test_the_pulse_strength_of_a_mood_is_kept(library: Library, pulse: Pulse) -> None:
+    library.set_pulse("Driving", pulse)
 
-    assert library.player() == Player(Selection(mood="Calm"), pulse)
+    assert library.pulses() == BY_MOOD | {"Driving": pulse}
+
+
+def test_a_mood_that_there_is_not_has_no_pulse(library: Library) -> None:
+    with pytest.raises(NoSuchMood, match="Angry"):
+        library.set_pulse("Angry", Pulse.HIGH)
+
+    assert library.pulses() == BY_MOOD
 
 
 # Deleting a track for good

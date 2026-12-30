@@ -25,3 +25,10 @@ final class Said: Sendable {
         all.withLock { (String(decoding: $0.bytes, as: UTF8.self), $0.isOver) }
     }
 }
+
+extension Process {
+    /// As `waitUntilExit`, which has missed the end on a busy Mac, and then waits for good.
+    func waitForItsEnd() {
+        while isRunning { usleep(1_000) }
+    }
+}

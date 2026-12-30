@@ -16,7 +16,7 @@ export class HeldServer {
     tracks: [fakeTrack('a')],
     not_for_me: [],
     selection: ALL,
-    pulse: 'Low',
+    pulses: { Calm: 'Low', Steady: 'Medium' },
     revision: '',
   };
   /** Every request that waits for its answer, the oldest first. A read is answered with what was there at its time. */

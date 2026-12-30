@@ -148,6 +148,14 @@ UPGRADES: tuple[str, ...] = (
         CHECK ((track IS NOT NULL) = (name IN ('making', 'copying')))
     ) STRICT;
     """,  # noqa: E501
+    # The pulse is as strong as the mood of the track wants it, and no longer the same for all.
+    """
+    ALTER TABLE moods ADD COLUMN
+        pulse TEXT NOT NULL DEFAULT 'Medium' CHECK (pulse IN ('Off', 'Low', 'Medium', 'High'));
+    UPDATE moods SET pulse = 'Low' WHERE name = 'Calm';
+    UPDATE moods SET pulse = 'High' WHERE name = 'Driving';
+    ALTER TABLE player DROP COLUMN pulse;
+    """,
 )
 
 PATIENCE = 5.0  # seconds that a write waits for the one of the other app

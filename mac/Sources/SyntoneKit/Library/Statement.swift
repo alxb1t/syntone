@@ -13,5 +13,5 @@ enum Statement {
     static let selection = """
         UPDATE player SET favourites = :favourites, category = :category, mood = :mood
         """
-    static let pulse = "UPDATE player SET pulse = :pulse"
+    static let pulse = "UPDATE moods SET pulse = :pulse WHERE name = :mood"
 }

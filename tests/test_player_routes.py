@@ -40,7 +40,7 @@ def test_the_player_gets_all_it_needs_to_choose_from_at_once(
     library.add(LANTERN, MEASURED, liked=True)
     library.set_own_name(LANTERN.id, "Rain on the roof")
     library.set_selection(Selection(category="Electronic", mood="Calm"))
-    library.set_pulse(Pulse.LOW)
+    library.set_pulse("Driving", Pulse.OFF)
 
     answer = client.get("/api/player")
 
@@ -52,6 +52,7 @@ def test_the_player_gets_all_it_needs_to_choose_from_at_once(
             {"name": "Cinematic", "hue": 285},
         ],
         "moods": ["Calm", "Steady", "Driving"],
+        "pulses": {"Calm": "Low", "Steady": "Medium", "Driving": "Off"},
         "tracks": [
             {
                 "id": LANTERN.id,
@@ -68,7 +69,6 @@ def test_the_player_gets_all_it_needs_to_choose_from_at_once(
         ],
         "not_for_me": [],
         "selection": {"favourites": False, "category": "Electronic", "mood": "Calm"},
-        "pulse": "Low",
         "revision": library.revision(),
     }
 
@@ -134,11 +134,11 @@ def test_the_list_does_not_read_the_beats(
 def test_what_the_other_app_writes_is_in_the_next_answer(
     client: TestClient, library: Library
 ) -> None:
-    assert client.get("/api/player").json()["pulse"] == "Medium"
+    assert client.get("/api/player").json()["pulses"]["Steady"] == "Medium"
 
-    library.set_pulse(Pulse.HIGH)
+    library.set_pulse("Steady", Pulse.HIGH)
 
-    assert client.get("/api/player").json()["pulse"] == "High"
+    assert client.get("/api/player").json()["pulses"]["Steady"] == "High"
 
 
 def test_the_news_say_that_the_other_app_has_changed_a_track(
@@ -193,19 +193,23 @@ def test_a_track_whose_file_is_gone_or_that_is_not_measured_is_not_found(
 
 
 @pytest.mark.parametrize("strength", ["Off", "Low", "Medium", "High"])
-def test_the_pulse_strength_is_saved(client: TestClient, library: Library, strength: str) -> None:
-    answer = client.put("/api/player/pulse", json=strength)
+def test_the_pulse_of_a_mood_is_saved(client: TestClient, library: Library, strength: str) -> None:
+    answer = client.put("/api/moods/Calm/pulse", json=strength)
 
     assert answer.status_code == 204
-    assert library.player().pulse == strength
+    assert library.pulses() == {"Calm": strength, "Steady": "Medium", "Driving": "High"}
+
+
+def test_a_mood_that_there_is_not_is_not_found(client: TestClient) -> None:
+    assert client.put("/api/moods/Angry/pulse", json="High").status_code == 404
 
 
 @pytest.mark.parametrize("strength", ["Loud", "", None, 3])
 def test_a_strength_that_there_is_not_is_refused(
     client: TestClient, library: Library, strength: object
 ) -> None:
-    assert client.put("/api/player/pulse", json=strength).status_code == 422
-    assert library.player().pulse == Pulse.MEDIUM
+    assert client.put("/api/moods/Steady/pulse", json=strength).status_code == 422
+    assert library.pulses()["Steady"] == Pulse.MEDIUM
 
 
 @pytest.mark.parametrize(
@@ -225,7 +229,7 @@ def test_the_selection_is_saved_and_is_in_the_next_answer(
 
     assert client.put("/api/player/selection", json=asdict(selection)).status_code == 204
 
-    assert library.player().selection == selection
+    assert library.selection() == selection
     assert client.get("/api/player").json()["selection"] == asdict(selection)
 
 
@@ -245,7 +249,7 @@ def test_a_selection_that_there_is_not_is_refused(
     library.set_selection(Selection(mood="Calm"))
 
     assert client.put("/api/player/selection", json=selection).status_code == 422
-    assert library.player().selection == Selection(mood="Calm")
+    assert library.selection() == Selection(mood="Calm")
 
 
 def test_a_selection_with_half_a_letter_is_refused(client: TestClient) -> None:
@@ -421,12 +425,12 @@ def test_a_like_is_yes_or_no(client: TestClient, library: Library, what: object)
 def test_another_site_cannot_save_a_pulse(client: TestClient, library: Library) -> None:
     elsewhere = {"Origin": "http://evil.example"}
 
-    answer = client.put("/api/player/pulse", json="High", headers=elsewhere)
+    answer = client.put("/api/moods/Steady/pulse", json="High", headers=elsewhere)
 
     assert answer.status_code == 403
-    assert library.player().pulse == Pulse.MEDIUM
+    assert library.pulses()["Steady"] == Pulse.MEDIUM
 
 
 def test_the_page_itself_can(client: TestClient, library: Library) -> None:
-    assert client.put("/api/player/pulse", json="High", headers={"Origin": HERE}).is_success
-    assert library.player().pulse == Pulse.HIGH
+    assert client.put("/api/moods/Steady/pulse", json="High", headers={"Origin": HERE}).is_success
+    assert library.pulses()["Steady"] == Pulse.HIGH

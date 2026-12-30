@@ -20,7 +20,8 @@ import Testing
             """
             DELETE FROM tracks WHERE id <> '20260301-090200-classical';
             UPDATE tracks SET loudness = -16;
-            UPDATE player SET category = NULL, pulse = 'Off'
+            UPDATE player SET category = NULL;
+            UPDATE moods SET pulse = 'Off'
             """)
         try noise.write(to: audio)
     }
@@ -107,10 +108,10 @@ import Testing
     }
 
     @Test func aLibraryOfAnotherVersionIsToldAndNothingPlays() async throws {
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         let player = await opened()
-        #expect(player.refusal == .otherVersion(4))
+        #expect(player.refusal == .otherVersion(5))
         #expect(player.track == nil)
 
         player.play()
@@ -172,10 +173,13 @@ import Testing
         }
     }
 
-    private func saved() throws -> String? { try folder.value("SELECT pulse FROM player") }
+    /// That of the mood of the track.
+    private func saved() throws -> String? {
+        try folder.value("SELECT pulse FROM moods WHERE name = 'Calm'")
+    }
 
-    @Test func itPulsesOnTheBeatsOfTheTrackAsStrongAsTheLibrarySays() async throws {
-        try folder.run("UPDATE player SET pulse = 'High'")
+    @Test func itPulsesOnTheBeatsOfTheTrackAsStrongAsItsMoodDoes() async throws {
+        try folder.run("UPDATE moods SET pulse = 'High' WHERE name = 'Calm'")
         let player = await opened()
         #expect(player.pulse == .high)
         let beats = try #require(player.track?.beats)
@@ -217,32 +221,31 @@ import Testing
     @Test func aStrengthThatIsNotSavedIsToldAndTheMusicGoesOn() async throws {
         let player = await opened()
         _ = try await gains(player, frames: 10_000)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
 
         player.setPulse(.high)
         try await until { player.notSaved != nil }
 
-        #expect(player.notSaved == .otherVersion(4))
+        #expect(player.notSaved == .otherVersion(5))
         #expect(try saved() == "Off")
         #expect(player.isPlaying)
         #expect(player.pulse == .high)
         #expect(try recorder.record(10_000).left.contains { $0 != 0 })
 
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         player.setPulse(.low)
         try await until { player.notSaved == nil }
         #expect(try saved() == "Low")
     }
 
-    @Test func aStrengthThatIsSetBeforeTheLibraryIsReadStays() async throws {
+    @Test func withoutATrackThereIsNoMoodToSetTheStrengthOf() async throws {
         let player = make()
-        async let loaded: Void = player.load()
         player.setPulse(.high)
-        await loaded
+        await player.load()
 
-        #expect(player.pulse == .high)
-        #expect(recorder.output.strength == .high)
-        try await until { try saved() == "High" }
+        #expect(player.pulse == .off)
+        #expect(!player.isSaving)
+        #expect(try saved() == "Off")
     }
 
     @Test func withoutALibraryThePulseIsMedium() async throws {

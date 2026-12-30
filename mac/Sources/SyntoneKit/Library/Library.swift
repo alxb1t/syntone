@@ -7,12 +7,14 @@ public struct Library: Equatable, Sendable {
     }
 
     /// When there is none yet.
-    static let empty = Library(categories: [], moods: [], tracks: [])
+    static let empty = Library(categories: [], moods: [], pulses: [:], tracks: [])
 
     /// In their order on screen.
     public let categories: [Category]
     /// From calm to driving.
     public let moods: [String]
+    /// How strong the tracks of each mood pulse.
+    public internal(set) var pulses: [String: PulseStrength]
     /// Those that can be played, the newest first.
     public internal(set) var tracks: [Track]
 

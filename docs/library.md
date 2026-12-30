@@ -6,7 +6,7 @@ Mac app needs to know of it. `tests/test_library_page.py` keeps its tables and i
 ```
 ~/Music/syntone/
 ├── library/       only music: <id>.flac, 48 kHz, 24 bit, stereo
-└── syntone.db     everything else: SQLite, schema version **3**
+└── syntone.db     everything else: SQLite, schema version **4**
 ```
 
 The tracks are the rows of `tracks`, not the files in the folder: a file that no row names, such as one left there by the
@@ -73,6 +73,10 @@ One row.
 |---|---|---|
 | `name` | text | Calm, Steady, Driving |
 | `position` | integer | their order, from calm to driving |
+| `pulse` | text | how strong the tracks of this mood pulse: `Off`, `Low`, `Medium` or `High` |
+
+A new library has Calm at `Low`, Steady at `Medium` and Driving at `High`. Either app changes the strength for the mood of
+the track that plays, and it counts for every track of that mood, in both apps.
 
 ### `tracks`
 
@@ -142,9 +146,8 @@ meanwhile does not follow.
 | `favourites` | integer | 1: the selection is Favourites; `category` and `mood` are empty then |
 | `category` | text? | one of `categories`; empty: any |
 | `mood` | text? | one of `moods`; empty: any |
-| `pulse` | text | `Off`, `Low`, `Medium` or `High` |
 
-So 0 with both empty is *Everything*, which a new library starts with, at `Medium`.
+So 0 with both empty is *Everything*, which a new library starts with.
 
 ### `sessions`
 
@@ -243,10 +246,10 @@ The selection:
 UPDATE player SET favourites = :favourites, category = :category, mood = :mood
 ```
 
-The pulse:
+The pulse of a mood:
 
 ```sql
-UPDATE player SET pulse = :pulse
+UPDATE moods SET pulse = :pulse WHERE name = :mood
 ```
 
 A like and a *not for me* on a track that the server has deleted meanwhile fail on the foreign key. *Take the like back*

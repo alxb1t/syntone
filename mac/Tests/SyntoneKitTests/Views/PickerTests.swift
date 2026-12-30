@@ -244,7 +244,7 @@ import Testing
 
     /// Where the cell was there is Play then.
     @Test func aDoubleClickOnACellPressesNothingUnderIt() async throws {
-        let player = try await openMany(selection: "pulse = 'Off'")
+        let player = try await openMany()
         let window = await openWindow(for: player)
         let play = try window.place(of: "Play")
         try await window.click("Everything, 40 tracks")
@@ -410,7 +410,7 @@ import Testing
     }
 
     /// With 8 categories by 5 moods, and one track of each.
-    private func openMany(selection: String) async throws -> Player {
+    private func openMany(selection: String? = nil) async throws -> Player {
         let kinds = (0..<8).flatMap { category in (0..<5).map { (category, $0) } }
         try folder.addLibrary(
             of: kinds.map { category, mood in
@@ -420,7 +420,7 @@ import Testing
             })
         try folder.setKinds(
             categories: (0..<8).map { "Category \($0)" }, moods: (0..<5).map { "Mood \($0)" })
-        try folder.run("UPDATE player SET \(selection)")
+        if let selection { try folder.run("UPDATE player SET \(selection)") }
         return await start()
     }
 

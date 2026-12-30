@@ -43,6 +43,9 @@ gain  = 1 − depth × (1 − cos(2π × turns)) / 2
 
 ## A change of strength
 
+Each track pulses as strong as its mood: `docs/library.md`, `moods`. That strength changes when somebody sets another one
+for the mood, in either app, and when the track gets another mood.
+
 When the strength changes while a track plays, the depth goes to its new value with a time constant of 20 ms. So nothing
 clicks, and the pulse stays on the beats:
 
@@ -57,7 +60,8 @@ the strength changed while the track was waiting for its turn.
 ## Two tracks at once
 
 During a crossfade each of the two tracks has its own gain, by its own beats and its own time. They are pulsed first and
-mixed after. A change of strength goes to both.
+mixed after. Each has the strength of its own mood, and a change goes to all
+that sound, also to the one that fades out.
 
 The time is the time in the audio of the sample that is being played, never a clock beside it: it stands still while the
 player is paused.

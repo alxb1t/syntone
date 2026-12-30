@@ -48,6 +48,7 @@ export interface PlayerState {
   hasPrevious: boolean;
   /** What was asked for last. The sound comes once the track is fetched and decoded. */
   playing: boolean;
+  /** That of the mood of the current track. */
   pulse: PulseStrength;
   /** 0 to 100. */
   volume: number;
@@ -56,6 +57,9 @@ export interface PlayerState {
   /** Counts the verdicts given here that the server has saved, and the tracks it has deleted, for whoever shows them too. */
   judged: number;
 }
+
+/** For a mood that says nothing, and for an audition before the library is there. */
+const USUAL: PulseStrength = 'Medium';
 
 /** What is changed of a track with one press. It shows before it is saved. */
 type Own = Pick<Track, 'liked' | 'category' | 'mood'>;
@@ -94,7 +98,7 @@ export class Player {
     fade: FADE,
     hasPrevious: false,
     playing: false,
-    pulse: 'Medium',
+    pulse: USUAL,
     volume: kept('volume', isVolume) ?? 100,
     notSaved: new Set(),
     judged: 0,
@@ -140,7 +144,17 @@ export class Player {
   /** The last rename of each track. The next one waits for it, so that they cannot overtake each other. */
   private readonly renamed = new Map<string, Promise<unknown>>();
   private readonly selections = new InTurn('The selection', saveSelection);
-  private readonly pulses = new InTurn('The pulse', savePulse);
+  /** By mood, not by track. */
+  private readonly pulses = new ByTrack<PulseStrength>(
+    'The pulse of a mood',
+    async (mood, pulse) => {
+      await savePulse(mood, pulse);
+      this.saved();
+    },
+    (mood, pulse) => {
+      this.showPulse(mood, pulse);
+    },
+  );
   /** While the library is being read: whether it could be, once that is known. */
   private reading: Promise<boolean> | undefined;
   /** Counts what may have changed it there. The answer to a read that began before the last of them is old. */
@@ -186,15 +200,14 @@ export class Player {
     const library = { ...saved, selection: thatExists(saved.selection, saved) };
     this.orderFrom(library);
     if (!this.music.current) this.music.forward();
-    this.change({ library, isAway: false, pulse: library.pulse });
-    this.setDepth(); // an audition may sound already
+    this.change({ library, isAway: false });
     this.show();
     return true;
   }
 
   /**
-   * For whoever knows that the library has changed: takes over its tracks. The sound goes on, and the selection and the
-   * pulse stay as they are on this page. False when it cannot be read: everything stays then, until the next call.
+   * For whoever knows that the library has changed: takes over its tracks. The sound goes on, and the selection
+   * stays as it is on this page. False when it cannot be read: everything stays then, until the next call.
    */
   readonly readAgain = (): Promise<boolean> => {
     this.changes++; // a read that is under way goes on until it has this too
@@ -330,10 +343,12 @@ export class Player {
     void this.selections.save(selection);
   };
 
+  /** For every track of the mood that the current one has. */
   readonly setPulse = (pulse: PulseStrength) => {
-    this.change({ pulse });
-    this.setDepth();
-    void this.pulses.save(pulse);
+    const { library, track, pulse: before } = this.state;
+    if (!library || !track || pulse === before) return;
+    this.showPulse(track.mood, pulse);
+    void this.pulses.save(track.mood, pulse, before);
   };
 
   readonly setVolume = (volume: number) => {
@@ -486,7 +501,13 @@ export class Player {
       liked: this.own.liked.unsaved(track.id) ?? track.liked,
     }));
     const not_for_me = saved.not_for_me.map(withUnsaved);
-    const library = { ...saved, tracks, not_for_me, selection: before.selection };
+    const pulses = Object.fromEntries(
+      Object.entries(saved.pulses).map(([mood, pulse]) => [
+        mood,
+        this.pulses.unsaved(mood) ?? pulse,
+      ]),
+    );
+    const library = { ...saved, tracks, not_for_me, pulses, selection: before.selection };
     for (const track of before.tracks) this.gone.set(track.id, track);
     for (const { id } of tracks) this.gone.delete(id);
     this.showLibrary(library);
@@ -568,8 +589,20 @@ export class Player {
     });
   }
 
-  private setDepth() {
-    for (const voice of this.voices) voice.setDepth(DEPTHS[this.state.pulse]);
+  private showPulse(mood: string, pulse: PulseStrength) {
+    this.changeLibrary(({ pulses }) => ({ pulses: { ...pulses, [mood]: pulse } }));
+  }
+
+  private pulseOf({ mood }: Pick<Playable, 'mood'>): PulseStrength {
+    return this.state.library?.pulses[mood] ?? USUAL;
+  }
+
+  /** Two that fade into each other may be of two moods. One that has just left the library fades out as it was. */
+  private setDepths() {
+    for (const voice of this.voices) {
+      const track = this.track(voice.turn.id);
+      if (track) voice.setDepth(DEPTHS[this.pulseOf(track)]);
+    }
   }
 
   private savedVerdict() {
@@ -721,8 +754,9 @@ export class Player {
     loaded: Loaded,
     when: Pick<VoiceOptions, 'at' | 'fadeIn'>,
   ): Voice {
-    const gain = gainFor(this.track(turn.id)?.loudness ?? null);
-    const depth = DEPTHS[this.state.pulse];
+    const track = this.track(turn.id);
+    const gain = gainFor(track?.loudness ?? null);
+    const depth = DEPTHS[track ? this.pulseOf(track) : USUAL];
     const from = turn.from ?? this.interruptedAt(turn);
     const voice = new Voice(turn, loaded, { gain, depth, from, ...when }, input, this.ended);
     this.voices.add(voice);
@@ -784,6 +818,9 @@ export class Player {
 
   private change(changes: Partial<PlayerState>) {
     this.state = { ...this.state, ...changes };
+    const { track } = this.state;
+    this.state.pulse = track ? this.pulseOf(track) : USUAL;
+    if (changes.library) this.setDepths();
     this.tell();
   }
 

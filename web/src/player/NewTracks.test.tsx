@@ -84,7 +84,7 @@ const library = () => ({
   })),
   not_for_me: [],
   selection: { favourites: false, category: null, mood: null },
-  pulse: 'Off',
+  pulses: {},
   revision: revision(),
 });
 const pass = (time: number) =>

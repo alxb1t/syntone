@@ -1,5 +1,6 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
+import type { PulseStrength } from '../src/parts';
 import type { Library } from '../src/player/library';
 import type { Selection } from '../src/player/selection';
 
@@ -36,14 +37,15 @@ export async function revisionOf(page: Page): Promise<string> {
 }
 
 /**
- * Gives the app these tracks and no others, without a pulse. What is said of them is kept, for the page reads them again
- * after that. The selection is not.
+ * Gives the app these tracks and no others, without a pulse. What is said of them is kept, and how strong a mood pulses,
+ * for the page reads them again after that. The selection is not.
  */
 export async function give(page: Page, tones: Tone[], selection: Partial<Selection> = {}) {
   const revision = await revisionOf(page);
   /** What was said of each, by its id, which is the name that it has in `tones`. */
   const said = new Map<string, Partial<Tone>>();
   const deleted = new Set<string>();
+  const pulses: Library['pulses'] = { Calm: 'Off', Steady: 'Off', Driving: 'Off' };
   const now = () =>
     tones
       .filter(({ name }) => !deleted.has(name))
@@ -96,11 +98,16 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
           }))
           .sort((a, b) => b.removed_at.localeCompare(a.removed_at)),
         selection: { favourites: false, category: null, mood: null, ...selection },
-        pulse: 'Off',
+        pulses,
       },
     }),
   );
   await page.route('/api/player/selection', (route) => route.fulfill({ status: 204 }));
+  await page.route('/api/moods/*/pulse', (route) => {
+    const mood = new URL(route.request().url()).pathname.split('/')[3] ?? '';
+    pulses[mood] = route.request().postDataJSON() as PulseStrength;
+    return route.fulfill({ status: 204 });
+  });
   /** The id in `/api/tracks/<id>`, or in an address under it. */
   const idIn = (route: Route) =>
     decodeURIComponent(new URL(route.request().url()).pathname.split('/')[3] ?? '');

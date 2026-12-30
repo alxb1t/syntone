@@ -6,7 +6,7 @@ import Testing
 
 /// What went wrong is told in the window, though no frame of the design has it.
 @MainActor @Suite final class NoticeTests: WindowSuite {
-    private let newer = LibraryRefusal.otherVersion(4).message
+    private let newer = LibraryRefusal.otherVersion(5).message
 
     @Test func whileAllIsWellNothingIsTold() async throws {
         #expect(Told(by: try await open([left])) == nil)
@@ -15,7 +15,7 @@ import Testing
     @Test func aLikeThatWasNotSavedIsToldUntilItIsSeen() async throws {
         let player = try await open([left, right])
         let window = await openWindow(for: player)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         try await window.click("Like")
         try await until { window.has("left was not saved. \(newer)") }
         #expect(try window.part("Like").value == "0")
@@ -31,20 +31,20 @@ import Testing
     @Test func aChoiceThatWasNotSavedIsToldUntilOneIs() async throws {
         let player = try await open([left, right])
         let window = await openWindow(for: player)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         await window.press(TestWindow.Key.steps[2])
         try await until { window.has("The last choice was not saved. \(newer)") }
         #expect(!window.has("OK"))  // it goes by itself
         #expect(player.pulse == .medium)
 
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         await window.press(TestWindow.Key.steps[3])
         try await until { !window.parts.contains { $0.value.contains("not saved") } }
     }
 
     @Test func manyThingsAreToldInOneTextAndTheReasonOnce() async throws {
         let player = try await open([left, right, both])
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         player.setPulse(.high)
         for track in [left, right, both] { player.setLiked(true, of: track.id) }
         try await saved(player)
@@ -66,13 +66,13 @@ import Testing
 
     @Test func aLibraryOfAnotherVersionIsRefusedAndIsThereOnceItCanBeRead() async throws {
         try folder.addLibrary(of: [left])
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         let player = await start()
         let window = await openWindow(for: player)
         #expect(window.has(newer))
         #expect(!window.has("Play"))
 
-        try folder.run("UPDATE meta SET schema_version = 3")
+        try folder.run("UPDATE meta SET schema_version = 4")
         try await look(player)
         try await until { window.has("left") }
         #expect(!window.has(newer))
@@ -88,7 +88,7 @@ import Testing
         let player = try await open([left, right])
         player.play()
         let window = await openWindow(for: player)
-        try folder.run("UPDATE meta SET schema_version = 4")
+        try folder.run("UPDATE meta SET schema_version = 5")
         try await look(player)
         try await until { window.has(newer) }
         #expect(window.has("left") && window.has("Pause"))

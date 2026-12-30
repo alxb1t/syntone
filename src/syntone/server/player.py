@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from syntone.library import (
     Category,
     Library,
+    NoSuchMood,
     NoSuchTrack,
     Pulse,
     Selection,
@@ -53,11 +54,13 @@ class PlayerLibrary:
 
     categories: list[Category]
     moods: list[str]
+    pulses: dict[str, Pulse]  # how strong the tracks of each mood pulse
     tracks: list[PlayableTrack]  # the newest first
     not_for_me: list[RemovedTrack]  # the last removed first
     selection: Selection
-    pulse: Pulse
-    revision: str  # of the tracks; the news of the session tell when it is another one
+    revision: (
+        str  # of the tracks and the pulses; the news of the session tell when it is another one
+    )
 
 
 @contextmanager
@@ -77,6 +80,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
         with open_library(folder) as library:
             yield library
 
+    @app.exception_handler(NoSuchMood)
     @app.exception_handler(NoSuchTrack)
     def not_found(_: Request, __: Exception) -> JSONResponse:
         return JSONResponse({"detail": "Not Found"}, 404)
@@ -88,11 +92,11 @@ def add_player(app: FastAPI, folder: Path) -> None:
     def player(library: Opened) -> PlayerLibrary:
         # Before the tracks: what is changed meanwhile is read once too often, and not missed.
         revision = library.revision()
-        saved = library.player()
         tracks = library.tracks(beats=False)
         return PlayerLibrary(
             categories=library.categories(),
             moods=library.moods(),
+            pulses=library.pulses(),
             tracks=[
                 PlayableTrack(
                     id=track.id,
@@ -120,8 +124,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
                 key=lambda track: track.removed_at,
                 reverse=True,
             ),
-            selection=saved.selection,
-            pulse=saved.pulse,
+            selection=library.selection(),
             revision=revision,
         )
 
@@ -130,9 +133,9 @@ def add_player(app: FastAPI, folder: Path) -> None:
         with refusing_what_does_not_fit():
             library.set_selection(selection)
 
-    @routes.put("/player/pulse", status_code=204)
-    def save_pulse(library: Opened, pulse: Annotated[Pulse, Body()]) -> None:
-        library.set_pulse(pulse)
+    @routes.put("/moods/{mood}/pulse", status_code=204)
+    def save_pulse(library: Opened, mood: str, pulse: Annotated[Pulse, Body()]) -> None:
+        library.set_pulse(mood, pulse)
 
     @routes.get("/tracks/{id}/audio", response_class=FileResponse)
     def audio(library: Opened, id: str) -> FileResponse:

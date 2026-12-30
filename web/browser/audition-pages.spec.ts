@@ -72,11 +72,11 @@ test('the audition looks as frame 14 draws it, to the pixel', async ({ page }, i
   await openAudition(page, DRAWN);
   // What can stay in sight has a layer of its own, where Chrome draws round edges in other greys.
   await page.addStyleTag({ content: 'section { position: static !important }' });
-  await bar(page).getByRole('button', { name: 'Medium' }).click();
   await page.getByRole('slider', { name: 'Volume' }).fill('62');
   await page.keyboard.press('l');
   await page.keyboard.press('k');
   await expect(page.getByText('playing', { exact: true })).toBeVisible();
+  await bar(page).getByRole('button', { name: 'Medium' }).click();
   const place = page.getByRole('slider', { name: 'Position in Thin Wire' });
   const all = { name: 'all of it', x: 0, y: 0, width: 1360, height: 900 };
   await expect(async () => {

@@ -10,7 +10,7 @@ const LIBRARY = {
   moods: [],
   tracks: [],
   selection: { favourites: false, category: null, mood: null },
-  pulse: 'Off',
+  pulses: {},
 };
 
 /** How many times for the library. */
