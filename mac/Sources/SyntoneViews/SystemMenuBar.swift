@@ -6,71 +6,81 @@ import AppKit
 final class SystemMenuBar: NSObject, MenuBarPlace,
     @MainActor NSStatusItemExpandedInterfaceDelegate
 {
-    var content: () -> PopoverContent = { fatalError("nothing is under it yet") }
+    private let window: PlayerWindow
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    private var popover: NSPopover?
-    /// Of the clicks and the keys while the popover is open.
+    /// Of the clicks while the window is open.
     private var monitors: [Any] = []
 
-    override init() {
+    init(for window: PlayerWindow) {
+        self.window = window
         super.init()
         item.button?.image = MenuBarIcon.image
         item.expandedInterfaceDelegate = self
+        window.onDone = { [weak self] in self?.close() }
     }
 
-    /// macOS answers with `statusItemDidEndExpandedInterfaceSession`.
-    func closePopover() { item.expandedInterfaceSession?.cancel() }
+    /// Without a click on the item: the app was started. macOS may still be about to give the item its place.
+    func open() {
+        Task {
+            for _ in 0..<20 where itemPlace == nil { try? await Task.sleep(for: .milliseconds(50)) }
+            show()
+        }
+    }
+
+    /// macOS answers with `statusItemDidEndExpandedInterfaceSession`, when it was opened by a click.
+    func close() {
+        if let session = item.expandedInterfaceSession { session.cancel() } else { hide() }
+    }
 
     func statusItem(
         _ item: NSStatusItem, didBegin session: NSStatusItemExpandedInterfaceSession
     ) {
-        guard let button = item.button else { return session.cancel() }
-        let content = content()
-        let controller = NSViewController()
-        controller.view = content
-        let popover = NSPopover()
-        // `watch` sees to it, also while another app is in front.
-        popover.behavior = .applicationDefined
-        popover.appearance = NSAppearance(named: .darkAqua)
-        popover.hasFullSizeContent = true  // so the arrow has the colour of the rest
-        popover.contentViewController = controller
-        popover.contentSize = content.frame.size
-        content.onSize = { [weak popover] in popover?.contentSize = $0 }
-        self.popover = popover
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        // It gets the keys, and the app in front stays there.
-        content.window?.makeKey()
-        watch(content)
+        // It was opened without a click, so for macOS this is the first one.
+        if window.isVisible { session.cancel() } else { show() }
     }
 
-    func statusItemDidEndExpandedInterfaceSession(_ item: NSStatusItem, animated: Bool) {
+    func statusItemDidEndExpandedInterfaceSession(_ item: NSStatusItem, animated: Bool) { hide() }
+
+    private func show() {
+        if !window.isVisible {
+            guard let screen = item.button?.window?.screen ?? .main else { return }
+            // Where there is no room for the item, the window is in the corner where it would be.
+            let corner = CGRect(
+                x: screen.frame.maxX, y: screen.visibleFrame.maxY, width: 0, height: 0)
+            window.setFrameOrigin(
+                UnderTheItem.origin(
+                    of: window.frame.size, under: itemPlace ?? corner, on: screen.visibleFrame))
+            watch()
+        }
+        // It gets the keys, and the app in front stays there.
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func hide() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
-        popover?.animates = animated
-        popover?.close()
-        popover = nil
+        window.close()
     }
 
     /// A click anywhere else closes it. One on the item itself is for macOS.
-    private func watch(_ content: PopoverContent) {
-        let own = NSEvent.addLocalMonitorForEvents(matching: [.clicks, .keyDown]) {
-            [weak self, weak content] event in
-            guard let self, let content else { return event }
-            if event.window === content.window {
-                return content.letThrough(event) ? event : nil
-            }
-            if event.isClick, event.window !== item.button?.window { closePopover() }
+    private func watch() {
+        let own = NSEvent.addLocalMonitorForEvents(matching: .clicks) { [weak self] event in
+            if let self, event.window !== window, event.window !== item.button?.window { close() }
             return event
         }
         let others = NSEvent.addGlobalMonitorForEvents(matching: .clicks) { [weak self] _ in
-            guard let self, !isOnItem(NSEvent.mouseLocation) else { return }
-            closePopover()
+            guard let self, itemPlace?.contains(NSEvent.mouseLocation) != true else { return }
+            close()
         }
         monitors = [own, others].compactMap(\.self)
     }
 
-    private func isOnItem(_ place: CGPoint) -> Bool {
-        guard let button = item.button, let window = button.window else { return false }
-        return window.convertToScreen(button.convert(button.bounds, to: nil)).contains(place)
+    /// On the screen. Nil as long as it is not in the menu bar there.
+    private var itemPlace: CGRect? {
+        guard let button = item.button, let window = button.window, let screen = window.screen
+        else { return nil }
+        let place = window.convertToScreen(button.convert(button.bounds, to: nil))
+        return place.minY >= screen.visibleFrame.maxY - 1 && screen.frame.contains(place)
+            ? place : nil
     }
 }

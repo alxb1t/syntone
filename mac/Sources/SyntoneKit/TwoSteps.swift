@@ -18,6 +18,8 @@ import Observation
 
     isolated deinit { waiting?.cancel() }
 
+    public var isAsked: Bool { subject != nil }
+
     public func isAsking(for id: String) -> Bool { subject == id }
 
     /// True when it was the second one, and it is to be done. A repeat, which is the second press of a

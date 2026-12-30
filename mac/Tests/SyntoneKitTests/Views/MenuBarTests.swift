@@ -4,216 +4,119 @@ import Testing
 @testable import SyntoneKit
 @testable import SyntoneViews
 
-/// The item in the menu bar and what is under it: `docs/design/spec.md`, section 5.5. Its place in the menu
-/// bar is the test's own, for whoever sits at this Mac would see the real one.
+/// The item in the menu bar and the window under it: `docs/design/spec.md`, section 5.5. The real menu bar is in
+/// no test, for whoever sits at this Mac would see it.
 @MainActor @Suite final class MenuBarTests: WindowSuite {
-    typealias Key = TestWindow.Key
-
-    /// The menu bar, as far as the app sees it.
-    private final class TestPlace: MenuBarPlace {
-        var content: () -> PopoverContent = { fatalError("nothing was put under it") }
-        private(set) var popover: TestWindow?
-        /// So many times it was asked to close it.
-        private(set) var closed = 0
-
-        /// What a click on the item does.
-        func click() async {
-            popover = TestWindow(popover: content())
-            await popover?.rest()
-        }
-
-        func closePopover() {
-            closed += 1
-            popover?.close()
-            popover = nil
-        }
+    private func openInPlace(playing tracks: [TestTrack]) async throws -> (
+        Player, TestWindow, NoMenuBar
+    ) {
+        let player = try await open(tracks)
+        let window = await openWindow(for: player)
+        let place = NoMenuBar(for: try #require(window.window as? PlayerWindow))
+        return (player, window, place)
     }
 
-    private let place = TestPlace()
-    private var menuBar: MenuBar?
-    /// What was asked of the app.
-    private var asked: [String] = []
-
-    private func openPopover(for player: Player) async throws -> TestWindow {
-        menuBar = MenuBar(
-            for: player, in: place, open: { [weak self] in self?.asked.append("open") },
-            quit: { [weak self] in self?.asked.append("quit") })
-        await place.click()
-        return try #require(place.popover)
-    }
-
-    /// The numbers are those of frame 06, from the corner of the popover.
-    @Test func eachPartStandsInItsPlaceAndHasItsSize() async throws {
-        let popover = try await openPopover(for: try await open([left, right]))
-        #expect(popover.window.frame.size == CGSize(width: 320, height: 233))
-        let places = [
-            ("Play", CGRect(x: 17, y: 69, width: 44, height: 44)),
-            ("Next", CGRect(x: 69, y: 69, width: 44, height: 44)),
-            ("Like", CGRect(x: 259, y: 69, width: 44, height: 44)),
-            ("Pulse", CGRect(x: 65, y: 127, width: 238, height: 32)),
-            ("Off", CGRect(x: 68, y: 130, width: 56.5, height: 26)),
-            ("High", CGRect(x: 243.5, y: 130, width: 56.5, height: 26)),
-        ]
-        for (name, expected) in places {
-            let place = try popover.place(of: name)
-            #expect(place == expected, "\(name)")
-        }
-        #expect(try popover.place(of: "left").minX == 17)
-        // Under the line, one at each side.
-        #expect(try popover.place(of: "Open Syntone").minX == 17)
-        #expect(try popover.place(of: "Quit").maxX == 303)
-        #expect(try popover.place(of: "Quit").minY == 188)
-    }
-
-    @Test func voiceOverReadsAllThatIsSeenAndNothingTwice() async throws {
-        let popover = try await openPopover(for: try await open([left, right]))
-        // The first one is the view that has them all.
-        let read = popover.parts.dropFirst().map {
-            "\($0.role) \($0.name.isEmpty ? $0.value : $0.name)"
-        }
-        #expect(
-            read == [
-                "AXGroup ", "AXHeading left", "AXStaticText Electronic · Calm", "AXButton Play",
-                "AXButton Next", "AXCheckBox Like", "AXGroup Pulse", "AXCheckBox Off",
-                "AXCheckBox Low", "AXCheckBox Medium", "AXCheckBox High", "AXButton Open Syntone",
-                "AXButton Quit",
-            ])
-    }
-
-    @Test func itPlaysAndPausesAndGoesOnAndLikesAndSetsThePulse() async throws {
-        let player = try await open([left, right])
-        let popover = try await openPopover(for: player)
-        try await popover.click("Play")
+    @Test func withItsWindowClosedTheMusicGoesOn() async throws {
+        let (player, window, place) = try await openInPlace(playing: [left, right])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        await window.press(.escape)
+        #expect(!window.window.isVisible)
         #expect(player.isPlaying)
-        try await popover.click("Next")
-        #expect(popover.has("right"))
-        try await popover.click("Like")
-        #expect(player.track?.isLiked == true)
-        #expect(try popover.part("Like").value == "1")
-        try await popover.click("High")
-        #expect(player.pulse == .high)
-        try await popover.click("Pause")
-        #expect(!player.isPlaying)
-        #expect(place.closed == 0)
-        #expect(asked.isEmpty)
+        #expect(try record(second).left.allSatisfy { $0 == 0.5 })
+        withExtendedLifetime(place) {}
     }
 
-    @Test func openSyntoneAndQuitCloseItAndAskTheApp() async throws {
-        let player = try await open([left, right])
-        try await openPopover(for: player).click("Open Syntone")
-        #expect(asked == ["open"])
-        #expect(place.closed == 1)
-        try await openPopover(for: player).click("Quit")
-        #expect(asked == ["open", "quit"])
-        #expect(place.closed == 2)
+    @Test func itOpensAgainAsItWasWithThePickerShut() async throws {
+        let (player, window, place) = try await openInPlace(playing: [left, right])
+        player.next()
+        try await window.click("Everything, 2 tracks")
+        try await until { window.isPickerOpen }
+        place.close()
+        #expect(!window.window.isVisible)
+        place.open()
+        #expect(window.window.isVisible)
+        try await until { !window.isPickerOpen }
+        #expect(window.has("right"))
     }
 
-    @Test func theKeysAreThoseOfTheWindow() async throws {
-        let player = try await open([left, right])
-        let popover = try await openPopover(for: player)
-        await popover.press(.space)
+    /// The last question is asked before the window closes: with the picker open it would be none.
+    @Test func aQuestionDoesNotWaitInAClosedWindow() async throws {
+        let (player, window, place) = try await openInPlace(playing: [left, right])
+        try await window.click("Not for me")
+        #expect(window.has("Remove?"))
+        place.close()
+        place.open()
+        try await until { window.has("Not for me") }
+        try await window.click("Not for me")
+        #expect(player.track?.name == "left")
+    }
+
+    /// Space plays then, and presses nothing.
+    @Test func openedAgainItShowsNoFocusFromBefore() async throws {
+        let (player, window, place) = try await openInPlace(playing: [left, right])
+        await window.press(.tab, times: 2)
+        #expect(try window.focused() == "Like")
+        place.close()
+        place.open()
+        try await until { try window.focused() == nil }
+        await window.press(.space)
         #expect(player.isPlaying)
-        await popover.press(.right)
-        #expect(player.track?.name == "right")
-        await popover.press(.like)
-        #expect(player.track?.isLiked == true)
-        await popover.press(Key.steps[2])
-        #expect(player.pulse == .medium)
-        #expect(popover.beeps == 0)
-
-        await popover.press(.escape)
-        #expect(place.closed == 1)
-        #expect(popover.beeps == 0)
+        #expect(player.track?.isLiked == false)
     }
 
-    @Test func tabReachesEachControlAndShowsWhereItIs() async throws {
-        let popover = try await openPopover(for: try await open([left, right]))
-        #expect(try popover.focused() == nil)
-        var reached: [String?] = []
-        for _ in 0..<9 {
-            await popover.press(.tab)
-            reached.append(try popover.focused())
-        }
-        #expect(
-            reached == [
-                "Play", "Next", "Like", "Off", "Low", "Medium", "High", "Open Syntone", "Quit",
-            ])
-        await popover.press(.space)
-        #expect(asked == ["quit"])
+    @Test func quitIsPressedByTheMouseAndByTheKeyboard() async throws {
+        let (_, window, place) = try await openInPlace(playing: [left, right])
+        try await window.click("Quit Syntone")
+        #expect(window.quits == 1)
+        await window.press(.space)  // the player's, after a click
+        #expect(window.quits == 1)
+        for _ in 0..<9 where try window.focused() != "Quit Syntone" { await window.press(.tab) }
+        #expect(try window.focused() == "Quit Syntone")
+        await window.press(.enter)
+        #expect(window.quits == 2)
+        withExtendedLifetime(place) {}
     }
 
-    // MARK: With nothing to play
+    // MARK: Where the window stands
 
-    @Test func whenNothingMatchesItSaysSoAndOnlyOpensAndQuits() async throws {
-        let player = try await open([left, right], selection: "favourites = 1")
-        let popover = try await openPopover(for: player)
-        #expect(popover.has("Nothing in Favourites"))
-        #expect(popover.has("0 tracks"))
-        #expect(
-            popover.controls.filter(\.isEnabled).map(\.name) == ["Open Syntone", "Quit"])
-        #expect(popover.controls.map(\.name) == ["Play", "Next", "Open Syntone", "Quit"])
+    /// As on a screen of 1512 × 982 with a menu bar of 33.
+    @Test(arguments: [
+        (1000.0, 800.0),  // the middle of the item: under it
+        (1490.0, 1106.0),  // at the right edge
+        (20.0, 6.0),  // and at the left one
+    ])
+    func itStandsUnderItsItemAndOnTheScreen(middle: Double, x: Double) {
+        let item = CGRect(x: middle - 11, y: 949, width: 22, height: 33)
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 949)
+        let origin = UnderTheItem.origin(of: PlayerWindow.size, under: item, on: screen)
+        #expect(origin == CGPoint(x: x, y: 949 - 6 - 600))
     }
 
-    @Test func inAnEmptyLibraryItSaysWhereTracksComeFrom() async throws {
-        let popover = try await openPopover(for: await start())
-        #expect(popover.has("No tracks yet"))
-        #expect(popover.has("Tracks are made in the web app."))
-    }
-
-    @Test func aLibraryThatCannotBeUsedIsTold() async throws {
-        try folder.addLibrary(of: [left])
-        try folder.run("UPDATE meta SET schema_version = 4")
-        let popover = try await openPopover(for: await start())
-        #expect(popover.has(LibraryRefusal.otherVersion(4).message))
-        #expect(popover.controls.filter(\.isEnabled).map(\.name) == ["Open Syntone", "Quit"])
-    }
-
-    /// The window that would tell it may be closed. The popover grows for it, and moves nothing above.
-    @Test func whatWasNotSavedIsToldHereToo() async throws {
-        let player = try await open([left, right])
-        let popover = try await openPopover(for: player)
-        try folder.run("UPDATE meta SET schema_version = 4")
-        let height = popover.window.frame.height
-        try await popover.click("Like")
-        let told = "left was not saved. \(LibraryRefusal.otherVersion(4).message)"
-        try await until { popover.has(told) }
-        try await until { popover.window.frame.height > height }
-        try await popover.click("OK")
-        try await until { !popover.has(told) }
-        try await until { popover.window.frame.height == height }
-    }
-
-    /// It is made anew each time, for macOS shows no focus in a popover that has just opened.
-    @Test func openedAgainItHasNoFocusFromBefore() async throws {
-        let player = try await open([left, right])
-        let first = try await openPopover(for: player)
-        await first.press(.tab, times: 2)
-        #expect(try first.focused() == "Next")
-        place.closePopover()
-        await place.click()
-        #expect(try place.popover?.focused() == nil)
+    /// The second one is to the left of the first and higher.
+    @Test func itStandsOnTheScreenOfItsItem() {
+        let origin = UnderTheItem.origin(
+            of: PlayerWindow.size, under: CGRect(x: -900, y: 1400, width: 22, height: 24),
+            on: CGRect(x: -1920, y: 320, width: 1920, height: 1080))
+        #expect(origin == CGPoint(x: -1089, y: 794))
     }
 
     // MARK: The image of the item
 
-    /// Those of the small icon, which is drawn on 1024 × 1024, and no line under them.
-    @Test func theImageHasTheBarsOfTheSmallIcon() throws {
-        let drawing = try String(
-            contentsOf: MusicFolder.repository.appending(path: "docs/design/icon/icon-small.svg"),
-            encoding: .utf8)
-        let bars = drawing.matches(
-            of: /<rect x="(\d+)" y="(\d+)" width="(\d+)" height="(\d+)" rx="64"/
-        ).map { match in
-            let numbers = [match.1, match.2, match.3, match.4].map { Double($0)! / 64 }
-            return CGRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3])
-        }
-        #expect(bars.sorted { $0.minX < $1.minX } == MenuBarIcon.bars)
+    /// As the items of macOS, which are 16 to 18 high.
+    @Test func theImageIsAsHighAsTheOthersAndEachEdgeIsSharp() {
+        let bars = MenuBarIcon.bars
+        let all = bars.reduce(CGRect.null) { $0.union($1) }
+        #expect(all.height == 16)
+        #expect(all.midX == MenuBarIcon.size.width / 2 && all.midY == MenuBarIcon.size.height / 2)
+        for bar in bars { #expect(bar == bar.integral) }
+        #expect(bars.map(\.height) == [10, 16, 10])
     }
 
     /// macOS colours it, for a light menu bar and for a dark one.
     @Test func theImageIsATemplateAndSaysWhatItIs() {
         #expect(MenuBarIcon.image.isTemplate)
-        #expect(MenuBarIcon.image.size == CGSize(width: 16, height: 16))
-        #expect(MenuBarIcon.image.accessibilityDescription == "syntone")
+        #expect(MenuBarIcon.image.accessibilityDescription == "Syntone")
     }
 }

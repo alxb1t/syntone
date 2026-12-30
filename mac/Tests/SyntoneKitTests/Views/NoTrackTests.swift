@@ -4,7 +4,7 @@ import Testing
 @testable import SyntoneKit
 @testable import SyntoneViews
 
-/// Nothing to play: the frames 04 and 05, with the cases of `web/browser/states.spec.ts`.
+/// Nothing to play: with the cases of `web/browser/states.spec.ts`.
 @MainActor @Suite final class NoTrackTests: WindowSuite {
     private let calm = PlayerSuite.tone("calm", 0.5, 0, category: "Classical")
     private let steady = PlayerSuite.tone("steady", 0, 0.5, category: "Classical", mood: "Steady")
@@ -16,7 +16,7 @@ import Testing
         #expect(
             window.controls.map(\.name) == [
                 "Classical · Driving, 0 tracks", "Classical · Steady, 1 track",
-                "Classical, 2 tracks", "Previous", "Play", "Next", "Volume",
+                "Classical, 2 tracks", "Previous", "Play", "Next", "Volume", "Quit Syntone",
             ])
         #expect(window.has("Nothing in Classical · Driving"))
         #expect(window.has("Nearest with tracks"))
@@ -27,20 +27,20 @@ import Testing
         }
     }
 
-    /// The numbers are those of frame 04.
-    @Test func whenNothingMatchesItLooksAsInTheFrame() async throws {
+    /// Each stands where the track would.
+    @Test func whenNothingMatchesEachPartStandsInItsPlace() async throws {
         let player = try await open([calm, steady], selection: nothing)
         let window = await openWindow(for: player, reducesMotion: true)
-        let nearest = CGRect(x: 24, y: 436, width: 352, height: 44)
-        let wider = CGRect(x: 24, y: 492, width: 352, height: 44)
+        let nearest = CGRect(x: 24, y: 336, width: 352, height: 44)
+        let wider = CGRect(x: 24, y: 392, width: 352, height: 44)
         #expect(try window.place(of: "Classical · Steady, 1 track") == nearest)
         #expect(try window.place(of: "Classical, 2 tracks") == wider)
-        #expect(abs(try window.place(of: "Nothing in Classical · Driving").midY - 383.5) <= 1)
-        #expect(abs(try window.place(of: "Nearest with tracks").midY - 416.75) <= 1)
-        #expect(try window.place(of: "Play").minY == 564)
-        #expect(try window.colour(200, 440) == numbers(Tokens.Colour.accent))
-        #expect(try window.colour(200, 497) == numbers(Tokens.Colour.bg2))
-        #expect(try window.colour(200, 492.25) == numbers(Tokens.Colour.line2))
+        #expect(abs(try window.place(of: "Nothing in Classical · Driving").midY - 283.5) <= 1)
+        #expect(abs(try window.place(of: "Nearest with tracks").midY - 316.75) <= 1)
+        #expect(try window.place(of: "Play").minY == 464)
+        #expect(try window.colour(200, 340) == numbers(Tokens.Colour.accent))
+        #expect(try window.colour(200, 397) == numbers(Tokens.Colour.bg2))
+        #expect(try window.colour(200, 392.25) == numbers(Tokens.Colour.line2))
     }
 
     @Test(arguments: [("Classical · Steady, 1 track", "steady"), ("Classical, 2 tracks", "calm")])
@@ -79,7 +79,7 @@ import Testing
                 "Favourites, 0 tracks", "Everything, 2 tracks", "Previous",
             ])
         let place = try window.place(of: "Everything, 2 tracks")
-        #expect(place.maxY == 536)
+        #expect(place.maxY == 436)
         try await until {
             try window.colour(200, place.minY + 4) == numbers(Tokens.Colour.accent)
         }
@@ -93,7 +93,7 @@ import Testing
         #expect(window.beeps == 0)
         let controls = [
             "Classical · Driving, 0 tracks", "Classical · Steady, 1 track", "Classical, 2 tracks",
-            "Volume",
+            "Volume", "Quit Syntone",
         ]
         for name in controls + controls.prefix(2) {
             await window.press(.tab)
@@ -108,14 +108,14 @@ import Testing
         let player = try await open([calm, steady], selection: "mood = 'Calm'")
         let window = await openWindow(for: player)
         await window.press(.space)
-        for _ in 0..<7 { await window.press(.tab) }
+        for _ in 0..<3 { await window.press(.tab) }
         #expect(try window.focused() == "Not for me")
         await window.press(.space, times: 2)
         try await until { window.has("Nothing in Calm") }
         #expect(!player.isPlaying)
         await window.press(.space)
         #expect(player.track == nil)
-        for _ in 0..<4 where try window.focused() != "Steady, 1 track" {
+        for _ in 0..<5 where try window.focused() != "Steady, 1 track" {
             await window.press(.tab)
         }
         #expect(try window.focused() == "Steady, 1 track")
@@ -127,17 +127,16 @@ import Testing
         let window = await openWindow(for: try await open([]))
         #expect(
             window.controls.map(\.name) == [
-                "Everything, 0 tracks", "Previous", "Play", "Next", "Volume",
+                "Everything, 0 tracks", "Previous", "Play", "Next", "Volume", "Quit Syntone",
             ])
-        #expect(window.controls.filter(\.isEnabled).map(\.name) == ["Volume"])
+        #expect(window.controls.filter(\.isEnabled).map(\.name) == ["Volume", "Quit Syntone"])
         #expect(window.has("Tracks are made in the web app."))
         #expect(window.has("Session clock 0:00:00, this sitting"))
-        // The numbers are those of frame 05.
-        #expect(abs(try window.place(of: "No tracks yet").midY - 438) <= 1)
-        #expect(abs(try window.place(of: "Tracks are made in the web app.").midY - 475) <= 1)
-        #expect(try window.place(of: "Play").minY == 564)
+        #expect(abs(try window.place(of: "No tracks yet").midY - 338) <= 1)
+        #expect(abs(try window.place(of: "Tracks are made in the web app.").midY - 375) <= 1)
+        #expect(try window.place(of: "Play").minY == 464)
 
-        await window.click(at: CGPoint(x: 200, y: 66))
+        await window.click(at: CGPoint(x: 200, y: 46))
         #expect(!window.isPickerOpen)
         await window.press(.tab)
         try await until { try window.focused() == "Volume" }
@@ -169,6 +168,6 @@ import Testing
         let title = try window.place(of: "Nothing in \(category) · \(mood)")
         #expect(title.height > 50)
         #expect(title.minX == 24 && title.maxX <= 376)
-        #expect(try window.place(of: "Play").minY == 564)
+        #expect(try window.place(of: "Play").minY == 464)
     }
 }

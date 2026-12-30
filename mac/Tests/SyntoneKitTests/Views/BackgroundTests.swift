@@ -23,10 +23,10 @@ import Testing
         }
     }
 
-    @Test func itFillsTheWholeWindowBehindTheTitleBarToo() async throws {
+    @Test func itFillsTheWholeWindowUpToItsEdges() async throws {
         let window = await openWindow(for: try await open([left]))
         let view = try background(of: window)
-        #expect(view.convert(view.bounds, to: nil) == CGRect(x: 0, y: 0, width: 400, height: 700))
+        #expect(view.convert(view.bounds, to: nil) == CGRect(x: 0, y: 0, width: 400, height: 600))
         #expect(view.frames > 0)
     }
 
@@ -36,13 +36,25 @@ import Testing
         let player = try await open([track])
         player.play()
         let window = await openWindow(for: player)
-        // As Chrome draws them in frame 01, in sRGB.
-        for (x, y, expected) in [
-            (8.0, 180.0, [40, 40, 55]), (392, 240, [17, 30, 48]), (8, 420, [22, 20, 19]),
-            (330, 690, [22, 37, 52]),
-        ] {
+        // `BackdropLayerTests` holds the picture alone to that of the web app. One step of a dark colour in
+        // Display P3 is up to three in sRGB.
+        var scenery = Scenery(try background(of: window).state, at: .zero)
+        let layer = BackdropLayer()
+        layer.frame = CGRect(origin: .zero, size: PlayerWindow.size)
+        layer.draw(scenery.frame(at: .zero))
+        let picture = try Screen(layer)
+        for (x, y) in [(8.0, 180.0), (392, 240), (8, 420), (330, 588)] {
+            let parts = picture.colour(x, y).map { CGFloat($0) / 255 }
+            let screen = NSColor(displayP3Red: parts[0], green: parts[1], blue: parts[2], alpha: 1)
+            let expected = try #require(screen.usingColorSpace(.sRGB))
             let colour = try window.colour(x, y)
-            #expect(zip(colour, expected).allSatisfy { abs($0 - $1) <= 2 }, "\(x), \(y): \(colour)")
+            #expect(
+                zip(
+                    colour,
+                    [expected.redComponent, expected.greenComponent, expected.blueComponent]
+                )
+                .allSatisfy { abs(Double($0) - $1 * 255) <= 3 },
+                "\(x), \(y): \(colour) and not \(expected)")
         }
         #expect(try background(of: window).layer?.contentsAreFlipped() == true)
     }

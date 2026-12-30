@@ -10,8 +10,7 @@ private let pictures = ProcessInfo.processInfo.environment["MAC_PICTURES"].map {
     URL(filePath: $0, directoryHint: .isDirectory)
 }
 
-/// `make mac-pictures`: the window in each of its states as a PNG, and beside it the frame of the design
-/// that has the same state. It is no test, for whoever looks at them judges, and `make check-mac` leaves
+/// `make mac-pictures`: the window in each of its states as a PNG. It is no test, for whoever looks at them judges, and `make check-mac` leaves
 /// it out.
 @MainActor @Suite(.enabled(if: pictures != nil), .serialized)
 final class Pictures: WindowSuite {
@@ -45,9 +44,7 @@ final class Pictures: WindowSuite {
     }
 
     /// Once nothing moves any more.
-    private func take(_ name: String, of window: TestWindow, beside frame: String? = nil)
-        async throws
-    {
+    private func take(_ name: String, of window: TestWindow) async throws {
         defer { window.close() }
         // The background stands still, so that each picture has the same moment of it: the first. But the
         // scrim under the picker has come by then, and the fields have hardly moved.
@@ -60,11 +57,6 @@ final class Pictures: WindowSuite {
             picture = next
         }
         try write(picture, name)
-        guard let frame else { return }
-        let size = window.isPopover ? CGSize(width: 360, height: 300) : PlayerWindow.size
-        let drawn = try await Self.render(frame, size: size)
-        if window.isPopover { picture = Self.inFrame06(picture) }
-        try write(Self.sideBySide(drawn, picture), "\(name)-beside-\(frame)")
     }
 
     private func write(_ picture: NSBitmapImageRep, _ name: String) throws {
@@ -72,34 +64,6 @@ final class Pictures: WindowSuite {
         let data = try #require(picture.representation(using: .png, properties: [:]))
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: folder.appending(path: "\(name).png"))
-    }
-
-    /// Chrome draws the frame, as `docs/design/README.md` says.
-    private static func render(_ frame: String, size: CGSize) async throws -> NSBitmapImageRep {
-        let page = MusicFolder.repository.appending(path: "docs/design/html/\(frame).html")
-        return try await Chrome.picture(of: page, size: size, scale: 2)
-    }
-
-    /// The popover where the frame has it, for its arrow and its edge are those of macOS.
-    private static func inFrame06(_ popover: NSBitmapImageRep) -> NSBitmapImageRep {
-        canvas(720, 600) {
-            NSColor(srgbRed: 12 / 255, green: 10 / 255, blue: 9 / 255, alpha: 1).setFill()
-            CGRect(x: 0, y: 0, width: 720, height: 600).fill()
-            popover.draw(
-                in: CGRect(
-                    x: 40, y: 600 - 76 - popover.pixelsHigh, width: popover.pixelsWide,
-                    height: popover.pixelsHigh))
-        }
-    }
-
-    private static func sideBySide(_ one: NSBitmapImageRep, _ other: NSBitmapImageRep)
-        -> NSBitmapImageRep
-    {
-        let (width, height) = (one.pixelsWide, one.pixelsHigh)
-        return canvas(2 * width + 40, height) {
-            one.draw(in: CGRect(x: 0, y: 0, width: width, height: height))
-            other.draw(in: CGRect(x: width + 40, y: 0, width: width, height: height))
-        }
     }
 
     private static func canvas(_ width: Int, _ height: Int, draw: () -> Void) -> NSBitmapImageRep {
@@ -111,16 +75,16 @@ final class Pictures: WindowSuite {
         return canvas
     }
 
-    // MARK: What the frames have
+    // MARK: The states of the player
 
     @Test func playing() async throws {
         let (_, window) = try await openWindow()
-        try await take("playing", of: window, beside: "01-mac-playing")
+        try await take("playing", of: window)
     }
 
     @Test func paused() async throws {
         let (_, window) = try await openWindow(plays: false)
-        try await take("paused", of: window, beside: "02-mac-paused")
+        try await take("paused", of: window)
     }
 
     /// The library of the frames 03 and 04: so many tracks of each kind, of which 9 are liked.
@@ -142,7 +106,7 @@ final class Pictures: WindowSuite {
         // The fields of this frame are not on their way.
         let (_, window) = try await openWindow(of: Self.library, reducesMotion: true)
         try await window.click("Cinematic · Calm, 4 tracks")
-        try await take("picker", of: window, beside: "03-mac-picker")
+        try await take("picker", of: window)
     }
 
     private func openNothing() async throws -> (Player, TestWindow) {
@@ -152,27 +116,13 @@ final class Pictures: WindowSuite {
 
     @Test func nothingMatches() async throws {
         let (_, window) = try await openNothing()
-        try await take("nothing-matches", of: window, beside: "04-mac-nothing-matches")
+        try await take("nothing-matches", of: window)
     }
 
     @Test func emptyLibrary() async throws {
         let (_, window) = try await openWindow(
             of: [], plays: false, selection: "category = NULL, mood = NULL", played: .zero)
-        try await take("empty-library", of: window, beside: "05-mac-empty-library")
-    }
-
-    private func popover(for player: Player) async -> TestWindow {
-        let popover = TestWindow(
-            popover: PopoverContent(for: player, close: {}, open: {}, quit: {}))
-        await popover.rest()
-        return popover
-    }
-
-    @Test func menuBarPopover() async throws {
-        let (player, window) = try await openWindow()
-        window.close()
-        try await take(
-            "menu-bar-popover", of: popover(for: player), beside: "06-mac-menu-bar-popover")
+        try await take("empty-library", of: window)
     }
 
     /// Four times as large as on the screen: a light menu bar and a dark one, each at rest and pressed.
@@ -197,7 +147,7 @@ final class Pictures: WindowSuite {
                     $0.fill(using: .sourceIn)
                     return true
                 }
-                image.draw(in: place.insetBy(dx: 10, dy: 4))
+                image.draw(in: place.insetBy(dx: 9.5, dy: 3))
             }
         }
         try write(picture, "menu-bar-item")
@@ -217,7 +167,7 @@ final class Pictures: WindowSuite {
         try await take("remove", of: window)
     }
 
-    @Test(arguments: ["Cinematic · Calm, 4 tracks", "Low", "Not for me", "Pause", "Next"])
+    @Test(arguments: ["Cinematic · Calm, 4 tracks", "Not for me", "Pause", "Next", "Quit Syntone"])
     func hover(name: String) async throws {
         let (_, window) = try await openWindow()
         try await window.move(to: name)
@@ -227,12 +177,12 @@ final class Pictures: WindowSuite {
     @Test func pressed() async throws {
         let (_, window) = try await openWindow()
         try await window.move(to: "Pause")
-        window.send(.leftMouseDown, at: CGPoint(x: 200, y: 600))
+        window.send(.leftMouseDown, at: CGPoint(x: 200, y: 500))
         await window.rest()
         try await take("pressed-Pause", of: window)
     }
 
-    @Test(arguments: [1, 3, 7, 9, 11]) func focus(tabs: Int) async throws {
+    @Test(arguments: [1, 2, 3, 5, 7, 8]) func focus(tabs: Int) async throws {
         let (_, window) = try await openWindow()
         for _ in 1...tabs { await window.press(.tab) }
         try await take("focus-\(tabs)", of: window)
@@ -272,58 +222,7 @@ final class Pictures: WindowSuite {
         try await take("offer-focus-\(tabs - 1)", of: window)
     }
 
-    @Test(arguments: ["Play", "Next", "Like", "Low", "Open Syntone", "Quit"])
-    func hoverInThePopover(name: String) async throws {
-        let (player, window) = try await openWindow(plays: false)
-        window.close()
-        let popover = await popover(for: player)
-        try await popover.move(to: name)
-        try await take("popover-hover-\(name.prefix { $0.isLetter })", of: popover)
-    }
-
-    @Test(arguments: [1, 3, 6, 8]) func focusInThePopover(tabs: Int) async throws {
-        let (player, window) = try await openWindow()
-        window.close()
-        let popover = await popover(for: player)
-        await popover.press(.tab, times: tabs)
-        try await take("popover-focus-\(tabs)", of: popover)
-    }
-
-    // MARK: What no frame has
-
-    @Test func popoverWithALongName() async throws {
-        let (player, window) = try await openWindow(
-            of: [Self.track(Long.name, Long.category, Long.mood)],
-            selection: "category = NULL, mood = NULL")
-        window.close()
-        try await take("popover-long-name", of: popover(for: player))
-    }
-
-    @Test func popoverWhenNothingMatches() async throws {
-        let (player, window) = try await openNothing()
-        window.close()
-        try await take("popover-nothing-matches", of: popover(for: player))
-    }
-
-    @Test func popoverOfAnEmptyLibrary() async throws {
-        try await take("popover-empty-library", of: popover(for: await start()))
-    }
-
-    @Test func popoverNotSaved() async throws {
-        let (player, window) = try await openWindow()
-        window.close()
-        try folder.run("UPDATE meta SET schema_version = 4")
-        let popover = await popover(for: player)
-        try await popover.click("Like")
-        try await saved(player)
-        try await take("popover-not-saved", of: popover)
-    }
-
-    @Test func popoverRefused() async throws {
-        try folder.addLibrary(of: Self.tracks)
-        try folder.run("UPDATE meta SET schema_version = 4")
-        try await take("popover-refused", of: popover(for: await start()))
-    }
+    // MARK: What is rare
 
     @Test func tenHours() async throws {
         let (_, window) = try await openWindow(played: .seconds(43_384))

@@ -109,7 +109,7 @@ background-colours: web-packages web-build
 # only `.env` names. macOS starts an app in no folder of its own, so it is given a whole path.
 # `make mac MAC_ARGS="-volume 0"` is without a sound. A copy that already plays this folder comes forward in
 # its place, so quit that one first to see a change.
-MAC_APP := mac/.build/syntone.app
+MAC_APP := mac/.build/Syntone.app
 
 mac: mac-app
 	folder="$$SYNTONE_FOLDER"; \

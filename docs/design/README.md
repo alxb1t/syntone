@@ -6,15 +6,15 @@ look like one product: same tokens, same components, same order of parts.
 | | holds |
 |---|---|
 | `spec.md` | every screen, its states, keys, wording and formulas |
-| `html/` | one static page per frame: 01–06 the Mac app, 07–14 the web app, 15–17 the system; sizes in `frames.json` |
+| `html/` | one static page per frame: 01–06 the Mac app as it was first drawn, 07–14 the web app, 15–17 the system; sizes in `frames.json` |
 | `tokens/` | colours, type, spacing, as CSS, JSON and Swift |
-| `icon/` | the drawings of the app icon: `icon-small.svg` for 16 and 32 pixels, and its bars for the menu bar; `icon.svg` for the rest |
+| `icon/` | the drawings of the app icon: `icon-small.svg` for 16 and 32 pixels; `icon.svg` for the rest |
 | `background/` | the reference code of the drawn background, and its expected numbers |
 
 ## What wins
 
 **An iteration's plan ▸ `spec.md` ▸ the HTML frames ▸ `tokens/`.** The plans settle what the design left open and change
-it in places, for example sorting in Library and *Quit* in the menu-bar popover.
+it in places, for example sorting in Library. The Mac app is another shape than its frames: `spec.md`, section 5.
 
 ## Seeing a frame
 
@@ -31,8 +31,7 @@ The fonts come from Google Fonts; without a network a fallback face is drawn, so
 ## Reading the frames
 
 - A frame is a static drawing of one state. Its values are to be matched; its markup is no architecture.
-- The Mac frames are HTML drawings of a SwiftUI window: build them with native controls, materials and SF Symbols.
-- The popover in frame 06 still shows a line under the three bars of the menu-bar icon; the icon has the bars alone.
+- The Mac frames are HTML drawings for SwiftUI: build them with native controls, materials and SF Symbols.
 - Track names, presets, times, prices and the GPU's name are sample data.
 
 ## Rules that hold on every screen

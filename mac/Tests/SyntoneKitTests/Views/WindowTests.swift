@@ -4,28 +4,32 @@ import Testing
 @testable import SyntoneKit
 @testable import SyntoneViews
 
-/// What the window shows. `make mac-pictures` draws it beside the frames.
+/// What the window shows. `make mac-pictures` draws it.
 @MainActor @Suite final class WindowTests: WindowSuite {
-    private let clock = CGRect(x: 0, y: 170, width: 400, height: 96)
+    private let clock = CGRect(x: 0, y: 135, width: 400, height: 96)
 
-    @Test func itIsOneWindowOf400By700ThatIsAlwaysDark() async throws {
+    @Test func itIsAPanelOf400By600ThatIsAlwaysDark() async throws {
         let window = await openWindow(for: try await open([left])).window
-        #expect(window.frame.size == CGSize(width: 400, height: 700))
-        #expect(window.contentView?.frame.size == CGSize(width: 400, height: 700))
-        #expect(!window.styleMask.contains(.resizable))
-        #expect(window.title == "syntone")
+        #expect(window.frame.size == CGSize(width: 400, height: 600))
+        #expect(window.contentView?.frame.size == CGSize(width: 400, height: 600))
+        #expect(!window.styleMask.contains(.resizable) && !window.isMovable)
+        #expect(window.title == "Syntone")
         #expect(window.effectiveAppearance.name == .darkAqua)
-        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton] {
-            #expect(window.standardWindowButton(button)?.isEnabled == true)
-        }
     }
 
-    @Test func itsNameStandsOnTheLineOfTheButtonsOfTheWindow() async throws {
-        let window = await openWindow(for: try await open([left]))
-        let button = try #require(window.window.standardWindowButton(.closeButton))
-        let place = button.convert(button.bounds, to: nil)
-        #expect(try window.place(of: "syntone").midY == window.window.frame.height - place.midY)
-        #expect(try window.place(of: "syntone").midX == 200)
+    /// The app in front stays in front, and is not hidden by one that is not there.
+    @Test func itTakesTheKeysAndNotTheFront() async throws {
+        let window = await openWindow(for: try await open([left])).window
+        #expect(window.styleMask.contains(.nonactivatingPanel))
+        #expect(window.canBecomeKey && !window.canBecomeMain)
+        #expect((window as? NSPanel)?.hidesOnDeactivate == false)
+    }
+
+    @Test func outsideItsRoundCornersThereIsNothing() async throws {
+        let window = await openWindow(for: try await open([left])).window
+        #expect(!window.isOpaque && window.backgroundColor == .clear)
+        #expect(window.contentView?.layer?.cornerRadius == 20)
+        #expect(window.contentView?.layer?.masksToBounds == true)
     }
 
     @Test func itOpensPausedWithWhatWasPlayedLast() async throws {
@@ -36,24 +40,21 @@ import Testing
         #expect(window.has("calm"))
         #expect(window.has("Play"))
         #expect(window.has("Session clock 0:00:00, paused"))
-        #expect(try window.part("Low").value == "1")
+        #expect(window.has("Pulse low"))
         #expect(recorder.loudspeakers.connected.isEmpty)
     }
 
-    /// The numbers are those of frame 01.
     @Test func eachControlStandsInItsPlaceAndHasItsSize() async throws {
         let window = await openWindow(for: try await open([left, right]))
         let places = [
-            ("Everything, 2 tracks", CGRect(x: 24, y: 44, width: 352, height: 44)),
-            ("left", CGRect(x: 24, y: 369, width: 0, height: 26)),
-            ("Pulse", CGRect(x: 24, y: 448, width: 352, height: 32)),  // with its word
-            ("Off", CGRect(x: 79, y: 451, width: 72, height: 26)),
-            ("High", CGRect(x: 301, y: 451, width: 72, height: 26)),
-            ("Like", CGRect(x: 24, y: 504, width: 44, height: 44)),
-            ("Not for me", CGRect(x: 332, y: 504, width: 44, height: 44)),
-            ("Previous", CGRect(x: 88, y: 576, width: 48, height: 48)),
-            ("Play", CGRect(x: 164, y: 564, width: 72, height: 72)),
-            ("Next", CGRect(x: 264, y: 576, width: 48, height: 48)),
+            ("Everything, 2 tracks", CGRect(x: 24, y: 24, width: 352, height: 44)),
+            ("left", CGRect(x: 24, y: 319, width: 0, height: 26)),
+            ("Like", CGRect(x: 24, y: 404, width: 44, height: 44)),
+            ("Not for me", CGRect(x: 332, y: 404, width: 44, height: 44)),
+            ("Previous", CGRect(x: 88, y: 476, width: 48, height: 48)),
+            ("Play", CGRect(x: 164, y: 464, width: 72, height: 72)),
+            ("Next", CGRect(x: 264, y: 476, width: 48, height: 48)),
+            ("Quit Syntone", CGRect(x: 348, y: 550, width: 28, height: 28)),
         ]
         for (name, expected) in places {
             var place = try window.place(of: name)
@@ -61,7 +62,7 @@ import Testing
             #expect(place == expected, "\(name)")
         }
         let slider = try window.slider()
-        #expect(slider == CGRect(x: 52, y: 656, width: 324, height: 16))
+        #expect(slider == CGRect(x: 52, y: 556, width: 280, height: 16))
     }
 
     @Test func eachControlHasANameAndSaysHowItIs() async throws {
@@ -72,24 +73,20 @@ import Testing
         }
         #expect(
             controls.map { "\($0.role) \($0.name)" } == [
-                "AXButton Everything, 2 tracks", "AXCheckBox Off", "AXCheckBox Low",
-                "AXCheckBox Medium", "AXCheckBox High", "AXCheckBox Like", "AXButton Not for me",
+                "AXButton Everything, 2 tracks", "AXCheckBox Like", "AXButton Not for me",
                 "AXButton Previous", "AXButton Play", "AXButton Next", "AXSlider Volume",
+                "AXButton Quit Syntone",
             ])
-        #expect(["Off", "Medium", "Like"].map { try? window.part($0).value } == ["0", "1", "0"])
+        #expect(try window.part("Like").value == "0")
         #expect(try !window.part("Previous").isEnabled)
 
         try await window.click("Like")
-        try await window.click("High")
         try await window.click("Next")
         try await window.click("Previous")
         try await window.click("Next")
         try await window.click("Play")
         try await until { window.has("Pause") }
         #expect(player.isPlaying)
-        #expect(player.pulse == .high)
-        #expect(try window.part("High").value == "1")
-        #expect(try window.part("Medium").value == "0")
         #expect(window.has("right"))
         #expect(try window.part("Previous").isEnabled)
         try await window.click("Previous")
@@ -99,24 +96,32 @@ import Testing
 
     /// What only repeats a name, or is drawn beside one, is not among them.
     @Test func voiceOverReadsAllThatIsSeenAndNothingTwice() async throws {
-        let window = await openWindow(for: try await open([left, right]))
+        let window = await openWindow(
+            for: try await open([left, right], selection: "pulse = 'Medium'"))
         let read = window.parts.map { "\($0.role) \($0.name.isEmpty ? $0.value : $0.name)" }
         #expect(
             read == [
-                "AXGroup ", "AXHeading syntone", "AXButton Everything, 2 tracks",
+                "AXGroup ", "AXButton Everything, 2 tracks",
                 "AXStaticText Session clock 0:00:00, paused", "AXHeading left",
-                "AXStaticText Electronic", "AXStaticText Calm", "AXGroup Pulse", "AXCheckBox Off",
-                "AXCheckBox Low", "AXCheckBox Medium", "AXCheckBox High", "AXCheckBox Like",
-                "AXButton Not for me", "AXButton Previous", "AXButton Play", "AXButton Next",
-                "AXSlider Volume", "AXValueIndicator 100",
+                "AXStaticText Electronic", "AXStaticText Calm", "AXStaticText Pulse medium",
+                "AXCheckBox Like", "AXButton Not for me", "AXButton Previous", "AXButton Play",
+                "AXButton Next", "AXSlider Volume", "AXValueIndicator 100", "AXButton Quit Syntone",
             ])
     }
 
-    @Test func untilTheLibraryIsReadThereIsOnlyTheNameOfTheApp() async throws {
+    /// Nothing else says how strong it is, or that a key has changed it.
+    @Test func theStrengthOfThePulseIsReadBesideTheMood() async throws {
+        let window = await openWindow(for: try await open([left], selection: "pulse = 'Low'"))
+        #expect(window.has("Pulse low"))
+        await window.press(TestWindow.Key.steps[3])
+        try await until { window.has("Pulse high") && !window.has("Pulse low") }
+    }
+
+    @Test func untilTheLibraryIsReadItCanOnlyBeQuit() async throws {
         try folder.addLibrary(of: [left])
         let player = player()
         let window = await openWindow(for: player)
-        #expect(window.parts.compactMap { $0.name.isEmpty ? nil : $0.name } == ["syntone"])
+        #expect(window.parts.compactMap { $0.name.isEmpty ? nil : $0.name } == ["Quit Syntone"])
 
         await player.load()
         try await until { window.has("left") }
@@ -163,13 +168,13 @@ import Testing
             "\(Long.name) and all the way back", 0.5, 0, category: Long.category, mood: Long.mood)
         let window = await openWindow(for: try await open([long]))
         let place = try window.place(of: long.name)
-        #expect(abs(place.maxY - 395) < 0.5)
+        #expect(abs(place.maxY - 345) < 0.5)
         #expect(abs(place.height - (26 + 2 * 28)) < 0.5)
         #expect(place.minX == 24 && place.maxX <= 376)
-        #expect(try window.place(of: "Like").minY == 504)
+        #expect(try window.place(of: "Like").minY == 404)
         // The clock stands where it did, and there is nothing beside the padding.
-        #expect(abs(try window.ink(in: clock).maxY - 251) <= 1)
-        let beside = CGRect(x: 377, y: 60, width: 23, height: 580)
+        #expect(abs(try window.ink(in: clock).maxY - 216) <= 1)
+        let beside = CGRect(x: 377, y: 60, width: 22, height: 480)
         #expect(try window.ink(in: beside).isNull)
     }
 
@@ -177,17 +182,17 @@ import Testing
 
     @Test func underTheMouseAControlIsBrighterAndPressedItIsSmaller() async throws {
         let window = await openWindow(for: try await open([left, right]))
-        let corner = (x: 340.0, y: 75.0)  // in the selection control
+        let corner = (x: 340.0, y: 55.0)  // in the selection control
         #expect(try window.colour(corner.x, corner.y) != numbers(Tokens.Colour.bg3))
         try await window.move(to: "Everything, 2 tracks")
         try await until { try window.colour(corner.x, corner.y) == numbers(Tokens.Colour.bg3) }
 
-        let play = CGRect(x: 150, y: 599, width: 100, height: 2)
+        let play = CGRect(x: 150, y: 499, width: 100, height: 2)
         let atRest = try window.edges(in: play)
-        window.send(.leftMouseDown, at: CGPoint(x: 200, y: 600))
+        window.send(.leftMouseDown, at: CGPoint(x: 200, y: 500))
         try await until { try window.edges(in: play) < atRest }
         #expect(abs(try window.edges(in: play) - atRest * 0.96) <= 1)
-        window.send(.leftMouseUp, at: CGPoint(x: 200, y: 600))
+        window.send(.leftMouseUp, at: CGPoint(x: 200, y: 500))
         try await until { try window.edges(in: play) == atRest }
     }
 
@@ -226,7 +231,7 @@ import Testing
         #expect(window.has("right"))
         #expect(!window.has("left"))
         // Then nothing is left of it.
-        let place = CGRect(x: 24, y: 360, width: 352, height: 72)
+        let place = CGRect(x: 24, y: 310, width: 352, height: 72)
         let only = await openWindow(for: try await openAgain(from: "right"))
         try await until { try window.ink(in: place) == only.ink(in: place) }
     }

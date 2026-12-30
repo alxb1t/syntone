@@ -195,7 +195,7 @@ import Testing
         await window.press(.escape)
 
         // Opened by a click, the space is the player's.
-        await window.click(at: CGPoint(x: 200, y: 66))
+        await window.click(at: CGPoint(x: 200, y: 46))
         await window.press(.space, isHeld: true)
         #expect(window.isPickerOpen)
         #expect(window.beeps == 1)
@@ -207,12 +207,12 @@ import Testing
         let player = try await open([left, right])
         let window = await openWindow(for: player)
         let places = [
-            CGPoint(x: 288, y: 600),  // Next
-            CGPoint(x: 200, y: 664),  // the volume
-            CGPoint(x: 46, y: 526),  // Like
-            CGPoint(x: 200, y: 92),  // between the control and the panel
+            CGPoint(x: 288, y: 500),  // Next
+            CGPoint(x: 200, y: 564),  // the volume
+            CGPoint(x: 46, y: 426),  // Like
+            CGPoint(x: 200, y: 72),  // between the control and the panel
             CGPoint(x: 8, y: 300),  // left of it
-            CGPoint(x: 200, y: 22),  // the title bar
+            CGPoint(x: 200, y: 12),  // above the control
         ]
         for place in places {
             for times in 1...2 {
@@ -238,28 +238,28 @@ import Testing
         try await window.click("Everything, 2 tracks", times: 2)
         #expect(window.isPickerOpen)
         // Between the cells nothing happens.
-        await window.click(at: CGPoint(x: 60, y: 173))
+        await window.click(at: CGPoint(x: 60, y: 153))
         #expect(window.isPickerOpen)
     }
 
-    /// Where the cell was there is the pulse then.
+    /// Where the cell was there is Play then.
     @Test func aDoubleClickOnACellPressesNothingUnderIt() async throws {
         let player = try await openMany(selection: "pulse = 'Off'")
         let window = await openWindow(for: player)
-        let high = try window.place(of: "High")
+        let play = try window.place(of: "Play")
         try await window.click("Everything, 40 tracks")
-        let cell = try window.place(of: "Category 5, Mood 4, 1 track")
-        #expect(high.contains(CGPoint(x: cell.midX, y: cell.midY)))
-        try await window.click("Category 5, Mood 4, 1 track", times: 2)
-        #expect(player.selection == .tracks(category: "Category 5", mood: "Mood 4"))
-        #expect(player.pulse == .off)
+        let cell = try window.place(of: "Category 6, Mood 0, 1 track")
+        #expect(play.contains(CGPoint(x: cell.midX, y: cell.midY)))
+        try await window.click("Category 6, Mood 0, 1 track", times: 2)
+        #expect(player.selection == .tracks(category: "Category 6", mood: "Mood 0"))
+        #expect(!player.isPlaying)
     }
 
     @Test func theMouseBrightensNothingUnderIt() async throws {
         let window = await openWindow(
             for: try await open([left, right]), reducesMotion: true)
         try await window.click("Everything, 2 tracks")
-        let next = CGPoint(x: 288, y: 580)  // in the button, above its icon
+        let next = CGPoint(x: 288, y: 480)  // in the button, above its icon
         let atRest = try window.colour(next.x, next.y)
         try await window.move(to: next)
         #expect(try window.colour(next.x, next.y) == atRest)
@@ -274,7 +274,7 @@ import Testing
         let next = try window.part("Next")
         try await window.click("Everything, 2 tracks")
         let hidden = [
-            "left", "Pulse", "Off", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
+            "left", "Pulse off", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
             "Session clock 0:00:00, paused",
         ]
         for name in hidden { #expect(!window.has(name), "\(name)") }
@@ -303,10 +303,10 @@ import Testing
     @Test func itCallsOffTheQuestionWhetherToRemoveTheTrack() async throws {
         let player = try await open([left, right])
         let window = await openWindow(for: player)
-        for _ in 0..<7 { await window.press(.tab) }
+        for _ in 0..<3 { await window.press(.tab) }
         await window.press(.space)
         #expect(window.has("Remove?"))
-        for _ in 0..<6 { await window.press(.backTab, .shift) }
+        for _ in 0..<2 { await window.press(.backTab, .shift) }
         await window.press(.space)
         #expect(window.isPickerOpen)
         await window.press(.enter)  // Esc calls it off by itself
@@ -395,15 +395,14 @@ import Testing
 
     // MARK: Its looks
 
-    /// The numbers are those of frame 03.
     @Test func eachPartStandsInItsPlace() async throws {
         let window = await openWindow(for: try await open([left, right]))
         try await window.click("Everything, 2 tracks")
         let places = [
-            ("Selection", CGRect(x: 16, y: 96, width: 368, height: 306)),
-            ("Favourites, 0 tracks", CGRect(x: 25, y: 105, width: 350, height: 48)),
-            ("Any, any mood, 2 tracks", CGRect(x: 137, y: 189, width: 56.5, height: 48)),
-            ("Cinematic, Driving, 0 tracks", CGRect(x: 318.5, y: 345, width: 56.5, height: 48)),
+            ("Selection", CGRect(x: 16, y: 76, width: 368, height: 306)),
+            ("Favourites, 0 tracks", CGRect(x: 25, y: 85, width: 350, height: 48)),
+            ("Any, any mood, 2 tracks", CGRect(x: 137, y: 169, width: 56.5, height: 48)),
+            ("Cinematic, Driving, 0 tracks", CGRect(x: 318.5, y: 325, width: 56.5, height: 48)),
         ]
         for (name, expected) in places {
             #expect(try window.place(of: name) == expected, "\(name)")
@@ -434,15 +433,15 @@ import Testing
         let last = try window.place(of: "Category 7, Mood 4, 1 track")
         #expect(last.height == 40)
         #expect(last.maxX == 375)
-        #expect(try window.place(of: "Selection") == CGRect(x: 16, y: 96, width: 368, height: 494))
+        #expect(try window.place(of: "Selection") == CGRect(x: 16, y: 76, width: 368, height: 494))
     }
 
     @Test func allButItStepsBackInTheTimeOfAChangeOfState() async throws {
         let player = try await open([left, right])
         let clear = await openWindow(for: player, reducesMotion: true)
-        let play = CGPoint(x: 200, y: 570)  // in the button, beside its icon
+        let play = CGPoint(x: 200, y: 470)  // in the button, beside its icon
         let atRest = try clear.colour(play.x, play.y)
-        let below = CGRect(x: 0, y: 410, width: 400, height: 150)
+        let below = CGRect(x: 0, y: 390, width: 400, height: 70)
         #expect(try !clear.ink(in: below).isNull)
         try await clear.click("Everything, 2 tracks")
         let ground = try clear.colour(play.x, 560)
@@ -451,6 +450,6 @@ import Testing
             zip(try clear.colour(play.x, play.y), dimmed).allSatisfy { abs(Double($0) - $1) < 2 })
         // As in the frame, of the player only the transport is seen.
         #expect(try clear.ink(in: below).isNull)
-        #expect(try clear.ink(in: CGRect(x: 0, y: 640, width: 400, height: 60)).isNull)
+        #expect(try clear.ink(in: CGRect(x: 0, y: 545, width: 400, height: 50)).isNull)
     }
 }

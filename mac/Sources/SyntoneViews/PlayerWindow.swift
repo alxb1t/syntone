@@ -2,11 +2,15 @@ import AppKit
 import SwiftUI
 import SyntoneKit
 
-/// The one window of the app: 400 × 700 points, always dark. Its views are `PlayerView`.
-public class PlayerWindow: NSWindow {
-    static let size = CGSize(width: 400, height: 700)
-    static let titleBar = Tokens.Height.button
+/// All that is seen of the app, under its item in the menu bar: 400 × 600 points, always dark. Its views are
+/// `PlayerView`. It has the keys while it is open, and the app in front stays in front.
+public class PlayerWindow: NSPanel {
+    static let size = CGSize(width: 400, height: 600)
+    /// Of its corners.
+    static let radius = 20.0
 
+    /// Called when the operator is done with it: by Esc, or by Cmd-W.
+    var onDone: () -> Void = {}
     private let player: Player
     private let hands: Hands
 
@@ -23,39 +27,37 @@ public class PlayerWindow: NSWindow {
         (self.player, self.hands) = (player, hands)
         super.init(
             contentRect: CGRect(origin: .zero, size: Self.size),
-            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
-            backing: .buffered, defer: false)
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isReleasedWhenClosed = false
-        collectionBehavior = .fullScreenNone
+        hidesOnDeactivate = false
+        isMovable = false
+        level = .popUpMenu
+        // On the space where the item was clicked, also beside an app that fills the screen.
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        animationBehavior = .utilityWindow
         appearance = NSAppearance(named: .darkAqua)
-        backgroundColor = NSColor(Tokens.Colour.bg0)
-
-        // The name is drawn by the view, but macOS has it too: for the Window menu and for VoiceOver.
-        title = "syntone"
-        titleVisibility = .hidden
-        titlebarAppearsTransparent = true
-        // An empty one, for the buttons of the window stand as high as the design has them only beside it.
-        let toolbar = NSToolbar()
-        toolbar.allowsUserCustomization = false
-        toolbar.allowsDisplayModeCustomization = false
-        self.toolbar = toolbar
-        toolbarStyle = .unifiedCompact
+        // What is outside its round corners.
+        (isOpaque, backgroundColor, hasShadow) = (false, .clear, true)
+        title = "Syntone"  // for VoiceOver
 
         let view = PlayerView(player: player).environment(hands)
             .transformEnvironment(\._accessibilityReduceMotion) { $0 = reducesMotion ?? $0 }
         let content = NSHostingView(rootView: view)
         content.sizingOptions = []
         content.safeAreaRegions = []
+        content.wantsLayer = true
+        content.layer?.cornerRadius = Self.radius
+        content.layer?.cornerCurve = .continuous
+        content.layer?.masksToBounds = true
         contentView = content
-        // The toolbar has made it higher.
-        setContentSize(Self.size)
-        center()
     }
 
-    /// It opens again as it was, but for what waited for an answer.
+    /// Without a title bar macOS would give it no keys.
+    public override var canBecomeKey: Bool { true }
+
+    /// It opens again as it was, but for what waited for an answer, and with the focus nowhere.
     public override func close() {
-        hands.picker.close()
-        hands.question.callOff()
+        hands.letGo()
         super.close()
     }
 
@@ -69,6 +71,13 @@ public class PlayerWindow: NSWindow {
         if !PlayerKey.take(event, for: player) { super.keyDown(with: event) }
     }
 
-    /// Esc comes here once it has called off what there was. By itself macOS would beep.
-    public override func cancelOperation(_ sender: Any?) {}
+    /// Esc comes here when there was nothing for it to call off.
+    public override func cancelOperation(_ sender: Any?) { onDone() }
+
+    /// Cmd-W. By itself macOS closes only what has a red button.
+    public override func performClose(_ sender: Any?) { onDone() }
+
+    public override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        item.action == #selector(performClose) || super.validateMenuItem(item)
+    }
 }

@@ -19,7 +19,6 @@ import Testing
         #expect(first.isTheOne())
         let second = start()
         #expect(!second.isTheOne())
-        #expect(second.other == ProcessInfo.processInfo.processIdentifier)
         #expect(start(on: "other music").isTheOne())
         #expect(first.isTheOne())  // however often it is asked
     }

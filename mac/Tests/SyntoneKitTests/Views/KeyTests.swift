@@ -84,15 +84,15 @@ import Testing
         player.next()
         let window = await openWindow(for: player)
         let controls = [
-            "Everything, 3 tracks", "Off", "Low", "Medium", "High", "Like", "Not for me",
-            "Previous", "Play", "Next", "Volume",
+            "Everything, 3 tracks", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
+            "Quit Syntone",
         ]
         for name in controls + controls.prefix(1) {
             await window.press(.tab)
             #expect(try window.focused() == name)
         }
         // A click hides it.
-        await window.click(at: CGPoint(x: 200, y: 330))
+        await window.click(at: CGPoint(x: 200, y: 270))
         #expect(try window.focused() == nil)
     }
 
@@ -179,6 +179,38 @@ import Testing
         try #require(try window.focused() == name)
     }
 
+    // MARK: Done with it
+
+    /// Esc calls off one thing at a time, and closes it when there is none.
+    @Test func escClosesItOnceThereIsNothingElseToCallOff() async throws {
+        let window = await openWindow(for: try await open([left, right]))
+        var closed = 0
+        (window.window as? PlayerWindow)?.onDone = { closed += 1 }
+        try await window.click("Not for me")
+        await window.press(.escape, isHeld: true)
+        #expect(!window.has("Remove?") && closed == 0)
+        try await window.click("Everything, 2 tracks")
+        await window.press(.escape, isHeld: true)
+        #expect(!window.isPickerOpen && closed == 0)
+        await window.press(.escape, isHeld: true)
+        #expect(closed == 1)
+        #expect(window.beeps == 0)
+    }
+
+    /// macOS finds the key by the menu, and asks the window whether it can be closed.
+    @Test func cmdWClosesItAndCmdQQuits() async throws {
+        let window = await openWindow(for: try await open([left])).window
+        var closed = 0
+        (window as? PlayerWindow)?.onDone = { closed += 1 }
+        let keys = try #require(NSMenu.main().items.first?.submenu?.items)
+        #expect(keys.map(\.keyEquivalent) == ["w", "q"])
+        #expect(keys.allSatisfy { $0.keyEquivalentModifierMask == .command })
+        #expect(keys.last?.action == #selector(NSApplication.terminate))
+        #expect(window.validateMenuItem(keys[0]))
+        window.perform(keys[0].action, with: nil)
+        #expect(closed == 1)
+    }
+
     // MARK: The beep of macOS
 
     @Test func onlyAKeyThatMeansNothingBeeps() async throws {
@@ -207,7 +239,7 @@ import Testing
         let player = try await open([left, right])
         player.next()
         let window = await openWindow(for: player)
-        for _ in 0..<11 {
+        for _ in 0..<7 {
             await window.press(.tab)
             // After the picker was open, all comes back in a moment.
             try await until { try window.focused() != nil }
@@ -261,8 +293,9 @@ import Testing
         let window = await openWindow(for: player)
         let ways: [() async throws -> Void] = [
             { await window.press(.escape) },
-            { await window.click(at: CGPoint(x: 200, y: 330)) },
-            { try await window.click("Low") },
+            { await window.click(at: CGPoint(x: 200, y: 270)) },
+            { try await window.click("Next") },
+            { await window.press(.left) },
             { await window.press(.right) },
             { [time] in
                 try await until { time.isAwaited(within: .seconds(4)) }

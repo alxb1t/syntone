@@ -2,16 +2,15 @@ import AppKit
 import SyntoneKit
 
 /// The app from its start to its end. AppKit starts it and not SwiftUI, for the window is a class of its own:
-/// `PlayerWindow`. It runs on without the window, in the menu bar: `Presence`.
+/// `PlayerWindow`. It is in the menu bar alone, and runs on while the window is closed.
 @MainActor public final class SyntoneApp: NSObject, NSApplicationDelegate {
     package let player: Player
     package let window: PlayerWindow
     private let sleep: Sleep
-    private let presence: Presence
     /// Nobody sees a trial, and it takes nothing that whoever sits at this Mac may be using.
     private let isTrial: Bool
     private var controlCentre: ControlCentre?
-    private var menuBar: MenuBar?
+    private var menuBar: (any MenuBarPlace)?
     /// It waits for the last save, and then the app ends.
     private var ending: Task<Void, Never>?
     /// By a signal, and nobody has asked for the window since.
@@ -24,7 +23,7 @@ import SyntoneKit
         start(LibraryFile(in: folder), isTrial: false)
     }
 
-    /// The same without a Dock icon, an item in the menu bar and the media keys, and with a window that is not
+    /// The same without an item in the menu bar and the media keys, and with a window that is not
     /// seen: a test starts it as a process of its own. A save waits so many seconds for the other app.
     package static func startTrial(patience: Int) {
         start(LibraryFile(in: folder, patience: patience), isTrial: true)
@@ -36,7 +35,7 @@ import SyntoneKit
         NSApplication.drawTextAsDesigned()
         let copy = OnlyCopy(playing: folder)
         let application = NSApplication.shared
-        if isTrial { application.setActivationPolicy(.prohibited) }
+        application.setActivationPolicy(isTrial ? .prohibited : .accessory)
         guard comesFirst(copy) else { return }
         let app = SyntoneApp(playing: library, isTrial: isTrial)
         copy.onAsked = app.open
@@ -49,11 +48,6 @@ import SyntoneKit
     /// end, so this one waits for a moment.
     private static func comesFirst(_ copy: OnlyCopy) -> Bool {
         if copy.isTheOne() { return true }
-        // macOS lets no app come to the front but by the one that is there.
-        if let other = copy.other.flatMap(NSRunningApplication.init(processIdentifier:)) {
-            NSApplication.shared.yieldActivation(to: other)
-            other.activate(from: .current)
-        }
         copy.ask()
         for _ in 0..<10 {
             Thread.sleep(forTimeInterval: 0.1)
@@ -71,15 +65,11 @@ import SyntoneKit
             window.ignoresMouseEvents = true
         }
         sleep = Sleep(pausing: player)
-        presence = Presence(of: window, on: isTrial ? .none : .system)
     }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
-        if !isTrial {
-            controlCentre = ControlCentre(for: player)
-            menuBar = MenuBar(
-                for: player, open: open, quit: { NSApplication.shared.terminate(nil) })
-        }
+        if !isTrial { controlCentre = ControlCentre(for: player) }
+        menuBar = isTrial ? NoMenuBar(for: window) : SystemMenuBar(for: window)
         signal(SIGTERM, SIG_IGN)
         endSignal.setEventHandler { [self] in
             isAskedToEnd = true
@@ -92,7 +82,8 @@ import SyntoneKit
             }
         }
         endSignal.resume()
-        presence.begin()
+        // Whoever opens it wants to see it. At a login nobody has.
+        if !Self.isStartedAtLogin { menuBar?.open() }
         Task { await player.load() }
     }
 
@@ -105,10 +96,16 @@ import SyntoneKit
             self.ending = nil
             NSApplication.shared.reply(toApplicationShouldTerminate: false)
         }
-        presence.open()
+        menuBar?.open()
     }
 
-    /// It was started again, or its icon in the Dock was clicked.
+    /// macOS says so while the app starts.
+    private static var isStartedAtLogin: Bool {
+        NSAppleEventManager.shared().currentAppleEvent?
+            .paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+    }
+
+    /// Its icon in Applications was opened again.
     public func applicationShouldHandleReopen(
         _ sender: NSApplication, hasVisibleWindows: Bool
     ) -> Bool {

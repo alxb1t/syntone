@@ -20,8 +20,6 @@ struct Like: View {
     let track: Track
     let player: Player
 
-    @Environment(\.ground) private var ground
-
     var body: some View {
         let isOn = track.isLiked
         let ink = isOn ? Tokens.Colour.accent : Tokens.Colour.text2
@@ -29,8 +27,7 @@ struct Like: View {
         Control(
             name: "Like",
             look: Look(
-                fill: ground.fill(.clear), ink: ink, inkHover: inkHover, edge: ground.edge,
-                radius: Tokens.Height.button / 2)
+                ink: ink, inkHover: inkHover, radius: Tokens.Height.button / 2)
         ) {
             player.setLiked(!isOn, of: track.id)
         } label: {

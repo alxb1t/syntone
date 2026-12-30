@@ -34,7 +34,7 @@ import Testing
     private func app(_ version: String, id: String = "test.syntone.stand-in", in place: String)
         async throws -> URL
     {
-        let app = folder.url.appending(path: "\(place)/syntone.app")
+        let app = folder.url.appending(path: "\(place)/Syntone.app")
         let programs = app.appending(path: "Contents/MacOS")
         try FileManager.default.createDirectory(at: programs, withIntermediateDirectories: true)
         let info = [
@@ -86,7 +86,7 @@ import Testing
     }
 
     private func version(in folder: URL) -> String? {
-        let info = folder.appending(path: "syntone.app/Contents/Info.plist")
+        let info = folder.appending(path: "Syntone.app/Contents/Info.plist")
         return NSDictionary(contentsOf: info)?["CFBundleVersion"] as? String
     }
 
@@ -118,9 +118,9 @@ import Testing
         let done = try await install(new, in: applications)
         #expect(done.code == 0, "\(done.said)")
         #expect(version(in: applications) == "1")
-        #expect(try names(in: applications) == ["syntone.app"])
+        #expect(try names(in: applications) == ["Syntone.app"])
         #expect(version(in: new.deletingLastPathComponent()) == "1")
-        _ = try await start(applications.appending(path: "syntone.app"))
+        _ = try await start(applications.appending(path: "Syntone.app"))
     }
 
     /// The one that runs from another place is not asked anything.
@@ -136,7 +136,7 @@ import Testing
         #expect(!process.isRunning)
         #expect(FileManager.default.fileExists(atPath: ended.path))
         #expect(version(in: applications) == "2")
-        #expect(try names(in: applications) == ["syntone.app"])
+        #expect(try names(in: applications) == ["Syntone.app"])
         #expect(done.said.contains("open it again"))
         #expect(other.isRunning)
         #expect(version(in: elsewhere.deletingLastPathComponent()) == "1")
@@ -151,7 +151,7 @@ import Testing
         #expect(done.said.contains("Quit it"))
         #expect(process.isRunning)
         #expect(version(in: applications) == "1")
-        #expect(try names(in: applications) == ["syntone.app"])
+        #expect(try names(in: applications) == ["Syntone.app"])
     }
 
     /// Ctrl-C, Ctrl-\ or a terminal that is closed, at the one moment at which neither has its name.
@@ -167,7 +167,7 @@ import Testing
                 """)
         #expect(done.code == 130)
         #expect(version(in: applications) == "1")
-        #expect(try names(in: applications) == ["syntone.app"])
+        #expect(try names(in: applications) == ["Syntone.app"])
     }
 
     @Test func aNewOneThatCannotBeMovedInLeavesTheOlderOne() async throws {
@@ -178,7 +178,7 @@ import Testing
             mv: "case $1 in */new) exit 1 ;; esac; exec /bin/mv \"$@\"")
         #expect(done.code != 0)
         #expect(version(in: applications) == "1")
-        #expect(try names(in: applications) == ["syntone.app"])
+        #expect(try names(in: applications) == ["Syntone.app"])
     }
 
     /// Then it tells where it is.
@@ -215,10 +215,10 @@ import Testing
     @Test func makeInstallsToApplicationsUnlessAFolderIsNamed() async throws {
         let usual = try await run("/usr/bin/make", "-n", "install-mac")
         #expect(usual.code == 0)
-        #expect(usual.said.contains("mac/install.sh mac/.build/syntone.app \"/Applications\"\n"))
+        #expect(usual.said.contains("mac/install.sh mac/.build/Syntone.app \"/Applications\"\n"))
         #expect(usual.said.contains("--configuration release"))
         let named = try await run("/usr/bin/make", "-n", "install-mac", "TO=/some where/else")
-        #expect(named.said.contains("mac/install.sh mac/.build/syntone.app \"/some where/else\"\n"))
+        #expect(named.said.contains("mac/install.sh mac/.build/Syntone.app \"/some where/else\"\n"))
         #expect(!named.said.contains("/Applications"))
     }
 }

@@ -9,15 +9,18 @@ has to be there. An older copy in that folder is replaced; if it runs it is aske
 and is not opened again. No other copy is touched, nor another app of the same name. If no app is there after a `kill -9` or a
 power cut, the older one is in the hidden folder `.syntone.…` beside it, and `make install-mac` again puts in the new one.
 
-## With its window closed
+## In the menu bar
 
-The red button and Cmd-W close the window, and the app leaves the Dock. The music goes on, and the three bars in the menu
-bar have the popover of frame 06, with *Open Syntone* and *Quit*. *Open Syntone* brings the window back as it was, with the
-picker shut. So does starting the app again: by its icon, or as another copy of it, which then ends by itself, for one copy at
-most plays a library (`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
-*Quit* and Cmd-Q end it, once what was pressed last is saved. Started again while it waits for that, it stays.
+The three bars in the menu bar are all there is of the app: no Dock icon, and no other window. A click on them opens the
+player, and a second click, a click elsewhere, Esc or Cmd-W closes it. The music goes on. Opening the app in Applications shows the
+player too, also when it runs already: another copy of it then ends by itself, for one copy at most plays a library
+(`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
 
-It does not start by itself when you log in. macOS can do that: *Open at Login* in the settings, under *Login Items*.
+The button at the bottom right and Cmd-Q quit it, once what was pressed last is saved. Started again while it waits for that,
+it stays.
+
+It does not start by itself when you log in. macOS can do that: *Open at Login* in the settings, under *Login Items*. Then the
+player stays closed until it is wanted.
 
 ## The icon
 
@@ -27,20 +30,14 @@ corners, the margin and the shadow are not in them: macOS adds those.
 
 ## Pictures of the window
 
-`make mac-pictures` draws the window in each of its states to `mac/.build/pictures/`, 800 × 1400 pixels each, and those that
-the design has a frame of beside that frame, which Chrome draws. It is the real window with the frames' sample data, opened
-where nobody sees it: nothing sounds, and no permission is asked for. The picture is what the views draw into it, not what the
-screen shows, so it does not have:
-
-- the red, yellow and green of the window's buttons, which are grey in a window that is not in front,
-- the blur of the glass, for the material is drawn as a plain tint,
-- the shadow and the round corners of the window,
-- the arrow, the edge and the round corners of the popover, which are those of macOS.
+`make mac-pictures` draws the window in each of its states to `mac/.build/pictures/`, 800 × 1200 pixels each. It is the real
+window with the sample data of the design, opened where nobody sees it: nothing sounds, and no permission is asked for. The picture
+is what the views draw into it, not what the screen shows, so it does not have the blur of the glass, for the material is drawn as
+a plain tint, nor the shadow of the window.
 
 `menu-bar-item.png` is the image of the menu bar, on a light one and on a dark one, at rest and pressed.
 
-The drawn background stands at the first moment of its motion, as the frames 01 and 02 do. Two things of the frames are not
-those of the web app, which goes before them: frame 02 leaves the ground as bright as it was, and frame 03 has no rings.
+The drawn background stands at the first moment of its motion.
 
 ## What it costs
 

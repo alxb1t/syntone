@@ -1,22 +1,23 @@
 import AppKit
 
-/// The app in the menu bar: the three bars of the small icon, `docs/design/icon/icon-small.svg`. macOS gives
+/// The app in the menu bar: three bars, as in its icon, and as high as the items of macOS beside it. macOS gives
 /// them the colour that the menu bar needs.
 enum MenuBarIcon {
-    /// Of 16 × 16 points, as in the drawing: so each edge is on a whole pixel, on any screen.
+    static let size = CGSize(width: 17, height: 18)
+    /// Each edge is on a whole point, so it is sharp on any screen.
     static let bars = [
-        CGRect(x: 4, y: 5, width: 2, height: 6), CGRect(x: 7, y: 3, width: 2, height: 10),
-        CGRect(x: 10, y: 5, width: 2, height: 6),
+        CGRect(x: 2, y: 4, width: 3, height: 10), CGRect(x: 7, y: 1, width: 3, height: 16),
+        CGRect(x: 12, y: 4, width: 3, height: 10),
     ]
 
     @MainActor static let image: NSImage = {
-        let image = NSImage(size: CGSize(width: 16, height: 16), flipped: true) { _ in
+        let image = NSImage(size: size, flipped: true) { _ in
             NSColor.black.setFill()
-            for bar in bars { NSBezierPath(roundedRect: bar, xRadius: 1, yRadius: 1).fill() }
+            for bar in bars { NSBezierPath(roundedRect: bar, xRadius: 1.5, yRadius: 1.5).fill() }
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = "syntone"
+        image.accessibilityDescription = "Syntone"
         return image
     }()
 }

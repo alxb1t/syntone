@@ -11,23 +11,28 @@ struct PlayerView: View {
         ZStack(alignment: .top) {
             Background(player: player)
             VStack(spacing: 0) {
-                Text("syntone")
-                    .style(.wordmark)
-                    .foregroundStyle(Tokens.Colour.text2)
-                    .accessibilityAddTraits(.isHeader)
-                    // On the line of the buttons of the window, which stand a little above the middle.
-                    .frame(height: PlayerWindow.titleBar - 4)
-                    .padding(.bottom, 4)
                 if player.isLoaded { content }
                 Spacer(minLength: 0)
+                HStack(spacing: Tokens.Space.s4) {
+                    if player.isLoaded { VolumeControl(player: player) } else { Spacer() }
+                    QuitButton()
+                }
+                .frame(height: 24)
+                .stepsBack()
+                .padding(.top, Tokens.Space.s4)
             }
-            .padding([.horizontal, .bottom], Tokens.Space.s5)
+            .padding(Tokens.Space.s5)
             if hands.picker.isOpen {
                 PickerPanel(player: player, picker: hands.picker)
-                    .padding(.top, PlayerWindow.titleBar + Tokens.Height.button + Tokens.Space.s2)
+                    .padding(.top, Tokens.Space.s5 + Tokens.Height.button + Tokens.Space.s2)
             }
         }
         .frame(width: PlayerWindow.size.width, height: PlayerWindow.size.height)
+        .overlay {
+            RoundedRectangle(cornerRadius: PlayerWindow.radius, style: .continuous)
+                .strokeBorder(Tokens.Colour.glassLine)
+                .allowsHitTesting(false)
+        }
         .onChange(of: player.library.tracks.isEmpty) { hands.picker.close() }
     }
 
@@ -51,8 +56,7 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity)
             .stepsBack()
             if let track = player.track {
-                TrackName(track: track, fade: player.fade).stepsBack()
-                PulseControl(player: player).stepsBack().padding(.top, 18)
+                TrackName(track: track, pulse: player.pulse, fade: player.fade).stepsBack()
                 Verdicts(track: track, player: player).stepsBack()
                     .padding(.top, Tokens.Space.s5)
                 transport.padding(.top, Tokens.Space.s4)
@@ -60,8 +64,6 @@ struct PlayerView: View {
                 NoTrack(player: player).stepsBack()
                 transport.padding(.top, 28)
             }
-            VolumeControl(player: player).stepsBack()
-                .padding(.top, Tokens.Space.s4)
         }
     }
 
@@ -73,7 +75,7 @@ struct PlayerView: View {
 }
 
 extension View {
-    /// While the picker is open the rest of the player is out of reach, and as frame 03 has it: only the
+    /// While the picker is open the rest of the player is out of reach: only the
     /// transport can still be seen, in part.
     fileprivate func stepsBack(to opacity: Double = 0) -> some View {
         modifier(StepsBack(opacity: opacity))
@@ -99,7 +101,17 @@ private struct StepsBack: ViewModifier {
     }
 }
 
-extension Tokens.TextStyle {
-    static let wordmark = Tokens.TextStyle(
-        size: 12, line: 16, weight: 500, tracking: 0.02, isMono: true)
+/// Small and last of all, for it ends the music too.
+private struct QuitButton: View {
+    @Environment(Hands.self) private var hands
+
+    var body: some View {
+        let size = Tokens.Height.small
+        Control(name: "Quit Syntone", look: Look(fill: .clear, edge: nil, radius: size / 2)) {
+            hands.quit()
+        } label: {
+            Icon(name: "power", size: 13, weight: .medium).frame(width: size, height: size)
+        }
+        .help("Quit Syntone")
+    }
 }

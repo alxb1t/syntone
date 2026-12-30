@@ -153,19 +153,20 @@ SF Symbols: `play.fill`, `pause.fill`, `backward.end.fill`, `forward.end.fill`, 
 
 ## 5. The Mac app
 
-One window, 400 × 700 pt, fixed content size, full-size content view with the standard traffic lights. Plus a menu-bar item. The window can be closed while audio continues.
+One panel, 400 × 600 pt with round corners of 20, that opens under the app's item in the menu bar. It is all there is of the app: no other window, no Dock icon. The app in front stays in front. Closed, the audio continues.
+
+The frames 01 to 06 are older: they have a window of 400 × 700 with a title bar and the pulse control, and a smaller popover beside it. Where they differ, this section goes before them.
 
 ### 5.1 Player
 
-Frames: **Mac · Playing**, **Mac · Paused**. Top to bottom, 24 pt side padding:
+Top to bottom, 24 pt padding on each side:
 
-1. **Title bar**, 44: traffic lights; wordmark centred, 12 mono, `text-2`.
-2. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
-3. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
-4. **Track**: name (`title`); category and mood as quiet chips; `Pulse` + pulse control.
-5. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
-6. **Transport**: previous, play/pause, next, centred, 28 apart.
-7. **Volume**: icon + slider, full width.
+1. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
+2. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
+3. **Track**: name (`title`); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the keys 1 to 4 change it, and so does the web app.
+4. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
+5. **Transport**: previous, play/pause, next, centred, 28 apart.
+6. **Volume**: icon + slider; at its right **Quit**, a quiet `power` icon of 28.
 
 | State | What changes |
 |---|---|
@@ -196,7 +197,7 @@ Frame: **Mac · Empty library**. `No tracks yet` and one line: `Tracks are made 
 
 ### 5.5 Menu-bar item
 
-Frame: **Mac · Menu-bar popover**. Template glyph: three level bars. Popover 320 wide: track name and `category · mood`; play/pause, next, like; the pulse control. No Not for me here.
+Template glyph: the three bars of the app icon, 13 wide and 16 high, as high as the items of macOS. A click opens the panel, 6 under the menu bar, its middle under the item, but always whole on the screen. Closing it: a second click, a click anywhere else, Esc, Cmd-W. Opening the app opens it too, also when it runs already; a start at login does not.
 
 ### 5.6 Keys (Mac)
 
@@ -207,6 +208,8 @@ Frame: **Mac · Menu-bar popover**. Template glyph: three level bars. Popover 32
 | `←` | previous |
 | `L` | like / unlike |
 | `1` `2` `3` `4` | pulse Off, Low, Medium, High |
+| `Esc` | calls off what waits for an answer; else closes the panel |
+| `Cmd-W`, `Cmd-Q` | close the panel; quit |
 
 ## 6. The web app
 

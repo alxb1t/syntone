@@ -5,6 +5,7 @@ import SyntoneKit
 /// seconds, as the sound does. A third one takes the place of the first, which goes at once.
 struct TrackName: View {
     let track: Track
+    let pulse: PulseStrength
     let fade: Double
 
     @State private var names = Names()
@@ -13,8 +14,10 @@ struct TrackName: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             ForEach(names.shown) { name in
-                Fading(comes: name.comes, leaves: name.leaves) { NameAndChips(track: name.track) }
-                    .accessibilityHidden(name.leaves != nil)
+                Fading(comes: name.comes, leaves: name.leaves) {
+                    NameAndChips(track: name.track, pulse: pulse)
+                }
+                .accessibilityHidden(name.leaves != nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -88,6 +91,7 @@ private struct NameAndChips: View {
     static let height = Tokens.TextStyle.title.line + 10 + Tokens.Height.chip
 
     let track: Track
+    let pulse: PulseStrength
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -100,6 +104,8 @@ private struct NameAndChips: View {
             HStack(spacing: 6) {
                 Chip(text: track.category)
                 Chip(text: track.mood)
+                // How it is played, for nothing else says it: the keys 1 to 4 change it.
+                Chip(text: "Pulse \(pulse.rawValue.lowercased())").fixedSize()
             }
         }
     }

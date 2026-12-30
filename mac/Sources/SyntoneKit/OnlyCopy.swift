@@ -52,17 +52,7 @@ import Foundation
             return !isTaken
         }
         lock = opened
-        let number = Data("\(getpid())\n".utf8)
-        ftruncate(opened, 0)
-        _ = number.withUnsafeBytes { pwrite(opened, $0.baseAddress, $0.count, 0) }
         return true
-    }
-
-    /// The process of the copy that does.
-    public var other: pid_t? {
-        (try? String(contentsOf: file, encoding: .utf8)).flatMap {
-            pid_t($0.trimmingCharacters(in: .whitespacesAndNewlines))
-        }
     }
 
     /// Asks that one to show its window.

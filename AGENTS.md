@@ -33,7 +33,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `mac/Sources/SyntoneKit/Backdrop.swift` | the drawn background as numbers, as `web/src/background/backdrop.ts`, with its motion and colours; `Scenery.swift` beside it is the background as time goes by: fades, states, and when it is still |
 | `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers. `Background` keeps the time of the drawn background, and `BackdropLayer` draws it with Core Animation |
 | `mac/Sources/SyntoneViews/SyntoneApp.swift` | the app from its start to its end: one copy at most, and what was pressed last is saved before it quits. `mac/Tests/trial/` is that app as a program of its own that nobody sees, for `AppTests` |
-| `mac/Sources/SyntoneViews/Presence.swift`, `MenuBar.swift` | the window closed and opened again, with the Dock; the item in the menu bar. `Popover` is what is under it, and `SystemMenuBar` the menu bar of macOS, which no test opens: a test has its own `MenuBarPlace` and `Desktop` |
+| `mac/Sources/SyntoneViews/MenuBar.swift`, `SystemMenuBar.swift` | the window opened under the item in the menu bar, and closed. `SystemMenuBar` is the menu bar of macOS, which no test opens: a trial has `NoMenuBar` |
 | `mac/bundle/` | what makes a program an app: its `Info.plist`, and the icon in all sizes, made from the drawings |
 | `mac/Tests/SyntoneKitTests/Views/` | the tests of the window: `TestWindow` opens the real one where nobody sees it, and has a mouse, keys and VoiceOver's eyes. It counts the beeps of macOS, which nobody hears. `Pictures` is `make mac-pictures` |
 | `mac/Tests/SyntoneKitTests/PlayerSuite.swift` | the base of a test that plays: its library, time, chance and loudspeakers are the test's own |
@@ -53,7 +53,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **`make mac-icon`**, after a change of `docs/design/icon/`, makes the Mac app's icon anew in all sizes.
 - **`make background-colours`**, after a change of the background's rule, writes the colours of the web app anew that both
   apps are held to: `docs/design/background/backdrop.colours.json`.
-- **`make mac-pictures`** draws the Mac app's window in each state, beside the frames: look at them after a change of its
+- **`make mac-pictures`** draws the Mac app's window in each state: look at them after a change of its
   looks. A new state is a new picture.
 - **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:
   the operator sits at that Mac. The operator's own copy may be running: a trial has a bundle identifier and a
@@ -67,7 +67,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **No audio in git.** Tests synthesise their tracks.
 - **No secret in git, a log, a page or an image.** The RunPod key is `RUNPOD_API_KEY` in `.env`, which
   only `make start` and `make practice` read; practice never rents.
-- **The name on screen is `syntone`**, in lower case.
+- **The name in the web app is `syntone`**, in lower case. For macOS the app is `Syntone`: in Applications, in the menu bar.
 - **Never run the music model on the operator's Mac.** It has 16 GB, and the model froze it.
 - This repo is public: write nothing about the operator beyond what it needs.
 

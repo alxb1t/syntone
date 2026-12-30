@@ -21,10 +21,22 @@ import SyntoneKit
 
     /// That of the drawn background.
     @ObservationIgnored let time: Time
+    /// Ends the app.
+    @ObservationIgnored let quit: () -> Void
 
-    init(for player: Player, question: TwoSteps = TwoSteps(), time: Time = .system) {
+    init(
+        for player: Player, question: TwoSteps = TwoSteps(), time: Time = .system,
+        quit: @escaping () -> Void = { NSApplication.shared.terminate(nil) }
+    ) {
         picker = Picker(for: player)
-        (self.question, self.time) = (question, time)
+        (self.question, self.time, self.quit) = (question, time, quit)
+    }
+
+    /// The window closes. When it opens again nothing waits for an answer, and the focus shows nowhere.
+    func letGo() {
+        picker.close()
+        question.callOff()
+        (isFocusShown, isUntouched) = (false, true)
     }
 
     /// The window calls it with each event, before a control has it. False when the event has done its part
@@ -32,6 +44,12 @@ import SyntoneKit
     func letThrough(_ event: NSEvent, to window: NSWindow) -> Bool {
         // From the top left corner.
         let place = window.contentView?.convert(event.locationInWindow, from: nil) ?? .zero
+        // One press of Esc does one thing: only when it calls nothing off does it close the window.
+        if event.type == .keyDown, event.keyCode == Key.escape, event.isARepeat || question.isAsked
+        {
+            question.callOff()
+            return false
+        }
         see(event, at: place)
         if isForPicker(event, at: place) { return false }
         guard event.type == .keyDown, event.isTab else { return true }
@@ -45,7 +63,6 @@ import SyntoneKit
             if !questionPlace.contains(place) { question.callOff() }
         } else if event.type == .keyDown {
             isRepeat = event.isARepeat
-            if event.keyCode == Key.escape { question.callOff() }
         }
     }
 
@@ -64,8 +81,7 @@ import SyntoneKit
         guard picker.isOpen, !picker.place.contains(place), !picker.controlPlace.contains(place)
         else { return false }
         picker.close()
-        // The title bar has the buttons of the window, and moves it.
-        return place.y >= PlayerWindow.titleBar
+        return true
     }
 
     private func isKeyForPicker(_ event: NSEvent) -> Bool {

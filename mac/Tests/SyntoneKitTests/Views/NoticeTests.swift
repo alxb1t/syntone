@@ -21,7 +21,7 @@ import Testing
         #expect(try window.part("Like").value == "0")
         // The notice stands between the selection and the clock.
         let place = try window.place(of: "left was not saved. \(newer)")
-        #expect(place.minY > 88 && place.maxY < 230)
+        #expect(place.minY > 68 && place.maxY < 190)
 
         try await window.click("OK")
         #expect(player.tracksNotSaved.isEmpty)

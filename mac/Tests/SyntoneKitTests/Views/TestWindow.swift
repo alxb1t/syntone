@@ -10,6 +10,8 @@ import Testing
 /// takes the focus from nobody.
 @MainActor final class TestWindow {
     let window: NSWindow
+    /// So often the app was asked to quit, which would end all tests.
+    private(set) var quits = 0
 
     /// `time` is that of the drawn background. What macOS says of Reduce Motion does not count.
     init(
@@ -17,15 +19,10 @@ import Testing
         reducesMotion: Bool = false
     ) {
         TestApplication.begin()
-        let hands = Hands(for: player, question: question, time: time)
+        var quit: () -> Void = {}
+        let hands = Hands(for: player, question: question, time: time, quit: { quit() })
         window = SeenWindow(for: player, hands: hands, reducesMotion: reducesMotion)
-        open()
-    }
-
-    /// In place of the real popover, whose window is one of macOS, a window as large as it.
-    init(popover content: PopoverContent) {
-        TestApplication.begin()
-        window = PopoverWindow(around: content)
+        quit = { [weak self] in self?.quits += 1 }
         open()
     }
 
@@ -38,8 +35,6 @@ import Testing
         // Away from the real mouse, which a control would answer to.
         window.setFrameOrigin(CGPoint(x: -5000, y: -5000))
     }
-
-    var isPopover: Bool { window is PopoverWindow }
 
     func close() {
         window.close()
@@ -139,7 +134,7 @@ import Testing
         let picture = try picture()
         return try parts.map(\.name).first { name in
             let place = name == "Volume" ? try slider() : try self.place(of: name)
-            let ring = abs(place.height - 26) < 1 ? 2.0 : 3.0  // of the steps of the pulse
+            let ring = 3.0
             // In the middle of its upper edge, and of its lower one.
             return !name.isEmpty
                 && [place.minY - ring, place.maxY + ring].allSatisfy {
@@ -228,8 +223,7 @@ import Testing
         await rest()
         let place = try place()
         let event = event(.mouseMoved, at: CGPoint(x: place.midX, y: place.midY))
-        // That of SwiftUI: in the popover it is in another one.
-        ((content as? PopoverContent)?.subviews.first ?? content).mouseMoved(with: event)
+        content.mouseMoved(with: event)
         await rest()
     }
 
@@ -304,7 +298,7 @@ import Testing
         return ink
     }
 
-    /// 800 × 1400 pixels, with the buttons of the window.
+    /// 800 × 1200 pixels.
     func picture() throws -> NSBitmapImageRep {
         let all = try #require(window.contentView?.superview)
         let picture = NSBitmapImageRep.empty(
@@ -339,24 +333,6 @@ private final class SeenWindow: PlayerWindow {
 
     /// It stays where nobody sees it, also when it is opened anew.
     override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
-}
-
-/// It does for the popover what `SystemMenuBar` does for the real one.
-private final class PopoverWindow: NSWindow {
-    init(around content: PopoverContent) {
-        super.init(
-            contentRect: content.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        isReleasedWhenClosed = false
-        appearance = NSAppearance(named: .darkAqua)
-        contentView = content
-        content.onSize = { [weak self] in self?.setContentSize($0) }
-    }
-
-    override var canBecomeKey: Bool { true }
-
-    override func sendEvent(_ event: NSEvent) {
-        if (contentView as? PopoverContent)?.letThrough(event) != false { super.sendEvent(event) }
-    }
 }
 
 /// Names as long as they may come.

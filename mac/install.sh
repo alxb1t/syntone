@@ -47,4 +47,4 @@ if [ -e "$there" ]; then
 	mv "$there" "$work/old"
 fi
 mv "$work/new" "$there"
-echo "syntone $(told CFBundleShortVersionString "$there") is in $folder.$again"
+echo "Syntone $(told CFBundleShortVersionString "$there") is in $folder.$again"

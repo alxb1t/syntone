@@ -1,33 +1,35 @@
 import AppKit
-import SyntoneKit
 
-/// The app in the menu bar, for as long as it runs: its item there, and under it the popover.
-@MainActor public final class MenuBar {
-    private let place: any MenuBarPlace
+/// The app's place in the menu bar, for as long as it runs, and the window under it.
+@MainActor protocol MenuBarPlace: AnyObject {
+    /// Shows the window, or leaves it open.
+    func open()
+    func close()
+}
 
-    /// `open` brings the window, and `quit` ends the app.
-    public convenience init(
-        for player: Player, open: @escaping () -> Void, quit: @escaping () -> Void
-    ) {
-        self.init(for: player, in: SystemMenuBar(), open: open, quit: quit)
-    }
+/// Where the window stands under its item, as macOS has its own there.
+enum UnderTheItem {
+    /// To the menu bar, and to the edges of the screen.
+    static let gap = 6.0
 
-    init(
-        for player: Player, in place: any MenuBarPlace, open: @escaping () -> Void,
-        quit: @escaping () -> Void
-    ) {
-        self.place = place
-        // A popover that has closed is not drawn any more, for the next one is made anew.
-        place.content = { [weak place] in
-            PopoverContent(
-                for: player, close: { place?.closePopover() }, open: open, quit: quit)
-        }
+    /// Its lower left corner. `item` and `screen`, which is without the menu bar, are as macOS counts: from below.
+    static func origin(of size: CGSize, under item: CGRect, on screen: CGRect) -> CGPoint {
+        let furthest = screen.maxX - gap - size.width
+        return CGPoint(
+            x: max(screen.minX + gap, min(furthest, (item.midX - size.width / 2).rounded())),
+            y: min(item.minY, screen.maxY) - gap - size.height)
     }
 }
 
-/// The place of the item in the menu bar. A test has one of its own.
-@MainActor protocol MenuBarPlace: AnyObject {
-    /// Gives what a press of the item is to show.
-    var content: () -> PopoverContent { get set }
-    func closePopover()
+/// That of a trial, which has no item. Its window is one that nobody sees.
+final class NoMenuBar: MenuBarPlace {
+    private let window: PlayerWindow
+
+    init(for window: PlayerWindow) {
+        self.window = window
+        window.onDone = { [weak self] in self?.close() }
+    }
+
+    func open() { window.orderFrontRegardless() }
+    func close() { window.close() }
 }
