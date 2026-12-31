@@ -152,6 +152,14 @@
   text-overflow: ellipsis;
 }
 
+/* Under the name, and quieter: tracks have names of their own. */
+.preset {
+  display: block;
+  color: var(--text-2);
+  font: var(--t-label);
+  line-height: normal;
+}
+
 .notSaved {
   color: var(--danger);
   font: var(--t-label);

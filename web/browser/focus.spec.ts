@@ -62,6 +62,7 @@ test('Tab leads to every control of Listen, and each shows the focus', async ({ 
     ...PULSE,
     'Like',
     'Not for me',
+    'Position in right',
     'Previous',
     'Play',
     'Next',
@@ -75,7 +76,7 @@ test('the focus stays on Previous when it has led to the first track', async ({ 
   await page.keyboard.press('ArrowRight');
   await settle(page);
   // By keyboard: one that was clicked shows no focus.
-  await page.getByRole('button', { name: 'Not for me' }).focus();
+  await page.getByRole('slider', { name: /^Position in/ }).focus();
   await page.keyboard.press('Tab');
   await expect(previous).toBeFocused();
   await page.keyboard.press('Enter');
@@ -97,7 +98,16 @@ for (const place of ['Library', 'Make']) {
     await page.goto(`/${place.toLowerCase()}`);
     await expect(page.getByRole('contentinfo')).toBeVisible();
     await page.keyboard.press('ArrowRight'); // so that there is a previous one
-    const bar = ['Previous', 'Play', 'Next', 'Like', 'Not for me', ...PULSE, 'Volume'];
+    const bar = [
+      'Previous',
+      'Play',
+      'Next',
+      'Position in right',
+      'Like',
+      'Not for me',
+      ...PULSE,
+      'Volume',
+    ];
     const inRow = ['Play', 'Category of', 'Mood of', 'Like', 'Rename', 'Not for me'];
     const rows = ['left', 'right'].flatMap((name) => inRow.map((what) => `${what} ${name}`));
     const names = await walk(page);

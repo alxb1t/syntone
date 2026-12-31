@@ -50,6 +50,19 @@ test('every track is there with what is known of it, the newest first', async ({
   expect((await texts(rows.first().locator('td')))[3]).toBe('');
 });
 
+test('under a name stands the preset that the track came from, in a row as high as the others', async ({
+  page,
+}) => {
+  await give(page, [{ ...LEFT, name: 'Northern Cove', preset: 'Lantern hours' }, RIGHT]);
+  await page.goto('/library');
+  const cove = row(page, 'Northern Cove from Lantern hours');
+  await expect(cove).toBeVisible();
+  await expect(row(page, 'right')).toBeVisible();
+  expect((await cove.boundingBox())?.height).toBe((await row(page, 'right').boundingBox())?.height);
+  // Its buttons have the name of the track alone.
+  await expect(page.getByRole('button', { name: 'Play Northern Cove', exact: true })).toBeVisible();
+});
+
 test('a row plays its track, then the selection goes on, and Previous goes back to it', async ({
   page,
 }) => {

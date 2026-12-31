@@ -10,6 +10,7 @@ import type { Selection } from '../src/player/selection';
  */
 export interface Tone {
   name: string;
+  preset?: string;
   level: [left: number, right: number];
   /** Another level from a place on, in seconds: it tells where in the track the sound is. */
   later?: { from: number; level: [left: number, right: number] };
@@ -66,6 +67,7 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
             ({
               id,
               name,
+              preset = null,
               length,
               loudness = null,
               liked = false,
@@ -77,6 +79,7 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
             }) => ({
               id,
               name,
+              preset,
               category,
               mood,
               tempo,

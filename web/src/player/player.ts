@@ -110,7 +110,7 @@ export class Player {
   private guest: Guest | undefined;
   /** By which it plays now: one of those two. */
   private order: Turns = this.music;
-  /** The turn of the music that an audition has interrupted, and where in its track that was, in seconds. */
+  /** The turn of the music that is to go on from a place in its track, in seconds: after an audition, or a seek. */
   private interrupted: { turn: Turn; from: number } | undefined;
   /** Whether the music plays again after the audition. */
   private goesOn = false;
@@ -171,9 +171,9 @@ export class Player {
   readonly getPlace = () => {
     const { voice, counted } = this;
     const { current } = this.order;
-    return Math.floor(
-      voice?.turn === current ? (voice?.placeAt(counted) ?? 0) : (current?.from ?? 0),
-    );
+    if (voice && voice.turn === current) return Math.floor(voice.placeAt(counted));
+    const from = this.interrupted?.turn === current ? this.interrupted?.from : current?.from;
+    return Math.floor(from ?? 0);
   };
 
   readonly subscribe = (listener: () => void) => {
@@ -315,6 +315,20 @@ export class Player {
     }
     this.go(() => {
       this.music.back();
+    });
+  };
+
+  /** The current track goes on from this place, in seconds from its start. Paused it stays so. */
+  readonly seek = (from: number) => {
+    if (!this.state.track) return;
+    if (this.guest) {
+      this.guest.seek(from);
+      return;
+    }
+    this.go(() => {
+      this.music.again();
+      const { current: turn } = this.music;
+      this.interrupted = turn && { turn, from };
     });
   };
 
@@ -763,7 +777,7 @@ export class Player {
     return voice;
   }
 
-  /** Only the first turn of the music after an audition can be the one that goes on. */
+  /** Only the first turn of the music after an audition, or after a seek, can be the one that goes on. */
   private interruptedAt(turn: Turn): number {
     const { interrupted } = this;
     this.interrupted = undefined;

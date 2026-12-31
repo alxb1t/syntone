@@ -52,6 +52,12 @@ main:has(~ .bar) * {
   font: var(--t-label);
 }
 
+/* As much of what the others leave as it can use to find a place, and never so much that no name is left. */
+.place {
+  flex: 3 1 200px;
+  max-width: 560px;
+}
+
 .verdicts {
   display: flex;
   gap: var(--s-1);
@@ -72,4 +78,11 @@ main:has(~ .bar) * {
 
 .volume {
   width: 160px;
+}
+
+/* There is no room for all. The mood of a track sets its pulse, and Listen and the keys 1 to 4 are there to change it. */
+@media (width < 1240px) {
+  .pulse {
+    display: none;
+  }
 }

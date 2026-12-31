@@ -20,6 +20,8 @@ export interface Track {
   liked: boolean;
   /** Judged at least once. Until then it is new. */
   heard: boolean;
+  /** The one it was made from; null for a prompt of its own. */
+  preset: string | null;
 }
 
 /** A track that is not for me. */

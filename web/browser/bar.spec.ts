@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
-import { differences, openFrame } from './frames';
+import { differences, leaveOutPlace, openFrame } from './frames';
 import { answerMake, NEWS } from './makeServer';
 import {
   bar,
@@ -51,6 +51,7 @@ test('the bar is the one of frame 08, to the pixel', async ({ page }) => {
     await press(page, 'Next'); // so that there is a previous one
     await expect(bar(page)).toContainText('Slow Lantern');
     await page.mouse.move(0, 0);
+    await leaveOutPlace(page);
     expect(await boxOf(page)).toEqual(place);
     const built = await page.screenshot();
     expect(

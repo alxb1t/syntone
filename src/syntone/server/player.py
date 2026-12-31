@@ -35,6 +35,7 @@ class PlayableTrack:
     made_at: datetime
     liked: bool
     heard: bool  # judged at least once; until then the track is new
+    preset: str | None  # the one it was made from; None for a prompt of its own
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
                     made_at=track.made_at,
                     liked=track.liked,
                     heard=track.heard,
+                    preset=track.preset,
                 )
                 for track in tracks
                 if track.measured and not track.not_for_me_at

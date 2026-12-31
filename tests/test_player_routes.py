@@ -57,6 +57,7 @@ def test_the_player_gets_all_it_needs_to_choose_from_at_once(
             {
                 "id": LANTERN.id,
                 "name": "Rain on the roof",
+                "preset": "Night drive",
                 "category": "Electronic",
                 "mood": "Steady",
                 "tempo": 120.779,

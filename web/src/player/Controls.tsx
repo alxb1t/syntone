@@ -1,8 +1,8 @@
 /** The controls of the one player, for Listen and for the bar, which give them their places. */
 
-import { Like, Next, NotForMe, Play, Previous, PulseControl, Volume } from '../parts';
+import { Like, Next, NotForMe, Play, Previous, PulseControl, ScrubBar, Volume } from '../parts';
 import type { Track } from './library';
-import { usePlayer, usePlayerPart, useThePlayer } from './PlayerProvider';
+import { usePlace, usePlayer, usePlayerPart, useThePlayer } from './PlayerProvider';
 
 interface Size {
   /** As in the bar. */
@@ -74,6 +74,24 @@ export function Verdicts({ small }: Size) {
         }}
       />
     </>
+  );
+}
+
+/** Where the current track is, and the way to another place in it. By itself, so that each second draws nothing else. */
+export function Place({ className }: { className?: string }) {
+  const player = useThePlayer();
+  const track = usePlayerPart(({ track }) => track);
+  const place = usePlace();
+  if (!track) return null;
+  return (
+    <ScrubBar
+      track={track.id}
+      name={track.name}
+      place={place}
+      length={track.length}
+      onSeek={player.seek}
+      className={className}
+    />
   );
 }
 

@@ -13,5 +13,6 @@ export const fakeTrack = (id: string, changes: Partial<Track> = {}): Track => ({
   made_at: '2026-12-18T12:00:00Z',
   liked: false,
   heard: false,
+  preset: null,
   ...changes,
 });

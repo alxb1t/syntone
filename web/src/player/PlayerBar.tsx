@@ -1,4 +1,4 @@
-import { Pulse, Transport, Verdicts, VolumeSlider } from './Controls';
+import { Place, Pulse, Transport, Verdicts, VolumeSlider } from './Controls';
 import styles from './PlayerBar.module.css';
 import { usePlayer } from './PlayerProvider';
 import { whyNothing } from './selection';
@@ -17,6 +17,8 @@ export function PlayerBar() {
         <div className={styles.name}>{track ? track.name : whyNothing(library)}</div>
         {kind && <div className={styles.kind}>{kind.join(' · ')}</div>}
       </div>
+      {/* An audition has its own, larger, on its page. */}
+      {!isAudition && <Place className={styles.place} />}
       <div className={styles.verdicts}>
         <Verdicts small />
       </div>

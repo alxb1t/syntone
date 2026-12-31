@@ -1,5 +1,5 @@
 import type { Guest, Playable } from '../player/guest';
-import type { Turn } from '../player/order';
+import { SEEK, type Turn } from '../player/order';
 import { type Audition, cardBefore, currentOf, nextNew, startOf } from './rule';
 
 /** The page that it is the order of. */
@@ -11,11 +11,11 @@ interface Page {
   /** What Next and Previous do there. */
   toNextNew: () => void;
   toCardBefore: () => void;
+  /** The current track goes on from this place, in seconds. */
+  seek: (from: number) => void;
 }
 
 const NONE: ReadonlySet<string> = new Set();
-/** The fade from one place in a track to another, in seconds. */
-const SEEK = 0.2;
 
 /** By which the player plays while the audition lasts: the current track of the page, and then the next new one. */
 export class AuditionOrder implements Guest {
@@ -80,6 +80,10 @@ export class AuditionOrder implements Guest {
 
   toPrevious() {
     this.page.toCardBefore();
+  }
+
+  seek(from: number) {
+    this.page.seek(from);
   }
 
   private turnOf(id: string): Turn {

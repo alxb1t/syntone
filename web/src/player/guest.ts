@@ -21,6 +21,8 @@ export interface Guest extends Turns {
   /** Next and Previous were pressed. */
   toNext(): void;
   toPrevious(): void;
+  /** Another place in the current track was asked for, in seconds from its start. */
+  seek(from: number): void;
 }
 
 /** What it takes to play a track, and to show that it plays. */

@@ -7,6 +7,9 @@ export interface Turn {
   readonly fade?: number;
 }
 
+/** The fade from one place in a track to another, in seconds. */
+export const SEEK = 0.2;
+
 const NONE: ReadonlySet<string> = new Set();
 
 /**
@@ -80,6 +83,12 @@ export class Order {
     this.turns.splice(this.at, isCurrent ? 1 : 0, { id });
     this.goingBack = false;
     this.round.add(id);
+  }
+
+  /** The current track begins a new turn, to go on from another place. All others stay as they are. */
+  again() {
+    const { current } = this;
+    if (current) this.turns.splice(this.at, 1, { id: current.id, fade: SEEK });
   }
 
   /** False when there is none to go to. */

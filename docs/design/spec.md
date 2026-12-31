@@ -170,6 +170,8 @@ Top to bottom, 24 pt padding on each side:
 5. **Transport**: previous, play/pause, next, centred, 28 apart.
 6. **Volume**: icon + slider; at its right **Quit**, a quiet `power` icon of 28.
 
+Opened again after it was quit, the app shows the last track, paused, and goes on where it stopped.
+
 | State | What changes |
 |---|---|
 | playing | as above; background moving |
@@ -230,18 +232,22 @@ Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind
 
 The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `Release again` button (state not drawn).
 
-- **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Listen has no bar because it is the player.
+- **The browser's tab** reads `Syntone`, with the small drawing of the app's icon (`icon/icon-small.svg`).
+- **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.
+- **Media keys** and macOS's Control Centre play, pause, skip and move within the track of the player that was started last, this one or the Mac app.
+
+The frames 07 and 08 are older than the place, and draw the player without it. During an audition the bar has none: a larger one is on the page.
 
 ### 6.2 Listen
 
-Frame: **Web · Listen**. The Mac player's parts in the same order, in two columns over the same drawn background: left, selection control then clock; right, track name, chips, pulse, verdicts; bottom row, transport centred and volume right. The selection control opens the same picker grid as a popover.
+Frame: **Web · Listen**. The Mac player's parts in the same order, in two columns over the same drawn background: left, selection control then clock; right, track name, chips, pulse, verdicts; bottom row, transport centred and volume right, and above it, over the whole width, the place, as in the player bar. The selection control opens the same picker grid as a popover.
 
 ### 6.3 Library
 
 Frame: **Web · Library**.
 
 - **Filters**: category chips (`Any category` + each), mood chips (`Any mood` + each), `Favourites` toggle; count of tracks shown at the right.
-- **Table**, one row per track: play button, name, category, mood, tempo, length, made, liked (heart toggle), then `Rename` and Not for me. Row height 48. The playing row has a `bg-1` fill, its name in `accent` and a pause icon.
+- **Table**, one row per track: play button, name and under it the preset it came from (`from Lantern hours`; none for a prompt of its own), category, mood, tempo, length, made, liked (heart toggle), then `Rename` and Not for me. Row height 48. The playing row has a `bg-1` fill, its name in `accent` and a pause icon.
 - **Rename** turns the name into a field in place; Return saves, Esc cancels.
 - **Not for me** here is the same two-step control.
 - **Not for me list**: a collapsed disclosure under the table (`Not for me  6`). Open, it lists name, category, mood, date removed, and `Bring back`.
@@ -258,14 +264,15 @@ Frame: **Web · Library**.
 Estimate:
 
 ```
-minutes  = 5 + Σ count × (length_minutes / 5)        // 5 min set-up, 1 min per 5-minute track
+minutes  = 6 + Σ count × (length_seconds / 210 + length_seconds / 1800)
+           // 6 min set-up; 85 s to make a 5-minute track and 10 s to copy it, as the first real rental took
 cost     = minutes / 60 × price_per_hour, rounded up to the cent
 limit_minutes = limit / price_per_hour × 60
 ```
 
-6 five-minute tracks at $0.19/h: 11 min, $0.0348, shown as `$0.04`. A $0.25 limit is reached after 79 min.
+6 five-minute tracks at $0.19/h: 16 min, $0.0493, shown as `$0.05`. A $0.25 limit is reached after 79 min.
 
-**Confirmation.** Frame: **Web · Make · Confirmation**. A dialog over the dimmed page: `Rent a GPU and make 6 tracks`; the estimate and the limit side by side in `figure` (`$0.04` about, in about 11 min; `$0.25` limit, cannot be passed); GPU, price, and when it is released. Buttons: `Back`, and the primary `Rent now, about $0.04, limit $0.25`. Focus starts on `Back`; Esc is Back; Return does not rent unless the primary button has focus. Nothing is rented anywhere else in the app.
+**Confirmation.** Frame: **Web · Make · Confirmation**. A dialog over the dimmed page: `Rent a GPU and make 6 tracks`; the estimate and the limit side by side in `figure` (`$0.05` about, in about 16 min; `$0.25` limit, cannot be passed); GPU, price, and when it is released. Buttons: `Back`, and the primary `Rent now, about $0.05, limit $0.25`. When no GPU up to the highest price is free and a dearer one is, a notice says so, `No GPU up to this price is free now. The L4 is, at $0.69 an hour.`, and `Pay up to $0.69 an hour` raises the highest price. Focus starts on `Back`; Esc is Back; Return does not rent unless the primary button has focus. Nothing is rented anywhere else in the app.
 
 **Session running.** Frame: **Web · Make · Session running**.
 
@@ -275,7 +282,7 @@ limit_minutes = limit / price_per_hour × 60
 - **Tracks**: one row per track of the batch. Queued rows show preset and position (`Glass grid · 2 of 3`); the row being made shows a progress bar; a landed row gets its name, `new`, and a play button.
 - At the limit the session ends itself exactly like Stop now.
 
-**No stock.** Frame: **Web · Make · No stock**. The first step stays current. Notice on `accent-wash`: `No GPU in stock`, then `Trying again every 30 seconds since 14:02. 7 tries so far. Nothing is rented and nothing is charged while waiting.` and `Give up`, which returns to Choosing with the batch intact. Clock shows the waiting time, cost `$0.00`.
+**No stock.** Frame: **Web · Make · No stock**. The first step stays current. Notice on `accent-wash`: `Waiting for a free GPU`, then `All GPUs up to $0.30 an hour are taken now: RTX A4500, RTX A5000. Syntone takes the first that is free.`, then `Trying again every 30 seconds since 14:02. 7 tries so far. Nothing is rented and nothing is charged while waiting.` and `Give up`, which returns to Choosing with the batch intact. While a dearer GPU is free, `Choose the L4, free at $0.69 an hour` stands beside it: it does the same and raises the highest price; nothing is rented before the confirmation. Clock, `waiting for a free GPU`, shows the waiting time, cost `$0.00`.
 
 **Failed.** Frame: **Web · Make · Failed**. The failed step gets a `danger` cross; later steps still run so the list ends on `GPU released`. Notice with `danger` edge: `Failed on track 4 of 6`, then three facts: what failed, what was kept, and that the GPU is released, when, and the final cost. Buttons: `Audition 3 tracks` (primary) and `Make the missing 3` (back to Choosing with the missing tracks ticked). Failed and unmade rows are marked `failed` and `not made`.
 

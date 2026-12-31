@@ -102,6 +102,13 @@
   align-items: center;
 }
 
+/* A line of its own, above the transport. */
+.place {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: min(560px, 100%);
+}
+
 .transport {
   display: flex;
   grid-column: 2;

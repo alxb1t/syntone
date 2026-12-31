@@ -22,7 +22,7 @@ export interface RowProps extends Track {
  * the player, so that a row is drawn again only when something of its own has changed.
  */
 export const Row = memo(function Row(track: RowProps) {
-  const { id, name, category, mood, tempo, length, made_at, liked, heard } = track;
+  const { id, name, category, mood, tempo, length, made_at, liked, heard, preset } = track;
   const { categories, moods } = track;
   const player = useThePlayer();
   const isCurrent = usePlayerPart(({ track }) => track?.id === id);
@@ -44,7 +44,10 @@ export const Row = memo(function Row(track: RowProps) {
       <th scope="row">
         {rename.typed === null ? (
           <div className={styles.named}>
-            <span>{name}</span>
+            <span>
+              <span>{name}</span>
+              {preset && <span className={styles.preset}>{`from ${preset}`}</span>}
+            </span>
             {!heard && !liked && <NewTag />}
             {word}
           </div>

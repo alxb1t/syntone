@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Background } from '../background/Background';
 import { classes } from '../parts/classes';
-import { Pulse, Transport, Verdicts, VolumeSlider } from '../player/Controls';
+import { Place, Pulse, Transport, Verdicts, VolumeSlider } from '../player/Controls';
 import { Away } from '../player/NoLibrary';
 import { usePlayed, usePlayer } from '../player/PlayerProvider';
 import { clockFace } from '../player/sitting';
@@ -48,6 +48,7 @@ export function Listen() {
             </div>
           </div>
           <div className={styles.controls}>
+            <Place className={styles.place} />
             <div className={styles.transport}>
               <Transport />
             </div>

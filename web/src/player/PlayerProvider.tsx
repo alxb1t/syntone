@@ -7,6 +7,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 
+import { joinMediaKeys } from './media-keys';
 import { Player, type PlayerState } from './player';
 
 const PlayerContext = createContext<Player | undefined>(undefined);
@@ -20,7 +21,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void player.load();
     const timer = setInterval(player.count, COUNT);
+    const leaveMediaKeys = joinMediaKeys(player);
     return () => {
+      leaveMediaKeys();
       clearInterval(timer);
     };
   }, [player]);

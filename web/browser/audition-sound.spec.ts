@@ -89,7 +89,8 @@ const toAudition = async (page: Page) => {
   await expect(panel(page)).toBeVisible();
 };
 
-const scrub = (page: Page) => page.getByRole('slider', { name: /^Position in/ });
+/** That of the audition: the music has its own in the player bar. */
+const scrub = (page: Page) => page.getByRole('main').getByRole('slider', { name: /^Position in/ });
 const isAt = (page: Page, name: string) =>
   expect(panel(page).getByRole('heading')).toHaveText(name);
 /** What the panel, the card and the bar say of the track that plays. */

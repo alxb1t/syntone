@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
-import { differences, leaveOut, openFrame, placeOf } from './frames';
+import { differences, leaveOut, leaveOutPlace, openFrame, placeOf } from './frames';
 import { give, LEFT, noChance, press, type Tone } from './music';
 
 /** A day of this year, so that it is written without one. */
@@ -83,6 +83,7 @@ test('Library looks as frame 08 draws it, to the pixel', async ({ page }, info) 
 
   await openLibrary(page);
   // By the operator, after the design: plan 05, D1 and D4. The menus of D3 look like the frame's text until they are used.
+  await leaveOutPlace(page);
   await leaveOut(page.locator('[aria-sort] svg'), 'hidden');
   await leaveOut(page.getByRole('button', { name: /^Delete file / }), 'hidden');
   if (process.platform === 'darwin') {

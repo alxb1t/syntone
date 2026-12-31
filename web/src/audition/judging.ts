@@ -108,6 +108,7 @@ export class Judging {
       },
       toNextNew: this.toNextNew,
       toCardBefore: this.toCardBefore,
+      seek: this.seek,
     });
   }
 

@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
-import { coloursAt, differences, openFrame } from './frames';
+import { coloursAt, differences, leaveOutPlace, openFrame } from './frames';
 import { catchFades, holdAt, settle } from './motion';
 import { give, noChance, playOffline, press, type Tone, track } from './music';
 
@@ -90,6 +90,7 @@ test('Listen is frame 07, to the pixel', async ({ page }) => {
   await press(page, 'Next'); // so that there is a previous one
   await expect(track(page)).toHaveText('Slow Lantern');
   await page.mouse.move(0, 0);
+  await leaveOutPlace(page);
   await settle(page);
   const built = await page.screenshot();
   // The frame's numbers are rounded, so its rings lie a part of a pixel beside these. All else is the same.

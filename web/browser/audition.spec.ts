@@ -307,10 +307,15 @@ test('a track that starts inside its audio pulses on its beats from the first mo
     await page.goto('/make/audition');
     await card(page, name).click();
     await bar(page).getByRole('button', { name: strength }).click(); // for the mood of this one
-    await expect(page.getByRole('slider', { name: `Position in ${name}` })).toHaveValue('0');
+    await expect(
+      page.getByRole('main').getByRole('slider', { name: `Position in ${name}` }),
+    ).toHaveValue('0');
     // The next one waits for its end already, so that the third start is the one after this.
     await page.waitForFunction(() => (window as { starts?: unknown[] }).starts?.length === 2);
-    await page.getByRole('slider', { name: `Position in ${name}` }).fill(String(from));
+    await page
+      .getByRole('main')
+      .getByRole('slider', { name: `Position in ${name}` })
+      .fill(String(from));
     const { starts, left } = await rendered(page, { starts: 3, only: 2 });
     const first = Math.round((starts[2] ?? NaN) * sampleRate);
     return left.subarray(first, first + seconds * sampleRate);

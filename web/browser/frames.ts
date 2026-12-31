@@ -40,6 +40,10 @@ export const leaveOut = (part: Locator, how: 'hidden' | 'gone') =>
     }
   }, how);
 
+/** The bar to move within the track came after the frames of the player: spec.md, 6.1. */
+export const leaveOutPlace = (page: Page) =>
+  leaveOut(page.getByRole('slider', { name: /^Position in / }).locator('..'), 'gone');
+
 /** Where this part of the page is. */
 export async function placeOf(name: string, part: Locator): Promise<Place> {
   const box = await part.boundingBox();

@@ -14,6 +14,9 @@ function on(...tracks: ReturnType<typeof track>[]) {
     },
     toNextNew: () => undefined,
     toCardBefore: () => undefined,
+    seek: (from) => {
+      order.begin(from);
+    },
   });
   order.begin();
   /** What a press does. */

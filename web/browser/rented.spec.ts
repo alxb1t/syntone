@@ -168,7 +168,7 @@ test('from the presets to the last verdict with the code for the real GPU: only 
   const files = await readdir(join(rented.music, 'library'), { recursive: true });
   expect(files.filter((name) => name.endsWith('.flac'))).toHaveLength(3);
 
-  const position = page.getByRole('slider', { name: /^Position in/ });
+  const position = page.getByRole('main').getByRole('slider', { name: /^Position in/ });
   await expect(position).toHaveValue('45');
   await page.keyboard.press('Space');
   await expect(bar(page)).toContainText('Audition · Electronic · Steady');
