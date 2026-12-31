@@ -165,7 +165,7 @@ Top to bottom, 24 pt padding on each side:
 
 1. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
 2. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
-3. **Track**: name (`title`); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood.
+3. **Track**: name (`title`), and at the right of its last line a quiet `list.bullet` button of 28 that opens the track list (5.7); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood.
 4. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
 5. **Transport**: previous, play/pause, next, centred, 28 apart.
 6. **Volume**: icon + slider; at its right **Quit**, a quiet `power` icon of 28.
@@ -212,8 +212,25 @@ Template glyph: the three bars of the app icon, 13 wide and 16 high, as high as 
 | `←` | previous |
 | `L` | like / unlike |
 | `1` `2` `3` `4` | pulse Off, Low, Medium, High, for the mood of this track |
+| `T` | opens the track list, and closes it |
 | `Esc` | calls off what waits for an answer; else closes the panel |
 | `Cmd-W`, `Cmd-Q` | close the panel; quit |
+
+### 5.7 Track list
+
+No frame has it. A panel that lies over the dimmed player, as the picker does: 16 from the edges of the window, and as high as its rows need, at most the whole window. The list button beside the track's name opens it, and so does `T`.
+
+- **Heading**, 44: `Tracks · Cinematic · Calm`, the selection in the words of the selection control (`control`), and a quiet `xmark` button of 28 that closes it. Under it a hairline (`line`).
+- **Rows**, 40 high and 4 apart: the tracks of the current selection, the newest first, as Library in the web app has them. The list has no filter: for all tracks, Everything is chosen in the picker.
+- **A row**: a mark for the track that plays now (`play.fill`, and `pause.fill` while it is paused); the name (`body`, one line, cut at its end); the NEW tag if nothing was said of the track yet; the length (`5:00`, `body-s`, `text-2`); a filled heart in `accent` if it is liked. The row of the track that plays has its mark and its name in `accent`, weight 600.
+- A click on a row plays that track at once, from its start, also when the player was paused, and closes the list. After it the others follow as ever: by chance, each once before any repeats, beginning with the one that was the next before. Previous leads back to the track before it. The row of the track that plays already only goes on with that, where it is.
+- A track that cannot be played gives way to the one that was the next.
+- With more rows than fit, it scrolls; no scroll bar is drawn. When it opens, the track that plays is in view, in the middle, and has the keyboard's place.
+- Keys while open: ↑ ↓ move, Tab moves too and goes from the last row to the first, Return chooses, Esc and `T` close. The other keys stay the player's, and the mark follows them.
+- A click beside it closes it and presses nothing else. The list and the picker are never open at once: `T` closes the picker.
+- It follows the library: a track that the web app removes leaves it, and the keyboard's place goes to the row that took its place; another name shows; when the last track of the selection goes, it closes.
+- Without a track in the selection there is no list: where nothing matches and in an empty library there is no button, and `T` does nothing. While the last track of another selection still plays, the button is dimmed.
+- Up to 8 rows leave the transport in view, dimmed as under the picker.
 
 ## 6. The web app
 
@@ -355,7 +372,7 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 
 - All text meets WCAG AA (4.5 : 1) on its own surface; see the contrast column in section 3 and the readability bound in section 7.
 - Every control is a real button, link or input with a name; icon buttons carry labels (`Like`, `Not for me`, `Previous`, `Play`, `Pause`, `Next`, `Volume`). Toggles expose pressed state.
-- Focus is always visible (2 px `accent`, 2 px offset). The picker grid and the audition are fully keyboard driven.
+- Focus is always visible (2 px `accent`, 2 px offset). The picker grid, the Mac app's track list and the audition are fully keyboard driven.
 - The session pill is a live status region; failures are alerts.
 - Reduce Motion stops the background drift and replaces fades with cuts.
 

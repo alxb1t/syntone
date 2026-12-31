@@ -16,6 +16,9 @@ player, and a second click, a click elsewhere, Esc or Cmd-W closes it. The music
 player too, also when it runs already: another copy of it then ends by itself, for one copy at most plays a library
 (`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
 
+The list button beside the name of the track, and the key T, show the tracks of what is played. A click on one of them
+plays it at once, and the others follow as ever. The arrows and Return do the same, and Esc closes the list.
+
 The button at the bottom right and Cmd-Q quit it, once what was pressed last is saved. Started again while it waits for that,
 it stays. Opened later, it shows the last track, paused, and goes on where it stopped; also after a crash, then at most 10 seconds
 earlier.
