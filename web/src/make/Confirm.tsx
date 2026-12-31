@@ -8,7 +8,7 @@ import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
 import { overLimit } from './batch';
 import { useChoice } from './choice';
-import { cheapest, estimate, freeButDearer, offerFor, upTo } from './estimate';
+import { cheapest, dearest, estimate, freeButDearer, limitFor, offerFor, upTo } from './estimate';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
 import { amount, LEAST_AMOUNT, shortName } from './numbers';
@@ -52,6 +52,9 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
     wrongPrice(highestPrice, offers) ??
     overLimit(batch, limit, offer, upTo(offers, highestPrice ?? 0));
   const dearer = highestPrice === null ? undefined : freeButDearer(offers, highestPrice);
+  // What the batch needs there, when it is more than the limit: the dearer GPU is taken with both.
+  const needs = dearer && limitFor(batch, dearest(dearer, upTo(offers, dearer.price)));
+  const more = needs !== undefined && needs > limit ? needs : undefined;
   const [opened] = useState(offers);
   const before = highestPrice === null ? undefined : offerFor(opened, highestPrice);
 
@@ -125,10 +128,14 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
             kind="small"
             disabled={asking}
             onClick={() => {
-              change(() => ({ highestPrice: dearer.price.toFixed(2) }));
+              change(() => ({
+                highestPrice: dearer.price.toFixed(2),
+                ...(more !== undefined && { limit: more.toFixed(2) }),
+              }));
             }}
           >
-            {`Pay up to ${dollars(dearer.price)} an hour`}
+            {`Pay up to ${dollars(dearer.price)} an hour` +
+              (more === undefined ? '' : `, with a limit of ${dollars(more)}`)}
           </Button>
         </div>
       )}

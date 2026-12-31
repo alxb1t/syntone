@@ -302,6 +302,23 @@
   font: 400 12px/18px var(--font);
 }
 
+/* Why the button under it cannot be pressed, and the press that makes it so. */
+.tooLow {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  align-items: flex-start;
+  padding: var(--s-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-2);
+  background: var(--accent-wash);
+}
+
+.page .tooLow p {
+  color: var(--text-1);
+  font: 400 13px/18px var(--font);
+}
+
 .page .note {
   font: 400 12px/normal var(--font);
   text-align: center;

@@ -60,7 +60,8 @@ until the release is confirmed: the disk is $0.0045 an hour on top.
 | L4, RTX PRO 4500, RTX 4090 | $0.69 to $0.89 |
 
 **The highest price** is $0.30 an hour, unless another one is typed in the confirmation. So the second row is never rented
-unasked. When none of the first row is free, Make names the cheapest one that is, and a button takes its price as the highest.
+unasked. When none of the first row is free, Make names the cheapest one that is. While a session waits, one button rents it at once, and
+says what that costs and up to which limit: the limit rises to what the batch needs at that price, when it was lower.
 Make estimates with the GPU that is free, and counts the limit for the dearest one up to the highest price. At $0.69 an hour three
 tracks cost about $0.13 and need a limit of $0.30.
 

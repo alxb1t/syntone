@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { Button } from '../parts';
 import { getOffers, type News, type Offers } from '../session/api';
@@ -13,6 +14,7 @@ import {
   type Cost,
   dearest,
   estimate,
+  limitFor,
   limitMinutes,
   making,
   offerFor,
@@ -33,6 +35,7 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
   const { choice, change } = useChoice();
   const asked = useAnswer(getOffers, nextOffers);
   const [reviewing, setReviewing] = useState(false);
+  const review = useRef<HTMLButtonElement>(null);
 
   const batch = parts.map((part) => part.asked);
   const offers = asked.answer?.offers ?? [];
@@ -45,12 +48,13 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
 
   // Only for what can be changed here: the confirmation, where the highest price is, looks at the dearer GPUs.
   const noGpu = whyNotNow(news) ?? whyNoGpu(asked);
+  const wrong = noGpu ?? wrongIn(parts);
+  const dear = offer && dearest(offer, upTo(offers, highestPrice));
+  // It is told above the button, with the way out of it, and not under it as the others.
+  const tooLow = wrong === null && limit !== null ? overLimit(batch, limit, offer) : null;
+  const enough = dear && tooLow !== null ? limitFor(batch, dear) : undefined;
   const whyNot =
-    noGpu ??
-    wrongIn(parts) ??
-    (limit === null
-      ? `The spend limit is at least ${dollars(LEAST_AMOUNT)}.`
-      : overLimit(batch, limit, offer));
+    wrong ?? (limit === null ? `The spend limit is at least ${dollars(LEAST_AMOUNT)}.` : tooLow);
   const note = fitting
     ? 'Nothing is rented yet.'
     : `No GPU costs ${dollars(highestPrice)} an hour or less. ` +
@@ -96,10 +100,25 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
           }}
         />
       </div>
-      <p className={styles.means}>
-        {limitMeans(limit, offer && dearest(offer, upTo(offers, highestPrice)))}
-      </p>
+      <p className={styles.means}>{limitMeans(limit, dear)}</p>
+      {enough !== undefined && (
+        <div className={styles.tooLow}>
+          <p role="status">{tooLow}</p>
+          <Button
+            kind="small"
+            onClick={() => {
+              flushSync(() => {
+                change(() => ({ limit: enough.toFixed(2) }));
+              });
+              review.current?.focus(); // the button that had it is gone
+            }}
+          >
+            {`Raise the limit to ${dollars(enough)}`}
+          </Button>
+        </div>
+      )}
       <Button
+        ref={review}
         kind="primary"
         disabled={whyNot !== null}
         onClick={() => {
@@ -109,7 +128,7 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
         Review and rent
       </Button>
       <p role="status" className={styles.note}>
-        {whyNot ?? note}
+        {(enough === undefined ? whyNot : null) ?? note}
       </p>
       {reviewing && limit !== null && (
         <Confirm
@@ -130,7 +149,7 @@ function limitMeans(limit: number | null, gpu: Cost | undefined): string {
   const always = 'The session cannot pass it.';
   if (limit === null || !gpu) return always;
   const minutes = limitMinutes(limit, gpu);
-  if (minutes < 1) return always; // why it is too low is said under the button
+  if (minutes < 1) return always; // why it is too low is said at the button
   const price = dollars(gpu.price);
   if (gpu.kept) {
     return (

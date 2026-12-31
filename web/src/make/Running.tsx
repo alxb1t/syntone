@@ -1,15 +1,22 @@
 import type { ReactNode } from 'react';
 
 import { CrossIcon, TickIcon } from '../parts';
-import { getOffers, getPresets, type Session, stopSession } from '../session/api';
+import {
+  getOffers,
+  getPresets,
+  type Offer,
+  type Session,
+  startSession,
+  stopSession,
+} from '../session/api';
 import { usePress } from '../session/usePress';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay } from '../session/words';
 import { Ask } from './Ask';
 import { Bar } from './Bar';
 import { useChoice } from './choice';
-import { freeButDearer, upTo } from './estimate';
+import { dearest, estimate, freeButDearer, limitFor, upTo } from './estimate';
 import styles from './Make.module.css';
-import { missingFrom } from './missing';
+import { batchOf, missingFrom } from './missing';
 import { shortName } from './numbers';
 import { stepsShown } from './steps';
 import { Summary } from './Summary';
@@ -118,6 +125,28 @@ function Beside({ session }: { session: Session }) {
   );
 }
 
+/** What one press rents, and up to which amounts: the button says them. */
+interface Rental {
+  gpu: string;
+  highestPrice: number;
+  /** The session's own, or what its batch needs on this GPU, when that is more. */
+  limit: number;
+  /** The estimate, in dollars. */
+  about: number;
+}
+
+/** The session's batch on a GPU that is dearer than its highest price. */
+function rentalOn(gpu: Offer, offers: Offer[], session: Session): Rental {
+  const batch = batchOf(session);
+  const needs = limitFor(batch, dearest(gpu, upTo(offers, gpu.price)));
+  return {
+    gpu: gpu.gpu,
+    highestPrice: gpu.price,
+    limit: Math.max(session.limit, needs),
+    about: estimate(batch, gpu.price).cost,
+  };
+}
+
 /** What there is to do after its ending. */
 function stillDoes({ state, ending, gpu }: Session): string | null {
   if (state === 'released') return 'Measuring what was copied.';
@@ -132,17 +161,24 @@ function NoStock({ session }: { session: Session }) {
   const { started_at, tries, why_none, highest_price } = session;
   const { change } = useChoice();
   const offers = useAnswer(getOffers, nextOffers).answer?.offers ?? [];
+  const batch = batchOf(session);
   const dearer = freeButDearer(offers, highest_price);
+  const rental = dearer && rentalOn(dearer, offers, session);
   const asked = upTo(offers, highest_price).map(({ gpu }) => shortName(gpu));
-  const { state, press } = usePress(async (highestPrice?: string) => {
+  const { state, press } = usePress(async (rent?: Rental) => {
     // Its batch is chosen again, of which the page knows nothing after a reload. The stop is asked for at once.
     const presets = getPresets().catch(() => null);
     const news = await stopSession(session);
     const known = await presets;
-    if (known) {
-      change(() => ({ ...missingFrom(session, known), ...(highestPrice && { highestPrice }) }));
-    }
-    return news;
+    const amounts = rent && {
+      limit: rent.limit.toFixed(2),
+      highestPrice: rent.highestPrice.toFixed(2),
+    };
+    if (known) change(() => ({ ...missingFrom(session, known), ...amounts }));
+    if (!rent) return news;
+    // Refused, the batch is chosen for this GPU, and its confirmation is one press away.
+    const { limit, highestPrice } = rent;
+    return startSession({ limit, highest_price: highestPrice, tracks: batch }).catch(() => news);
   });
   const waits = state === 'asking' || state === 'asked';
   const count = `${String(tries)} ${tries === 1 ? 'try' : 'tries'}`;
@@ -173,15 +209,16 @@ function NoStock({ session }: { session: Session }) {
         >
           Give up
         </Ask>
-        {dearer && (
+        {rental && (
           <Ask
             kind="secondary"
             waits={waits}
             onClick={() => {
-              press(dearer.price.toFixed(2));
+              press(rental);
             }}
           >
-            {`Choose the ${shortName(dearer.gpu)}, free at ${dollars(dearer.price)} an hour`}
+            {`Rent the ${shortName(rental.gpu)} now: about ${dollars(rental.about)}, ` +
+              `limit ${dollars(rental.limit)}`}
           </Ask>
         )}
       </div>

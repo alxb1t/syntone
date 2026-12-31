@@ -218,3 +218,49 @@ test('from the presets to the last verdict with the code for the real GPU: only 
     'DELETE /v2/pods/pod-1 {}',
   ]);
 });
+
+test('while no cheap GPU is free, one press rents the dearer one that is, with the limit that the batch needs there', async ({
+  page,
+  rented,
+}) => {
+  test.setTimeout(180_000);
+  page.setDefaultTimeout(60_000);
+  const soon = expect.configure({ timeout: 60_000 });
+  const database = new DatabaseSync(join(rented.music, 'syntone.db'));
+  database.exec('UPDATE presets SET length = 100');
+  database.close();
+  const gone = { in_stock: false };
+  await rented.tell({ cards: { [A4500]: gone, [A5000]: gone, [ADA]: gone } });
+
+  await page.goto('/make');
+  await page.getByRole('checkbox', { name: 'Glass grid' }).check();
+  const glass = page.getByRole('article', { name: 'Glass grid' });
+  await glass.getByRole('button', { name: 'One more' }).click({ clickCount: 2 });
+  await page.getByRole('button', { name: 'Review and rent' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Rent a GPU and make 3 tracks' });
+  await expect(dialog).toContainText('The L4 is, at $0.69 an hour.');
+  await dialog.getByRole('button', { name: /^Rent now, about \$0\.04, limit \$0\.25$/ }).click();
+
+  // The cheap ones are tried, and none is rented. Then the L4 is, at one press, and with 5 cents more.
+  const waiting = page.getByRole('region', { name: 'Waiting for a free GPU' });
+  await soon(waiting).toContainText('RTX A4500, RTX A5000, RTX 4000 Ada');
+  expect((await rented.tell({ holds: 'starting' })).rented).toEqual([]);
+  await waiting
+    .getByRole('button', { name: 'Rent the L4 now: about $0.09, limit $0.30', exact: true })
+    .click();
+
+  const steps = page.getByRole('list', { name: 'Session' }).getByRole('listitem');
+  await soon(steps.and(page.locator('[aria-current="step"]'))).toContainText('starting');
+  await expect(page.getByText('of $0.30', { exact: true })).toBeVisible();
+  await expect(page.getByText('so far, at $0.69 an hour')).toBeVisible();
+  const [gpu, ...others] = (await rented.tell()).rented;
+  expect(others).toEqual([]);
+  // What 30 cents pay for at this price, less a slow start and the stop: `stop_time` in money.py.
+  expect(gpu).toEqual({ gpu: 'NVIDIA L4', stops_after: 722, deleted: false });
+
+  await page.getByRole('button', { name: 'Stop now' }).click();
+  await soon(pill(page, /GPU released/)).toBeVisible();
+  const last = await rented.quit();
+  expect(last.rented).toEqual([{ ...gpu, deleted: true }]);
+  expect(last.outside).toEqual([]);
+});

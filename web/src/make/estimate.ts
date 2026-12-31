@@ -2,7 +2,7 @@
 
 import type { Offer } from '../session/api';
 import { toCent } from '../session/words';
-import { inMinutes } from './numbers';
+import { inMinutes, LEAST_AMOUNT } from './numbers';
 
 // As the first rental took, on 2026-12-31. The pretend GPU takes as long: PRACTICE in src/syntone/gpu/pretend.py.
 export const SETUP_MINUTES = 6;
@@ -34,6 +34,12 @@ export function needed(batch: { length: number; count: number }[], gpu: Cost): n
   const { minutes } = estimate(batch, gpu.price);
   const paid = gpu.kept / 60 + minutes + RELEASE_MINUTES;
   return toCent((paid / 60) * (gpu.price + gpu.beside));
+}
+
+/** The lowest limit that pays for the batch, of those that the arrows of its field lead to, in dollars. */
+export function limitFor(batch: { length: number; count: number }[], gpu: Cost): number {
+  const step = Math.round(LEAST_AMOUNT * 100);
+  return (Math.ceil(Math.round(needed(batch, gpu) * 100) / step) * step) / 100;
 }
 
 /** `6 × about 1 min`: how long the making takes, without the set-up. */

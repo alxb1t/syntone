@@ -1,6 +1,14 @@
 import { expect, test } from 'vitest';
 
-import { estimate, freeButDearer, limitMinutes, making, needed, offerFor } from './estimate';
+import {
+  estimate,
+  freeButDearer,
+  limitFor,
+  limitMinutes,
+  making,
+  needed,
+  offerFor,
+} from './estimate';
 
 /** A GPU of which the limit pays for nothing but the time that it runs. */
 const costs = (price: number) => ({ price, beside: 0, kept: 0 });
@@ -54,6 +62,16 @@ test('what is billed beside the price, and kept for a slow start and the stop, m
 
   expect(limitMinutes(0.25, real)).toBe(39);
   expect(needed([{ length: 300, count: 6 }], real)).toBe(0.15);
+});
+
+test('the limit to set for a batch is the next step of 5 cents that pays for it', () => {
+  const dear = { price: 0.69, beside: 0.0045, kept: 833 };
+  expect(needed([{ length: 300, count: 4 }], dear)).toBe(0.32);
+  expect(limitFor([{ length: 300, count: 4 }], dear)).toBe(0.35);
+  // On a step already.
+  const real = { price: 0.28, beside: 0.0045, kept: 833 };
+  expect(needed([{ length: 300, count: 6 }], real)).toBe(0.15);
+  expect(limitFor([{ length: 300, count: 6 }], real)).toBe(0.15);
 });
 
 test('the GPU of the estimate is the first in stock up to the price, else the first up to it', () => {

@@ -83,11 +83,13 @@ interface Said extends News, Offers {
   broken: string | null;
   /** Why it refuses to save or remove a preset, or to leave a summary. */
   refusal: string | null;
+  /** Why it starts no session. */
+  notStarted: string | null;
 }
 
 /**
  * Answers every `fetch` of the page with what is said here, until `vi.unstubAllGlobals()`. What is said can be changed
- * later on, and `asked` has each write.
+ * later on, `asked` has each write, and `sent` what came with the last one of a kind.
  */
 export function fakeServer(changes: Partial<Said> = {}) {
   const said: Said = {
@@ -104,9 +106,11 @@ export function fakeServer(changes: Partial<Said> = {}) {
     gone: false,
     broken: null,
     refusal: null,
+    notStarted: null,
     ...changes,
   };
   const asked: string[] = [];
+  const sent = new Map<string, unknown>();
   const news = (): News => {
     const { practice, release, session, new_tracks, revision } = said;
     return { practice, release, session, new_tracks, revision };
@@ -138,12 +142,16 @@ export function fakeServer(changes: Partial<Said> = {}) {
     if (options?.method) asked.push(question);
     const answer = answers[question];
     const body: unknown = options?.body ? JSON.parse(options.body as string) : null;
+    if (options?.method) sent.set(question, body);
     if (said.refusal !== null && /presets|seen/.test(question) && options?.method) {
       return Promise.resolve(Response.json({ detail: said.refusal }, { status: 409 }));
+    }
+    if (said.notStarted !== null && question === 'POST /api/session') {
+      return Promise.resolve(Response.json({ detail: said.notStarted }, { status: 409 }));
     }
     return Promise.resolve(
       answer ? Response.json(answer(body)) : new Response(null, { status: 404 }),
     );
   });
-  return { said, asked };
+  return { said, asked, sent };
 }

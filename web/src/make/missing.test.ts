@@ -4,7 +4,7 @@ import type { Session } from '../session/api';
 import { partsOf } from './batch';
 import { NOTHING_CHOSEN } from './choice';
 import { PRESETS, session, track } from './fakeServer';
-import { missingFrom } from './missing';
+import { batchOf, missingFrom } from './missing';
 
 /** What the batch would ask for, of what the session did not make. */
 const askedAgain = (session: Session, presets = PRESETS) =>
@@ -78,4 +78,24 @@ test('no part has more tracks than can be asked for', () => {
   });
 
   expect(askedAgain(ended).map(({ asked }) => asked.count)).toEqual([5, 2]);
+});
+
+test('the batch of a session is what it was asked for, track by track, with at most 5 of a kind together', () => {
+  const { name, ...glass } = PRESETS[0] ?? {};
+  const own = { ...glass, ...OWN };
+  const waits = session({
+    tracks: [
+      ...[1, 2, 3, 4, 5, 6].map((number) => track(number)),
+      track(7, OWN),
+      track(8),
+      track(9, { state: 'made' }),
+    ],
+  });
+
+  expect(batchOf(waits)).toEqual([
+    { preset: name, ...glass, count: 5 },
+    { preset: name, ...glass, count: 1 },
+    { ...own, count: 1 },
+    { preset: name, ...glass, count: 2 },
+  ]);
 });

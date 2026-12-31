@@ -293,6 +293,26 @@ test('all that is chosen is there again after another place was shown', async ()
   expect(limit().value).toBe('0.40');
 });
 
+const L4 = { gpu: 'NVIDIA L4', price: 0.69, in_stock: true, beside: 0.0045, kept: 833 };
+const TOO_LOW =
+  'With a slow start and the release, at $0.69 an hour, this batch needs a limit of $0.27.';
+
+test('a limit that is too low is told above the button, and one press raises it', async () => {
+  fakeServer({ offers: [L4] });
+  await open();
+  await tick('Glass grid');
+  expect(review().disabled).toBe(true);
+  const told = within(summary()).getByText(TOO_LOW);
+  expect(told.compareDocumentPosition(review()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  await press('Raise the limit to $0.30');
+
+  expect(limit().value).toBe('0.30');
+  expect(review().disabled).toBe(false);
+  expect(summary().textContent).not.toContain(TOO_LOW);
+  expect(screen.queryByRole('button', { name: /^Raise the limit/ })).toBeNull();
+});
+
 test('a GPU above the highest price is told, and the price can be raised in the next step', async () => {
   fakeServer({ offers: [{ gpu: 'RTX 4090', price: 0.4, in_stock: true, beside: 0, kept: 0 }] });
   await open();
@@ -486,5 +506,19 @@ test('when only a dearer GPU is free, the confirmation says so, and takes it at 
   await press('Pay up to $0.69 an hour');
   expect(dialog.textContent).toContain('GPUNVIDIA L4Price$0.69 an hour');
   expect(dialog.textContent).not.toContain('is free now');
+  expect(rent().disabled).toBe(false);
+});
+
+test('the dearer GPU is taken with the limit that the batch needs there, and the button says it', async () => {
+  fakeServer({
+    offers: [{ ...L4, gpu: 'NVIDIA RTX A4500', price: 0.25, in_stock: false }, L4],
+  });
+  const dialog = await confirm();
+
+  await press('Pay up to $0.69 an hour, with a limit of $0.30');
+
+  expect(dialog.textContent).toContain('GPUNVIDIA L4Price$0.69 an hour');
+  expect(dialog.textContent).toContain('$0.30limit, cannot be passed');
+  expect(rent().textContent).toBe('Rent now, about $0.09, limit $0.30');
   expect(rent().disabled).toBe(false);
 });

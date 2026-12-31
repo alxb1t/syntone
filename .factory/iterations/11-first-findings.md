@@ -1,6 +1,6 @@
 # Iteration 11 — What the first real use showed · from the test of 2026-12-31
 
-**The operator played with both apps for a day and made seven tracks on real GPUs. All of it worked. Nine things were missing or
+**The operator played with both apps for a day and made seven tracks on real GPUs. All of it worked. Eleven things were missing or
 wrong, and this makes them right.**
 
 - **Where:** the MacBook. **Needs:** 10. **Interrupts:** 9, whose last four rentals come after it.
@@ -18,6 +18,8 @@ wrong, and this makes them right.**
 | 7 | a bar to move within the track, in the player bar and on Listen | only the audition had it, and a track of the library cannot be judged without |
 | 8 | the preset under each name in Library | a new track has a name of its own, and nobody saw which preset it was |
 | 9 | 10 minutes for a GPU to start, not 7 | the first two took 5 |
+| 10 | a limit that is too low for the batch is told above *Review and rent*, with a button that raises it | the reason was small print under a dead button |
+| 11 | while it waits, one press rents the dearer GPU that is free | the button led back to choosing, and to that dead button |
 
 ## Decisions
 
@@ -28,8 +30,9 @@ wrong, and this makes them right.**
 | D3 | the place is kept beside the volume, in the app's own settings and not in the library: the web app has another one | agent |
 | D4 | Chrome gives the media keys only to a page that plays an audio element, so one plays silence beside the Web Audio | agent |
 | D5 | the lowest spend limits rise by 2 to 3 cents, for the longer start is taken off each limit first | operator |
+| D6 | the one press that rents the dearer GPU also raises the limit to what the batch needs there; the button says the estimate and the limit | operator |
 
 ## Done when
 
 - `make check-mac` and `make check` are green, and `make mac-hour` is within its limits.
-- **By the operator:** the nine of them, tried by hand; then the four rentals of `docs/gpu.md`.
+- **By the operator:** all of them, tried by hand; then the four rentals of `docs/gpu.md`.

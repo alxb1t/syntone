@@ -1,4 +1,4 @@
-import type { Preset, Session, SessionTrack } from '../session/api';
+import type { Batch, Preset, Session, SessionTrack } from '../session/api';
 import type { Choice } from './choice';
 import { MOST_TRACKS } from './numbers';
 
@@ -33,6 +33,21 @@ export function missingFrom({ tracks, limit, highest_price }: Session, presets: 
     }
   }
   return { counts, edits, own, limit: limit.toFixed(2), highestPrice: highest_price.toFixed(2) };
+}
+
+/** What a session was asked for, track by track, as a batch: of those that follow on each other and are the same, no
+ * more than the server takes of one kind. */
+export function batchOf({ tracks }: Session): Batch['tracks'] {
+  const batch: Batch['tracks'] = [];
+  for (const { preset, prompt, category, mood, tempo, length } of tracks) {
+    const asked = { preset, prompt, category, mood, tempo, length };
+    const last = batch.at(-1);
+    const { count, ...before } = last ?? { count: MOST_TRACKS };
+    if (last && count < MOST_TRACKS && JSON.stringify(before) === JSON.stringify(asked)) {
+      last.count++;
+    } else batch.push({ ...asked, count: 1 });
+  }
+  return batch;
 }
 
 /** Whether ticking this preset asks for such a track, with its prompt edited at most. */

@@ -14,7 +14,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { App } from '../App';
 import { track as auditioned } from '../audition/fakeTracks';
 import type { Session } from '../session/api';
-import { fakeServer, session, track } from './fakeServer';
+import { fakeServer, PRESETS, session, track } from './fakeServer';
 
 afterEach(() => {
   cleanup();
@@ -203,7 +203,7 @@ test('while no GPU is free it says for which it waits and since when, and can be
   expect(screen.getByText(words)).toBeDefined();
   expect(await stateOf('Waiting for a GPU nothing rented')).toBeDefined();
   expect(screen.getByText('waiting for a free GPU')).toBeDefined();
-  expect(screen.queryByRole('button', { name: /^Choose the/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Rent the/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
 
   await userEvent.click(screen.getByRole('button', { name: 'Give up' }));
@@ -243,30 +243,71 @@ async function rent(session: Session) {
   return said;
 }
 
-test('when only a dearer GPU is free it can be chosen, and is not rented before that is confirmed', async () => {
+/** As RunPod's are: the disk is billed beside the price, and a part of each limit is kept for a slow start. */
+const real = (gpu: string, price: number, in_stock: boolean) => ({
+  ...offer(gpu, price, in_stock),
+  beside: 0.0045,
+  kept: 833,
+});
+const DEARER = [
+  real('NVIDIA RTX A4500', 0.25, false),
+  real('NVIDIA GeForce RTX 4090', 0.89, true),
+  real('NVIDIA L4', 0.69, true),
+];
+const RENT_THE_L4 = 'Rent the L4 now: about $0.11, limit $0.30';
+
+test('when only a dearer GPU is free, one press rents it, with the limit that the batch needs there', async () => {
+  const { said, asked, sent } = fakeServer({ session: session({ tries: 1 }), offers: DEARER });
+  open();
+  const rent = await screen.findByRole('button', { name: RENT_THE_L4 });
+  said.session = session({ id: 2, limit: 0.3, highest_price: 0.69 });
+  await userEvent.click(rent);
+
+  await waitFor(() => {
+    expect(asked).toEqual(['POST /api/session/1/stop', 'POST /api/session']);
+  });
+  const { name, ...glass } = PRESETS[0] ?? {};
+  expect(sent.get('POST /api/session')).toEqual({
+    limit: 0.3,
+    highest_price: 0.69,
+    tracks: [{ preset: name, ...glass, count: 2 }],
+  });
+  expect(await screen.findByText('of $0.30')).toBeDefined();
+});
+
+test('a limit that is high enough for the dearer GPU stays as it was confirmed', async () => {
+  const waits = session({ tries: 1, limit: 0.5 });
+  const { sent } = fakeServer({ session: waits, offers: DEARER });
+  open();
+  const name = 'Rent the L4 now: about $0.11, limit $0.50';
+  await userEvent.click(await screen.findByRole('button', { name }));
+
+  await waitFor(() => {
+    expect(sent.get('POST /api/session')).toMatchObject({ limit: 0.5, highest_price: 0.69 });
+  });
+});
+
+test('when the dearer GPU is not rented after all, the batch is chosen for it, and can be reviewed', async () => {
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true; // jsdom has none
   };
   const { said, asked } = fakeServer({
     session: session({ tries: 1 }),
-    offers: [
-      offer('NVIDIA RTX A4500', 0.25, false),
-      offer('NVIDIA GeForce RTX 4090', 0.89, true),
-      offer('NVIDIA L4', 0.69, true),
-    ],
+    offers: DEARER,
+    notStarted: 'A session is running already.',
   });
   open();
-  const name = 'Choose the L4, free at $0.69 an hour';
-  const choose = await screen.findByRole('button', { name });
+  const rent = await screen.findByRole('button', { name: RENT_THE_L4 });
   said.session = null;
-  await userEvent.click(choose);
+  await userEvent.click(rent);
 
   await screen.findByRole('checkbox', { name: 'Glass grid' });
   expect(await glassCount()).toBe('2');
+  expect(screen.getByLabelText<HTMLInputElement>('Spend limit').value).toBe('0.30');
+  expect(asked).toEqual(['POST /api/session/1/stop', 'POST /api/session']);
   await userEvent.click(review());
   expect(screen.getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.69');
   expect(screen.getByRole('dialog').textContent).toContain('GPUNVIDIA L4Price$0.69 an hour');
-  expect(asked).toEqual(['POST /api/session/1/stop']);
 });
 
 test('given up, it is back at choosing, with the batch as it was', async () => {
