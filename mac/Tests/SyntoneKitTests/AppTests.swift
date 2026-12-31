@@ -43,11 +43,14 @@ import Testing
             let end = clock.now + .seconds(60)
             while true {
                 let before = lines.count
+                let asked = clock.now
                 try orders.fileHandleForWriting.write(contentsOf: Data("\(order)\n".utf8))
                 try await until { lines.count > before || said.now.isOver }
                 let answer = try #require(lines.dropFirst(before).first, "it has ended")
                 if answer != "not yet" { return String(answer) }
-                try #require(clock.now < end, "it does not begin")
+                // The time of the question counts: its answer may be old, read after other tests had
+                // their turn for a minute. Then it is asked once more.
+                try #require(asked < end, "it does not begin")
             }
         }
 
@@ -55,8 +58,11 @@ import Testing
         func becomes(_ state: String, asked order: String = "how") async throws {
             let clock = ContinuousClock()
             let end = clock.now + .seconds(60)
+            var asked = clock.now
             while try await tell(order) != state {
-                try #require(clock.now < end, "it did not become \(state)")
+                // As in `tell`: an answer to a question from before the end may be old.
+                try #require(asked < end, "it did not become \(state)")
+                asked = clock.now
             }
         }
 
