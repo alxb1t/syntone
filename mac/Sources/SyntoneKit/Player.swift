@@ -35,10 +35,11 @@ import Observation
     /// said of it or `forgetNotSaved`.
     public private(set) var tracksNotSaved: [Unsaved] = []
 
-    /// How much of the current track was played, in seconds. It moves on without telling.
+    /// Where the current track is, in seconds from its start. It moves on without telling.
     public var place: Double {
-        guard let part, part.turn == order.current else { return 0 }
-        return Self.seconds(part.voice.played)
+        guard let current = order.current else { return 0 }
+        if let part, part.turn == current { return Self.seconds(part.voice.played) }
+        return start(of: current)
     }
 
     /// The session clock: `1:24:07`.
@@ -48,6 +49,9 @@ import Observation
 
     /// The fade from one track to another after a press, in frames.
     static let press = 48_000
+    /// So much sound lies between two times that the place is kept, in frames: 10 seconds. A track with
+    /// no more than that left does not go on there when the app is opened again.
+    private static let keeping = 480_000
     /// So often it looks whether the other app has written something.
     static let interval = Duration.seconds(2)
 
@@ -67,7 +71,7 @@ import Observation
     private let output: Output
     private let defaults: UserDefaults
     private let time: Time
-    private let open: (Track) async throws -> Voice
+    private let open: (Track, Double) async throws -> Voice
     private let order: Order
     /// What was read last, without the tracks that are not for me since. `library` is made of it.
     private var stored = Library.empty
@@ -101,6 +105,11 @@ import Observation
     private var sitting: Sitting
     /// So many frames of sound are in the sitting already.
     private var counted = 0
+    /// The turn that goes on from where its track was when the app ended, and that place, in seconds. Once
+    /// it has sounded there is none: gone back to, that track begins at its start as any other.
+    private var resumed: (turn: Turn, place: Double)?
+    /// So many frames of sound there were when the place was kept last.
+    private var kept = 0
     /// Ends the sitting.
     @ObservationIgnored private var ending: Task<Void, Never>?
     /// Looks for what the other app has written.
@@ -114,19 +123,19 @@ import Observation
     /// that does not follow.
     private var hasSelection = false
 
-    /// `defaults` keep the volume, which is this app's own. One from the command line, `-volume 0`,
-    /// goes before it.
+    /// `defaults` keep what is this app's own: the volume, and where it was. A volume from the command
+    /// line, `-volume 0`, goes before theirs.
     public convenience init(library: LibraryFile, output: Output, defaults: UserDefaults) {
         self.init(library: library, output: output, defaults: defaults, time: .system)
     }
 
-    /// `choose` gives one number of those, by chance. `open` reads the first seconds of a track. So much
-    /// was `played` in this sitting already.
+    /// `choose` gives one number of those, by chance. `open` reads the first seconds of a track, from a
+    /// place in it on, in seconds. So much was `played` in this sitting already.
     package init(
         library: LibraryFile, output: Output, defaults: UserDefaults, time: Time,
         played: Duration = .zero,
         choose: @escaping (Range<Int>) -> Int = { .random(in: $0) },
-        open: ((Track) async throws -> Voice)? = nil
+        open: ((Track, Double) async throws -> Voice)? = nil
     ) {
         file = library
         self.output = output
@@ -134,7 +143,8 @@ import Observation
         self.time = time
         self.open =
             open ?? {
-                try await Voice.open(library.audio(of: $0), beats: $0.beats, loudness: $0.loudness)
+                try await Voice.open(
+                    library.audio(of: $0), at: $1, beats: $0.beats, loudness: $0.loudness)
             }
         order = Order(choose: choose)
         sitting = Sitting(played: played, last: time.now())
@@ -199,12 +209,14 @@ import Observation
     public func pause() {
         isPlaying = false
         output.pause()
+        keepPlace()
     }
 
     /// Paused and silent when it returns, for the Mac is about to sleep.
     func pauseAtOnce() {
         isPlaying = false
         output.pauseAtOnce()
+        keepPlace()
     }
 
     // Without a track there is nothing to skip, though there may be a history.
@@ -270,6 +282,40 @@ import Observation
     }
 
     private static let volumeKey = "volume"
+
+    // MARK: Where it was, for the next time that the app is opened
+
+    private static let placeKey = "place"
+    private static let (trackOfPlace, secondsOfPlace) = ("track", "seconds")
+
+    /// Before the app ends, and now and then while it plays: it may be ended by force.
+    public func keepPlace() {
+        kept = output.sounded
+        guard let current = order.current else { return }
+        let place: [String: Any] = [
+            Self.trackOfPlace: current.track, Self.secondsOfPlace: self.place,
+        ]
+        defaults.set(place, forKey: Self.placeKey)
+    }
+
+    /// The track that was there last is the first one, paused where it was: if it is still in the library
+    /// and in the selection, which the other app may have changed, and is not as good as over.
+    private func goBackToPlace() {
+        let place = defaults.dictionary(forKey: Self.placeKey)
+        guard order.current == nil, let id = place?[Self.trackOfPlace] as? String,
+            let seconds = place?[Self.secondsOfPlace] as? Double, seconds >= 0,
+            let track = stored.tracks.first(where: { $0.id == id }), selection.contains(track),
+            seconds < track.length - Self.seconds(Self.keeping)
+        else { return }
+        order.begin(with: id)
+        resumed = order.current.map { ($0, seconds) }
+    }
+
+    /// Where in its track this turn begins, in seconds.
+    private func start(of turn: Turn) -> Double {
+        guard let resumed, resumed.turn == turn else { return 0 }
+        return resumed.place
+    }
 
     /// Nil when there is none, or something else.
     private static func volume(in defaults: UserDefaults) -> Double? {
@@ -368,7 +414,8 @@ import Observation
                 before = saves
                 read = try await file.contents()
             } while before != saves
-            if let selection = read.selection, !hasSelection {
+            let isFirst = read.selection != nil && !hasSelection
+            if let selection = read.selection, isFirst {
                 hasSelection = true
                 self.selection = read.library.existing(selection)
             }
@@ -377,6 +424,7 @@ import Observation
             // The library may have gone away, and what plays goes on as it was.
             stored.pulses.merge(pulses) { now, _ in now }
             for track in stored.tracks { known[track.id] = track }
+            if isFirst { goBackToPlace() }
             showLibrary()
         } catch {
             refusal = error
@@ -472,6 +520,7 @@ import Observation
             case .ready(let voice):
                 guard isPlaying else { return }  // Play comes here again
                 openings[turn] = nil
+                resumed = nil
                 part = Part(turn: turn, voice: voice)
                 add(voice, of: turn.track)
                 output.start(voice, fade: Self.press)
@@ -499,7 +548,7 @@ import Observation
         guard let track = known[turn.track] else { return .broken }
         openings[turn] = .underway
         Task {
-            let voice = try? await open(track)
+            let voice = try? await open(track, start(of: turn))
             // Or it is not wanted any more.
             guard case .underway = openings[turn] else { return }
             openings[turn] = voice.map(Opening.ready) ?? .broken
@@ -598,5 +647,6 @@ import Observation
         sitting.goOn(at: now, after: sound)
         let seconds = Int(sitting.played / .seconds(1))
         if played != seconds { played = seconds }
+        if sounded - kept >= Self.keeping { keepPlace() }
     }
 }

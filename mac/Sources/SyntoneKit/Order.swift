@@ -65,6 +65,14 @@ final class Order {
         fillPlace()
     }
 
+    /// This track is the first of all, before any other had a turn.
+    func begin(with track: String) {
+        precondition(turns.isEmpty)
+        count += 1
+        turns = [Turn(of: track, number: count)]
+        round.insert(track)
+    }
+
     /// False when there is none to go to.
     @discardableResult func back() -> Bool {
         guard hasPrevious else { return false }

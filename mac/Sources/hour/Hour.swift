@@ -84,10 +84,11 @@ import SyntoneKit
         }
         private(set) var count = 0
 
-        func open(_ track: Track, _ file: URL) async throws -> Voice {
+        func open(_ track: Track, _ file: URL, at place: Double) async throws -> Voice {
             count += 1
             if count == 2, let late { try await Task.sleep(for: .seconds(late)) }
-            let voice = try await Voice.open(file, beats: track.beats, loudness: track.loudness)
+            let voice = try await Voice.open(
+                file, at: place, beats: track.beats, loudness: track.loudness)
             opened.append { [weak voice] in voice }
             if isLeaking { kept.append(voice) }
             return voice
@@ -196,7 +197,7 @@ import SyntoneKit
         defaults.set(0.0, forKey: "volume")
         let player = Player(
             library: library, output: output, defaults: defaults, time: .system,
-            open: { [voices] in try await voices.open($0, library.audio(of: $0)) })
+            open: { [voices] in try await voices.open($0, library.audio(of: $0), at: $1) })
         (self.output, self.player) = (output, player)
         await player.load()
         guard player.volume == 0 else { return fail("the volume is not 0") }

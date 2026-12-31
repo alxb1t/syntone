@@ -19,7 +19,8 @@ struct Pulse: ~Copyable {
 
     /// The first is the one before the first beat; then comes one from each beat on.
     private let stretches: UnsafeMutableBufferPointer<Stretch>
-    /// The one that plays. It only goes forward, as the track does, so to find it is one comparison.
+    /// The one that plays. It only goes forward, as the track does, so to find it is one comparison, but
+    /// for the first sample of a track that begins at a place in it.
     private var current = 0
     private var depth = Smooth(0, constant: 0.02)
     private var isPlaying = false

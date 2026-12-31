@@ -32,6 +32,15 @@ struct Noise {
         self.right = [Float](repeating: right ?? level, count: frames)
     }
 
+    /// This one, and then the other.
+    static func + (one: Noise, next: Noise) -> Noise {
+        Noise(left: one.left + next.left, right: one.right + next.right)
+    }
+
+    private init(left: [Float], right: [Float]) {
+        (self.left, self.right) = (left, right)
+    }
+
     /// A tone of so many waves a second.
     init(frames: Int, waves: Double) {
         left = (0..<frames).map { Float(0.5 * sin(2 * .pi * waves * Double($0) / 48_000)) }

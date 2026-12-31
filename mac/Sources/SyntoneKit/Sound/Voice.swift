@@ -1,7 +1,7 @@
 import AVFoundation
 import Synchronization
 
-/// One turn of a track that sounds, from its start.
+/// One turn of a track that sounds, from its start or from a place in it.
 ///
 /// Unchecked: `sound` is a pointer, as the audio thread may touch no object, whose references are
 /// counted. It points to one place for as long as the voice lives, and what is there is made for
@@ -13,16 +13,24 @@ package final class Voice: @unchecked Sendable {
 
     struct Silent: Error {}
 
-    /// Its first seconds are read then. Away from the caller, who need not wait for the disk.
-    /// `beats` are those of the track, in seconds, and `loudness` is its own, in LUFS.
+    /// So much of a track is left at least, in frames, wherever it is to begin: its two fades have room.
+    private static let shortest = 2 * Fades.atEnd
+
+    /// The seconds after `place`, where it begins, are read then. Away from the caller, who need not wait
+    /// for the disk. `beats` are those of the track, in seconds as `place`, and `loudness` is its own, in
+    /// LUFS.
     @concurrent package static func open(
-        _ url: URL, beats: [Double] = [], loudness: Double? = nil
+        _ url: URL, at place: Double = 0, beats: [Double] = [], loudness: Double? = nil
     ) async throws -> Voice {
         let file = try TrackFile(url)
+        let from = max(0, min(Int(place * Sound.rate), file.length - shortest))
+        if from > 0 { file.go(to: from) }
         let voice = Voice(
-            file, Sound(length: file.length, beats: beats, gain: Loudness.gain(for: loudness)))
+            file,
+            Sound(
+                length: file.length, from: from, beats: beats, gain: Loudness.gain(for: loudness)))
         voice.readOn()
-        if voice.read == 0 { throw Silent() }
+        if voice.read == from { throw Silent() }
         return voice
     }
 
@@ -37,9 +45,9 @@ package final class Voice: @unchecked Sendable {
         sound.deallocate()
     }
 
-    /// So much of the track was read from the disk, in frames.
+    /// The track was read from the disk up to here, in frames from its start.
     var read: Int { sound.pointee.written.load(ordering: .acquiring) }
-    /// So much of it was played, in frames.
+    /// Where it is, in frames from the start of the track.
     var played: Int { sound.pointee.played.load(ordering: .acquiring) }
     var hasStarted: Bool { sound.pointee.hasStarted }
     /// Once it has started: in how many frames it comes in.

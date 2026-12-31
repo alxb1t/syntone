@@ -113,10 +113,12 @@ import SyntoneKit
         return false
     }
 
-    /// What was pressed last is saved first. The library may be in use, and then that takes a moment.
+    /// What was pressed last is saved first, and where the track is. The library may be in use, and then that
+    /// takes a moment.
     public func applicationShouldTerminate(
         _ sender: NSApplication
     ) -> NSApplication.TerminateReply {
+        player.keepPlace()
         guard player.isSaving else { return .terminateNow }
         // Asked twice it waits once.
         ending =

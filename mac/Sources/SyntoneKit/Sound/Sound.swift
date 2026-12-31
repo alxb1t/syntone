@@ -15,9 +15,9 @@ struct Sound: ~Copyable {
     private let left = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
     private let right = UnsafeMutablePointer<Float>.allocate(capacity: capacity)
     /// Counted from the start of the track.
-    let written = Atomic(0)
+    let written: Atomic<Int>
     /// Counted from the start of the track. It stands still while the player is paused.
-    let played = Atomic(0)
+    let played: Atomic<Int>
     /// Where the track ends. That is where its file says, or before, when it cannot be read so far.
     private let end: Atomic<Int>
     /// 0 before its start, 1 while it sounds, 2 when it is over or never will.
@@ -33,9 +33,12 @@ struct Sound: ~Copyable {
     /// What each sample is multiplied by, besides its pulse and its fades.
     private let gain: Double
 
-    /// `length` is the one of the track, in frames, and `beats` are its own, in seconds.
-    init(length: Int, beats: [Double], gain: Double) {
+    /// `length` is the one of the track, and it begins at `from`, both in frames. `beats` are its own, in
+    /// seconds.
+    init(length: Int, from: Int, beats: [Double], gain: Double) {
         end = Atomic(length)
+        written = Atomic(from)
+        played = Atomic(from)
         self.gain = gain
         pulse.initialize(to: Pulse(beats: beats))
         fades.initialize(to: Fades(length: length))
@@ -91,8 +94,9 @@ struct Sound: ~Copyable {
     /// It comes in over at most so many frames.
     @_noLocks
     func start(in frames: Int) {
-        fades.pointee.end(at: end.load(ordering: .acquiring), from: 0)
-        fade.store(fades.pointee.come(in: frames), ordering: .relaxed)
+        let from = played.load(ordering: .relaxed)
+        fades.pointee.end(at: end.load(ordering: .acquiring), from: from)
+        fade.store(fades.pointee.come(in: frames, from: from), ordering: .relaxed)
         state.store(1, ordering: .releasing)
     }
 

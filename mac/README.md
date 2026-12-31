@@ -17,7 +17,8 @@ player too, also when it runs already: another copy of it then ends by itself, f
 (`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
 
 The button at the bottom right and Cmd-Q quit it, once what was pressed last is saved. Started again while it waits for that,
-it stays.
+it stays. Opened later, it shows the last track, paused, and goes on where it stopped; also after a crash, then at most 10 seconds
+earlier.
 
 It does not start by itself when you log in. macOS can do that: *Open at Login* in the settings, under *Login Items*. Then the
 player stays closed until it is wanted.

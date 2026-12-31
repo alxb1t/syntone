@@ -47,10 +47,10 @@ struct Fades {
         return Way(from: end - length, length: length)
     }
 
-    /// It comes in, over at most so many frames. Gives how many it takes.
+    /// It comes in, over at most so many frames from `place` on. Gives how many it takes.
     @_noLocks
-    mutating func come(in frames: Int) -> Int {
-        coming = Way(from: 0, length: min(frames, ending.end / 2))
+    mutating func come(in frames: Int, from place: Int) -> Int {
+        coming = Way(from: place, length: min(frames, (ending.end - place) / 2))
         return coming.length
     }
 
