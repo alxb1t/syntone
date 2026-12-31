@@ -59,7 +59,7 @@ import SyntoneKit
     private init(playing library: LibraryFile, isTrial: Bool) {
         self.isTrial = isTrial
         player = Player(library: library, output: Output(), defaults: .standard)
-        window = PlayerWindow(for: player)
+        window = isTrial ? UnseenWindow(for: player) : PlayerWindow(for: player)
         if isTrial {
             window.alphaValue = 0
             window.ignoresMouseEvents = true
@@ -133,4 +133,10 @@ import SyntoneKit
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
+}
+
+/// The window of a trial, which nobody sees. macOS gives the keyboard to the window of an app that has
+/// started, and this one refuses it: the keys are those of whoever sits at the Mac.
+private final class UnseenWindow: PlayerWindow {
+    override var canBecomeKey: Bool { false }
 }

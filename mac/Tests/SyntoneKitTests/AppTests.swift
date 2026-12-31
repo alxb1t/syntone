@@ -132,6 +132,21 @@ import Testing
         try await app.hasEnded()
     }
 
+    /// macOS gives the keyboard to the window of an app that has started, and that of this app may have it
+    /// without the app in front. In a trial it would take the keys of whoever sits at this Mac and types.
+    @Test func aTrialTakesTheKeyboardFromNobody() async throws {
+        try folder.addLibrary(of: [track])
+        let app = try start()
+        #expect(try await app.tell("how") == "open, saved")
+        #expect(try await app.tell("keys") == "no")
+
+        try await app.tell("close")
+        #expect(try await app.tell("click") == "open, saved")
+        #expect(try await app.tell("keys") == "no")
+        try await app.tell("cmd-q")
+        try await app.hasEnded()
+    }
+
     @Test func startedOnceMoreItLeavesAndTheFirstOneOpensItsWindow() async throws {
         try folder.addLibrary(of: [track])
         let first = try start()
