@@ -237,7 +237,9 @@ export async function record(page: Page) {
     class Recorded extends AudioContext {
       private readonly out: GainNode;
       constructor(options?: AudioContextOptions) {
-        super(options);
+        // Not at the rate of this machine's loudspeakers: headphones that are used as a headset have 16 kHz, and a
+        // block is 8 ms then.
+        super({ ...options, sampleRate: 44_100 });
         this.out = new GainNode(this);
         this.out.connect(super.destination);
         Object.assign(window, { recorded: { context: this, blocks } });
