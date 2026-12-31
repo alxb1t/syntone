@@ -53,17 +53,20 @@ def test_a_session_goes_through_its_steps_in_order_and_ends_released(
     run(new_runner(JumpingClock()))
 
     session = stored(tmp_path)
-    assert [(step.name, step.track, step.started, step.ended) for step in session.steps] == [
+    assert [
+        (step.name, step.track, round(step.started, 1), round(step.ended or 0, 1))
+        for step in session.steps
+    ] == [
         ("waiting", None, 0, 0),
-        ("starting", None, 0, 120),
-        ("loading", None, 120, 300),
-        ("making", 1, 300, 302),
-        ("copying", 1, 302, 307),
-        ("making", 2, 307, 309),
-        ("copying", 2, 309, 314),
-        ("making", 3, 314, 316),
-        ("copying", 3, 316, 321),
-        ("releasing", None, 321, 326),
+        ("starting", None, 0, 300),
+        ("loading", None, 300, 360),
+        ("making", 1, 360, 362.8),
+        ("copying", 1, 362.8, 372.8),
+        ("making", 2, 372.8, 375.6),
+        ("copying", 2, 375.6, 385.6),
+        ("making", 3, 385.6, 388.4),
+        ("copying", 3, 388.4, 398.4),
+        ("releasing", None, 398.4, 403.4),
     ]
     assert (session.limit, session.highest_price) == (0.25, 0.30)
     assert (session.gpu, session.price) == ("Pretend GPU", 0.25)
@@ -71,8 +74,8 @@ def test_a_session_goes_through_its_steps_in_order_and_ends_released(
     assert session.released_at and session.ended_at
     assert before <= session.started_at <= session.released_at <= session.ended_at
     # The GPU costs money from when it starts until its release is confirmed.
-    assert session.clock() == 326
-    assert session.cost() == pytest.approx(0.25 * 326 / 3600)
+    assert session.clock() == pytest.approx(403.4)
+    assert session.cost() == pytest.approx(0.25 * 403.4 / 3600)
 
 
 def test_its_tracks_are_in_the_library_measured_and_named(
@@ -111,7 +114,7 @@ def test_each_step_is_in_the_database_while_it_runs(new_runner: NewRunner, tmp_p
         step = session.steps[-1]
         assert step.ended is None
         on = [track.state for track in session.tracks if track.number == step.track]
-        seen.append((session.state, step.name, on, runner.clock(session)))
+        seen.append((session.state, step.name, on, round(runner.clock(session), 1)))
         assert session.ended_at is None
 
     runner = new_runner(JumpingClock(at_wait=look))
@@ -119,12 +122,12 @@ def test_each_step_is_in_the_database_while_it_runs(new_runner: NewRunner, tmp_p
 
     assert seen[:5] == [
         ("running", "starting", [], 0),
-        ("running", "loading", [], 120),
-        ("running", "making", ["making"], 300),
-        ("running", "copying", ["copying"], 302),
-        ("running", "making", ["making"], 307),
+        ("running", "loading", [], 300),
+        ("running", "making", ["making"], 360),
+        ("running", "copying", ["copying"], 362.8),
+        ("running", "making", ["making"], 372.8),
     ]
-    assert seen[-1] == ("running", "releasing", [], 321)
+    assert seen[-1] == ("running", "releasing", [], 398.4)
 
 
 @pytest.mark.usefixtures("measured_at_once")
@@ -186,7 +189,7 @@ def test_a_track_that_cannot_be_measured_has_failed_and_the_others_are_made(tmp_
 
 
 @pytest.mark.usefixtures("measured_at_once")
-@pytest.mark.parametrize(("limit", "ending"), [(0.06, "done"), (0.05, "limit")])
+@pytest.mark.parametrize(("limit", "ending"), [(0.07, "done"), (0.06, "limit")])
 def test_the_limit_that_the_page_wants_is_enough_and_a_cent_less_is_not(
     new_runner: NewRunner,
     tmp_path: Path,

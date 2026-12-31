@@ -49,8 +49,8 @@ test('the summary has the figures of the design for six 5-minute tracks', async 
   await tick('Lantern hours');
 
   expect(screen.getByText('2 of 2 ticked')).toBeDefined();
-  expect(summary().textContent).toContain('$0.04about, for 6 tracks in about 11 min');
-  expect(summary().textContent).toContain('Set-upabout 5 minMaking6 × about 1 min');
+  expect(summary().textContent).toContain('$0.05about, for 6 tracks in about 16 min');
+  expect(summary().textContent).toContain('Set-upabout 6 minMaking6 × about 1.6 min');
   expect(summary().textContent).toContain('GPURTX A4500Price$0.19 an hour');
   expect(summary().textContent).toContain('At $0.19 an hour it is reached after 79 min');
   expect(summary().textContent).toContain('Nothing is rented yet.');
@@ -70,16 +70,16 @@ test('the limit is edited, and an estimate above it cannot be reviewed', async (
   await more('Glass grid', 4);
   await tick('Lantern hours');
   await more('Lantern hours', 4);
-  await fill(limit(), '0.06');
+  await fill(limit(), '0.08');
   expect(review().disabled).toBe(false);
-  await fill(limit(), '0.05');
+  await fill(limit(), '0.07');
   expect(summary().textContent).toContain(
-    'With the copying and the release, at $0.19 an hour, this batch needs a limit of $0.06.',
+    'With the release, at $0.19 an hour, this batch needs a limit of $0.08.',
   );
   expect(review().disabled).toBe(true);
   await fill(screen.getByLabelText('New prompt'), 'rain');
   await press('Add to the batch');
-  expect(summary().textContent).toContain('The estimate, $0.06, is over the limit of $0.05.');
+  expect(summary().textContent).toContain('The estimate, $0.08, is over the limit of $0.07.');
   expect(review().disabled).toBe(true);
 });
 
@@ -100,7 +100,7 @@ test('the limit is what the dearest GPU that may be taken leaves of it, before a
   expect(review().disabled).toBe(false);
 
   await fill(limit(), '0.05');
-  expect(summary().textContent).toContain('With a slow start, the copying and the release');
+  expect(summary().textContent).toContain('With a slow start and the release');
   expect(summary().textContent).not.toContain('at the latest');
   expect(review().disabled).toBe(true);
 });
@@ -196,7 +196,7 @@ test('a new prompt becomes a card of its own, and is taken out again', async () 
     expect(own.getByText(fact)).toBeDefined();
   }
   expect(summary().textContent).toContain('New prompt 12 tracks');
-  expect(summary().textContent).toContain('Making2 × about 2 min');
+  expect(summary().textContent).toContain('Making2 × about 3.2 min');
   expect(words().value).toBe('');
   expect(document.activeElement).toBe(words());
   expect(asked).toEqual([]);
@@ -412,7 +412,7 @@ test('a highest price that lets in a GPU too dear for the limit is lowered again
   await fill(highest(), '1');
   expect(screen.getByRole('dialog').textContent).toContain(
     'The highest price also lets in a GPU at $0.89 an hour. ' +
-      'With the copying and the release, this batch needs a limit of $0.27 there.',
+      'With the release, this batch needs a limit of $0.35 there.',
   );
   expect(rent().disabled).toBe(true);
 
@@ -468,4 +468,23 @@ test('nothing is rented while the price cannot be read', async () => {
 
   expect(within(dialog).getByRole('status').textContent).toBe('The provider was not reached.');
   expect(rent().disabled).toBe(true);
+});
+
+test('when only a dearer GPU is free, the confirmation says so, and takes it at a press', async () => {
+  fakeServer({
+    offers: [
+      { gpu: 'NVIDIA RTX A4500', price: 0.25, in_stock: false, beside: 0, kept: 0 },
+      { gpu: 'NVIDIA L4', price: 0.69, in_stock: true, beside: 0, kept: 0 },
+    ],
+  });
+  const dialog = await confirm();
+  expect(dialog.textContent).toContain('GPUNVIDIA RTX A4500Price$0.25 an hour');
+  expect(dialog.textContent).toContain(
+    'No GPU up to this price is free now. The L4 is, at $0.69 an hour.',
+  );
+
+  await press('Pay up to $0.69 an hour');
+  expect(dialog.textContent).toContain('GPUNVIDIA L4Price$0.69 an hour');
+  expect(dialog.textContent).not.toContain('is free now');
+  expect(rent().disabled).toBe(false);
 });

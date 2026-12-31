@@ -1,17 +1,20 @@
 import type { ReactNode } from 'react';
 
 import { CrossIcon, TickIcon } from '../parts';
-import { getPresets, type Session, stopSession } from '../session/api';
+import { getOffers, getPresets, type Session, stopSession } from '../session/api';
 import { usePress } from '../session/usePress';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay } from '../session/words';
 import { Ask } from './Ask';
 import { Bar } from './Bar';
 import { useChoice } from './choice';
+import { freeButDearer, upTo } from './estimate';
 import styles from './Make.module.css';
 import { missingFrom } from './missing';
+import { shortName } from './numbers';
 import { stepsShown } from './steps';
 import { Summary } from './Summary';
 import { Tracks } from './Tracks';
+import { useAnswer } from './useAnswer';
 
 interface RunningProps {
   session: Session;
@@ -63,7 +66,7 @@ function Steps({ session }: { session: Session }) {
 
 /** What the session's clock is, in each state. */
 const CLOCKS = {
-  waiting: 'waiting',
+  waiting: 'waiting for a free GPU',
   running: 'session clock',
   unconfirmed: 'session clock',
   released: 'ran for',
@@ -122,15 +125,23 @@ function stillDoes({ state, ending, gpu }: Session): string | null {
   return gpu === null ? 'Ending the session.' : 'Releasing the GPU.';
 }
 
+/** So often it is asked which GPUs are free, in seconds: as often as the server tries to rent one. */
+const nextOffers = () => 30;
+
 function NoStock({ session }: { session: Session }) {
-  const { started_at, tries, why_none } = session;
+  const { started_at, tries, why_none, highest_price } = session;
   const { change } = useChoice();
-  const { state, press } = usePress(async () => {
+  const offers = useAnswer(getOffers, nextOffers).answer?.offers ?? [];
+  const dearer = freeButDearer(offers, highest_price);
+  const asked = upTo(offers, highest_price).map(({ gpu }) => shortName(gpu));
+  const { state, press } = usePress(async (highestPrice?: string) => {
     // Its batch is chosen again, of which the page knows nothing after a reload. The stop is asked for at once.
     const presets = getPresets().catch(() => null);
     const news = await stopSession(session);
     const known = await presets;
-    if (known) change(() => missingFrom(session, known));
+    if (known) {
+      change(() => ({ ...missingFrom(session, known), ...(highestPrice && { highestPrice }) }));
+    }
     return news;
   });
   const waits = state === 'asking' || state === 'asked';
@@ -138,8 +149,14 @@ function NoStock({ session }: { session: Session }) {
   return (
     <section aria-labelledby="no-stock" className={styles.notice} data-kind="accent">
       <div role="status" className={styles.said}>
-        <h2 id="no-stock">{why_none === null ? 'No GPU in stock' : 'The last try failed'}</h2>
-        {why_none !== null && <p>{why_none}</p>}
+        <h2 id="no-stock">
+          {why_none === null ? 'Waiting for a free GPU' : 'The last try failed'}
+        </h2>
+        <p>
+          {why_none ??
+            `All GPUs up to ${dollars(highest_price)} an hour are taken now` +
+              `${asked.length ? `: ${asked.join(', ')}` : ''}. Syntone takes the first that is free.`}
+        </p>
         {/* It counts the tries, which would be read out every half minute. */}
         <p aria-live="off">
           {`Trying again every 30 seconds since ${timeOfDay(started_at)}. ${count} so far. ` +
@@ -147,9 +164,26 @@ function NoStock({ session }: { session: Session }) {
         </p>
       </div>
       <div className={styles.buttons}>
-        <Ask kind="secondary" waits={waits} onClick={press}>
+        <Ask
+          kind="secondary"
+          waits={waits}
+          onClick={() => {
+            press();
+          }}
+        >
           Give up
         </Ask>
+        {dearer && (
+          <Ask
+            kind="secondary"
+            waits={waits}
+            onClick={() => {
+              press(dearer.price.toFixed(2));
+            }}
+          >
+            {`Choose the ${shortName(dearer.gpu)}, free at ${dollars(dearer.price)} an hour`}
+          </Ask>
+        )}
       </div>
       {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
     </section>

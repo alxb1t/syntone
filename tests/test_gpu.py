@@ -67,7 +67,7 @@ class TestPretendGpu(GpuContract):
         at: list[tuple[str, float]] = []
 
         def note(done: str) -> None:
-            at.append((done, clock.time - began))
+            at.append((done, round(clock.time - began, 3)))
 
         gpu.rent(1, LIMIT, lambda step, _: note(step))
         note("rented")
@@ -80,11 +80,11 @@ class TestPretendGpu(GpuContract):
 
         assert at == [
             ("starting", 0),
-            ("loading the models", 120),
-            ("rented", 300),
-            ("made", 360),
-            ("copied", 365),
-            ("released", 370),
+            ("loading the models", 300),
+            ("rented", 360),
+            ("made", 444),
+            ("copied", 454),
+            ("released", 459),
         ]
 
     def test_a_release_ends_what_would_still_take_long(self) -> None:

@@ -94,6 +94,9 @@ def test_what_runpod_says_of_its_gpus_can_be_changed(script: Script) -> None:
         (0.25, False),
         (0.21, True),
         (0.28, True),
+        (0.69, True),
+        (0.79, True),
+        (0.89, True),
     ]
     assert len(said(script, "{}")["heard"]) == len(heard) + len(GPUS)
 

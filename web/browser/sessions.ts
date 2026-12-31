@@ -74,9 +74,9 @@ export const RUNNING = news({
     { name: 'waiting', track: null, started: 0, ended: 41 },
     { name: 'starting', track: null, started: 41, ended: 133 },
     { name: 'loading', track: null, started: 133, ended: 300 },
-    { name: 'making', track: 1, started: 300, ended: 360.2 },
-    { name: 'copying', track: 1, started: 360.2, ended: 360.2 },
-    { name: 'making', track: 2, started: 360.2, ended: null },
+    { name: 'making', track: 1, started: 300, ended: 354.3 },
+    { name: 'copying', track: 1, started: 354.3, ended: 354.3 },
+    { name: 'making', track: 2, started: 354.3, ended: null },
   ],
   tracks: tracks(made('Harbor Lamp'), { state: 'making' }),
 });

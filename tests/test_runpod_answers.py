@@ -212,12 +212,12 @@ def test_a_file_about_the_rental_that_can_be_read_is_not_taken_for_a_broken_one(
 def test_a_gpu_without_a_price_is_not_offered_and_the_others_stay(
     runpod: FakeRunPod, gpu: RunPodGpu, without: dict[str, float]
 ) -> None:
-    first, second, third, *_ = runpod.cards
+    first, second, *others = runpod.cards
     runpod.cards[first] = replace(runpod.cards[first], **without)
-    assert [offer.gpu for offer in gpu.offers()] == [second, third]
+    assert [offer.gpu for offer in gpu.offers()] == [second, *others]
     assert rent(gpu).gpu == second
 
-    for name in second, third:
+    for name in second, *others:
         runpod.cards[name] = replace(runpod.cards[name], **without)
     with pytest.raises(CannotRent, match="none of the GPUs"):
         gpu.offers()

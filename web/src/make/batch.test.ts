@@ -89,12 +89,12 @@ const offer = (price: number, kept = 0) => ({ price, beside: 0, kept });
 test('a batch fits its limit when it is copied and the GPU released by then', () => {
   const batch = [{ length: 300, count: 6 }];
 
-  expect(overLimit(batch, 0.05, offer(0.19))).toBeNull();
-  expect(overLimit(batch, 0.04, offer(0.19))).toBe(
-    'With the copying and the release, at $0.19 an hour, this batch needs a limit of $0.05.',
+  expect(overLimit(batch, 0.06, offer(0.19))).toBeNull();
+  expect(overLimit(batch, 0.05, offer(0.19))).toBe(
+    'With the release, at $0.19 an hour, this batch needs a limit of $0.06.',
   );
-  expect(overLimit(batch, 0.03, offer(0.19))).toBe(
-    'The estimate, $0.04, is over the limit of $0.03.',
+  expect(overLimit(batch, 0.04, offer(0.19))).toBe(
+    'The estimate, $0.05, is over the limit of $0.04.',
   );
   expect(overLimit(batch, 0.03, undefined)).toBeNull();
 });
@@ -103,22 +103,22 @@ test('a batch fits its limit also on the dearest GPU that may be taken', () => {
   const batch = [{ length: 300, count: 6 }];
   const others = [offer(0.19), offer(0.28)];
 
-  expect(overLimit(batch, 0.07, offer(0.19), others)).toBeNull();
-  expect(overLimit(batch, 0.05, offer(0.19), others)).toBe(
+  expect(overLimit(batch, 0.08, offer(0.19), others)).toBeNull();
+  expect(overLimit(batch, 0.06, offer(0.19), others)).toBe(
     'The highest price also lets in a GPU at $0.28 an hour. ' +
-      'With the copying and the release, this batch needs a limit of $0.07 there.',
+      'With the release, this batch needs a limit of $0.08 there.',
   );
-  expect(overLimit(batch, 0.05, offer(0.19))).toBeNull();
+  expect(overLimit(batch, 0.06, offer(0.19))).toBeNull();
 });
 
 test('a batch that has to pay for a slow start, too, needs more, and it says so', () => {
   const batch = [{ length: 300, count: 1 }];
 
   expect(overLimit(batch, 0.05, offer(0.25, 653))).toBe(
-    'With a slow start, the copying and the release, at $0.25 an hour, this batch needs a limit of $0.08.',
+    'With a slow start and the release, at $0.25 an hour, this batch needs a limit of $0.09.',
   );
-  expect(overLimit(batch, 0.08, offer(0.25, 653), [offer(0.3, 653)])).toBe(
+  expect(overLimit(batch, 0.09, offer(0.25, 653), [offer(0.3, 653)])).toBe(
     'The highest price also lets in a GPU at $0.30 an hour. ' +
-      'With a slow start, the copying and the release, this batch needs a limit of $0.10 there.',
+      'With a slow start and the release, this batch needs a limit of $0.10 there.',
   );
 });

@@ -40,8 +40,9 @@ class Takes:
 
 
 AT_ONCE = Takes()
-# As the prototype's runs did: 5 minutes until it is ready, 1 for a track of 5 minutes.
-PRACTICE = Takes(starting=120, loading=180, making=0.2, copying=5, releasing=5)
+# As the first real rental did, on 2026-12-31: 6 minutes until it is ready, 85 seconds for a track
+# of 5 minutes and 10 to copy it. The page's estimate counts the same: web/src/make/estimate.ts.
+PRACTICE = Takes(starting=300, loading=60, making=0.28, copying=10, releasing=5)
 UNHURRIED = replace(PRACTICE, making=1)  # there is time to press something
 
 

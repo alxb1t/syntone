@@ -98,8 +98,8 @@ test('bars show the share of the limit, and how far the track that is made will 
 
   const spent = await screen.findByRole('img', { name: '$0.02 of the $0.25 limit' });
   expect(spent.querySelector('div')?.style.width).toBe('8%');
-  const making = screen.getByRole('img', { name: 'Making, about 25% done' });
-  expect(making.querySelector('div')?.style.width).toBe('25%');
+  const making = screen.getByRole('img', { name: 'Making, about 18% done' });
+  expect(making.querySelector('div')?.style.width).toBe('17.5%');
   expect(making.closest('li')?.textContent).toContain('2 of 2');
 });
 
@@ -172,8 +172,17 @@ test('the pill has the clock and the cost of the session on every page, and says
 
 const stateOf = (name: string) => screen.findByRole('link', { name });
 
-test('while there is no stock it says since when it tries, and can be given up', async () => {
+const offer = (gpu: string, price: number, in_stock: boolean) => ({
+  gpu,
+  price,
+  in_stock,
+  beside: 0,
+  kept: 0,
+});
+
+test('while no GPU is free it says for which it waits and since when, and can be given up', async () => {
   const { asked } = fakeServer({
+    offers: [offer('NVIDIA RTX A4500', 0.25, false), offer('NVIDIA RTX A5000', 0.27, false)],
     session: session({
       tries: 7,
       clock: 192,
@@ -182,13 +191,19 @@ test('while there is no stock it says since when it tries, and can be given up',
   });
   open();
 
-  expect(await screen.findByRole('heading', { name: 'No GPU in stock' })).toBeDefined();
+  expect(await screen.findByRole('heading', { name: 'Waiting for a free GPU' })).toBeDefined();
+  expect(
+    await screen.findByText(
+      'All GPUs up to $0.30 an hour are taken now: RTX A4500, RTX A5000. Syntone takes the first that is free.',
+    ),
+  ).toBeDefined();
   const words =
     'Trying again every 30 seconds since 14:02. 7 tries so far. ' +
     'Nothing is rented and nothing is charged while waiting.';
   expect(screen.getByText(words)).toBeDefined();
   expect(await stateOf('Waiting for a GPU nothing rented')).toBeDefined();
-  expect(screen.getByText('waiting')).toBeDefined();
+  expect(screen.getByText('waiting for a free GPU')).toBeDefined();
+  expect(screen.queryByRole('button', { name: /^Choose the/ })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
 
   await userEvent.click(screen.getByRole('button', { name: 'Give up' }));
@@ -205,11 +220,11 @@ test('when it is not for lack of stock, it says why the last try failed', async 
   expect(within(notice).getByRole('status').textContent).toContain('The provider refuses the key.');
   expect(notice.textContent).toContain('Trying again every 30 seconds');
   expect(within(notice).getByRole('button', { name: 'Give up' })).toBeDefined();
-  expect(screen.queryByText('No GPU in stock')).toBeNull();
+  expect(screen.queryByText('Waiting for a free GPU')).toBeNull();
 
   said.session = { ...waits, why_none: null };
   expect(
-    await screen.findByRole('region', { name: 'No GPU in stock' }, { timeout: 4000 }),
+    await screen.findByRole('region', { name: 'Waiting for a free GPU' }, { timeout: 4000 }),
   ).toBeDefined();
 });
 
@@ -227,6 +242,32 @@ async function rent(session: Session) {
   expect(document.activeElement).toBe(await screen.findByRole('heading', { name: 'Session' }));
   return said;
 }
+
+test('when only a dearer GPU is free it can be chosen, and is not rented before that is confirmed', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true; // jsdom has none
+  };
+  const { said, asked } = fakeServer({
+    session: session({ tries: 1 }),
+    offers: [
+      offer('NVIDIA RTX A4500', 0.25, false),
+      offer('NVIDIA GeForce RTX 4090', 0.89, true),
+      offer('NVIDIA L4', 0.69, true),
+    ],
+  });
+  open();
+  const name = 'Choose the L4, free at $0.69 an hour';
+  const choose = await screen.findByRole('button', { name });
+  said.session = null;
+  await userEvent.click(choose);
+
+  await screen.findByRole('checkbox', { name: 'Glass grid' });
+  expect(await glassCount()).toBe('2');
+  await userEvent.click(review());
+  expect(screen.getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.69');
+  expect(screen.getByRole('dialog').textContent).toContain('GPUNVIDIA L4Price$0.69 an hour');
+  expect(asked).toEqual(['POST /api/session/1/stop']);
+});
 
 test('given up, it is back at choosing, with the batch as it was', async () => {
   const said = await rent(session({ tries: 1 }));

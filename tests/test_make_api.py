@@ -166,9 +166,14 @@ def test_a_batch_that_was_confirmed_is_made(client: TestClient, runner: Runner) 
     session = get(client, "/api/session")["session"]
     assert (session["state"], session["ending"], session["over"]) == ("released", "done", True)
     assert (session["gpu"], session["price"]) == ("Pretend GPU", 0.25)
-    assert session["clock"] == 319
-    assert session["cost"] == pytest.approx(0.25 * 319 / 3600)
-    assert session["steps"][3] == {"name": "making", "track": 1, "started": 300, "ended": 302}
+    assert session["clock"] == pytest.approx(390.6)
+    assert session["cost"] == pytest.approx(0.25 * 390.6 / 3600)
+    assert session["steps"][3] == {
+        "name": "making",
+        "track": 1,
+        "started": 360,
+        "ended": pytest.approx(362.8),
+    }
     with open_library(runner.folder) as library:
         names = {track.id: track.name for track in library.tracks()}
     assert session["tracks"] == [
@@ -200,8 +205,8 @@ def test_while_it_runs_its_clock_and_cost_are_those_of_now(
 
     loading = seen[1]
     assert (loading["state"], loading["steps"][-1]["name"]) == ("running", "loading")
-    assert (loading["clock"], loading["over"]) == (120, False)
-    assert loading["cost"] == pytest.approx(0.25 * 120 / 3600)
+    assert (loading["clock"], loading["over"]) == (300, False)
+    assert loading["cost"] == pytest.approx(0.25 * 300 / 3600)
     assert [track["name"] for track in loading["tracks"]] == [None, None]
 
 
@@ -469,10 +474,11 @@ def test_a_release_that_cannot_be_written_yet_is_told(
 
     until(lambda: get(client, "/api/session")["session"]["state"] == "released")
     session = get(client, "/api/session")["session"]
-    assert (session["clock"], session["over"], bool(session["released_at"])) == (319, False, True)
+    assert session["clock"] == pytest.approx(390.6)
+    assert (session["over"], bool(session["released_at"])) == (False, True)
     there_is_room.set()
     assert runner.wait(60)
-    assert get(client, "/api/session")["session"]["clock"] == 319
+    assert get(client, "/api/session")["session"]["clock"] == pytest.approx(390.6)
 
 
 def test_only_the_newest_session_can_be_stopped(client: TestClient) -> None:

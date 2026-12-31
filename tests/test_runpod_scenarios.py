@@ -58,7 +58,7 @@ def test_no_stock_then_a_gpu(runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path)
 
     *_, last = gpu.offers()
     runpod.cards[last.gpu].in_stock = True
-    assert gpu.rent(0.30, LIMIT, lambda *_: None).gpu == last.gpu
+    assert gpu.rent(last.price, 1, lambda *_: None).gpu == last.gpu
     make(gpu, BATCH[:1], tmp_path)
     gpu.release()
     assert whole(tmp_path) == [BATCH[0].id]

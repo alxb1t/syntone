@@ -86,6 +86,10 @@ class Faults:
     cut: str = ""  # an answer to a call that has this in it ends in the middle of a chunk
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # with Python's 5, the prices of six GPUs at once are refused on a Mac
+
+
 class FakeRunPod:
     """What a test changes on it holds from the next call on. `pods` are those rented now, and
     `created` all there ever were. `folder` is a new one, for itself."""
@@ -111,9 +115,11 @@ class FakeRunPod:
             "NVIDIA RTX A4500": Card(0.25, 20),
             "NVIDIA RTX A5000": Card(0.27, 24),
             "NVIDIA RTX 4000 Ada Generation": Card(0.28, 20),
+            "NVIDIA L4": Card(0.69, 24),
+            "NVIDIA RTX PRO 4500 Blackwell": Card(0.79, 32),
             "NVIDIA GeForce RTX 4090": Card(0.89, 24),
         }
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), _handler(self._answer, self._cuts))
+        self._server = Server(("127.0.0.1", 0), _handler(self._answer, self._cuts))
         self._server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self._server.server_port}/v2"
 

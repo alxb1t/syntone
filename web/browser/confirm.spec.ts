@@ -54,7 +54,7 @@ test('what is rented for is what was confirmed, and a refusal says why', async (
   const { started } = await review(page, {
     start: { status: 409, json: { detail: 'A session is running already.' } },
   });
-  await expect(rent(page)).toHaveText('Rent now, about $0.04, limit $0.25');
+  await expect(rent(page)).toHaveText('Rent now, about $0.05, limit $0.25');
   await rent(page).focus();
   await page.keyboard.press('Enter');
 
@@ -89,11 +89,11 @@ test('the highest price decides which GPU it will be, and what it costs', async 
   });
   await expect(highest(page)).toHaveValue('0.30');
   await expect(dialog(page)).toContainText('GPUUsual GPUPrice$0.28 an hour');
-  await expect(rent(page)).toHaveText(/about \$0.06/);
+  await expect(rent(page)).toHaveText(/about \$0.08/);
 
   await highest(page).fill('0.5');
   await expect(dialog(page)).toContainText('GPUDear GPUPrice$0.50 an hour');
-  await expect(rent(page)).toHaveText(/about \$0.10/);
+  await expect(rent(page)).toHaveText(/about \$0.13/);
 
   await highest(page).fill('0.2');
   await expect(dialog(page)).toContainText('GPUCheap GPUPrice$0.19 an hour');
@@ -118,6 +118,6 @@ test('a dearer GPU whose estimate is over the limit is not rented', async ({ pag
   });
   await highest(page).fill('2');
 
-  await expect(dialog(page)).toContainText('The estimate, $0.28, is over the limit of $0.25.');
+  await expect(dialog(page)).toContainText('The estimate, $0.39, is over the limit of $0.25.');
   await expect(rent(page)).toBeDisabled();
 });

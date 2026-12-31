@@ -89,17 +89,17 @@ def test_the_limits_give_the_times_of_the_page() -> None:
 
 
 def test_the_rentals_have_a_limit_of_the_page_and_stay_below_what_it_promises() -> None:
-    rentals = re.findall(r"^\| [1-5] \| (\w+) .+? \| \$(\S+) \| \$(\d\.\d\d) \|", PAGE, re.M)
-    assert len(rentals) == 5
+    rentals = re.findall(r"^\| [1-4] \| (\w+) .+? \| \$(\S+) \| \$(\d\.\d\d) \|", PAGE, re.M)
+    assert len(rentals) == 4
     for tracks, about, _ in rentals:  # as docs/design/spec.md counts it, 6.4
-        minutes = 5 + {"one": 1, "three": 3, "nine": 9}[tracks]
+        minutes = 6 + {"three": 3, "nine": 9}[tracks] * (300 / 210 + 300 / 1800)
         assert float(about) == math.ceil(minutes / 60 * 0.25 * 100) / 100
+    assert f"cost about ${sum(float(about) for _, about, _ in rentals):.2f}" in PAGE
     limits = [limit for *_, limit in rentals]
     for limit in limits:
         assert f"\n| ${limit} | " in PAGE
     assert f"by their limits at most ${sum(map(float, limits)):.2f}" in PAGE
     assert f"not reached within {money.WAITING // 60} minutes" in PAGE
-    assert f"not there after {money.WAITING // 60} minutes" in PAGE
 
 
 def test_a_batch_needs_the_limits_of_the_page() -> None:
@@ -107,7 +107,7 @@ def test_a_batch_needs_the_limits_of_the_page() -> None:
         r"\$(\S+) for one track of 5\s+minutes, \$(\S+) for three, \$(\S+) for nine", PAGE
     )
     for tracks, need in zip((1, 3, 9), needs, strict=True):
-        takes = (5 + tracks) * 60 + tracks * 10 + RELEASE_TAKES  # 10 seconds to copy each
+        takes = (6 + tracks * (300 / 210 + 300 / 1800)) * 60 + RELEASE_TAKES
         assert money.stop_time(float(need), DEAREST) >= takes
         with pytest.raises((CannotRent, AssertionError)):
             assert money.stop_time(float(need) - 0.01, DEAREST) >= takes

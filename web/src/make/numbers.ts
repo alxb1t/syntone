@@ -23,5 +23,9 @@ function within(typed: string, { least, most }: typeof TEMPO): number | null {
   return number >= least && number <= most ? number : null;
 }
 
+/** What the provider calls a GPU, without its maker: `RTX A4500`, `L4`. */
+export const shortName = (gpu: string) =>
+  gpu.replace(/^NVIDIA (GeForce )?/, '').replace(/ (Generation|Blackwell)$/, '');
+
 /** `5 min`, `1.4 min` */
 export const inMinutes = (minutes: number) => `${String(Math.round(minutes * 10) / 10)} min`;

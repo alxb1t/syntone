@@ -69,5 +69,4 @@ export function overLimit(
 }
 
 /** What the limit has to pay for beside the estimate. */
-const withAll = ({ kept }: Cost) =>
-  `With ${kept ? 'a slow start, ' : ''}the copying and the release`;
+const withAll = ({ kept }: Cost) => `With ${kept ? 'a slow start and ' : ''}the release`;

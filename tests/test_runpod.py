@@ -18,10 +18,15 @@ from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.gpu.runpod.__main__ import _free_port
 
-A4500, A5000, ADA = "NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation"
+A4500, A5000, ADA = CHEAP = (
+    "NVIDIA RTX A4500",
+    "NVIDIA RTX A5000",
+    "NVIDIA RTX 4000 Ada Generation",
+)
+L4, PRO, RTX = DEAR = ("NVIDIA L4", "NVIDIA RTX PRO 4500 Blackwell", "NVIDIA GeForce RTX 4090")
 
 
-def test_the_offers_are_the_three_gpus_with_their_price_and_stock_now(
+def test_the_offers_are_the_gpus_cheap_ones_first_with_their_price_and_stock_now(
     runpod: FakeRunPod, gpu: RunPodGpu
 ) -> None:
     runpod.cards[A5000].in_stock = False
@@ -29,6 +34,9 @@ def test_the_offers_are_the_three_gpus_with_their_price_and_stock_now(
         (A4500, 0.25, True),
         (A5000, 0.27, False),
         (ADA, 0.28, True),
+        (L4, 0.69, True),
+        (PRO, 0.79, True),
+        (RTX, 0.89, True),
     ]
 
     runpod.cards[A4500] = Card(0.31, 20, in_stock=False)
@@ -38,7 +46,7 @@ def test_the_offers_are_the_three_gpus_with_their_price_and_stock_now(
 
 def test_a_gpu_that_runpod_has_no_more_is_not_offered(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
     del runpod.cards[A4500]
-    assert [offer.gpu for offer in gpu.offers()] == [A5000, ADA]
+    assert [offer.gpu for offer in gpu.offers()] == [A5000, ADA, *DEAR]
 
 
 def test_without_an_answer_with_prices_nothing_can_be_rented(

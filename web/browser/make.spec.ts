@@ -213,7 +213,7 @@ test('without stock it can be given up, nothing was rented, and the batch is the
   folder,
 }) => {
   await rent(page, folder, 'No stock, given up', { count: 3, limit: '0.40' });
-  await expect(page.getByRole('heading', { name: 'No GPU in stock' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Waiting for a free GPU' })).toBeVisible();
   await expect(pill(page, /Waiting for a GPU nothing rented/)).toBeVisible();
 
   await page.getByRole('button', { name: 'Give up' }).focus();
@@ -227,7 +227,7 @@ test('without stock it can be given up, nothing was rented, and the batch is the
 
 test('given up after a reload, the batch is there again too', async ({ page, folder }) => {
   await rent(page, folder, 'No stock, given up', { count: 3 });
-  await expect(page.getByRole('heading', { name: 'No GPU in stock' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Waiting for a free GPU' })).toBeVisible();
   await page.reload();
 
   await page.getByRole('button', { name: 'Give up' }).click();

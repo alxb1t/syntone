@@ -146,8 +146,8 @@ test('one that was stopped as its last track landed has no step that was cut sho
 });
 
 test.each([
-  ['a quarter of a minute into a track of 5 minutes', 45, 300, 0.25],
-  ['as long into one of 2.5 minutes', 45, 150, 0.5],
+  ['half a minute into a track of 5 minutes', 60, 300, 0.35],
+  ['as long into one of 2.5 minutes', 60, 150, 0.7],
   ['later than it should be there', 400, 300, 0.95],
 ])('the track that is made is as far as the time says: %s', (_, clock, length, share) => {
   const making = after([...READY, ['making', 1, 30]], clock, { tracks: [track(1, { length })] });

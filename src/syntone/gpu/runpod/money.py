@@ -21,7 +21,9 @@ from gpunit import hostkey, lifecycle, runpod
 
 from syntone.gpu import CannotRent
 
-WAITING = 420  # seconds that a new GPU has to be reached. gpunit then gives it back
+# Seconds that a new GPU has to be reached, or gpunit gives it back. The first one took 308: RunPod
+# loads the image, 5 GB, anew on each machine.
+WAITING = 600
 
 # In seconds: the longest from asking for a GPU to the start of its stop time. gpunit's waits end
 # only after a last pause and a last question, and a question has a time of its own.

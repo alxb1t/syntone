@@ -405,6 +405,14 @@
   gap: var(--s-3);
 }
 
+/* What there is instead of the GPUs that are taken. */
+.dearer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-3);
+  align-items: center;
+}
+
 .confirm .buttons {
   justify-content: flex-end;
 }

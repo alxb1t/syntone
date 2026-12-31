@@ -8,10 +8,10 @@ import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
 import { overLimit } from './batch';
 import { useChoice } from './choice';
-import { cheapest, estimate, offerFor, upTo } from './estimate';
+import { cheapest, estimate, freeButDearer, offerFor, upTo } from './estimate';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
-import { amount, LEAST_AMOUNT } from './numbers';
+import { amount, LEAST_AMOUNT, shortName } from './numbers';
 
 interface ConfirmProps {
   batch: Batch['tracks'];
@@ -51,6 +51,7 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
     noGpu ??
     wrongPrice(highestPrice, offers) ??
     overLimit(batch, limit, offer, upTo(offers, highestPrice ?? 0));
+  const dearer = highestPrice === null ? undefined : freeButDearer(offers, highestPrice);
   const [opened] = useState(offers);
   const before = highestPrice === null ? undefined : offerFor(opened, highestPrice);
 
@@ -114,6 +115,23 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
         <Fact name="Released" value="when the batch is done, when you stop it, or at the limit" />
       </dl>
       {offer && before && <Changed before={before} now={offer} />}
+      {dearer && (
+        <div className={styles.dearer}>
+          <p role="status">
+            {`No GPU up to this price is free now. The ${shortName(dearer.gpu)} is, ` +
+              `at ${dollars(dearer.price)} an hour.`}
+          </p>
+          <Button
+            kind="small"
+            disabled={asking}
+            onClick={() => {
+              change(() => ({ highestPrice: dearer.price.toFixed(2) }));
+            }}
+          >
+            {`Pay up to ${dollars(dearer.price)} an hour`}
+          </Button>
+        </div>
+      )}
       {wrong && <p role="status">{wrong}</p>}
       {refusal && <p role="alert">The session was not started. {refusal}</p>}
       <div className={styles.buttons}>

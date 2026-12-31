@@ -52,7 +52,7 @@ def test_a_gpu_that_nobody_knows_of_ends_the_session_and_is_given_back(
 
 
 @pytest.mark.usefixtures("measured_at_once")
-@pytest.mark.parametrize(("limit", "ending"), [(0.12, "done"), (0.11, "limit")])
+@pytest.mark.parametrize(("limit", "ending"), [(0.15, "done"), (0.14, "limit")])
 def test_the_limit_that_the_page_wants_is_enough_and_a_cent_less_is_not(
     runpod: FakeRunPod, folder: Path, limit: float, ending: str
 ) -> None:

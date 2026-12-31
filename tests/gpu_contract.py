@@ -76,7 +76,7 @@ class GpuContract:
 
     def test_how_long_a_rental_lasts_is_known_before_it(self, new_gpu: NewGpu) -> None:
         gpu = new_gpu()
-        for limit, highest_price in ((LIMIT, 100), (1, 100), (1, gpu.offers()[0].price)):
+        for limit, highest_price in ((LIMIT, 0.30), (1, 100), (1, gpu.offers()[0].price)):
             rental = gpu.rent(highest_price, limit, lambda *_: None)
             gpu.release()
             assert rental.lasts == pytest.approx(will_last(gpu, limit, highest_price), abs=1)
@@ -222,7 +222,7 @@ class GpuContract:
         gpu = new_gpu()
         starting = Event()
         with ThreadPoolExecutor() as threads:
-            renting = threads.submit(gpu.rent, 100, LIMIT, lambda *_: starting.set())
+            renting = threads.submit(gpu.rent, 100, 1, lambda *_: starting.set())
             assert starting.wait(60)
             gpu.release()
             assert isinstance(renting.exception(60), NotRented | None)

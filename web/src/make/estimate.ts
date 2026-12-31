@@ -4,16 +4,21 @@ import type { Offer } from '../session/api';
 import { toCent } from '../session/words';
 import { inMinutes } from './numbers';
 
-export const SETUP_MINUTES = 5;
-export const LENGTH_MADE_IN_A_MINUTE = 300; // seconds
-
-// What the estimate leaves out, as the design has it, and the limit has to pay for too.
+// As the first rental took, on 2026-12-31. The pretend GPU takes as long: PRACTICE in src/syntone/gpu/pretend.py.
+export const SETUP_MINUTES = 6;
+export const LENGTH_MADE_IN_A_MINUTE = 210; // seconds of music: 85 seconds for a track of 5 minutes
 const COPIED_IN_A_MINUTE = 1800; // seconds of music: 10 seconds for a track of 5 minutes
+
+// What the estimate leaves out, and the limit has to pay for too.
 const RELEASE_MINUTES = 70 / 60; // so long before the limit the server ends it: RELEASE_TAKES in src/syntone/runner.py
+
+/** To make so many seconds of music and to copy them. */
+const minutesFor = (length: number) =>
+  length / LENGTH_MADE_IN_A_MINUTE + length / COPIED_IN_A_MINUTE;
 
 export function estimate(batch: { length: number; count: number }[], price: number) {
   const length = batch.reduce((sum, asked) => sum + asked.length * asked.count, 0);
-  const minutes = SETUP_MINUTES + length / LENGTH_MADE_IN_A_MINUTE;
+  const minutes = SETUP_MINUTES + minutesFor(length);
   return {
     tracks: batch.reduce((sum, { count }) => sum + count, 0),
     minutes,
@@ -26,9 +31,8 @@ export type Cost = Pick<Offer, 'price' | 'beside' | 'kept'>;
 
 /** The lowest limit, in dollars, with which each track is made and copied before the session is ended. */
 export function needed(batch: { length: number; count: number }[], gpu: Cost): number {
-  const copying = batch.reduce((sum, asked) => sum + asked.length * asked.count, 0);
   const { minutes } = estimate(batch, gpu.price);
-  const paid = gpu.kept / 60 + minutes + copying / COPIED_IN_A_MINUTE + RELEASE_MINUTES;
+  const paid = gpu.kept / 60 + minutes + RELEASE_MINUTES;
   return toCent((paid / 60) * (gpu.price + gpu.beside));
 }
 
@@ -39,7 +43,7 @@ export function making(batch: { length: number; count: number }[]): string {
   if (!first || batch.some(({ length }) => length !== first.length)) {
     return `about ${String(Math.ceil(minutes - SETUP_MINUTES))} min`;
   }
-  const each = Math.max(0.1, first.length / LENGTH_MADE_IN_A_MINUTE);
+  const each = Math.max(0.1, minutesFor(first.length));
   return `${String(tracks)} × about ${inMinutes(each)}`;
 }
 
@@ -61,6 +65,12 @@ export const upTo = (offers: Offer[], highestPrice: number) =>
 /** The one that says how long a limit lasts: it has to hold for whichever is rented. */
 export const dearest = <Gpu extends Cost>(gpu: Gpu, others: Gpu[]): Gpu =>
   others.reduce((most, other) => (other.price > most.price ? other : most), gpu);
+
+/** The cheapest that is free now, when none up to the highest price is. */
+export function freeButDearer(offers: Offer[], highestPrice: number): Offer | undefined {
+  if (upTo(offers, highestPrice).some((offer) => offer.in_stock)) return undefined;
+  return cheapest(offers.filter((offer) => offer.in_stock));
+}
 
 export function cheapest(offers: Offer[]): Offer | undefined {
   return offers.toSorted((one, other) => one.price - other.price)[0];

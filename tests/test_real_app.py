@@ -14,6 +14,7 @@ from fake_runpod import KEY, FakeRunPod
 from servers import FAKED, RENTING, App, apps
 from session_scenarios import stored, until
 from syntone.gpu.runpod import NO_KEY, SWITCHED_OFF, RunPodGpu
+from syntone.gpu.runpod.prices import GPUS
 from test_runpod_key import everything_in
 
 type Start = Callable[[dict[str, str]], App]
@@ -139,7 +140,7 @@ def test_the_key_is_in_no_answer_of_the_server_not_in_the_database_and_in_no_out
         return news["session"]
 
     offers = ask("GET", "/api/offers")["offers"]
-    assert len(offers) == 3
+    assert len(offers) == len(GPUS)
     runpod.faults.unread_lists = 1
     assert "Try again later" in whole_session()["why"]
     runpod.faults.model_breaks = "there is no GPU here"

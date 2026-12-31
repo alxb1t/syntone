@@ -13,15 +13,24 @@ from urllib.parse import quote
 from syntone.gpu import CannotRent, Offer
 from syntone.gpu.runpod import money
 
-# Their names at RunPod, in the order they are tried. Each has the 20 GB that the model needs.
-GPUS = ("NVIDIA RTX A4500", "NVIDIA RTX A5000", "NVIDIA RTX 4000 Ada Generation")
+# Their names at RunPod, in the order they are tried: the cheap ones first. Each has the 20 GB that
+# the model needs. The last three cost about three times as much, and are only for when no other is
+# free: the highest price of Make leaves them out until the operator raises it.
+GPUS = (
+    "NVIDIA RTX A4500",
+    "NVIDIA RTX A5000",
+    "NVIDIA RTX 4000 Ada Generation",
+    "NVIDIA L4",
+    "NVIDIA RTX PRO 4500 Blackwell",
+    "NVIDIA GeForce RTX 4090",
+)
 
 LONGEST = 9.0  # seconds that all answers together may take
 SHOWN = 500  # characters of an answer that is not understood, for the log
 
 
 def offers(key: str, api: str) -> list[Offer]:
-    """The three, less those that RunPod has no more or names no price for: such a one could be
+    """Those, less the ones that RunPod has no more or names no price for: such a one could be
     rented without end for any limit. Ends with CannotRent, also when none is left."""
     end = time.monotonic() + LONGEST
     threads = ThreadPoolExecutor(len(GPUS))
