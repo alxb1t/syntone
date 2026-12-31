@@ -49,6 +49,12 @@ export const test = base.extend<object, App>({
   baseURL: async ({ server }, use) => {
     await use(server.url);
   },
+  // A page asks the server by itself, every two seconds. Such a question may be on its way through a test's own
+  // answer (`alter` in music.ts) when the test is over and the page closes: that is no fault of the test.
+  context: async ({ context }, use) => {
+    await use(context);
+    await Promise.all(context.pages().map((page) => page.unrouteAll({ behavior: 'ignoreErrors' })));
+  },
 });
 
 /** The app on a server of its own, with this music folder, for as long as `use` takes. */
