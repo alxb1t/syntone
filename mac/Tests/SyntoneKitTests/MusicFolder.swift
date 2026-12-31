@@ -50,7 +50,8 @@ final class MusicFolder {
                 '\(track.mood)', NULL, '', 0, '', 120, 0,
                 strftime('%Y-%m-%dT%H:%M:%SZ', '2026-03-01', '-\(minutes) minutes'),
                 \(Double(track.sound.left.count) / 48_000), 48000, NULL, NULL, NULL, '[]', NULL);
-            INSERT INTO verdicts (track, liked) VALUES ('\(track.id)', \(track.isLiked ? 1 : 0))
+            INSERT INTO verdicts (track, liked, heard)
+            VALUES ('\(track.id)', \(track.isLiked ? 1 : 0), \(track.isHeard ? 1 : 0))
             """)
     }
 
@@ -152,6 +153,8 @@ struct TestTrack {
     var category = "Electronic"
     var mood = "Calm"
     var isLiked = false
+    /// Judged once. Until then, and without a like, it is NEW.
+    var isHeard = false
     let sound: Noise
     /// One that the server would not give it.
     var ownID: String?

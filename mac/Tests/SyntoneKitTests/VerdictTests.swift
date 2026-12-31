@@ -38,6 +38,36 @@ import Testing
         #expect(player.tracksNotSaved.isEmpty)
     }
 
+    /// As `heard` in the library: a like sets it, and taking the like back leaves it.
+    @Test func aLikedTrackIsNewNoMoreAlsoWhenTheLikeIsTakenBack() async throws {
+        let player = try await open([left, right])
+        #expect(player.track?.isNew == true)
+
+        player.setLiked(true, of: left.id)
+        #expect(player.track?.isNew == false)
+        try await saved(player)
+        player.setLiked(false, of: left.id)
+        #expect(player.track?.isNew == false)
+        try await saved(player)
+        #expect(player.track?.isNew == false)
+        #expect(player.library.tracks.map(\.isNew) == [false, true])
+
+        // And so the library has it.
+        try folder.run("UPDATE player SET mood = NULL")
+        try await look(player)
+        #expect(player.library.tracks.map(\.isNew) == [false, true])
+        #expect(await start().library.tracks.map(\.isNew) == [false, true])
+    }
+
+    @Test func aLikeThatCannotBeSavedLeavesTheTrackNew() async throws {
+        let player = try await open([left, right])
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.setLiked(true, of: left.id)
+        #expect(player.track?.isNew == false)
+        try await saved(player)
+        #expect(player.track?.isNew == true)
+    }
+
     @Test(arguments: [4, 5]) func ofQuickPressesTheLastCounts(presses: Int) async throws {
         let player = try await open([left, right])
         let server = try folder.beginWriting("UPDATE player SET mood = NULL")

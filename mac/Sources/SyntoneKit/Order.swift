@@ -73,6 +73,22 @@ final class Order {
         round.insert(track)
     }
 
+    /// This track is the current one now, whether it is among the tracks or not. What was the next one
+    /// still is, unless it is this one, and going back leads to the track before. The current one
+    /// itself begins a new turn.
+    func put(_ track: String) {
+        if turns.indices.contains(ahead), turns[ahead].track == track { return forward() }
+        // Chosen, but not played yet: it plays now instead.
+        if chosen?.track == track { turns.removeAll { $0 == chosen } }
+        let isCurrent = current?.track == track
+        if !isCurrent { at = ahead }
+        count += 1
+        turns.replaceSubrange(
+            at..<(isCurrent ? at + 1 : at), with: [Turn(of: track, number: count)])
+        isGoingBack = false
+        round.insert(track)
+    }
+
     /// False when there is none to go to.
     @discardableResult func back() -> Bool {
         guard hasPrevious else { return false }

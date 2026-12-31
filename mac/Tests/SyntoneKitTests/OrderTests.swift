@@ -297,4 +297,82 @@ func chance(_ seed: Int) -> (Range<Int>) -> Int {
             #expect(sorted(go(order, 2)) == ["d", "e"])
         }
     }
+
+    // MARK: A track that is chosen by hand
+
+    @Test func aTrackThatIsPutInPlaysNowWhatWasNextStillComesNextAndGoingBackLeadsToTheOneBefore() {
+        let order = order(all)
+        let played = go(order, 2)
+        let next = order.next()
+        let other = all.first { !played.contains($0) && $0 != next?.track } ?? ""
+
+        order.put(other)
+        #expect(order.current?.track == other)
+        #expect(order.next() == next)
+        order.back()
+        #expect(order.current?.track == played[1])
+        #expect(go(order, 2) == [other, next?.track])
+    }
+
+    @Test func aTrackThatIsPutInHasPlayedInThisRoundAlsoWhenItWasTheNextOneOrCameLater() {
+        for seed in seeds {
+            for other in all {
+                for back in 0...2 {
+                    let order = order(all, seed: seed)
+                    let played = go(order, 3)
+                    _ = order.next()
+                    for _ in 0..<back { order.back() }
+                    let again = order.next()?.track == other && back > 0 ? back - 1 : back
+                    order.put(other)
+                    // First come those that it went back from.
+                    let chosen = Array(go(order, again + 2 * all.count).dropFirst(again))
+                    // Those of this round that are left, and then a whole round without a repeat.
+                    let left = all.filter { !played.contains($0) && $0 != other }
+                    let which: Comment = "seed \(seed), \(other), \(back) back"
+                    #expect(sorted(Array(chosen.prefix(left.count))) == left, which)
+                    #expect(
+                        sorted(Array(chosen.dropFirst(left.count).prefix(all.count))) == all, which)
+                }
+            }
+        }
+    }
+
+    @Test func theNextOneThatIsPutInIsNotPlayedTwice() {
+        let order = order(all)
+        order.forward()
+        let next = order.next()
+        order.put(next?.track ?? "")
+        #expect(order.current == next)
+        #expect(order.next()?.track != next?.track)
+    }
+
+    @Test func theCurrentOneThatIsPutInBeginsANewTurnInItsOwnPlace() {
+        let order = order(all)
+        let played = go(order, 2)
+        let current = order.current
+        let next = order.next()
+        order.put(played[1] ?? "")
+        #expect(order.current?.track == current?.track)
+        #expect(order.current != current)
+        #expect(order.next() == next)
+        order.back()
+        #expect(order.current?.track == played[0])
+    }
+
+    @Test func aTrackThatIsNotAmongTheTracksIsPutInTooOnce() {
+        let order = order(["a", "b"])
+        order.forward()
+        order.put("other")
+        #expect(order.current?.track == "other")
+        #expect(!go(order, 10).contains("other"))
+
+        let empty = self.order([])
+        empty.forward()
+        empty.put("other")
+        #expect(empty.current?.track == "other")
+        #expect(!empty.hasPrevious)
+        #expect(empty.next() == nil)
+        empty.forward()
+        #expect(empty.current == nil)
+    }
 }

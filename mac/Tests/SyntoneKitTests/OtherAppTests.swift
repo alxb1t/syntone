@@ -35,6 +35,17 @@ import Testing
         #expect(files.asked == ["left", "right"])  // neither was opened again
     }
 
+    /// By a *keep* in the audition, which leaves all else of it as it is.
+    @Test func aTrackThatIsJudgedInTheOtherAppIsNewNoMore() async throws {
+        let player = try await open([left, right])
+        #expect(player.library.tracks.map(\.isNew) == [true, true])
+
+        try folder.run("UPDATE verdicts SET heard = 1 WHERE track = '\(right.id)'")
+        try await look(player)
+
+        #expect(player.library.tracks.map(\.isNew) == [true, false])
+    }
+
     @Test func theSelectionOfTheOtherAppDoesNotFollow() async throws {
         let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady")])
 

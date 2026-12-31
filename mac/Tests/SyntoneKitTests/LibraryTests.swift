@@ -63,6 +63,35 @@ extension LibraryFile {
         #expect(new.tempo == nil)
     }
 
+    @Test func aTrackIsNewUntilItIsJudgedAndNeverWhileItIsLiked() async throws {
+        try folder.addLibrary()
+        let new = ["20260301-090600-cinematic", "20260301-090500-cinematic"]
+        #expect(try await library.read().tracks.filter(\.isNew).map(\.id) == new)
+
+        // The prototype's rating made a like without a verdict of this app.
+        try folder.run("INSERT INTO verdicts (track, liked) VALUES ('\(new[0])', 1)")
+        try folder.run("INSERT INTO verdicts (track, heard) VALUES ('\(new[1])', 1)")
+        let tracks = try await library.read().tracks
+        #expect(tracks.filter(\.isNew).isEmpty)
+        #expect(tracks.filter { !$0.isHeard }.map(\.id) == [new[0]])
+
+        try folder.run("UPDATE verdicts SET liked = 0, heard = 0")
+        #expect(try await library.read().tracks.count(where: \.isNew) == 6)
+    }
+
+    /// As `clock` in `web/src/session/words.ts`.
+    @Test func theLengthOfATrackIsWrittenInMinutesAndWholeSeconds() {
+        let written = [
+            (300, "5:00"), (65.4, "1:05"), (59.99, "0:59"), (0, "0:00"), (3729, "1:02:09"),
+        ]
+        for (length, words) in written {
+            let track = Track(
+                id: "", name: "", category: "", mood: "", isLiked: false, length: length,
+                loudness: nil, tempo: nil, beats: [])
+            #expect(track.clock == words)
+        }
+    }
+
     @Test func silenceHasNoLoudness() async throws {
         try folder.addLibrary()
         try folder.run("UPDATE tracks SET loudness = NULL")

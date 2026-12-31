@@ -230,6 +230,14 @@ import Observation
         follow { order.back() }
     }
 
+    /// Plays this one now, from its start, also when it is not in the selection. After it the selection
+    /// goes on, with the track that was the next one before.
+    public func play(_ id: String) {
+        guard library.tracks.contains(where: { $0.id == id }) else { return }
+        follow { order.put(id) }
+        play()
+    }
+
     /// It goes on with another track of the new selection, unless the one that plays is the only one
     /// there. When there is none at all that one plays to its end.
     public func choose(_ selection: Selection) {
@@ -337,6 +345,8 @@ import Observation
                 let isThere = try await file.save(liked: isLiked, of: id)
                 saves += 1
                 known[id]?.isLiked = isLiked
+                // As the library has it now: taking the like back leaves it heard.
+                if isLiked { known[id]?.isHeard = true }
                 if !isThere { await look() }
             } catch {
                 if error == .trackIsGone { await look() }

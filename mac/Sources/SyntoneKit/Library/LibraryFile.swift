@@ -204,19 +204,19 @@ public actor LibraryFile {
         try database.rows(
             """
             SELECT id, coalesce(own_name, name), category, mood, coalesce(liked, 0),
-                   length, loudness, tempo, beats
+                   coalesce(heard, 0), length, loudness, tempo, beats
             FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
             WHERE not_for_me_at IS NULL AND length IS NOT NULL
             ORDER BY made_at DESC, id DESC
             """
         ) { row throws(Database.Failure) in
             let id = row.text(0)
-            guard let beats = try? JSONDecoder().decode([Double].self, from: Data(row.text(8).utf8))
+            guard let beats = try? JSONDecoder().decode([Double].self, from: Data(row.text(9).utf8))
             else { throw .init(code: SQLITE_MISMATCH, message: "the beats of \(id) are no list") }
             return Track(
                 id: id, name: row.text(1), category: row.text(2), mood: row.text(3),
-                isLiked: row.integer(4) == 1, length: row.real(5), loudness: row.realOrNil(6),
-                tempo: row.realOrNil(7), beats: beats)
+                isLiked: row.integer(4) == 1, isHeard: row.integer(5) == 1, length: row.real(6),
+                loudness: row.realOrNil(7), tempo: row.realOrNil(8), beats: beats)
         }
     }
 }

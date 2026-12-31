@@ -212,7 +212,7 @@ The tracks to play:
 
 ```sql
 SELECT id, coalesce(own_name, name) AS name, category, mood, coalesce(liked, 0) AS liked,
-       length, sample_rate, loudness, tempo, beats
+       coalesce(heard, 0) AS heard, length, sample_rate, loudness, tempo, beats
 FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
 WHERE not_for_me_at IS NULL AND length IS NOT NULL
 ```
