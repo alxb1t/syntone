@@ -101,6 +101,8 @@ private struct NameAndChips: View {
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                // Beside its last line is the button of the track list.
+                .padding(.trailing, Tokens.Height.small + Tokens.Space.s2)
             HStack(spacing: 6) {
                 Chip(text: track.category)
                 Chip(text: track.mood)

@@ -108,7 +108,7 @@ import Testing
         let player = try await open([calm, steady], selection: "mood = 'Calm'")
         let window = await openWindow(for: player)
         await window.press(.space)
-        for _ in 0..<3 { await window.press(.tab) }
+        for _ in 0..<4 { await window.press(.tab) }
         #expect(try window.focused() == "Not for me")
         await window.press(.space, times: 2)
         try await until { window.has("Nothing in Calm") }

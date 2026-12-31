@@ -100,6 +100,8 @@ import Testing
 
     var isPickerOpen: Bool { has("Selection") }
 
+    var isListOpen: Bool { has("Tracks") }
+
     func has(_ name: String) -> Bool { parts.contains { $0.name == name || $0.value == name } }
 
     func part(_ name: String) throws -> Part {
@@ -162,6 +164,7 @@ import Testing
         static let left = Key(types: "\u{F702}", code: 123)
         static let right = Key(types: "\u{F703}", code: 124)
         static let like = Key(types: "l", code: 37)
+        static let tracks = Key(types: "t", code: 17)
         /// `1` to `4`.
         static let steps = zip(["1", "2", "3", "4"], [18, 19, 20, 21] as [UInt16]).map(Key.init)
     }

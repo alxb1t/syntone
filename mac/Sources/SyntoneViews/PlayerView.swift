@@ -26,6 +26,9 @@ struct PlayerView: View {
                 PickerPanel(player: player, picker: hands.picker)
                     .padding(.top, Tokens.Space.s5 + Tokens.Height.button + Tokens.Space.s2)
             }
+            if hands.trackList.isOpen {
+                TrackListPanel(player: player, list: hands.trackList).padding(.top, Tokens.Space.s4)
+            }
         }
         .frame(width: PlayerWindow.size.width, height: PlayerWindow.size.height)
         .overlay {
@@ -34,6 +37,7 @@ struct PlayerView: View {
                 .allowsHitTesting(false)
         }
         .onChange(of: player.library.tracks.isEmpty) { hands.picker.close() }
+        .onChange(of: hands.trackList.tracks.isEmpty) { hands.trackList.close() }
     }
 
     @ViewBuilder private var content: some View {
@@ -45,7 +49,7 @@ struct PlayerView: View {
                 .multilineTextAlignment(.center)
                 .frame(maxHeight: .infinity)
         } else {
-            SelectionControl(player: player, picker: hands.picker)
+            SelectionControl(player: player, picker: hands.picker).stepsBack(underThePicker: false)
             VStack(spacing: Tokens.Space.s2) {
                 if let told = Told(by: player) {
                     Notice(told: told, player: player)
@@ -56,7 +60,9 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity)
             .stepsBack()
             if let track = player.track {
-                TrackName(track: track, pulse: player.pulse, fade: player.fade).stepsBack()
+                TrackName(track: track, pulse: player.pulse, fade: player.fade)
+                    .overlay(alignment: .topTrailing) { TrackListButton() }
+                    .stepsBack()
                 Verdicts(track: track, player: player).stepsBack()
                     .padding(.top, Tokens.Space.s5)
                 transport.padding(.top, Tokens.Space.s4)
@@ -68,36 +74,41 @@ struct PlayerView: View {
     }
 
     private var transport: some View {
-        // With 8 categories the picker would leave the half of it.
-        let opacity = player.library.categories.count < 8 ? 0.45 : 0
-        return Transport(player: player).stepsBack(to: opacity)
+        // With 8 categories the picker would leave the half of it, and a list of more tracks reaches it.
+        let isFree =
+            hands.picker.isOpen
+            ? player.library.categories.count < 8
+            : hands.trackList.tracks.count <= TrackListPanel.aboveTransport
+        return Transport(player: player).stepsBack(to: isFree ? 0.45 : 0)
     }
 }
 
 extension View {
-    /// While the picker is open the rest of the player is out of reach: only the
-    /// transport can still be seen, in part.
-    fileprivate func stepsBack(to opacity: Double = 0) -> some View {
-        modifier(StepsBack(opacity: opacity))
+    /// While the picker or the track list is open the rest of the player is out of reach: only the
+    /// transport can still be seen, in part. The selection control is the picker's own, and steps back
+    /// under the track list alone.
+    fileprivate func stepsBack(to opacity: Double = 0, underThePicker: Bool = true) -> some View {
+        modifier(StepsBack(opacity: opacity, underThePicker: underThePicker))
     }
 }
 
 private struct StepsBack: ViewModifier {
     let opacity: Double
+    let underThePicker: Bool
 
     @Environment(Hands.self) private var hands
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
     func body(content: Content) -> some View {
-        let picker = hands.picker
+        let isBack = hands.trackList.isOpen || underThePicker && hands.picker.isOpen
         content
             .animation(Fade.ofState(cuts: reducesMotion)) {
-                $0.opacity(picker.isOpen ? opacity : 1)
+                $0.opacity(isBack ? opacity : 1)
             }
-            .environment(\.isOutOfReach, picker.isOpen)
-            .allowsHitTesting(!picker.isOpen)
+            .environment(\.isOutOfReach, isBack)
+            .allowsHitTesting(!isBack)
             // With `false` it would show VoiceOver again what is hidden in it for good.
-            .accessibilityHidden(true, isEnabled: picker.isOpen)
+            .accessibilityHidden(true, isEnabled: isBack)
     }
 }
 

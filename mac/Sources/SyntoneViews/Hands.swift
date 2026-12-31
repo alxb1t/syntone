@@ -14,8 +14,9 @@ import SyntoneKit
     /// The control that asks it, from the top left corner of the window.
     @ObservationIgnored var questionPlace = CGRect.null
     let picker: Picker
-    /// Whether the picker was open as the last click began.
-    @ObservationIgnored private var wasPickerOpen = false
+    let trackList: TrackList
+    /// Whether one of the two lay over the player as the last click began.
+    @ObservationIgnored private var wasCovered = false
     /// Whether the last press was the second one of a double click, or of a key that is held down.
     @ObservationIgnored private var isRepeat = false
 
@@ -29,12 +30,14 @@ import SyntoneKit
         quit: @escaping () -> Void = { NSApplication.shared.terminate(nil) }
     ) {
         picker = Picker(for: player)
+        trackList = TrackList(for: player)
         (self.question, self.time, self.quit) = (question, time, quit)
     }
 
     /// The window closes. When it opens again nothing waits for an answer, and the focus shows nowhere.
     func letGo() {
         picker.close()
+        trackList.close()
         question.callOff()
         (isFocusShown, isUntouched) = (false, true)
     }
@@ -51,7 +54,7 @@ import SyntoneKit
             return false
         }
         see(event, at: place)
-        if isForPicker(event, at: place) { return false }
+        if isForWhatCovers(event, at: place) { return false }
         guard event.type == .keyDown, event.isTab else { return true }
         return moveFocus(from: window.firstResponder !== window)
     }
@@ -66,35 +69,46 @@ import SyntoneKit
         }
     }
 
-    /// Whether this event is the picker's, and nobody else's. `see` has seen it before.
-    private func isForPicker(_ event: NSEvent, at place: CGPoint) -> Bool {
-        if event.isClick { return isClickForPicker(event, at: place) }
-        return event.type == .keyDown && picker.isOpen && isKeyForPicker(event)
+    /// Whether the picker or the track list lies over the player. They are never open at once.
+    var isCovered: Bool { picker.isOpen || trackList.isOpen }
+
+    /// The list takes the place of the picker. Without a track to list, all stays as it is.
+    func openOrCloseTrackList() {
+        if !trackList.isOpen, !trackList.tracks.isEmpty { picker.close() }
+        trackList.openOrClose()
+    }
+
+    /// Whether this event is the picker's or the track list's, and nobody else's. `see` has seen it before.
+    private func isForWhatCovers(_ event: NSEvent, at place: CGPoint) -> Bool {
+        if event.isClick { return isClickForWhatCovers(event, at: place) }
+        return event.type == .keyDown && isCovered && isKeyForWhatCovers(event)
     }
 
     /// One beside it closes it, and does nothing else.
-    private func isClickForPicker(_ event: NSEvent, at place: CGPoint) -> Bool {
+    private func isClickForWhatCovers(_ event: NSEvent, at place: CGPoint) -> Bool {
         // The first press of a double click has opened it or closed it, and what the second one would
         // press came or was uncovered by that.
-        if event.clickCount > 1 { return picker.isOpen != wasPickerOpen }
-        wasPickerOpen = picker.isOpen
-        guard picker.isOpen, !picker.place.contains(place), !picker.controlPlace.contains(place)
-        else { return false }
+        if event.clickCount > 1 { return isCovered != wasCovered }
+        wasCovered = isCovered
+        let own =
+            picker.isOpen ? [picker.place, picker.controlPlace] : [trackList.place]
+        guard isCovered, !own.contains(where: { $0.contains(place) }) else { return false }
         picker.close()
+        trackList.close()
         return true
     }
 
-    private func isKeyForPicker(_ event: NSEvent) -> Bool {
-        var key = PickerKey(event)
+    private func isKeyForWhatCovers(_ event: NSEvent) -> Bool {
+        var key = OverlayKey(event)
         if key == nil, isFocusShown, PlayerKey(event) == .playOrPause { key = .choose }
         guard let key else { return false }
+        // Held down since it has opened it, it would choose at once.
+        if key == .choose, event.isARepeat { return true }
+        if picker.isOpen { picker.press(key) } else if !trackList.press(key) { return false }
         switch key {
-        // Held down since it has opened the picker, it would choose at once.
-        case .choose: if event.isARepeat { return true }
         case .move, .next: isFocusShown = true
-        case .close: break
+        case .choose, .close: break
         }
-        picker.press(key)
         return true
     }
 

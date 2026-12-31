@@ -21,10 +21,10 @@ final class Pictures: WindowSuite {
 
     private static func track(
         _ name: String, _ category: String = "Cinematic", _ mood: String = "Calm",
-        isLiked: Bool = false, id: String? = nil
+        isLiked: Bool = false, isNew: Bool = false, id: String? = nil
     ) -> TestTrack {
         TestTrack(
-            name: name, category: category, mood: mood, isLiked: isLiked,
+            name: name, category: category, mood: mood, isLiked: isLiked, isHeard: !isNew,
             sound: Noise(frames: 48_000, level: 0, right: 0),
             // The frames have drawn the background of `Slow Lantern` from its name.
             ownID: id ?? name)
@@ -48,7 +48,7 @@ final class Pictures: WindowSuite {
         defer { window.close() }
         // The background stands still, so that each picture has the same moment of it: the first. But the
         // scrim under the picker has come by then, and the fields have hardly moved.
-        if window.isPickerOpen { sceneryTime.pass(.milliseconds(1200)) }
+        if window.isPickerOpen || window.isListOpen { sceneryTime.pass(.milliseconds(1200)) }
         var picture = try window.picture()
         while true {
             try await Task.sleep(for: .milliseconds(400))
@@ -167,7 +167,11 @@ final class Pictures: WindowSuite {
         try await take("remove", of: window)
     }
 
-    @Test(arguments: ["Cinematic · Calm, 4 tracks", "Not for me", "Pause", "Next", "Quit Syntone"])
+    @Test(
+        arguments: [
+            "Cinematic · Calm, 4 tracks", "Show tracks", "Not for me", "Pause", "Next",
+            "Quit Syntone",
+        ])
     func hover(name: String) async throws {
         let (_, window) = try await openWindow()
         try await window.move(to: name)
@@ -182,7 +186,7 @@ final class Pictures: WindowSuite {
         try await take("pressed-Pause", of: window)
     }
 
-    @Test(arguments: [1, 2, 3, 5, 7, 8]) func focus(tabs: Int) async throws {
+    @Test(arguments: [1, 2, 3, 4, 6, 8, 9]) func focus(tabs: Int) async throws {
         let (_, window) = try await openWindow()
         for _ in 1...tabs { await window.press(.tab) }
         try await take("focus-\(tabs)", of: window)
@@ -220,6 +224,99 @@ final class Pictures: WindowSuite {
         let (_, window) = try await openNothing()
         await window.press(.tab, times: tabs)
         try await take("offer-focus-\(tabs - 1)", of: window)
+    }
+
+    // MARK: The track list
+
+    /// The tracks of the sketch, the newest first, of which the first plays. They are as long as real ones
+    /// only in the library: no test has to write five minutes of sound.
+    private func openList(of tracks: [TestTrack]? = nil, plays: String? = nil) async throws
+        -> (Player, TestWindow)
+    {
+        let sketch = [
+            Self.track("Northern Cove", isLiked: true), Self.track("Slow Lantern"),
+            Self.track("Paper Moons", isNew: true), Self.track("Long Corridor", isLiked: true),
+        ]
+        let tracks = tracks ?? sketch
+        folder.defaults.set(62.0, forKey: "volume")
+        try folder.addLibrary(of: tracks)
+        for (i, track) in tracks.enumerated() {
+            // One of them as long as none is, for the place that it takes.
+            let length = 300 + (i * 4) % 47 + (i == 22 ? 3600 : 0)
+            try folder.run("UPDATE tracks SET length = \(length) WHERE id = '\(track.id)'")
+        }
+        try folder.run("UPDATE player SET category = 'Cinematic', mood = 'Calm'")
+        try folder.run("UPDATE moods SET pulse = 'Medium'")
+        let player = await start(played: .seconds(5047))
+        if let plays { while player.track?.name != plays { player.next() } }
+        player.play()
+        return (player, await openWindow(for: player, reducesMotion: true))
+    }
+
+    @Test func trackList() async throws {
+        let (_, window) = try await openList()
+        try await window.click("Show tracks")
+        try await take("track-list", of: window)
+    }
+
+    @Test func trackListWhilePaused() async throws {
+        let (player, window) = try await openList()
+        player.pause()
+        await window.press(.tracks)
+        try await take("track-list-paused", of: window)
+    }
+
+    /// So many that it scrolls, with the track that plays in its middle, and names as long as they come.
+    private func openLongList() async throws -> (Player, TestWindow) {
+        let tracks = (0..<40).map { i in
+            Self.track(
+                i % 9 == 4 ? "\(Long.name) \(i)" : "Cinematic Calm \(i)", isLiked: i % 4 == 1,
+                isNew: i < 3)
+        }
+        return try await openList(of: tracks, plays: "Cinematic Calm 20")
+    }
+
+    @Test func trackListOfManyTracks() async throws {
+        let (_, window) = try await openLongList()
+        await window.press(.tracks)
+        try await take("track-list-many", of: window)
+    }
+
+    @Test func trackListAtItsEnd() async throws {
+        let (_, window) = try await openLongList()
+        await window.press(.tracks)
+        await window.press(.down, times: 19)
+        try await take("track-list-end", of: window)
+    }
+
+    @Test func focusInTrackList() async throws {
+        let (_, window) = try await openList()
+        await window.press(.tracks)
+        await window.press(.down, times: 2)
+        try await take("track-list-focus", of: window)
+    }
+
+    @Test(arguments: [("Slow Lantern", "row"), ("Northern Cove", "on"), ("Close", "close")])
+    func hoverInTrackList(name: String, picture: String) async throws {
+        let (_, window) = try await openList()
+        await window.press(.tracks)
+        try await window.move(to: name)
+        try await take("track-list-hover-\(picture)", of: window)
+    }
+
+    @Test func trackListWithLongNames() async throws {
+        let (category, mood) = (Long.category, Long.mood)
+        let tracks = [
+            Self.track(Long.name, category, mood, isLiked: true),
+            Self.track("\(Long.name) again", category, mood, isNew: true),
+            Self.track("Low Tide", category, mood),
+        ]
+        folder.defaults.set(62.0, forKey: "volume")
+        let player = try await open(
+            tracks, selection: "category = '\(category)', mood = '\(mood)'", pulse: .medium)
+        let window = await openWindow(for: player, reducesMotion: true)
+        await window.press(.tracks)
+        try await take("track-list-long-names", of: window)
     }
 
     // MARK: What is rare

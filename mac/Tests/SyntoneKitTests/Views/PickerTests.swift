@@ -303,10 +303,10 @@ import Testing
     @Test func itCallsOffTheQuestionWhetherToRemoveTheTrack() async throws {
         let player = try await open([left, right])
         let window = await openWindow(for: player)
-        for _ in 0..<3 { await window.press(.tab) }
+        for _ in 0..<4 { await window.press(.tab) }
         await window.press(.space)
         #expect(window.has("Remove?"))
-        for _ in 0..<2 { await window.press(.backTab, .shift) }
+        for _ in 0..<3 { await window.press(.backTab, .shift) }
         await window.press(.space)
         #expect(window.isPickerOpen)
         await window.press(.enter)  // Esc calls it off by itself

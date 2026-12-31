@@ -38,8 +38,8 @@ struct Like: View {
     }
 }
 
-/// It asks before it does it. Esc, a click anywhere else, another track and the picker call the question
-/// off.
+/// It asks before it does it. Esc, a click anywhere else, another track, the picker and the track list call
+/// the question off.
 private struct NotForMe: View {
     /// The `id` of the track that it would remove.
     let track: String
@@ -68,6 +68,6 @@ private struct NotForMe: View {
         }
         .onPlace { hands.questionPlace = $0 }
         .onChange(of: track) { hands.question.callOff() }
-        .onChange(of: hands.picker.isOpen) { hands.question.callOff() }
+        .onChange(of: hands.isCovered) { hands.question.callOff() }
     }
 }

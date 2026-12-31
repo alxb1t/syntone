@@ -84,8 +84,8 @@ import Testing
         player.next()
         let window = await openWindow(for: player)
         let controls = [
-            "Everything, 3 tracks", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
-            "Quit Syntone",
+            "Everything, 3 tracks", "Show tracks", "Like", "Not for me", "Previous", "Play", "Next",
+            "Volume", "Quit Syntone",
         ]
         for name in controls + controls.prefix(1) {
             await window.press(.tab)
@@ -239,9 +239,9 @@ import Testing
         let player = try await open([left, right])
         player.next()
         let window = await openWindow(for: player)
-        for _ in 0..<7 {
+        for _ in 0..<8 {
             await window.press(.tab)
-            // After the picker was open, all comes back in a moment.
+            // After the picker or the track list was open, all comes back in a moment.
             try await until { try window.focused() != nil }
             let name = try #require(try window.focused())
             let isVolume = name == "Volume"

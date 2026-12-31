@@ -68,7 +68,8 @@ public struct Scenery: Sendable {
     /// changes by one of its 255 values from one frame to the next, so nobody sees a step. But for each frame
     /// the window server draws the window again, with all the glass in it.
     static let whileItDrifts = 0.5
-    /// The seconds in which pause and the picker change it, as all states in the window change.
+    /// The seconds in which pause and the picker change it, as all states in the window change. The track
+    /// list counts as the picker here.
     static let fadeOfState = 1.2
     /// So much of the ground lies over all of it.
     static let scrim = 0.4

@@ -68,7 +68,7 @@ public class PlayerWindow: NSPanel {
     /// A key that no control has taken for itself is the player's, wherever the focus is. macOS beeps for
     /// one that means nothing, but not again and again while it is held down.
     public override func keyDown(with event: NSEvent) {
-        if !PlayerKey.take(event, for: player) { super.keyDown(with: event) }
+        if !PlayerKey.take(event, for: player, with: hands) { super.keyDown(with: event) }
     }
 
     /// Esc comes here when there was nothing for it to call off.

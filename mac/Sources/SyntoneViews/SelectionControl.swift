@@ -6,6 +6,7 @@ struct SelectionControl: View {
     let player: Player
     let picker: Picker
 
+    @Environment(Hands.self) private var hands
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -34,8 +35,8 @@ struct SelectionControl: View {
         .disabled(player.library.tracks.isEmpty)
         .focused($isFocused)
         .onPlace { picker.controlPlace = $0 }
-        // The focus was in the picker, which goes.
-        .onChange(of: picker.isOpen) { if !picker.isOpen { isFocused = true } }
+        // The focus was in the picker, which goes. When the track list takes its place, that has it.
+        .onChange(of: picker.isOpen) { if !hands.isCovered { isFocused = true } }
     }
 }
 

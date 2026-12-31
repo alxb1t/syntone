@@ -56,7 +56,7 @@ import Testing
     /// Space plays then, and presses nothing.
     @Test func openedAgainItShowsNoFocusFromBefore() async throws {
         let (player, window, place) = try await openInPlace(playing: [left, right])
-        await window.press(.tab, times: 2)
+        await window.press(.tab, times: 3)
         #expect(try window.focused() == "Like")
         place.close()
         place.open()

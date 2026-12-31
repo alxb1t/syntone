@@ -50,6 +50,7 @@ import Testing
         let places = [
             ("Everything, 2 tracks", CGRect(x: 24, y: 24, width: 352, height: 44)),
             ("left", CGRect(x: 24, y: 319, width: 0, height: 26)),
+            ("Show tracks", CGRect(x: 348, y: 318, width: 28, height: 28)),
             ("Like", CGRect(x: 24, y: 404, width: 44, height: 44)),
             ("Not for me", CGRect(x: 332, y: 404, width: 44, height: 44)),
             ("Previous", CGRect(x: 88, y: 476, width: 48, height: 48)),
@@ -74,9 +75,9 @@ import Testing
         }
         #expect(
             controls.map { "\($0.role) \($0.name)" } == [
-                "AXButton Everything, 2 tracks", "AXCheckBox Like", "AXButton Not for me",
-                "AXButton Previous", "AXButton Play", "AXButton Next", "AXSlider Volume",
-                "AXButton Quit Syntone",
+                "AXButton Everything, 2 tracks", "AXButton Show tracks", "AXCheckBox Like",
+                "AXButton Not for me", "AXButton Previous", "AXButton Play", "AXButton Next",
+                "AXSlider Volume", "AXButton Quit Syntone",
             ])
         #expect(try window.part("Like").value == "0")
         #expect(try !window.part("Previous").isEnabled)
@@ -104,9 +105,10 @@ import Testing
             read == [
                 "AXGroup ", "AXButton Everything, 2 tracks",
                 "AXStaticText Session clock 0:00:00, paused", "AXHeading left",
-                "AXStaticText Electronic", "AXStaticText Calm", "AXStaticText Pulse medium",
-                "AXCheckBox Like", "AXButton Not for me", "AXButton Previous", "AXButton Play",
-                "AXButton Next", "AXSlider Volume", "AXValueIndicator 100", "AXButton Quit Syntone",
+                "AXButton Show tracks", "AXStaticText Electronic", "AXStaticText Calm",
+                "AXStaticText Pulse medium", "AXCheckBox Like", "AXButton Not for me",
+                "AXButton Previous", "AXButton Play", "AXButton Next", "AXSlider Volume",
+                "AXValueIndicator 100", "AXButton Quit Syntone",
             ])
     }
 

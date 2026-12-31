@@ -43,6 +43,8 @@ struct PlayButton: View {
     /// The size of its icon.
     let icon: Double
 
+    @Environment(Hands.self) private var hands
+
     var body: some View {
         let light = Tokens.Colour.text1
         let look = Look(
@@ -50,7 +52,7 @@ struct PlayButton: View {
             fillPressed: light.opacity(0.24), ink: light, edge: light.opacity(0.24),
             radius: size / 2)
         return Control(name: player.isPlaying ? "Pause" : "Play", look: look) {
-            PlayerKey.playOrPause.act(on: player)
+            PlayerKey.playOrPause.act(on: player, with: hands)
         } label: {
             Icon(name: player.isPlaying ? "pause.fill" : "play.fill", size: icon)
                 // A triangle has its weight to the left of its middle.

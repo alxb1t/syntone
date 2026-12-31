@@ -25,7 +25,7 @@ extension NSEvent {
 
 /// What the keys of the player do: `docs/design/spec.md`, section 5.6.
 enum PlayerKey: Equatable {
-    case playOrPause, next, previous, like
+    case playOrPause, next, previous, like, trackList
     case pulse(PulseStrength)
 
     /// Nil when the key is not one of the player's. With Cmd and the like a key is the menu's or macOS's.
@@ -40,6 +40,7 @@ enum PlayerKey: Equatable {
             switch character {
             case " ": self = .playOrPause
             case "l": self = .like
+            case "t": self = .trackList
             default:
                 guard let step = character.wholeNumberValue,
                     PulseStrength.allCases.indices.contains(step - 1)
@@ -60,18 +61,18 @@ enum PlayerKey: Equatable {
     }
 
     private static let places: [UInt16: Character] = [
-        18: "1", 19: "2", 20: "3", 21: "4", 37: "l", 49: " ",
+        17: "t", 18: "1", 19: "2", 20: "3", 21: "4", 37: "l", 49: " ",
     ]
 
     /// Whether this one has done its part. macOS beeps for one that means nothing, but not again and again
     /// while it is held down.
-    @MainActor static func take(_ event: NSEvent, for player: Player) -> Bool {
+    @MainActor static func take(_ event: NSEvent, for player: Player, with hands: Hands) -> Bool {
         guard let key = PlayerKey(event) else { return event.isARepeat && !event.isTab }
-        if !event.isARepeat { key.act(on: player) }
+        if !event.isARepeat { key.act(on: player, with: hands) }
         return true
     }
 
-    @MainActor func act(on player: Player) {
+    @MainActor func act(on player: Player, with hands: Hands) {
         switch self {
         case .playOrPause: if player.isPlaying { player.pause() } else { player.play() }
         case .next: player.next()
@@ -79,13 +80,14 @@ enum PlayerKey: Equatable {
         case .like:
             if let track = player.track { player.setLiked(!track.isLiked, of: track.id) }
         case .pulse(let strength): if player.isLoaded { player.setPulse(strength) }
+        case .trackList: hands.openOrCloseTrackList()
         }
     }
 }
 
-/// What the keys do while the picker is open: `docs/design/spec.md`, section 5.2. Space chooses too, but
-/// only where the focus shows, as on any control. The rest are the player's.
-enum PickerKey: Equatable {
+/// What the keys do while the picker or the track list is open: `docs/design/spec.md`, sections 5.2 and
+/// 5.7. Space chooses too, but only where the focus shows, as on any control. The rest are the player's.
+enum OverlayKey: Equatable {
     case move(Choices.Way)
     case next(isBackwards: Bool)
     case choose, close

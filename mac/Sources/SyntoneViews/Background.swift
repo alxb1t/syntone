@@ -17,7 +17,7 @@ struct Background: View {
             state: Scenery.State(
                 track: track?.id, hue: Double(category?.hue ?? 0), fade: player.fade,
                 // Without a track nothing was paused.
-                isPaused: track != nil && !player.isPlaying, isPickerOpen: hands.picker.isOpen,
+                isPaused: track != nil && !player.isPlaying, isPickerOpen: hands.isCovered,
                 reducesMotion: reducesMotion),
             time: hands.time
         )

@@ -33,7 +33,7 @@ import SyntoneKit
         close()
     }
 
-    func press(_ key: PickerKey) {
+    func press(_ key: OverlayKey) {
         switch key {
         case .move(let way): at = choices.step(from: at, way)
         case .next(let isBackwards): at = choices.next(after: at, isBackwards: isBackwards)
@@ -76,7 +76,7 @@ struct PickerPanel: View {
         .onChange(of: picker.at, initial: true) { focus = picker.at }
     }
 
-    private static let ground: some ShapeStyle = Tokens.Colour.bg1.opacity(0.94)
+    static let ground: some ShapeStyle = Tokens.Colour.bg1.opacity(0.94)
         .shadow(.drop(color: .black.opacity(0.45), radius: 40, y: 16))
 
     private var shape: RoundedRectangle {
