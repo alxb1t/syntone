@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import type { News, Preset } from '../src/session/api';
 import { serve, test as base } from './app';
 import { judge, toJudge } from './audition';
 
@@ -206,6 +207,35 @@ test('at the spend limit that was typed the session ends itself', async ({ page,
   await expect(end(page, 'The spend limit was reached')).toContainText('GPUReleased at', SESSION);
   await expect(pill(page, /GPU released \$0\.0[45] spent/)).toBeVisible();
   await leave(page);
+});
+
+test('a limit above the greatest that the server names is not reviewed, nor taken by the server', async ({
+  page,
+}) => {
+  await page.goto('/make');
+  const { most } = (await (await page.request.get('/api/session')).json()) as News;
+  const presets = (await (await page.request.get('/api/presets')).json()) as Preset[];
+  await page.getByRole('checkbox', { name: 'Glass grid' }).check();
+  const limit = page.getByLabel('Spend limit', { exact: true });
+  await expect(limit).toHaveAttribute('max', String(most.amount));
+  const review = page.getByRole('button', { name: 'Review and rent' });
+  await expect(review).toBeEnabled();
+
+  await limit.fill('25'); // a slip of the hand for 0.25
+  const greatest = `$${most.amount.toFixed(2)}`;
+  await expect(page.getByRole('complementary')).toContainText(
+    `The spend limit is at most ${greatest}.`,
+  );
+  await expect(review).toBeDisabled();
+
+  // What the page does not send, another program can.
+  const asked = presets.map(({ name, ...preset }) => ({ ...preset, preset: name, count: 1 }));
+  const batch = { limit: 0.25, highest_price: 0.3, tracks: asked.slice(0, 1) };
+  const start = (data: object) => page.request.post('/api/session', { data });
+  expect((await start({ ...batch, limit: 25 })).status()).toBe(422);
+  const tooMany = Array.from({ length: most.tracks + 1 }, () => batch.tracks[0]);
+  expect((await start({ ...batch, tracks: tooMany })).status()).toBe(422);
+  await expect(pill(page, /GPU idle/)).toBeVisible();
 });
 
 test('without stock it can be given up, nothing was rented, and the batch is there again', async ({
