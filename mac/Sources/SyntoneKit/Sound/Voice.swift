@@ -8,13 +8,15 @@ import Synchronization
 /// two threads.
 package final class Voice: @unchecked Sendable {
     let sound: UnsafeMutablePointer<Sound>
+    /// Those of its track, as it was given them: another turn of that track can have them from here.
+    let beats: [Double]
     /// Nobody holds it but to read on. The audio thread never does.
     private let file: Mutex<TrackFile>
 
     struct Silent: Error {}
 
     /// So much of a track is left at least, in frames, wherever it is to begin: its two fades have room.
-    private static let shortest = 2 * Fades.atEnd
+    static let shortest = 2 * Fades.atEnd
 
     /// The seconds after `place`, where it begins, are read then. Away from the caller, who need not wait
     /// for the disk. `beats` are those of the track, in seconds as `place`, and `loudness` is its own, in
@@ -26,7 +28,7 @@ package final class Voice: @unchecked Sendable {
         let from = max(0, min(Int(place * Sound.rate), file.length - shortest))
         if from > 0 { file.go(to: from) }
         let voice = Voice(
-            file,
+            file, beats,
             Sound(
                 length: file.length, from: from, beats: beats, gain: Loudness.gain(for: loudness)))
         voice.readOn()
@@ -34,8 +36,9 @@ package final class Voice: @unchecked Sendable {
         return voice
     }
 
-    private init(_ file: sending TrackFile, _ sound: consuming Sound) {
+    private init(_ file: sending TrackFile, _ beats: [Double], _ sound: consuming Sound) {
         self.file = Mutex(file)
+        self.beats = beats
         self.sound = .allocate(capacity: 1)
         self.sound.initialize(to: sound)
     }

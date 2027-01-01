@@ -31,6 +31,17 @@ Your own scratch files go in such a folder too. When the sub-agent returns, look
 don't repeat `make check`. Start the next sub-agent while it runs, unless that one needs what the run shows or makes; read
 the run when the sub-agent is back. Red: a new builder or fixer repairs it before anything else starts.
 
+**The model.** Each sub-agent gets the model that suits its step, Opus or Sonnet: set it where you start the sub-agent.
+`phases.md` names it for each phase, with a word of why.
+
+| the step | the model |
+|---|---|
+| a phase of code; the reviewer, both times; a fixer that repairs code | Opus |
+| the simplifier; a phase of documents or pictures only; a fixer that repairs one test whose way out the review wrote down | Sonnet |
+
+In doubt, Opus. A step that comes back wrong from Sonnet is done again by Opus, and the report says so. Where a model
+cannot be set, the sub-agent has the session's.
+
 **Attribution.** When the session asks for attribution lines, every commit message ends with them, yours and the
 sub-agents'. Write them out in each brief that commits, in place of `<attribution>`.
 
@@ -69,7 +80,7 @@ seen or called at its end that could not before. Two to six are usual; the first
 plan too small to have layers starts with what the rest stands on.
 
 For each phase: its goal in a line, the rows of *What is made* and the points of *Done when* it covers, the first tests to
-write, and the files or folders it touches. A row too big for one phase is split into named parts, each in one phase.
+write, the files or folders it touches, and [its model](#build-an-iteration). A row too big for one phase is split into named parts, each in one phase.
 What needs an iteration that is still being built goes in a last phase, the [join](#the-join).
 
 **Keep** the file in an empty commit on the branch, and push it. Do it again when the file changes; the newest counts.

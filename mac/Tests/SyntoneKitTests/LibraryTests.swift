@@ -49,9 +49,9 @@ extension LibraryFile {
         #expect(!named.isLiked)
         #expect(named.length == 14)
         #expect(named.loudness == -20)
-        #expect(named.tempo == 90)
-        #expect(named.beats.count == 20)
-        #expect(named.beats.prefix(3) == [0.52, 1.1867, 1.8533])
+        let beats = try await library.beats(of: named)
+        #expect(beats.count == 20)
+        #expect(beats.prefix(3) == [0.52, 1.1867, 1.8533])
 
         let liked = try #require(tracks.first { $0.id == "20260301-090100-electronic" })
         #expect(liked.name == "Faded Rainfall")
@@ -59,8 +59,49 @@ extension LibraryFile {
 
         let new = try #require(tracks.first { $0.id == "20260301-090600-cinematic" })
         #expect(!new.isLiked)  // nothing was said of it yet: it has no verdict
-        #expect(new.beats.isEmpty)
-        #expect(new.tempo == nil)
+        #expect(try await library.beats(of: new).isEmpty)
+    }
+
+    /// A fault of a later server, or an edit by hand: the table only wants them to be there.
+    @Test(arguments: ["no list", "[0.5, NaN]", "[0.5, \"one\"]", "{\"beats\": [0.5]}", "0.5"])
+    func beatsThatAreNoListOfNumbersAreToldOfTheirTrackAndHideNoOther(beats: String) async throws {
+        try folder.addLibrary()
+        let bad = "20260301-090200-classical"
+        try folder.run("UPDATE tracks SET beats = '\(beats)' WHERE id = '\(bad)'")
+
+        let tracks = try await library.read().tracks
+
+        #expect(tracks.count == 6)
+        for track in tracks where track.id != bad { _ = try await library.beats(of: track) }
+        let named = try #require(tracks.first { $0.id == bad })
+        let refusal = await #expect(throws: LibraryRefusal.self) {
+            try await library.beats(of: named)
+        }
+        #expect(refusal == .badBeats(of: "Rain on the roof"))
+        #expect(try #require(refusal).message.contains("Rain on the roof"))
+    }
+
+    @Test func theBeatsOfALibraryThatCannotBeUsedAreNotRead() async throws {
+        try folder.addLibrary()
+        let track = try #require(try await library.read().tracks.first)
+
+        try folder.run("UPDATE meta SET schema_version = 5")
+        await #expect(throws: LibraryRefusal.otherVersion(5)) { try await library.beats(of: track) }
+
+        try folder.removeLibrary()
+        await #expect(throws: LibraryRefusal.trackIsGone) { try await library.beats(of: track) }
+        #expect(try folder.names() == [])
+
+        try Data("no database".utf8).write(to: folder.database)
+        await #expect(throws: LibraryRefusal.notALibrary) { try await library.beats(of: track) }
+    }
+
+    @Test func aTrackThatTheServerHasDeletedHasNoBeats() async throws {
+        try folder.addLibrary()
+        let track = try #require(try await library.read().tracks.first)
+        try folder.run("PRAGMA foreign_keys = ON; DELETE FROM tracks WHERE id = '\(track.id)'")
+
+        await #expect(throws: LibraryRefusal.trackIsGone) { try await library.beats(of: track) }
     }
 
     @Test func aTrackIsNewUntilItIsJudgedAndNeverWhileItIsLiked() async throws {
@@ -87,7 +128,7 @@ extension LibraryFile {
         for (length, words) in written {
             let track = Track(
                 id: "", name: "", category: "", mood: "", isLiked: false, length: length,
-                loudness: nil, tempo: nil, beats: [])
+                loudness: nil)
             #expect(track.clock == words)
         }
     }
@@ -455,9 +496,9 @@ extension LibraryFile {
     @Test(arguments: [
         ("Like", Statement.like), ("Take the like back", Statement.takeLikeBack),
         ("Not for me", Statement.notForMe), ("The selection", Statement.selection),
-        ("The pulse of a mood", Statement.pulse),
+        ("The pulse of a mood", Statement.pulse), ("The beats of one track", Statement.beats),
     ])
-    func eachWriteIsTheOneOfTheLibrarysPage(title: String, statement: String) throws {
+    func eachStatementIsTheOneOfTheLibrarysPage(title: String, statement: String) throws {
         let page = try String(
             contentsOf: MusicFolder.repository.appending(path: "docs/library.md"), encoding: .utf8)
         let from = try #require(page.range(of: "\n\(title):\n\n```sql\n")).upperBound
@@ -541,6 +582,28 @@ extension LibraryFile {
         try folder.run("DROP TRIGGER refuse")
         try await library.save(pulses: ["Calm": .low])
         #expect(try await library.read().pulses["Calm"] == .low)
+    }
+
+    /// More of them than the Mac has cores: each library waits on a thread of its own, not on one of those
+    /// that all the rest of the app shares.
+    @Test func writesThatWaitForTheOtherAppHoldUpNothingElse() async throws {
+        var waiting: [(MusicFolder, MusicFolder.Connection, Task<Void, any Error>)] = []
+        for _ in 0..<2 * ProcessInfo.processInfo.activeProcessorCount {
+            let folder = try MusicFolder()
+            try folder.addLibrary()
+            let server = try folder.beginWriting("UPDATE player SET mood = 'Calm'")
+            let library = LibraryFile(in: folder.url, patience: 60)
+            let saved = Task { try await library.save(pulses: ["Calm": .off]) }
+            waiting.append((folder, server, saved))
+        }
+
+        // They are on their way then, as a rule. When they are not, there is less to wait for.
+        try await Task.sleep(for: .milliseconds(200))
+
+        for (_, server, saved) in waiting {
+            try server.commit()
+            try await saved.value
+        }
     }
 
     @Test func aWriteWaitsForTheOneOfTheOtherApp() async throws {

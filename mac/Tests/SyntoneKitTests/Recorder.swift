@@ -51,12 +51,24 @@ extension Output {
 
 /// Waits for what comes by itself, however long a busy machine takes.
 @MainActor func until(_ isSo: () throws -> Bool) async throws {
+    try #require(try await comes(within: .seconds(60), isSo), "it did not come")
+}
+
+/// Whether it came in so much time in which a look was possible.
+///
+/// The suites share the main thread, and the time in which another one held it is nobody's fault. A turn
+/// that came late counts as a tenth of a second, so what only needed one more turn gets it.
+@MainActor func comes(within patience: Duration, _ isSo: () throws -> Bool) async throws -> Bool {
     let clock = ContinuousClock()
-    let end = clock.now + .seconds(60)
+    var (waited, last) = (Duration.zero, clock.now)
     while try !isSo() {
-        try #require(clock.now < end, "it did not come")
+        if waited >= patience { return false }
         try await clock.sleep(for: .milliseconds(5))
+        let now = clock.now
+        waited += min(now - last, .milliseconds(100))
+        last = now
     }
+    return true
 }
 
 /// Whatever is about to run has run.

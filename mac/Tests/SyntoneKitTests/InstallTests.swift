@@ -6,12 +6,8 @@ import Testing
     private let folder = try! MusicFolder()
     private var running: [Process] = []
 
-    isolated deinit {
-        for app in running {
-            app.terminate()
-            kill(app.processIdentifier, SIGKILL)
-        }
-    }
+    /// Whatever they do, and only those that still run.
+    isolated deinit { for app in running { app.send(SIGKILL) } }
 
     /// Its program says when it was asked to end, and does so a little later, as one that has to save first.
     private static let program = """
@@ -111,6 +107,20 @@ import Testing
 
     private func names(in folder: URL) throws -> [String] {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+    }
+
+    /// By then its number may be that of a program of whoever sits at this Mac.
+    @Test func oneThatHasEndedIsSentNoSignalAndOneThatRunsIs() async throws {
+        let ended = Process()
+        ended.executableURL = URL(filePath: "/usr/bin/true")
+        try ended.run()
+        ended.waitForItsEnd()
+        #expect(!ended.send(SIGKILL))
+
+        let (stubborn, _) = try await start(try await app("1", in: "new"), stubborn: true)
+        #expect(stubborn.send(SIGKILL))
+        stubborn.waitForItsEnd()
+        #expect(stubborn.terminationReason == .uncaughtSignal)
     }
 
     @Test func theAppIsInTheFolderAndNothingElse() async throws {

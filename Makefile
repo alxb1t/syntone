@@ -171,8 +171,12 @@ mac-pictures: mac-build
 
 # Some of them start the real server, and one opens the web app that it serves, in Chrome.
 # Swift takes it for a success when something quits the tests half way, so their last line has to be there.
+# Those of the real audio system play in real time and count what was missed, so they run after the others,
+# alone: a Mac that is busy with all other tests may miss some.
 MAC_TESTS_SAID := $(CURDIR)/mac/.build/tests.txt
+MAC_TESTS_ALONE := SystemLoudspeakersTests
 
 mac-tests: web-packages web-build
-	set -o pipefail; swift test --package-path mac --skip-build | tee $(MAC_TESTS_SAID)
-	@grep -q "Test run with" $(MAC_TESTS_SAID) || { echo "The tests have ended before their end"; exit 1; }
+	set -o pipefail; swift test --package-path mac --skip-build --skip $(MAC_TESTS_ALONE) | tee $(MAC_TESTS_SAID)
+	set -o pipefail; swift test --package-path mac --skip-build --filter $(MAC_TESTS_ALONE) | tee -a $(MAC_TESTS_SAID)
+	@[ "$$(grep -c "Test run with" $(MAC_TESTS_SAID))" = 2 ] || { echo "The tests have ended before their end"; exit 1; }

@@ -12,17 +12,25 @@ import Testing
     let window: NSWindow
     /// So often the app was asked to quit, which would end all tests.
     private(set) var quits = 0
+    /// What VoiceOver was told, wherever it stood.
+    private(set) var said: [String] = []
 
-    /// `time` is that of the drawn background. What macOS says of Reduce Motion does not count.
+    /// `time` is that of the drawn background. What macOS says of Reduce Motion and of Increase Contrast
+    /// does not count, and no setting of this Mac is changed.
     init(
         for player: Player, question: TwoSteps = TwoSteps(), time: Time = .system,
-        reducesMotion: Bool = false
+        reducesMotion: Bool = false, increasesContrast: Bool = false
     ) {
         TestApplication.begin()
         var quit: () -> Void = {}
-        let hands = Hands(for: player, question: question, time: time, quit: { quit() })
-        window = SeenWindow(for: player, hands: hands, reducesMotion: reducesMotion)
+        var say: (String) -> Void = { _ in }
+        let hands = Hands(
+            for: player, question: question, time: time, quit: { quit() }, say: { say($0) })
+        window = SeenWindow(
+            for: player, hands: hands, reducesMotion: reducesMotion,
+            increasesContrast: increasesContrast)
         quit = { [weak self] in self?.quits += 1 }
+        say = { [weak self] in self?.said.append($0) }
         open()
     }
 
@@ -66,6 +74,8 @@ import Testing
         var role: String { ask("accessibilityRole") ?? "" }
         var name: String { ask("accessibilityLabel") ?? "" }
         var value: String { node.value(forKey: "accessibilityValue").map { "\($0)" } ?? "" }
+        /// What it says of itself when it is asked.
+        var help: String { ask("accessibilityHelp") ?? "" }
         /// VoiceOver goes where the keyboard is.
         var isFocused: Bool { ask("accessibilityFocused") ?? false }
         var isEnabled: Bool { ask("accessibilityEnabled") ?? false }
@@ -75,10 +85,22 @@ import Testing
         fileprivate var children: [NSObject] { ask("accessibilityChildren") ?? [] }
         /// False when it is nothing that can be pressed.
         func press() -> Bool {
-            let press = #selector((any NSAccessibilityProtocol).accessibilityPerformPress)
-            guard node.responds(to: press) else { return false }
-            typealias Press = @convention(c) (NSObject, Selector) -> Bool
-            return unsafeBitCast(node.method(for: press), to: Press.self)(node, press)
+            perform(#selector((any NSAccessibilityProtocol).accessibilityPerformPress))
+        }
+
+        /// A step up, as VoiceOver asks for it. False when it is nothing that has steps.
+        func increment() -> Bool {
+            perform(#selector((any NSAccessibilityProtocol).accessibilityPerformIncrement))
+        }
+
+        func decrement() -> Bool {
+            perform(#selector((any NSAccessibilityProtocol).accessibilityPerformDecrement))
+        }
+
+        private func perform(_ action: Selector) -> Bool {
+            guard node.responds(to: action) else { return false }
+            typealias Action = @convention(c) (NSObject, Selector) -> Bool
+            return unsafeBitCast(node.method(for: action), to: Action.self)(node, action)
         }
     }
 
@@ -207,6 +229,9 @@ import Testing
         }
     }
 
+    /// Where the real mouse is. It is only asked, never moved: it is in the hand of whoever sits at this Mac.
+    var mouse: () -> CGPoint = { NSEvent.mouseLocation }
+
     /// It stays there. SwiftUI believes it only when the real mouse was in the window as its view came, so
     /// the window goes there, and its view comes again.
     func move(to name: String) async throws {
@@ -218,12 +243,20 @@ import Testing
     }
 
     private func move(to place: () throws -> CGRect) async throws {
-        let real = NSEvent.mouseLocation
-        window.setFrameOrigin(CGPoint(x: real.x - 2, y: real.y - 2))
         let content = try #require(window.contentView)
-        window.contentView = nil
-        window.contentView = content
-        await rest()
+        // The real mouse is in the middle of the window, as far from its edges as it can be. When it has
+        // left meanwhile all the same, the window follows it and the view comes once more.
+        var tries = 0
+        repeat {
+            try #require(tries < 20, "the real mouse does not stay where it is")
+            tries += 1
+            let (real, size) = (mouse(), window.frame.size)
+            window.setFrameOrigin(
+                CGPoint(x: real.x - size.width / 2, y: real.y - size.height / 2))
+            window.contentView = nil
+            window.contentView = content
+            await rest()
+        } while !window.frame.contains(mouse())
         let place = try place()
         let event = event(.mouseMoved, at: CGPoint(x: place.midX, y: place.midY))
         content.mouseMoved(with: event)
@@ -385,10 +418,13 @@ func numbers(_ colour: Color) -> [Int] {
     let sceneryTime = TestTime()
 
     /// The 4 seconds of a question are in the hands of the test, as all other time.
-    func openWindow(for player: Player, reducesMotion: Bool = false) async -> TestWindow {
+    func openWindow(
+        for player: Player, reducesMotion: Bool = false, increasesContrast: Bool = false
+    ) async -> TestWindow {
         let question = TwoSteps(time: time.time)
         let window = TestWindow(
-            for: player, question: question, time: sceneryTime.time, reducesMotion: reducesMotion)
+            for: player, question: question, time: sceneryTime.time, reducesMotion: reducesMotion,
+            increasesContrast: increasesContrast)
         windows.append(window)
         await window.rest()
         return window

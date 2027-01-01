@@ -6,7 +6,8 @@ import Observation
 @MainActor @Observable public final class Player {
     /// Whether the library was read. Until then there is nothing to say of it.
     public private(set) var isLoaded = false
-    /// Why the library cannot be used now. What was read of it before plays on, and nothing is saved.
+    /// Why the library cannot be used now: what was read of it before plays on, and nothing is saved. Or
+    /// why one track of it is left out, while the others play.
     public private(set) var refusal: LibraryRefusal?
     /// It counts the tracks of each selection.
     public private(set) var library = Library.empty
@@ -49,6 +50,8 @@ import Observation
 
     /// The fade from one track to another after a press, in frames.
     static let press = 48_000
+    /// The fade from one place in a track to another, in frames: 0.2 seconds, as in the web app.
+    static let seek = 9_600
     /// So much sound lies between two times that the place is kept, in frames: 10 seconds. A track with
     /// no more than that left does not go on there when the app is opened again.
     private static let keeping = 480_000
@@ -71,18 +74,24 @@ import Observation
     private let output: Output
     private let defaults: UserDefaults
     private let time: Time
-    private let open: (Track, Double) async throws -> Voice
+    private let open: (Track, Double, [Double]) async throws -> Voice
     private let order: Order
     /// What was read last, without the tracks that are not for me since. `library` is made of it.
     private var stored = Library.empty
     /// All tracks that may have a turn, by their `id`, as the library has them: also those that the
     /// other app took out of it, while they play here or can be gone back to.
     private var known: [String: Track] = [:]
+    /// Why the library could not be read at the last look.
+    private var unusable: LibraryRefusal?
+    /// The tracks that are left out because their beats are no list of numbers, by their `id`: the one
+    /// that was found first is the first.
+    private var badBeats: [String] = []
     /// The likes that were set here and may not be saved yet, by the `id` of the track. They go before
     /// what is read.
     private var likes: [String: Bool] = [:]
-    /// The strengths that were set here and are not saved yet, by the mood. They go before what is read,
-    /// and one that could not be saved is tried again with the next.
+    /// The strengths that were set here and are not saved yet, by the mood. They go before what is read.
+    /// One that could not be saved is not kept: the other app may set another, which a later save would
+    /// write over.
     private var strengths: [String: PulseStrength] = [:]
     /// Those that are not for me since a moment ago, which may not be saved yet either.
     private var leaving: Set<String> = []
@@ -105,9 +114,10 @@ import Observation
     private var sitting: Sitting
     /// So many frames of sound are in the sitting already.
     private var counted = 0
-    /// The turn that goes on from where its track was when the app ended, and that place, in seconds. Once
+    /// The turn that begins at a place within its track, in seconds, and the fade with which it comes, in
+    /// frames: it goes on from where its track was when the app ended, or from where it was moved to. Once
     /// it has sounded there is none: gone back to, that track begins at its start as any other.
-    private var resumed: (turn: Turn, place: Double)?
+    private var midway: (turn: Turn, place: Double, fade: Int)?
     /// So many frames of sound there were when the place was kept last.
     private var kept = 0
     /// Ends the sitting.
@@ -130,12 +140,12 @@ import Observation
     }
 
     /// `choose` gives one number of those, by chance. `open` reads the first seconds of a track, from a
-    /// place in it on, in seconds. So much was `played` in this sitting already.
+    /// place in it on, in seconds, and is given its beats. So much was `played` in this sitting already.
     package init(
         library: LibraryFile, output: Output, defaults: UserDefaults, time: Time,
         played: Duration = .zero,
         choose: @escaping (Range<Int>) -> Int = { .random(in: $0) },
-        open: ((Track, Double) async throws -> Voice)? = nil
+        open: ((Track, Double, [Double]) async throws -> Voice)? = nil
     ) {
         file = library
         self.output = output
@@ -144,7 +154,7 @@ import Observation
         self.open =
             open ?? {
                 try await Voice.open(
-                    library.audio(of: $0), at: $1, beats: $0.beats, loudness: $0.loudness)
+                    library.audio(of: $0), at: $1, beats: $2, loudness: $0.loudness)
             }
         order = Order(choose: choose)
         sitting = Sitting(played: played, last: time.now())
@@ -158,6 +168,7 @@ import Observation
         volume = Self.volume(in: defaults) ?? 100
         output.volume = volume
         pulses.onSaved = { [weak self] in self?.haveSaved($0) }
+        pulses.onNotSaved = { [weak self] in self?.haveNotSaved($0) }
         output.onProgress = { [weak self] in self?.progress() }
         output.onGone = { [weak self] in self?.pause() }
         ending = Task { [weak self] in
@@ -230,6 +241,24 @@ import Observation
         follow { order.back() }
     }
 
+    /// The current track goes on from this place, in seconds from its start. Paused it stays so. A place
+    /// before its start or too near its end is held to the track: wherever a track begins, it has room
+    /// for its two fades.
+    public func seek(to place: Double) {
+        guard track != nil else { return }
+        follow {
+            // The next track may have begun just now: the place is one in that.
+            guard let track else { return }
+            // Taken before it has a new turn: the library, which may refuse just now, is not asked again.
+            let beats = beatsOfCurrent
+            order.again()
+            let place = max(0, min(place, track.length - Self.seconds(Voice.shortest)))
+            midway = order.current.map { ($0, place, Self.seek) }
+            if let beats, let turn = order.current { opening(of: turn, with: beats) }
+        }
+        keepPlace()
+    }
+
     /// Plays this one now, from its start, also when it is not in the selection. After it the selection
     /// goes on, with the track that was the next one before.
     public func play(_ id: String) {
@@ -275,7 +304,8 @@ import Observation
     /// Whoever was told has seen it.
     public func forgetNotSaved(of id: String) { tracksNotSaved.removeAll { $0.id == id } }
 
-    /// For every track of the mood that the current one has. It is heard at once.
+    /// For every track of the mood that the current one has. It is heard at once, and is again as the
+    /// library has it when it could not be saved.
     public func setPulse(_ pulse: PulseStrength) {
         guard let track else { return }
         strengths[track.mood] = pulse
@@ -316,13 +346,19 @@ import Observation
             seconds < track.length - Self.seconds(Self.keeping)
         else { return }
         order.begin(with: id)
-        resumed = order.current.map { ($0, seconds) }
+        midway = order.current.map { ($0, seconds, Self.press) }
     }
 
     /// Where in its track this turn begins, in seconds.
     private func start(of turn: Turn) -> Double {
-        guard let resumed, resumed.turn == turn else { return 0 }
-        return resumed.place
+        guard let midway, midway.turn == turn else { return 0 }
+        return midway.place
+    }
+
+    /// Over so many frames this turn comes, when it comes by a press.
+    private func fade(into turn: Turn) -> Int {
+        guard let midway, midway.turn == turn else { return Self.press }
+        return midway.fade
     }
 
     /// Nil when there is none, or something else.
@@ -389,6 +425,15 @@ import Observation
         }
     }
 
+    /// As a like that could not be saved, and as the web app does it: the moods are again as the library
+    /// has them, but for those that were set anew since. Only these are in the save that waits: a mood
+    /// that was set again to what was refused is not sent a second time.
+    private func haveNotSaved(_ refused: [String: PulseStrength]) {
+        for (mood, pulse) in refused where strengths[mood] == pulse { strengths[mood] = nil }
+        showLibrary()
+        if strengths.isEmpty { pulses.forget() } else { pulses.save(strengths) }
+    }
+
     private func tell(_ why: LibraryRefusal, of id: String) {
         forgetNotSaved(of: id)  // it may be told already, of the other of the two
         tracksNotSaved.append(Unsaved(id: id, name: known[id]?.name ?? id, why: why))
@@ -414,7 +459,8 @@ import Observation
         defer {
             isLooking = false
             looks += 1
-            if self.refusal != refusal { self.refusal = refusal }
+            unusable = refusal
+            showRefusal()
         }
         do {
             guard try await file.hasChanged() else { return }
@@ -436,9 +482,53 @@ import Observation
             for track in stored.tracks { known[track.id] = track }
             if isFirst { goBackToPlace() }
             showLibrary()
+            // The other app may have put them right, or taken the track away.
+            for id in badBeats {
+                if let track = stored.tracks.first(where: { $0.id == id }) {
+                    _ = await beats(of: track)
+                } else {
+                    badBeats.removeAll { $0 == id }
+                }
+            }
         } catch {
             refusal = error
         }
+    }
+
+    /// The library goes before one track of it.
+    private func showRefusal() {
+        let refusal = unusable ?? badBeats.first.map { .badBeats(of: known[$0]?.name ?? $0) }
+        if self.refusal != refusal { self.refusal = refusal }
+    }
+
+    /// Reads the beats of a track, now that it is to play. Nil when they are no list of numbers: the track
+    /// is left out, and that is told until they are one. When the library cannot be used now, which `look`
+    /// tells, a track that is not left out already has none, and pulses evenly.
+    private func beats(of track: Track) async -> [Double]? {
+        do {
+            let beats = try await file.beats(of: track)
+            badBeats.removeAll { $0 == track.id }
+            showRefusal()
+            return beats
+        } catch .badBeats {
+            if !badBeats.contains(track.id) { badBeats.append(track.id) }
+            showRefusal()
+            return nil
+        } catch {
+            return badBeats.contains(track.id) ? nil : []
+        }
+    }
+
+    /// The beats of the current track, if it is open: it sounds or is paused, or waits for Play at the
+    /// place that it was moved to. Those of no other track are kept. Nil also when it has none: the
+    /// library may have refused them, and is asked again.
+    private var beatsOfCurrent: [Double]? {
+        guard let current = order.current else { return nil }
+        if let part, part.turn.track == current.track, !part.voice.beats.isEmpty {
+            return part.voice.beats
+        }
+        if case .ready(let voice) = openings[current], !voice.beats.isEmpty { return voice.beats }
+        return nil
     }
 
     /// With what was set here and is not saved yet.
@@ -530,10 +620,11 @@ import Observation
             case .ready(let voice):
                 guard isPlaying else { return }  // Play comes here again
                 openings[turn] = nil
-                resumed = nil
+                let fade = fade(into: turn)
+                midway = nil
                 part = Part(turn: turn, voice: voice)
                 add(voice, of: turn.track)
-                output.start(voice, fade: Self.press)
+                output.start(voice, fade: fade)
                 sound()
             }
         }
@@ -552,13 +643,18 @@ import Observation
         }
     }
 
-    /// How far it is with the first seconds of this track. It begins to read them if nobody has yet.
-    private func opening(of turn: Turn) -> Opening {
+    /// How far it is with the first seconds of this track. It begins to read them if nobody has yet,
+    /// `with` the beats of the track, or else with those that the library has.
+    @discardableResult private func opening(of turn: Turn, with had: [Double]? = nil) -> Opening {
         if let opening = openings[turn] { return opening }
         guard let track = known[turn.track] else { return .broken }
         openings[turn] = .underway
+        let place = start(of: turn)
         Task {
-            let voice = try? await open(track, start(of: turn))
+            var voice: Voice?
+            var beats = had
+            if beats == nil { beats = await self.beats(of: track) }
+            if let beats { voice = try? await open(track, place, beats) }
             // Or it is not wanted any more.
             guard case .underway = openings[turn] else { return }
             openings[turn] = voice.map(Opening.ready) ?? .broken

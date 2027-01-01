@@ -274,7 +274,7 @@ import Testing
         let next = try window.part("Next")
         try await window.click("Everything, 2 tracks")
         let hidden = [
-            "left", "Pulse off", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
+            "left", "Pulse", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
             "Session clock 0:00:00, paused",
         ]
         for name in hidden { #expect(!window.has(name), "\(name)") }
@@ -407,6 +407,30 @@ import Testing
         for (name, expected) in places {
             #expect(try window.place(of: name) == expected, "\(name)")
         }
+    }
+
+    /// With Increase Contrast a hairline is an edge that is seen, and an empty cell loses half as much:
+    /// `docs/design/spec.md`, section 3.
+    @Test(arguments: [false, true])
+    func itsEdgesAndItsEmptyCellsAnswerIncreaseContrast(increasesContrast: Bool) async throws {
+        let window = await openWindow(
+            for: try await open([left, right]), increasesContrast: increasesContrast)
+        try await window.click("Everything, 2 tracks")
+        let line = Tokens.Colour.line
+        let edge = numbers(increasesContrast ? line.withMoreContrast : line.usual)
+        let (panel, cell) = try (
+            window.place(of: "Selection"), window.place(of: "Any, Calm, 2 tracks")
+        )
+        #expect(try window.colour(panel.midX, panel.minY + 0.25) == edge)
+        #expect(try window.colour(cell.midX, cell.minY + 0.25) == edge)
+
+        let empty = try window.place(of: "Cinematic, Driving, 0 tracks")
+        let ground = try window.colour(empty.minX + 2, empty.minY + 2)
+        let share = increasesContrast ? 0.81 : 0.62
+        let dimmed = zip(numbers(Tokens.Colour.text3), ground).map {
+            Int(Double($0) * share + Double($1) * (1 - share))
+        }
+        #expect(zip(try window.brightest(in: empty), dimmed).allSatisfy { abs($0 - $1) <= 3 })
     }
 
     /// With 8 categories by 5 moods, and one track of each.

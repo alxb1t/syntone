@@ -26,7 +26,7 @@ import Testing
             tracks: kinds.enumerated().map { i, kind in
                 Track(
                     id: "\(i)", name: "\(i)", category: kind.category, mood: kind.mood,
-                    isLiked: kind.isLiked, length: 60, loudness: nil, tempo: nil, beats: [])
+                    isLiked: kind.isLiked, length: 60, loudness: nil)
             })
     }
 

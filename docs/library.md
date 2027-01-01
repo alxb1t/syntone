@@ -213,10 +213,22 @@ The tracks to play:
 
 ```sql
 SELECT id, coalesce(own_name, name) AS name, category, mood, coalesce(liked, 0) AS liked,
-       coalesce(heard, 0) AS heard, length, sample_rate, loudness, tempo, beats
+       coalesce(heard, 0) AS heard, length, loudness
 FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
 WHERE not_for_me_at IS NULL AND length IS NOT NULL
 ```
+
+The beats are not in that list. The app reads it again after every write of the server, and needs the beats of a track
+only when that track is to play:
+
+The beats of one track:
+
+```sql
+SELECT beats FROM tracks WHERE id = :track
+```
+
+The table does not hold `beats` to a list of numbers. Where it is none, the Mac app leaves out that one track, says so,
+and plays the others.
 
 A verdict makes the track's row when there is none, and else changes only its own columns:
 
