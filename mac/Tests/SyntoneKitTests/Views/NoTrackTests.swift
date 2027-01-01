@@ -40,7 +40,7 @@ import Testing
         #expect(try window.place(of: "Play").minY == 464)
         #expect(try window.colour(200, 340) == numbers(Tokens.Colour.accent))
         #expect(try window.colour(200, 397) == numbers(Tokens.Colour.bg2))
-        #expect(try window.colour(200, 392.25) == numbers(Tokens.Colour.line2))
+        #expect(try window.colour(200, 392.25) == numbers(Tokens.Colour.line2.usual))
     }
 
     @Test(arguments: [("Classical · Steady, 1 track", "steady"), ("Classical, 2 tracks", "calm")])

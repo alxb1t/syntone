@@ -22,6 +22,14 @@ import Testing
     let right = PlayerSuite.tone("right", 0, 0.5)
     let both = PlayerSuite.tone("both", 0.3, 0.3)
 
+    /// A minute, and each ten seconds of it at a level of their own, from 0.1 to 0.6 on the left: the
+    /// sound tells where the track is.
+    static let stairs = TestTrack(
+        name: "stairs",
+        sound: (2...6).reduce(Noise(frames: 480_000, level: 0.1, right: 0)) {
+            $0 + Noise(frames: 480_000, level: 0.1 * Float($1), right: 0)
+        })
+
     init() throws {
         folder = try MusicFolder()
         recorder = Recorder(time: time.time)
@@ -51,12 +59,15 @@ import Testing
             opened.count { $0.track == track && $0.voice() != nil }
         }
 
-        func open(_ track: Track, at place: Double, in folder: URL) async throws -> Voice {
+        func open(
+            _ track: Track, at place: Double, beats: [Double], in folder: URL
+        ) async throws -> Voice {
             asked.append(track.name)
             underway += 1
             defer { underway -= 1 }
             while held.contains(track.name) { try await Task.sleep(for: .milliseconds(2)) }
-            let voice = try await Voice.open(LibraryFile(in: folder).audio(of: track), at: place)
+            let voice = try await Voice.open(
+                LibraryFile(in: folder).audio(of: track), at: place, beats: beats)
             opened.append((track.name, { [weak voice] in voice }))
             return voice
         }
@@ -91,7 +102,9 @@ import Testing
                 onChoice()
                 return $0.lowerBound
             },
-            open: { [files, folder] in try await files.open($0, at: $1, in: folder.url) })
+            open: { [files, folder] in
+                try await files.open($0, at: $1, beats: $2, in: folder.url)
+            })
     }
 
     /// The tracks that can be played, by their names.

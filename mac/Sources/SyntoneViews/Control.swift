@@ -8,7 +8,7 @@ struct Look {
     var fillPressed: Color? = nil
     var ink = Tokens.Colour.text2
     var inkHover = Tokens.Colour.text1
-    var edge: Color? = Tokens.Colour.glassLine
+    var edge: Tokens.Tone? = Tokens.Colour.glassLine
     /// Of its corners.
     let radius: Double
     /// From its edge to the ring of the focus.
@@ -20,6 +20,11 @@ struct Look {
     mutating func colour(_ ink: Color, on wash: Color) {
         (fill, fillHover) = (wash, wash)
         (self.ink, inkHover) = (ink, ink)
+    }
+
+    /// With Increase Contrast it loses half as much: `docs/design/spec.md`, section 3.
+    func opacityOff(with contrast: ColorSchemeContrast) -> Double {
+        contrast == .increased ? (1 + opacityOff) / 2 : opacityOff
     }
 }
 
@@ -33,6 +38,8 @@ struct Control<Label: View>: View {
     /// Dimmed as when it is disabled, but it keeps the focus: a press may have led to where there is
     /// nothing more for it to do.
     var isAtItsEnd = false
+    /// The keys have a way of their own to what it does, so Tab passes it over.
+    var isPassedOverByTab = false
     let press: () -> Void
     @ViewBuilder let label: Label
 
@@ -49,7 +56,9 @@ struct Control<Label: View>: View {
             .accessibilityLabel(name)
             .disabled(isAtItsEnd)
             .focusable(false)
-            .focusable(isEnabled && !isOutOfReach && (!isAtItsEnd || showsFocus))
+            .focusable(
+                !isPassedOverByTab && isEnabled && !isOutOfReach && (!isAtItsEnd || showsFocus)
+            )
             .focused($isFocused)
             .focusEffectDisabled()
             .onKeyPress(keys: [.space, .return], phases: .down) { _ in
@@ -108,6 +117,7 @@ private struct ControlFace<Label: View>: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isOutOfReach) private var isOutOfReach
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isUnderMouse = false
 
     var body: some View {
@@ -127,7 +137,7 @@ private struct ControlFace<Label: View>: View {
                 }
             }
             .overlay { if let edge = look.edge { shape.strokeBorder(edge) } }
-            .opacity(isOff ? look.opacityOff : 1)
+            .opacity(isOff ? look.opacityOff(with: contrast) : 1)
             .overlay {
                 if style.showsFocus { FocusRing(radius: look.radius, offset: look.ringOffset) }
             }
@@ -150,13 +160,20 @@ struct FocusRing: View {
     }
 }
 
-/// What the controls stand on, on the drawn background.
+/// What the controls stand on, on the drawn background. With Increase Contrast it is solid, and has nothing
+/// to blur.
 struct Glass<S: Shape>: View {
     let shape: S
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         shape.fill(Tokens.Colour.glass)
-            // As it is, also while another app is in front.
-            .background(.ultraThinMaterial.materialActiveAppearance(.active), in: shape)
+            .background {
+                if contrast != .increased {
+                    // As it is, also while another app is in front.
+                    shape.fill(.ultraThinMaterial.materialActiveAppearance(.active))
+                }
+            }
     }
 }

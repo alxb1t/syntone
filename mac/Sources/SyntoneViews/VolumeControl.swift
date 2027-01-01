@@ -39,6 +39,11 @@ private struct Slider: NSViewRepresentable {
 
     func updateNSView(_ slider: VolumeSlider, context: Context) {
         if slider.doubleValue != volume { slider.doubleValue = volume }
+        let edge = NSColor(Tokens.Colour.line2.shown(with: context.environment.colorSchemeContrast))
+        if let cell = slider.cell as? VolumeSliderCell, cell.edge != edge {
+            cell.edge = edge
+            slider.needsDisplay = true
+        }
         slider.onChange = change
         slider.onFocus = { isFocused = $0 }
     }
@@ -106,6 +111,8 @@ private final class VolumeSlider: NSSlider {
 private final class VolumeSliderCell: NSSliderCell {
     private static let thickness = 4.0
     private static let knob = 16.0
+    /// Of the bar.
+    var edge = NSColor(Tokens.Colour.line2.usual)
 
     override func barRect(flipped: Bool) -> NSRect {
         let bounds = controlView?.bounds ?? .zero
@@ -124,7 +131,7 @@ private final class VolumeSliderCell: NSSliderCell {
 
     override func drawBar(inside bar: NSRect, flipped: Bool) {
         let radius = Self.thickness / 2
-        NSColor(Tokens.Colour.line2).setFill()
+        edge.setFill()
         NSBezierPath(roundedRect: bar, xRadius: radius, yRadius: radius).fill()
         NSColor(Tokens.Colour.bg3).setFill()
         let inside = bar.insetBy(dx: 1, dy: 1)

@@ -61,6 +61,24 @@ func chance(_ seed: Int) -> (Range<Int>) -> Int {
         #expect(order.current != first)
     }
 
+    @Test func theCurrentTrackBeginsANewTurnAndAllOthersStay() {
+        let order = order(all)
+        order.again()
+        #expect(order.current == nil)
+
+        order.forward()
+        let first = order.current
+        order.forward()
+        let (second, next) = (order.current, order.next())
+        order.again()
+        #expect(order.current?.track == second?.track)
+        #expect(order.current != second)
+        #expect(order.next() == next)
+        order.back()
+        #expect(order.current == first)
+        #expect(sorted(go(order, all.count - 1)) == all.filter { $0 != first?.track })
+    }
+
     @Test func withoutATrackThereIsNoTurn() {
         let order = order([])
         order.forward()

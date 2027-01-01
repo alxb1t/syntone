@@ -16,6 +16,9 @@ player, and a second click, a click elsewhere, Esc or Cmd-W closes it. The music
 player too, also when it runs already: another copy of it then ends by itself, for one copy at most plays a library
 (`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
 
+The chip under the name of the track says how strong the pulse is, and the keys 1 to 4 set it, for all tracks of that mood.
+A click on the chip takes the next strength, and VoiceOver can step it up and down.
+
 The list button beside the name of the track, and the key T, show the tracks of what is played. A click on one of them
 plays it at once, and the others follow as ever. The arrows and Return do the same, and Esc closes the list.
 
@@ -39,7 +42,8 @@ window with the sample data of the design, opened where nobody sees it: nothing 
 is what the views draw into it, not what the screen shows, so it does not have the blur of the glass, for the material is drawn as
 a plain tint, nor the shadow of the window.
 
-`menu-bar-item.png` is the image of the menu bar, on a light one and on a dark one, at rest and pressed.
+`menu-bar-item.png` is the image of the menu bar, on a light one and on a dark one, at rest and pressed. Those named
+`contrast-…` are the window with Increase Contrast. The window is told so: no setting of the Mac is changed.
 
 The drawn background stands at the first moment of its motion.
 
