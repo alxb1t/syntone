@@ -11,11 +11,13 @@ from batches import BATCH, GLASS
 from clocks import JumpingClock
 from fake_runpod import KEY, FakeRunPod
 from on_the_clock import OnTheClock
-from session_scenarios import NewGpu, SessionScenarios, stored
+from session_scenarios import NewGpu, SessionScenarios, stored, until
+from syntone import runner as runner_module
 from syntone.gpu import Gpu
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.library import make_library
-from syntone.runner import Runner
+from syntone.runner import RELEASES_WHEN_QUITTING, Runner
+from syntone.session import StepName
 
 
 class TestOnTheRealGpu(SessionScenarios):
@@ -68,3 +70,48 @@ def test_the_limit_that_the_page_wants_is_enough_and_a_cent_less_is_not(
 
     assert stored(folder).ending == ending
     assert not runpod.pods
+
+
+@pytest.mark.usefixtures("measured_at_once")
+@pytest.mark.parametrize("quits", [False, True], ids=["goes on", "quits"])
+def test_with_the_music_folder_gone_a_release_that_runpod_refuses_is_not_taken_for_confirmed(
+    runpod: FakeRunPod, folder: Path, monkeypatch: pytest.MonkeyPatch, quits: bool
+) -> None:
+    """The folder alone says to other processes that a GPU is rented. This one knows it."""
+    monkeypatch.setattr(runner_module, "NEXT_WRITE", 0.01)
+    make_library(folder).close()
+    moved = folder.with_name(f"{folder.name} moved")
+    told: list[tuple[bool, bool]] = []  # whether a release is not confirmed, and a GPU is there
+
+    def look() -> None:
+        told.append((runner.unconfirmed, bool(runpod.pods)))
+        if moved.exists() or stored(folder).steps[-1].name != StepName.MAKING:
+            return
+        folder.rename(moved)
+        runpod.faults.unconfirmed_releases = 100 if quits else 4
+        runner.quit() if quits else runner.stop(1)
+
+    clock = JumpingClock(look)
+    runner = Runner(folder, OnTheClock(runpod, folder, clock), clock)
+    runner.start(BATCH)
+
+    if quits:
+        assert runner.given_back(60)
+        assert runpod.deletes >= RELEASES_WHEN_QUITTING
+        assert (runner.unconfirmed, bool(runpod.pods)) == (True, True)
+        runpod.faults.unconfirmed_releases = 0
+        moved.rename(folder)
+        runner = Runner(folder, OnTheClock(runpod, folder, clock), clock)
+        runner.recover()
+    else:
+        until(lambda: moved.exists() and runner.known(stored(moved)).state == "released")
+        assert runpod.deletes == 5
+        assert (True, True) in told
+        assert (True, False) not in told
+        assert not folder.exists()
+        moved.rename(folder)
+    assert runner.wait(60)
+
+    assert not runner.unconfirmed
+    assert not runpod.pods
+    assert stored(folder).state == "released"
