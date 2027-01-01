@@ -276,3 +276,15 @@ needs `make sample` again. To make another one: `uv run syntone sample <folder>`
 `library.sql` loads into an empty database by itself, tables and version included. It does not switch the write-ahead log
 on; `syntone.db` has it. The tracks have a kick on every beat, and cover the cases: liked, kept, *not for me*, NEW, an own
 name, uneven beats, a first beat after 5 s, no beat at all. Classical and Steady is one of the selections with no track.
+
+## The tracks of the prototype
+
+They move in with
+
+```sh
+uv run syntone import <folder>
+```
+
+The folder is the one with their `.flac` and `.json` files. The command copies the audio, measures its tempo, beats and loudness
+anew, and changes no file of the prototype. It can be run again: a track that is there already is left alone. A track whose
+audio or JSON cannot be used is left out, and it says why. They go into `~/Music/syntone`, or where `SYNTONE_FOLDER` says.

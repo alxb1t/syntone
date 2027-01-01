@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin background-colours $(CHECKS) mac mac-app install-mac mac-icon mac-hour mac-cost mac-pictures check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin background-colours web-pictures $(CHECKS) mac mac-app install-mac mac-icon mac-hour mac-cost mac-pictures check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -104,6 +104,11 @@ tests:
 # change of its rule. `make check` tells when they are not the same any more.
 background-colours: web-packages web-build
 	cd web && BACKGROUND_COLOURS=write npx playwright test background-colours
+
+# The pictures of the web app in the README, from the sample library and the pretend GPU: after a change of its looks.
+# They differ a little with each machine, so `make check` goes the same way through the pages and compares nothing.
+web-pictures: web-packages web-build
+	cd web && WEB_PICTURES=write npx playwright test web-pictures
 
 # `make mac` builds the Mac app and opens it, on the same music folder as `make start`, but for one that
 # only `.env` names. macOS starts an app in no folder of its own, so it is given a whole path.
