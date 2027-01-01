@@ -5,7 +5,7 @@ import { Order, type Turn } from './order';
 
 /** One thing that is done to the order, and how it is then: docs/player.md. */
 interface Step {
-  do: 'tracks' | 'forward' | 'next' | 'back' | 'put' | 'remove' | 'passOver' | 'forget';
+  do: 'tracks' | 'forward' | 'next' | 'back' | 'put' | 'remove' | 'putBack' | 'passOver' | 'forget';
   track?: string;
   tracks?: string[];
   cannot?: string[];
@@ -17,9 +17,10 @@ interface Step {
 
 test.each(vector.cases as { name: string; steps: Step[] }[])('$name', ({ steps }) => {
   let chance: [place: number, of: number][] = [];
-  const order = new Order(() => {
+  const order = new Order((count) => {
     const [place, of] = chance.shift() ?? expect.unreachable('chance is asked once too often');
-    return (place + 0.5) / of;
+    expect(count, 'so many to choose from').toBe(of);
+    return place;
   });
   const turns = new Map<string, Turn>();
   /** `b2` is the same turn wherever it stands, and no other is. */
@@ -69,9 +70,9 @@ const TRACKS = ['a', 'b', 'c', 'd', 'e'];
 /** Chance that comes out the same in every run. */
 function chance(seed: number) {
   let state = seed;
-  return () => {
+  return (of: number) => {
     state = (state * 16_807) % 2_147_483_647;
-    return state / 2_147_483_647;
+    return Math.floor((state / 2_147_483_647) * of);
   };
 }
 
@@ -211,6 +212,30 @@ test('a track that is put in has played in this round, also when it was the next
         expect(chosen.slice(left.length, left.length + TRACKS.length).sort(), which).toEqual(
           TRACKS,
         );
+      }
+    }
+  }
+});
+
+test('a track that is removed and put back at once has never been away, whichever it is and wherever it stands', () => {
+  for (const seed of SEEDS) {
+    for (const id of TRACKS) {
+      for (let back = 0; back <= 2; back++) {
+        const order = orderOf(TRACKS, seed);
+        const played = go(order, 8);
+        for (let i = 0; i < back; i++) order.back();
+        const isCurrent = order.current?.id === id;
+        order.remove(id);
+        const now = order.current;
+        order.putBack(id);
+        order.tracks = TRACKS;
+        expect(order.current).toBe(now); // what plays plays on
+
+        const before = [];
+        while (order.back()) before.push(order.current?.id);
+        const place = played.length - back - (isCurrent ? 0 : 1);
+        const which = `seed ${String(seed)}, ${id}, ${String(back)} back`;
+        expect(before.reverse(), which).toEqual(played.slice(0, place));
       }
     }
   }
