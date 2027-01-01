@@ -1,14 +1,36 @@
+/* How much of the window is the player's, at its bottom. `PlayerBar` makes it more while there is a notice above the bar. */
+:root {
+  --player: 72px;
+}
+
 /* It stays in view over a long page, and at the end of the page it stands below it. */
-.bar {
+.foot {
   position: sticky;
   z-index: 1;
   bottom: 0;
-  box-sizing: border-box;
   display: flex;
   flex: none;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none; /* beside the notice the page is there */
+}
+
+.foot > * {
+  pointer-events: auto;
+}
+
+.notice {
+  max-width: calc(100% - 2 * var(--s-5));
+  margin-bottom: var(--s-3);
+}
+
+.bar {
+  box-sizing: border-box;
+  display: flex;
   flex-wrap: wrap;
   gap: 8px var(--s-5);
   align-items: center;
+  width: 100%;
   min-height: 72px;
   padding: 8px var(--s-5);
   border-top: 1px solid var(--line);
@@ -16,11 +38,11 @@
 }
 
 /*
- * What gets the focus by keyboard does not end up behind the bar. No `scroll-padding` of the page: with that Tab would
+ * What gets the focus by keyboard does not end up behind the player. No `scroll-padding` of the page: with that Tab would
  * bring the bar's own controls out from behind it, and the page would jump to its end.
  */
-main:has(~ .bar) * {
-  scroll-margin-bottom: 72px;
+main:has(~ .foot) * {
+  scroll-margin-bottom: var(--player);
 }
 
 .transport {

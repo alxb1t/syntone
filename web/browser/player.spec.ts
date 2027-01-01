@@ -19,6 +19,7 @@ import {
   levelOf,
   longestSilence,
   noChance,
+  notice,
   open,
   playOffline,
   press,
@@ -371,6 +372,7 @@ test('when the file of the pulse could not be loaded, the next press of Play loa
       await failed;
       await expect.poll(stateOf(page)).toBe('suspended');
       await expect(page.getByText('paused')).toBeVisible();
+      await expect(notice(page)).toHaveText('Syntone does not answer.');
     }
   });
   await press(page, 'Play');

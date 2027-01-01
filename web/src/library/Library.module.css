@@ -160,7 +160,7 @@
   line-height: normal;
 }
 
-.notSaved {
+.trouble {
   color: var(--danger);
   font: var(--t-label);
 }

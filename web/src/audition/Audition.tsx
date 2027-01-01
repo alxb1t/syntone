@@ -14,6 +14,7 @@ import {
   TickIcon,
 } from '../parts';
 import { Control } from '../parts/Control';
+import { useIsAskedAfter, useServerFault } from '../player/Notice';
 import { usePlayer } from '../player/PlayerProvider';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay, tracks as countOf } from '../session/words';
 import styles from './Audition.module.css';
@@ -135,7 +136,7 @@ const bpm = (tempo: number) => `${String(Math.round(tempo))} bpm`;
 /** The current track, and all that can be said of it. Its buttons stay when there is none, so that none loses the focus. */
 function Current() {
   const { judging, audition } = useAudition();
-  const { isAudition, isBroken } = usePlayer();
+  const { isAudition } = usePlayer();
   const { isPlaying, toggle } = useHearing();
   const navigate = useNavigate();
   const track = currentOf(audition);
@@ -193,9 +194,21 @@ function Current() {
         </Large>
       </div>
       {!isDone && <p>A verdict moves on to the next new track, which starts 45 seconds in.</p>}
-      {track && isAudition && isBroken && <p role="alert">{track.name} cannot be played.</p>}
+      {track && <WhyStopped track={track} />}
     </section>
   );
+}
+
+/** While its track cannot be played. The player's notice leaves that to this page. */
+function WhyStopped({ track: { id, name } }: { track: AuditionTrack }) {
+  const { isAway } = useAudition();
+  const { isAudition, isBroken, cannotPlay } = usePlayer();
+  const isAsked = useIsAskedAfter(isBroken);
+  const atFault = useServerFault();
+  const isItsOwn = cannotPlay.has(id);
+  if (!isAudition || !isBroken || !(isItsOwn || isAsked)) return null;
+  if (isItsOwn || !atFault) return <p role="alert">{name} cannot be played.</p>;
+  return isAway ? null : <p role="alert">{atFault}</p>; // the page has said so already when it is away itself
 }
 
 /** By itself, so that each second draws nothing else. */

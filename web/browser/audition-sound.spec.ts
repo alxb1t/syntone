@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { track as newTrack } from '../src/audition/fakeTracks';
 import type { Selection } from '../src/player/selection';
 import { test } from './app';
-import { answerAudition, card, panel } from './audition';
+import { answerAudition, card, panel, said } from './audition';
 import { countDecoded } from './decoded';
 import {
   audioOf,
@@ -22,6 +22,7 @@ import {
   levelOf,
   longestSilence,
   noChance,
+  notice,
   press,
   record,
   stateOf,
@@ -302,7 +303,7 @@ test('left at a track that cannot be played, which nobody paused, the music goes
   await hears(page, 0.5, 0);
   await toAudition(page);
   await page.keyboard.press('Space');
-  await expect(page.getByRole('alert')).toHaveText('one cannot be played.');
+  await expect(said(page)).toHaveText('one cannot be played.');
   await expect.poll(stateOf(page)).toBe('suspended');
   await link(page, 'Listen');
   await hears(page, 0.5, 0);
@@ -325,7 +326,7 @@ test('paused before its track turned out not to be playable, it leaves the music
   await page.keyboard.press('Space');
   await expect(panel(page).getByRole('button', { name: 'Play' })).toBeVisible();
   letGo();
-  await expect(page.getByRole('alert')).toHaveText('one cannot be played.');
+  await expect(said(page)).toHaveText('one cannot be played.');
 
   await link(page, 'Listen');
   await expect(onListen(page)).toHaveText('music');
@@ -387,7 +388,7 @@ test('a track whose not for me was refused can be played as music again', async 
     await page.route(address, (route) => route.fulfill({ status: 500 }));
   }
   await page.keyboard.press('x');
-  await expect(page.getByRole('alert')).toContainText('The verdict on one was not saved.');
+  await expect(said(page)).toContainText('The verdict on one was not saved.');
   await expect(card(page, 'one')).toContainText('NEW');
 
   await link(page, 'Listen');
@@ -576,9 +577,21 @@ test('a track that cannot be played is said, and can be judged', async ({ page }
   await page.keyboard.press('Space');
   await plays(page, 'one');
   await plays(page, 'three'); // it goes past it by itself
+  await expect(notice(page)).toHaveText('two cannot be played.');
+  // At the bottom of a low window the panel makes room for it.
+  await page.setViewportSize({ width: 1360, height: 500 });
+  const isAbove = async () => {
+    const [above, under] = [
+      await panel(page).boundingBox(),
+      await notice(page).locator('..').boundingBox(),
+    ];
+    return above && under && above.y + above.height < under.y;
+  };
+  await expect.poll(isAbove).toBe(true);
 
   await card(page, 'two').click();
-  await expect(page.getByRole('alert')).toHaveText('two cannot be played.');
+  await expect(said(page)).toHaveText('two cannot be played.');
+  await expect(notice(page)).toBeEmpty(); // it is not said twice
   await isAt(page, 'two');
   await expect(page.getByText('playing', { exact: true })).toHaveCount(0);
   await expect(bar(page)).toContainText('twoAudition');
@@ -586,20 +599,20 @@ test('a track that cannot be played is said, and can be judged', async ({ page }
   await expect.poll(stateOf(page)).toBe('suspended');
 
   await page.keyboard.press('Space');
-  await expect(page.getByRole('alert')).toHaveText('two cannot be played.');
+  await expect(said(page)).toHaveText('two cannot be played.');
   isThere = true;
   await page.keyboard.press('Space');
   await plays(page, 'two');
   await hears(page, 0, 0.4);
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
 
   isThere = false;
   await page.keyboard.press('n');
   await hears(page, 0, 0.3);
   await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(said(page)).toBeVisible();
   await page.keyboard.press('x');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
   await plays(page, 'three');
   await hears(page, 0, 0.3);
 });
@@ -745,6 +758,22 @@ test('a row of Library plays its track also while the music is held back, and fr
   await wasClean(page);
 });
 
+test('while the server is away it is not said of a track that it cannot be played', async ({
+  page,
+}) => {
+  await openAt(page, '/make/audition');
+  await page.route('/api/**', (route) => route.abort());
+  await expect(page.getByText('GPU unknown')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(said(page)).toHaveText('Syntone does not answer.');
+  await expect(notice(page)).toBeEmpty();
+
+  await page.unroute('/api/**');
+  await expect(said(page)).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await plays(page, 'one');
+});
+
 test('Undo of a track that was deleted since says so, and the music goes on', async ({ page }) => {
   await openAt(page, '/listen', { judge: [ONE] });
   await press(page, 'Play');
@@ -767,7 +796,7 @@ test('Undo of a track that was deleted since says so, and the music goes on', as
 
   await toAudition(page);
   await page.keyboard.press('z');
-  await expect(page.getByRole('main').getByRole('alert')).toHaveText('one was deleted.');
+  await expect(said(page)).toHaveText('one was deleted.');
   await expect(panel(page)).toContainText('No track is new');
   await expect(card(page, 'one')).toHaveCount(0);
   await expect(panel(page).getByRole('button', { name: /^Undo/ })).toHaveAttribute(

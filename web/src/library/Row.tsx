@@ -27,14 +27,21 @@ export const Row = memo(function Row(track: RowProps) {
   const player = useThePlayer();
   const isCurrent = usePlayerPart(({ track }) => track?.id === id);
   const isNotSaved = usePlayerPart(({ notSaved }) => notSaved.has(id));
+  const isSilent = usePlayerPart(({ cannotPlay }) => cannotPlay.has(id));
   const row = useRef<HTMLTableRowElement>(null);
   const rename = useRename(track, row, track.onNaming);
   const form = `rename-${id}`;
   // Beside the name, whichever change of the track it was: only there is the room for it.
-  const word = isNotSaved && (
-    <span role="alert" className={styles.notSaved}>
-      Not saved
-    </span>
+  const words = (
+    <>
+      {/* No alert: the notice is the one for this. */}
+      {isSilent && <span className={styles.trouble}>Cannot be played</span>}
+      {isNotSaved && (
+        <span role="alert" className={styles.trouble}>
+          Not saved
+        </span>
+      )}
+    </>
   );
   return (
     <tr ref={row} aria-current={isCurrent || undefined}>
@@ -49,7 +56,7 @@ export const Row = memo(function Row(track: RowProps) {
               {preset && <span className={styles.preset}>{`from ${preset}`}</span>}
             </span>
             {!heard && !liked && <NewTag />}
-            {word}
+            {words}
           </div>
         ) : (
           // As a form it is not sent by the Return that ends a composition.
@@ -72,7 +79,7 @@ export const Row = memo(function Row(track: RowProps) {
               }}
               onKeyDown={rename.onKeyDown}
             />
-            {word}
+            {words}
           </form>
         )}
       </th>

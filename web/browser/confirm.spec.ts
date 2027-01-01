@@ -58,7 +58,7 @@ test('what is rented for is what was confirmed, and a refusal says why', async (
   await rent(page).focus();
   await page.keyboard.press('Enter');
 
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
     'The session was not started. A session is running already.',
   );
   await expect(back(page)).toBeFocused();

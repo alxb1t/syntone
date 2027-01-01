@@ -16,6 +16,7 @@ import {
   savePulse,
   saveSelection,
   type Track,
+  TrackFault,
 } from './library';
 import type { Guest, Playable, Turns } from './guest';
 import { keep, kept } from './kept';
@@ -42,6 +43,8 @@ export interface PlayerState {
   isAudition: boolean;
   /** At the last press of Play it could not be played, and neither could another in its place. */
   isBroken: boolean;
+  /** The tracks that were passed over by a fault of their own, the first one first, until that was seen. */
+  cannotPlay: ReadonlySet<string>;
   /** How long the track before it takes to fade into this one, in seconds. */
   fade: number;
   /** Whether a track played before this one. */
@@ -95,6 +98,7 @@ export class Player {
     track: undefined,
     isAudition: false,
     isBroken: false,
+    cannotPlay: new Set(),
     fade: FADE,
     hasPrevious: false,
     playing: false,
@@ -412,6 +416,16 @@ export class Player {
     this.markNotSaved(id, false);
   };
 
+  /** What the notice has told until now was seen. */
+  readonly noticeSeen = () => {
+    this.change({ cannotPlay: new Set() });
+  };
+
+  /** It did not answer for a while. By that alone no track can be said to be at fault: the next press of Play tells. */
+  readonly serverIsBack = () => {
+    if (this.state.isBroken) this.change({ isBroken: false });
+  };
+
   /** The track leaves the library for the list of those that are not for me, once the server has saved it. */
   readonly notForMe = async (id: string) => {
     this.markNotSaved(id, false);
@@ -555,11 +569,14 @@ export class Player {
   }
 
   private markNotSaved(id: string, isSo: boolean) {
-    if (this.state.notSaved.has(id) === isSo) return;
-    const notSaved = new Set(this.state.notSaved);
-    if (isSo) notSaved.add(id);
-    else notSaved.delete(id);
-    this.change({ notSaved });
+    this.mark('notSaved', id, isSo);
+  }
+
+  private mark(what: 'cannotPlay' | 'notSaved', id: string, isSo: boolean) {
+    const marked = this.state[what];
+    if (marked.has(id) === isSo) return;
+    const others = [...marked].filter((other) => other !== id);
+    this.change({ [what]: new Set(isSo ? [...others, id] : others) });
   }
 
   private showChanged(id: string, changes: Partial<Track>) {
@@ -683,9 +700,14 @@ export class Player {
     const load = async ({ id }: Turn) => {
       this.shelf.keep([id, this.order.current?.id ?? id]);
       try {
-        return await this.shelf.get(id);
+        const loaded = await this.shelf.get(id);
+        this.mark('cannotPlay', id, false);
+        return loaded;
       } catch (error) {
-        if (!outdated()) console.error(`${this.track(id)?.name ?? id} cannot be played`, error);
+        if (!outdated()) {
+          console.error(`${this.track(id)?.name ?? id} cannot be played`, error);
+          if (error instanceof TrackFault) this.mark('cannotPlay', id, true);
+        }
         cannot.add(id);
         return undefined;
       }
@@ -805,7 +827,9 @@ export class Player {
     const decode = async () => {
       const file = await fetchAudio(id, signal);
       signal.throwIfAborted(); // to decode is what costs
-      return output.context.decodeAudioData(file);
+      return output.context.decodeAudioData(file).catch((error: unknown) => {
+        throw new TrackFault('Its audio cannot be decoded', { cause: error });
+      });
     };
     const [audio, beats] = await Promise.all([decode(), fetchBeats(id, signal), output.ready()]);
     return { audio, beats };
@@ -833,9 +857,13 @@ export class Player {
 
   private change(changes: Partial<PlayerState>) {
     this.state = { ...this.state, ...changes };
-    const { track } = this.state;
+    const { track, cannotPlay } = this.state;
     this.state.pulse = track ? this.pulseOf(track) : USUAL;
-    if (changes.library) this.setDepths();
+    if (changes.library) {
+      this.setDepths();
+      const left = [...cannotPlay].filter((id) => this.inLibrary(id));
+      if (left.length < cannotPlay.size) this.state.cannotPlay = new Set(left);
+    }
     this.tell();
   }
 

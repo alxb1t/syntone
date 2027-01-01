@@ -6,7 +6,7 @@ import { expect, type Page } from '@playwright/test';
 
 import type { AuditionTrack, Verdict } from '../src/audition/rule';
 import { test } from './app';
-import { card, cards, judge, panel, toJudge } from './audition';
+import { card, cards, judge, panel, said, toJudge } from './audition';
 import { gainOf, peaksOf } from './gains';
 import { bar, playOffline, rendered } from './music';
 
@@ -281,7 +281,7 @@ test('a verdict that cannot be saved is said, and its card is new again', async 
   const [first = ''] = (await open(page)).map(({ name }) => name);
   await page.route('/api/tracks/*/verdict', (route) => route.fulfill({ status: 500 }));
   await page.keyboard.press('l');
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(said(page)).toHaveText(
     `The verdict on ${first} was not saved. Syntone answered with the error 500.`,
   );
   await expect(card(page, first)).toContainText('NEW');
@@ -290,7 +290,7 @@ test('a verdict that cannot be saved is said, and its card is new again', async 
   await card(page, first).click();
   await page.keyboard.press('l');
   await expect(card(page, first)).toContainText('liked');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
 });
 
 test('a track that starts inside its audio pulses on its beats from the first moment', async ({

@@ -3,4 +3,8 @@
 Element.prototype.scrollIntoView = () => undefined;
 Object.assign(globalThis, {
   matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+  ResizeObserver: class {
+    observe = () => undefined;
+    disconnect = () => undefined;
+  },
 });

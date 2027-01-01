@@ -162,14 +162,14 @@ No frame has it. What went wrong with the music, in both apps, is one text in on
 | | Sentence | When | Until |
 |---|---|---|---|
 | 1 | `None of these tracks can be played.` | the music stopped because no track could be played; 2 is left out then | the next Play, or another track is the current one |
-| 2 | `Glass grid cannot be played.` | as soon as a track is passed over, so before the next one plays; also when it was to be the next one and the current one plays on | `OK`, the track plays after all, or it is no longer in the library |
+| 2 | `Glass grid cannot be played.` | as soon as a track is passed over, so before the next one plays; also when it was to be the next one and the current one plays on | `OK`, the track can be played after all (it was read and decoded, also as the next one), or it is no longer in the library |
 | 3 | `The last choice was not saved.` | the selection, or the pulse of a mood | `OK`, or the next choice that is saved |
 | 4 | `Glass grid was not saved.` | a like, *not for me*, or another change of that track | `OK`, or something else is said of that track |
 
 - **Several tracks** in 2 and 4: the first one is named. `Glass grid and another track cannot be played.` `Glass grid and 3 other tracks cannot be played.` So too `… were not saved.`
-- **Web**: when the server does not answer, no track is at fault and none is named. If the music stops by that, 1 reads `Syntone does not answer.`
+- **Web**: when the server does not answer, no track is at fault and none is named. If the music stops by that, 1 reads `Syntone does not answer.`, and it goes when the server answers again. Only a track whose own audio is gone or cannot be decoded is named here: another failure of the server names none.
 - **Mac**: after 2 it says why the library cannot be used any more, if that is so; after 3 and 4 it says why that was not saved. The same reason is given once.
-- **Place**: on the Mac and on Listen between the selection control and the session clock; on Library and Make right above the player bar. During an audition the page tells it itself.
+- **Place**: on the Mac and on Listen between the selection control and the session clock; on Library and Make right above the player bar. During an audition the page itself says that its track cannot be played, or that Syntone does not answer, and 1 is left out here.
 - **Look**: `glass` with a `glass-line` edge, `r-3`, 12 and 10 padding; the text in `body`, `text-1`; at its right the small word button `OK`, which takes away all of 2, 3 and 4. Without one of these there is no `OK`.
 - It is read aloud when it comes and when it changes.
 
