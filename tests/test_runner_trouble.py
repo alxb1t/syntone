@@ -9,25 +9,35 @@ from threading import Event, Thread, current_thread
 from types import SimpleNamespace
 
 import pytest
+from fastapi.testclient import TestClient
 
 from batches import BATCH
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, states, stored, until
 from syntone import runner as runner_module
+from syntone.database import NoLibrary
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, Order, Rental, Step
 from syntone.gpu.pretend import PRACTICE, PretendGpu
-from syntone.library import Library, NewTrack, open_library
+from syntone.library import Library, NewTrack, make_library, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
+from syntone.server import create_app
 from syntone.session import Ending, Session, Sessions, StepName, TrackState, open_sessions
 from tracks import NOON, another
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
 
 
+ASKED = {"preset": None, "prompt": "soft kick", "category": "Electronic", "mood": "Steady"} | {
+    "tempo": 120,
+    "length": 10,
+    "count": 1,
+}
+
+
 @pytest.fixture
 def folder(tmp_path: Path) -> Path:
-    open_library(tmp_path).close()
-    return tmp_path
+    make_library(tmp_path / "music").close()
+    return tmp_path / "music"
 
 
 @pytest.fixture(autouse=True)
@@ -561,6 +571,70 @@ def test_the_release_is_when_it_was_confirmed_however_late_that_is_written(
     assert len(set(asked)) == 1
     assert known.released_at
     assert session.released_at == known.released_at.replace(microsecond=0)
+
+
+# The library is taken away while the session runs
+
+
+@pytest.mark.parametrize("ends", ["by itself", "by Stop now", "by a quit"])
+def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
+    folder: Path, tmp_path: Path, ends: str
+) -> None:
+    """The session stays as it was written last. It comes to its end once the folder is back: here,
+    or after a quit at the next start."""
+    moved, built = tmp_path / "moved", tmp_path / "dist"
+    (built / "assets").mkdir(parents=True)
+    said = f"The music folder {folder} is not there."
+
+    class Loses(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            if order.id.endswith("-2"):
+                folder.rename(moved)
+                if ends == "by Stop now":
+                    answer = client.post("/api/session/1/stop")
+                    assert (answer.status_code, said in answer.json()["detail"]) == (503, True)
+                if ends == "by a quit":
+                    runner.quit()
+
+    gpu = Loses()
+    runner = Runner(folder, gpu, JumpingClock())
+    app = create_app(built, runner)
+    client = TestClient(app, base_url="http://127.0.0.1:8787")
+    runner.start(BATCH)
+
+    until(lambda: moved.exists() and runner.known(stored(moved)).state == "released")
+    assert nothing_is_rented(gpu)
+    refused = client.post("/api/session", json={"limit": 1, "highest_price": 1, "tracks": [ASKED]})
+    assert refused.status_code == (409 if ends == "by a quit" else 503)
+    assert not folder.exists()
+    if ends == "by a quit":
+        assert runner.given_back(20)
+        assert runner.wait(20)
+        assert not runner.unconfirmed
+        moved.rename(folder)
+        runner = Runner(folder, PretendGpu(), JumpingClock())
+        runner.recover()
+    else:
+        assert not runner.wait(0.1)
+        moved.rename(folder)
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.state, bool(session.ended_at)) == ("released", True)
+    assert states(session)[0] == "made"
+    assert set(states(session)[1:]) <= {"failed", "not made"}
+
+
+def test_no_gpu_is_rented_for_a_library_that_is_gone(folder: Path) -> None:
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    folder.rename(folder.with_name("moved"))
+
+    with pytest.raises(NoLibrary):
+        runner.start(BATCH)
+
+    assert runner.wait(0)
+    assert not folder.exists()
 
 
 # The next start

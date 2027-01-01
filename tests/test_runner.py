@@ -13,7 +13,7 @@ from clocks import JumpingClock
 from session_scenarios import NewGpu, SessionScenarios, stored
 from syntone.gpu import Gpu, GpuFailed, NotRented, Order, pretend
 from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
-from syntone.library import open_library
+from syntone.library import make_library, open_library
 from syntone.runner import Runner
 from syntone.session import SessionRunning
 
@@ -22,7 +22,7 @@ type NewRunner = Callable[[JumpingClock], Runner]
 
 @pytest.fixture
 def new_runner(tmp_path: Path) -> NewRunner:
-    open_library(tmp_path).close()
+    make_library(tmp_path).close()
     return lambda clock: Runner(tmp_path, PretendGpu(takes=PRACTICE, clock=clock), clock)
 
 
@@ -157,7 +157,7 @@ def test_the_gpu_is_released_when_a_track_fails_and_what_was_made_is_kept(tmp_pa
                 raise GpuFailed("The model ran out of memory.")
             super().make(order)
 
-    open_library(tmp_path).close()
+    make_library(tmp_path).close()
     gpu = Breaks()
     run(Runner(tmp_path, gpu, JumpingClock()))
 
@@ -176,7 +176,7 @@ def test_a_track_that_cannot_be_measured_has_failed_and_the_others_are_made(tmp_
             if id.endswith("-2"):
                 to.write_text("no audio")
 
-    open_library(tmp_path).close()
+    make_library(tmp_path).close()
     run(Runner(tmp_path, CopiesNoise(), JumpingClock()))
 
     session = stored(tmp_path)

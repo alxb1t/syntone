@@ -12,7 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Self
 
-from syntone.database import open_database, writing
+from syntone.database import NoLibrary, make_database, open_database, writing
 from syntone.names import name_for
 
 
@@ -132,9 +132,23 @@ class PresetExists(Exception):
 
 
 def open_library(folder: Path) -> "Library":
-    """The library in the music folder. The folder, `library/` and the database are made if new."""
+    """The library that is in the music folder. Raises NoLibrary when there is none, or not all of
+    it: nothing is made in its place."""
+    database = open_database(folder / "syntone.db")
+    audio = folder / "library"
+    if not audio.is_dir():
+        database.close()
+        raise NoLibrary(f"{audio} is not there")
+    return Library(folder, database)
+
+
+def make_library(folder: Path) -> "Library":
+    """The same, but what is not there is made: the folder, `library/` and the database."""
     (folder / "library").mkdir(parents=True, exist_ok=True)
-    return Library(folder, open_database(folder / "syntone.db"))
+    try:
+        return open_library(folder)
+    except NoLibrary:
+        return Library(folder, make_database(folder / "syntone.db"), is_new=True)
 
 
 class Library:
@@ -147,7 +161,8 @@ class Library:
     other's transactions, and nothing stops them.
     """
 
-    def __init__(self, folder: Path, database: sqlite3.Connection) -> None:
+    def __init__(self, folder: Path, database: sqlite3.Connection, is_new: bool = False) -> None:
+        self.is_new = is_new  # it was made just now
         self._folder = folder
         self._database = database
         self._database.row_factory = sqlite3.Row

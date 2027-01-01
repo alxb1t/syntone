@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from syntone.library import Track, open_library
+from syntone.library import Track, make_library, open_library
 from syntone.prototype import import_prototype
 from syntone.synth import synthesise, write_flac
 
@@ -72,7 +72,7 @@ def run_import(source: Path, music: Path) -> subprocess.CompletedProcess[str]:
 
 def imported(source: Path, music: Path) -> list[str]:
     """Import as the command does, without waiting for a new process; gives the lines it prints."""
-    with open_library(music) as library:
+    with make_library(music) as library:
         return list(import_prototype(source, library))
 
 
@@ -98,6 +98,8 @@ def spoil_audio(source: Path, spoilt: Callable[[bytes], bytes]) -> None:
 
 
 def test_the_three_tracks_have_a_name_a_category_and_a_mood(source: Path, music: Path) -> None:
+    make_library(music).close()
+
     done = run_import(source, music)
 
     assert done.returncode == 0, done.stderr
@@ -292,7 +294,7 @@ def test_a_track_that_cannot_be_used_is_said_and_the_others_come(
 
 
 def test_other_audio_in_the_place_of_a_track_is_left_as_it_is(source: Path, music: Path) -> None:
-    open_library(music).close()
+    make_library(music).close()
     place = music / "library" / f"{CLASSICAL}.flac"
     place.write_bytes(b"something else")
 
@@ -306,6 +308,7 @@ def test_other_audio_in_the_place_of_a_track_is_left_as_it_is(source: Path, musi
 def test_a_folder_that_is_not_there_or_holds_no_track_is_said(tmp_path: Path) -> None:
     empty = tmp_path / "empty"
     empty.mkdir()
+    make_library(tmp_path / "music").close()
 
     for source, why in ((tmp_path / "nowhere", "there is no folder"), (empty, "holds no track")):
         done = run_import(source, tmp_path / "music")

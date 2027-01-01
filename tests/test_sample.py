@@ -13,8 +13,8 @@ import pytest
 import soundfile
 
 from copies import PROJECT
-from syntone.database import open_database
-from syntone.library import Library, Track, open_library
+from syntone.database import make_database
+from syntone.library import Library, Track, make_library, open_library
 
 
 def make_sample(folder: Path) -> subprocess.CompletedProcess[str]:
@@ -61,7 +61,7 @@ def test_the_sql_in_git_is_the_sample_library(folder: Path) -> None:
 def test_its_tables_are_the_ones_of_a_new_library(folder: Path, tmp_path: Path) -> None:
     with (
         closing(sqlite3.connect(folder / "syntone.db")) as made,
-        closing(open_database(tmp_path / "syntone.db")) as new,
+        closing(make_database(tmp_path / "syntone.db")) as new,
     ):
         assert {name: sql for name, (sql, _) in content(made).items()} == {
             name: sql for name, (sql, _) in content(new).items()
@@ -118,7 +118,7 @@ def test_it_holds_every_case_that_an_app_has_to_show(library: Library) -> None:
 
 
 def test_a_folder_that_has_a_library_is_left_as_it_is(tmp_path: Path) -> None:
-    open_library(tmp_path).close()
+    make_library(tmp_path).close()
     before = (tmp_path / "syntone.db").read_bytes()
 
     refused = make_sample(tmp_path)

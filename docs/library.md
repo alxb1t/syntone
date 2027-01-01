@@ -14,13 +14,18 @@ prototype, means nothing.
 
 | | the server | the Mac app |
 |---|---|---|
-| makes the folder, makes and upgrades the tables | yes | never |
+| makes the folder and the tables | at its start, when there is no library | never |
+| upgrades the tables | yes | never |
 | `verdicts`: a like, *not for me*, `heard` | writes | writes |
 | `verdicts`: `own_name` | writes | reads |
 | `player` | writes | writes |
 | all other tables, and the audio | writes | reads |
 
 ## Opening it
+
+The server makes a library only when it starts: in its own folder, `~/Music/syntone`, which it makes too, or in one that is
+there. After that it only opens what is there, as the Mac app does. A folder, a `library/` or a `syntone.db` that is missing,
+and a file `syntone.db` that is empty, is an error that names it.
 
 The Mac app opens `syntone.db` for reading and writing, but never creates it (`SQLITE_OPEN_READWRITE` without `CREATE`).
 When there is no file, the library is empty.

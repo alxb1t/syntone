@@ -12,6 +12,7 @@ from syntone.server.make import add_make
 from syntone.server.pages import add_pages
 from syntone.server.player import add_player
 from syntone.server.practice import add_practice
+from syntone.server.trouble import tell_trouble
 
 
 def create_app(built: Path, runner: Runner, practice: PretendGpu | None = None) -> FastAPI:
@@ -19,6 +20,7 @@ def create_app(built: Path, runner: Runner, practice: PretendGpu | None = None) 
     folder of `runner`. `practice` is the GPU of `runner` when that is a pretend one."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     guard(app)
+    tell_trouble(app, runner.folder)
     add_player(app, runner.folder)
     add_make(app, runner, practice=practice is not None)
     add_audition(app, runner.folder)

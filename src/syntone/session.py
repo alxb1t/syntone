@@ -137,7 +137,8 @@ class SessionEnding(Exception):
 
 
 def open_sessions(folder: Path) -> "Sessions":
-    """The sessions in the database of a music folder that is there."""
+    """The sessions in the database that is in the music folder. Raises NoLibrary when there is
+    none."""
     return Sessions(open_database(folder / "syntone.db"))
 
 
@@ -162,7 +163,8 @@ class Sessions:
         try:
             return self._newest()
         finally:
-            self._database.execute("COMMIT")
+            if self._database.in_transaction:  # SQLite ends it by itself on some errors
+                self._database.execute("COMMIT")
 
     def _newest(self) -> Session | None:
         row = self._database.execute("SELECT * FROM sessions ORDER BY id DESC LIMIT 1").fetchone()

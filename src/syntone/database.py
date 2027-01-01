@@ -165,15 +165,46 @@ class DatabaseRefused(Exception):
     """The file is not a library this version of Syntone can use. It was not changed."""
 
 
+class NoLibrary(Exception):
+    """There is none to open, or a part of it is missing, as the text says. None was made."""
+
+
 def open_database(path: Path, upgrades: Sequence[str] = UPGRADES) -> sqlite3.Connection:
-    """The database at `path`, at the newest version: made when there is none, upgraded when old.
+    """The database at `path`, at the newest version: upgraded when old.
 
     The connection may go from one thread to another, but serves one at a time.
-    Raises DatabaseRefused for a newer database, and for a file of something else.
+    Raises NoLibrary when there is none, which an empty file is too, and DatabaseRefused for a newer
+    database, and for a file of something else.
     """
-    database = sqlite3.connect(path, timeout=PATIENCE, autocommit=True, check_same_thread=False)
     try:
-        if _version(database, path, len(upgrades)) < len(upgrades):
+        return _opened(path, "rw", upgrades)
+    except sqlite3.OperationalError:
+        try:
+            path.stat()  # SQLite does not say why it cannot open a file, but the system does
+        except (FileNotFoundError, NotADirectoryError):
+            raise NoLibrary(f"{path} is not there") from None
+        raise
+
+
+def make_database(path: Path, upgrades: Sequence[str] = UPGRADES) -> sqlite3.Connection:
+    """The same, but made when there is none."""
+    return _opened(path, "rwc", upgrades)
+
+
+def _opened(path: Path, mode: str, upgrades: Sequence[str]) -> sqlite3.Connection:
+    """`mode` is SQLite's: only `rwc` makes a database."""
+    database = sqlite3.connect(
+        f"{path.absolute().as_uri()}?mode={mode}",
+        uri=True,
+        timeout=PATIENCE,
+        autocommit=True,
+        check_same_thread=False,
+    )
+    try:
+        version = _version(database, path, len(upgrades))
+        if not version and mode == "rw":
+            raise NoLibrary(f"{path} is empty")
+        if version < len(upgrades):
             _upgrade(database, path, upgrades)
         # Two apps use the file at once: with the write-ahead log, reading and writing never wait
         # for each other. The file keeps this one; foreign keys are a matter of each connection, and

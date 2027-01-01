@@ -21,7 +21,12 @@ make start
 
 It builds the web app, makes the music folder `~/Music/syntone` with its database when there is none, and serves the app
 at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
-`SYNTONE_FOLDER=/tmp/syntone make start`.
+`SYNTONE_FOLDER=/tmp/syntone make start`. That folder has to be there: a typing error, or a disk that is not connected, is
+said and gets no new, empty library. In a folder without a library the start makes one, and says where.
+
+When the library is missing, damaged, locked, of a newer Syntone or on a full disk, the start ends with one sentence that
+says so, with the path and what to do. When that happens while Syntone runs, each request is answered with the same sentence,
+and nothing is made in place of what is missing. Once it is put right, Syntone goes on.
 
 Ctrl-C stops it. When a GPU is rented it is released first, which can take a few minutes if the provider does not answer; a
 second Ctrl-C does not wait for that. Each start asks for the release of an earlier GPU before anything else. One Syntone
@@ -44,9 +49,9 @@ What is in the music folder: [docs/library.md](docs/library.md). `make sample` m
 `sample/`, for tests and for trying things out: `SYNTONE_FOLDER=sample make start`.
 
 The tracks of the prototype move in with `uv run syntone import <folder>`, the folder being the one with their `.flac` and
-`.json` files. It copies the audio, measures its tempo, beats and loudness anew, changes no file of the prototype, and can be
-run again: a track that is there already is left alone. A track whose audio or JSON cannot be used is left out, and it says
-why.
+`.json` files. The library has to be there: `make start` makes it. It copies the audio, measures its tempo, beats and loudness
+anew, changes no file of the prototype, and can be run again: a track that is there already is left alone. A track whose audio
+or JSON cannot be used is left out, and it says why.
 
 ## Checking it
 

@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 from copies import PROJECT
-from syntone.database import UPGRADES, open_database
-from syntone.library import Library, Pulse, Selection, open_library
+from syntone.database import UPGRADES, make_database
+from syntone.library import Library, Pulse, Selection, make_library
 from tracks import LANTERN, MEASURED, NOON, another
 
 PAGE = (PROJECT / "docs/library.md").read_text()
@@ -40,7 +40,7 @@ def there_are(database: sqlite3.Connection) -> Tables:
 
 
 def test_the_page_names_every_table_and_column_there_is_and_no_other(tmp_path: Path) -> None:
-    with closing(open_database(tmp_path / "syntone.db")) as database:
+    with closing(make_database(tmp_path / "syntone.db")) as database:
         assert described() == there_are(database)
 
 
@@ -53,7 +53,7 @@ def test_the_page_is_of_the_newest_version() -> None:
 
 @pytest.fixture
 def library(tmp_path: Path) -> Iterator[Library]:
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         library.add(LANTERN)
         yield library
 

@@ -16,7 +16,7 @@ from batches import LANTERN as LANTERN_HOURS
 from clocks import JumpingClock
 from syntone.database import open_database
 from syntone.gpu.pretend import SCENARIOS, PretendGpu
-from syntone.library import Library, Verdict, open_library
+from syntone.library import Library, Verdict, make_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.session import Batch, Sessions, open_sessions
@@ -25,7 +25,7 @@ from tracks import LANTERN, MEASURED, NOON, another
 
 @pytest.fixture
 def library(tmp_path: Path) -> Iterator[Library]:
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         yield library
 
 

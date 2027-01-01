@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import syntone.measure
-from syntone.library import Measurement, open_library
+from syntone.library import Measurement, make_library, open_library
 from syntone.measure import measure, measure_track
 from syntone.synth import synthesise, write_flac
 from tracks import LANTERN
@@ -149,7 +149,7 @@ def test_silence_has_no_beat_and_no_loudness(tmp_path: Path) -> None:
 def test_a_like_set_while_a_track_is_measured_is_still_there_afterwards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with open_library(tmp_path) as server, open_library(tmp_path) as other_app:
+    with make_library(tmp_path) as server, open_library(tmp_path) as other_app:
         server.add(LANTERN)
         write_flac(server.audio(LANTERN.id), np.zeros((48_000, 2)))
 

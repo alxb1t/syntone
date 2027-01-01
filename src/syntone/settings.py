@@ -17,6 +17,7 @@ LINE = re.compile(
 class Settings:
     folder: Path  # the music folder: SYNTONE_FOLDER, or in practice the one beside it
     port: int  # where the app is, on this machine: SYNTONE_PORT; 0 takes any free one
+    folder_named: bool = False  # by SYNTONE_FOLDER; else it is Syntone's own
     practice: bool = False  # Make runs on a pretend GPU: SYNTONE_PRACTICE is 1
     practice_speed: int = 30  # seconds of practice in each real one: SYNTONE_PRACTICE_SPEED
     may_rent: bool = False  # real GPUs, for real money: SYNTONE_RENT is 1
@@ -24,7 +25,7 @@ class Settings:
 
     @classmethod
     def read(cls, environment: Mapping[str, str]) -> "Settings":
-        folder = environment.get("SYNTONE_FOLDER") or "~/Music/syntone"
+        named = environment.get("SYNTONE_FOLDER") or ""
         port = environment.get("SYNTONE_PORT") or "8787"
         if not port.isdecimal() or int(port) > 65535:
             raise ValueError(f"SYNTONE_PORT is {port!r}, not a port from 0 to 65535")
@@ -34,7 +35,7 @@ class Settings:
         speed = environment.get("SYNTONE_PRACTICE_SPEED") or str(cls.practice_speed)
         if not speed.isdecimal() or not int(speed):
             raise ValueError(f"SYNTONE_PRACTICE_SPEED is {speed!r}, not a whole number from 1")
-        place = Path(folder).expanduser().absolute()
+        place = Path(named or "~/Music/syntone").expanduser().absolute()
         if practice == "1":  # the real folder is not even opened
             place = place.with_name(f"{place.name}-practice")
         rent = environment.get("SYNTONE_RENT") or "0"
@@ -46,6 +47,7 @@ class Settings:
         return cls(
             folder=place,
             port=int(port),
+            folder_named=bool(named),
             practice=practice == "1",
             practice_speed=int(speed),
             may_rent=rent == "1",

@@ -17,7 +17,7 @@ from syntone import runner as runner_module
 from syntone.gpu import CannotRent, Gpu, NoStock, NotRented, Rental, Step
 from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
 from syntone.gpu.runpod import NO_KEY, RunPodGpu
-from syntone.library import Verdict, open_library
+from syntone.library import Verdict, make_library, open_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.session import Sessions
@@ -52,7 +52,7 @@ def gpu(clock: JumpingClock) -> Gpu:
 
 @pytest.fixture
 def runner(tmp_path: Path, gpu: Gpu, clock: JumpingClock) -> Runner:
-    open_library(tmp_path).close()
+    make_library(tmp_path).close()
     return Runner(tmp_path, gpu, clock)
 
 

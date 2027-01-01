@@ -14,7 +14,7 @@ from on_the_clock import OnTheClock
 from session_scenarios import NewGpu, SessionScenarios, stored
 from syntone.gpu import Gpu
 from syntone.gpu.runpod import IMAGE, RunPodGpu
-from syntone.library import open_library
+from syntone.library import make_library
 from syntone.runner import Runner
 
 
@@ -35,7 +35,7 @@ def test_a_gpu_that_nobody_knows_of_ends_the_session_and_is_given_back(
     runpod: FakeRunPod, folder: Path, tmp_path: Path
 ) -> None:
     """None was rented for this session, but one has cost money: what it cost is not known."""
-    open_library(folder).close()
+    make_library(folder).close()
     runpod.leave_behind(tmp_path, IMAGE)
     clock = JumpingClock()
     runner = Runner(folder, OnTheClock(runpod, folder, clock), clock)
@@ -58,7 +58,7 @@ def test_the_limit_that_the_page_wants_is_enough_and_a_cent_less_is_not(
 ) -> None:
     """The page counts what a session on the dearest GPU needs, in web/src/make/estimate.ts. Its
     test has this batch."""
-    open_library(folder).close()
+    make_library(folder).close()
     clock = JumpingClock()
     runner = Runner(folder, OnTheClock(runpod, folder, clock), clock)
     long = replace(GLASS, length=300)

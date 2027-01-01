@@ -20,7 +20,11 @@ def test_with_nothing_set_it_is_the_music_folder_and_port_8787() -> None:
 def test_the_folder_and_the_port_can_be_set() -> None:
     settings = Settings.read({"SYNTONE_FOLDER": "~/elsewhere", "SYNTONE_PORT": "9000"})
 
-    assert settings == Settings(folder=Path.home() / "elsewhere", port=9000)
+    assert settings == Settings(folder=Path.home() / "elsewhere", port=9000, folder_named=True)
+
+
+def test_an_empty_folder_is_none_that_was_named() -> None:
+    assert Settings.read({"SYNTONE_FOLDER": ""}) == Settings.read({})
 
 
 @pytest.mark.parametrize("port", ["music", "-1", "65536"])

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from syntone.database import UPGRADES, DatabaseRefused, open_database
+from syntone.database import UPGRADES, DatabaseRefused, NoLibrary, make_database, open_database
 
 SONGS = "CREATE TABLE songs (title TEXT); INSERT INTO songs VALUES ('one');"
 STARS = "ALTER TABLE songs ADD COLUMN stars INTEGER; UPDATE songs SET stars = 5;"
@@ -19,7 +19,7 @@ def path(tmp_path: Path) -> Path:
 
 
 def make(path: Path, *upgrades: str) -> None:
-    open_database(path, (*UPGRADES, *upgrades)).close()
+    make_database(path, (*UPGRADES, *upgrades)).close()
 
 
 def query(path: Path, sql: str) -> list[tuple]:
@@ -35,6 +35,29 @@ def test_a_new_database_is_at_the_newest_version(path: Path) -> None:
     make(path)
 
     assert version(path) == len(UPGRADES)
+
+
+def test_opening_makes_no_database(path: Path) -> None:
+    with pytest.raises(NoLibrary, match=r"syntone\.db is not there"):
+        open_database(path)
+    assert list(path.parent.iterdir()) == []
+
+    path.touch()
+    with pytest.raises(NoLibrary, match=r"syntone\.db is empty"):
+        open_database(path)
+    assert path.read_bytes() == b""
+
+
+@pytest.mark.parametrize("name", ["100% focus? #1", "müsic & more"])
+def test_opening_takes_a_folder_of_any_name(tmp_path: Path, name: str) -> None:
+    path = tmp_path / name / "syntone.db"
+    path.parent.mkdir()
+    make(path)
+
+    open_database(path).close()
+
+    assert [entry.name for entry in tmp_path.iterdir()] == [name]
+    assert [entry.name for entry in path.parent.iterdir()] == ["syntone.db"]
 
 
 def test_an_older_database_is_upgraded_in_order_and_keeps_what_it_holds(path: Path) -> None:

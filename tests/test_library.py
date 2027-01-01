@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from batches import BATCH
-from syntone.database import UPGRADES, open_database
+from syntone.database import UPGRADES, make_database, open_database
 from syntone.library import (
     Category,
     Library,
@@ -26,6 +26,7 @@ from syntone.library import (
     Selection,
     StillInLibrary,
     Verdict,
+    make_library,
     open_library,
 )
 from syntone.names import name_for
@@ -37,7 +38,7 @@ BY_MOOD = {"Calm": Pulse.LOW, "Steady": Pulse.MEDIUM, "Driving": Pulse.HIGH}
 
 @pytest.fixture
 def library(tmp_path: Path) -> Iterator[Library]:
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         yield library
 
 
@@ -72,12 +73,12 @@ def test_a_new_library_has_a_preset_for_each_category_and_mood(library: Library)
 def test_a_library_of_before_the_starter_presets_gets_them_and_keeps_its_own(
     tmp_path: Path,
 ) -> None:
-    with closing(open_database(tmp_path / "syntone.db", UPGRADES[:2])) as database:
+    with closing(make_database(tmp_path / "syntone.db", UPGRADES[:2])) as database:
         database.execute(
             "INSERT INTO presets VALUES ('Glass grid', 'my own', 'Classical', 'Calm', 60, 300)"
         )
 
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         presets = {preset.name: preset for preset in library.presets()}
 
     assert presets["Glass grid"].prompt == "my own"
@@ -93,10 +94,10 @@ def test_in_a_new_library_the_mood_says_how_strong_a_track_pulses(library: Libra
 
 
 def test_a_library_of_the_version_before_gets_the_pulses_of_the_moods(tmp_path: Path) -> None:
-    with closing(open_database(tmp_path / "syntone.db", UPGRADES[:3])) as database:
+    with closing(make_database(tmp_path / "syntone.db", UPGRADES[:3])) as database:
         database.execute("UPDATE player SET mood = 'Calm', pulse = 'High'")
 
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         assert library.pulses() == BY_MOOD
         assert library.selection() == Selection(mood="Calm")
 
@@ -121,7 +122,7 @@ def test_a_track_added_is_there_with_a_two_word_name_and_no_verdict(library: Lib
 
 
 def test_a_track_is_still_there_when_the_library_is_opened_again(tmp_path: Path) -> None:
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         added = library.add(LANTERN, MEASURED)
     with open_library(tmp_path) as library:
         assert library.track(LANTERN.id) == added
@@ -151,7 +152,7 @@ def test_no_track_gets_a_name_that_another_was_given_or_has_as_its_own(library: 
 
 
 def test_two_that_add_at_the_same_time_give_different_names(tmp_path: Path) -> None:
-    open_library(tmp_path).close()
+    make_library(tmp_path).close()
     ready = threading.Barrier(4)
 
     def add(number: int) -> None:
@@ -166,7 +167,7 @@ def test_two_that_add_at_the_same_time_give_different_names(tmp_path: Path) -> N
     for thread in adding:
         thread.join()
 
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         assert len({track.name for track in library.tracks()}) == 20
 
 
@@ -633,7 +634,7 @@ def test_a_library_can_be_opened_on_one_thread_and_used_and_closed_on_others(
 ) -> None:
     """As FastAPI does with one that a dependency opens for a request."""
     with ThreadPoolExecutor(1) as one, ThreadPoolExecutor(1) as other:
-        library = one.submit(open_library, tmp_path).result()
+        library = one.submit(make_library, tmp_path).result()
         other.submit(library.add, LANTERN).result()
         assert [track.id for track in one.submit(library.tracks).result()] == [LANTERN.id]
         other.submit(library.close).result()
