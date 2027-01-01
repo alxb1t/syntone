@@ -1,9 +1,9 @@
-# Iteration 19 — For every reader · from the review of 2026-12-31
+# Iteration 18 — For every reader · from the review of 2026-12-31
 
-**The keyboard and VoiceOver reach nearly everything. In some places the focus was lost, a question was never read out, or a
-state was only drawn. Now those are repaired in both apps.**
+**The keyboard and a screen reader reach nearly everything in the web app. In some places the focus was lost, a question was never
+read out, or a state was only drawn. Now those are repaired.**
 
-- **Where:** the MacBook, in `web/src/` and `mac/Sources/SyntoneViews/`. **Needs on `main`:** 15.
+- **Where:** a cloud session, at the same time as 14 and 16, and as 20 on the MacBook. **Needs on `main`:** 13. **After it:** 19.
 
 ## What is made
 
@@ -12,11 +12,10 @@ state was only drawn. Now those are repaired in both apps.**
 | 1 | the dialog that rents keeps the focus after *Pay up to* | it dropped it | Y1 |
 | 2 | "Remove?" is announced, and lasts long enough to be heard | 4 seconds, never read out | Y2 |
 | 3 | status messages are read when their text comes | they were mounted together with their text | Y3 |
-| 4 | both apps answer Increase Contrast | neither did | Y4 |
+| 4 | the web app answers a wish for more contrast | it did not | Y4, the web's half |
 | 5 | on Listen the focus has a place when the last track goes; after Back the place takes it | it was lost | Y5, Y7 |
 | 6 | the focus ring is not dimmed with an idle button | it was | Y6 |
 | 7 | the state of a session's step is said, not only drawn; each place has its own page title | a reader could not tell them apart | Y8, Y9 |
-| 8 | the pulse can be changed in the Mac app without the keys 1 to 4 | VoiceOver and the mouse had no way | Y10 |
 
 ## The findings
 
@@ -94,23 +93,14 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 - **The way out:** Render a `<title>` in each page, such as `Library – syntone`.
 - **The check:** web/index.html:8 is the only title; nothing in web/src renders <title> or sets document.title. web/browser/media-keys.spec.ts:109 expects exactly `Syntone` on /library, so that test must change with the fix. Each place does have a named main, which softens it.
 
-### Y10 · On the Mac the pulse can only be changed by the keys 1 to 4
-
-`mac/Sources/SyntoneViews/TrackName.swift:110` · low · confirmed
-
-- **What goes wrong:** A user of VoiceOver, Voice Control or a switch reads `Pulse low`, which is plain text without an action. Nothing on it says that keys change it, and nothing announces the new strength after a key. Without a keyboard it cannot be changed in this app. That there is no visible control is a decision of the design (spec.md, 5.1); that there is no accessible one is not said there.
-- **The way out:** Keep the look, and add `accessibilityAdjustableAction` with a label, a value and a hint to that chip. Announce the strength when a key changes it.
-- **The check:** TrackName.swift:110 is a Chip, a plain Text; the views call setPulse only from Keys.swift:82, and mac/Sources has no adjustable action, hint, menu command or announcement for it. spec.md:168 decides there is no pulse control and names the keys or the web app, so the web app remains a way without those keys.
-
 ## Decisions
 
 | | decision | by |
 |---|---|---|
-| D1 | the pulse in the Mac app is reached through the chip that names it, with no new control in the window: the design has none | agent |
-| D2 | Increase Contrast uses the tokens with the higher contrast that the spec already names, and no new colours | agent |
+| D1 | more contrast uses the tokens with the higher contrast that the spec already names, and no new colours; the spec says which, for the Mac's half in 20 | agent |
+| D2 | the page title is `Syntone` with the place before it, as the tab's title of iteration 11 began | agent |
 
 ## Done when
 
-- `make check` is green, and `make check-mac`.
+- `make check` is green, here and on GitHub.
 - Each finding below has a test that failed before its repair, or a line in the report that says why it has none or why it was refused.
-- `make mac-pictures` shows each changed state, and `make mac-cost` is within its limits.

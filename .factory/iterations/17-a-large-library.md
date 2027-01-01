@@ -1,21 +1,21 @@
-# Iteration 18 — A large library · from the review of 2026-12-31
+# Iteration 17 — A large library · from the review of 2026-12-31
 
-**With some dozens of tracks nothing is felt. With thousands, each like would read and draw everything again. Now the work grows
-with what changed, not with the size of the library.**
+**With some dozens of tracks nothing is felt. With thousands, each like would read and draw everything again. Now the work of the
+web app and the server grows with what changed, not with the size of the library.**
 
-- **Where:** the MacBook, in `src/syntone/`, `web/src/` and `mac/`. **Needs on `main`:** 15.
+- **Where:** a cloud session, after 16 in the same session's line, at the same time as 15, 18 or 19, and 20 on the MacBook.
+  **Needs on `main`:** 16.
 
 ## What is made
 
 | | what | why | findings |
 |---|---|---|---|
 | 1 | a like, a name or a mood changes one row; the library is not read and drawn again | each change read the whole library | P2 |
-| 2 | the Mac app reads the beats of a track when it needs them | it read all beats of all tracks after any write | P3 |
-| 3 | the server tells whether the library changed without reading and hashing all of it every 2 seconds | each open page had it do so | P4, P7, P9 |
-| 4 | the Library table puts into the page the rows that are near the view | it put every track in at once | P5 |
-| 5 | the web player holds decoded only what plays and what comes next | two or three whole tracks were held | P6 |
-| 6 | the clock and the pulse of the web player do less for each tick and each sample | four times a second to everybody; a search for every sample | P8, P10 |
-| 7 | Listen does not draw the blurred page again at every refresh, if that is so | plausible, not measured | P1 |
+| 2 | the server tells whether the library changed without reading and hashing all of it every 2 seconds | each open page had it do so | P4, P7, P9 |
+| 3 | the Library table puts into the page the rows that are near the view | it put every track in at once | P5 |
+| 4 | the web player holds decoded only what plays and what comes next | two or three whole tracks were held | P6 |
+| 5 | the clock and the pulse of the web player do less for each tick and each sample | four times a second to everybody; a search for every sample | P8, P10 |
+| 6 | Listen does not draw the blurred page again at every refresh, if that is so | plausible, not measured | P1 |
 
 ## The findings
 
@@ -28,14 +28,6 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 - **What goes wrong:** Like one track in Library. saved() empties the revision, so the next news (within 2 seconds) makes the page fetch all of /api/player. takeOver then puts in new categories and moods arrays. Every Row gets them as props, so memo fails for all rows, though nothing on screen differs. Coming back to the tab does the same, also when nothing changed (NewTracks.tsx:33). The cost grows with the library. many-tracks.spec.ts times only the press, not this later redraw.
 - **The way out:** In takeOver, keep the old categories and moods arrays when they are equal. When the tab is seen again, ask for the news first and read the library only if the revision differs.
 - **The check:** saved() sets revision '', NewTracks.tsx then calls readAgain, and takeOver spreads the answer with new categories and moods arrays. Library.tsx passes both to every memo Row, so memo fails for all. The visibilitychange handler calls readAgain without looking at the revision. Rows are redrawn only while Library is the open place.
-
-### P3 · The Mac app reads all beats of all tracks after any write to the database
-
-`mac/Sources/SyntoneKit/Library/LibraryFile.swift:203` · medium · confirmed
-
-- **What goes wrong:** PRAGMA data_version changes with every write of the server, also to the session tables. Each time the Mac app reads every track and decodes its beats from JSON, about 600 numbers for five minutes. While Make waits for a free GPU the server writes at every try, each 30 seconds, for hours: the Mac app reads the whole library again each time, also paused with its window closed. During a session it does so at each step. All beats of all tracks stay in memory too. make mac-cost does not see it: its library is 12 tracks, and nobody else writes.
-- **The way out:** Leave beats out of the list, and read those of one track when it is opened. That makes each such read cheap, whoever wrote.
-- **The check:** Player.look() runs every 2 s, playing or not. hasChanged compares only the file's place and data_version, which any commit changes, and contents() then decodes the beats of every track. runner.py _rent writes set_maybe_rented and add_try at each try, every 30 s (NEXT_TRY). The time taken was not measured.
 
 ### P4 · Each open page has the server read and hash the whole library every 2 seconds
 
@@ -107,9 +99,10 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 |---|---|---|
 | D1 | each is measured first, on a sample library of 5,000 tracks made for the test: what is not felt there is left as it is, with the number in the report | agent |
 | D2 | the table keeps the browser's own search and its keys; rows out of view are still reached by them | agent |
+| D3 | the Mac app's half, P3, is iteration 20's | agent |
 
 ## Done when
 
-- `make check` is green, and `make check-mac`.
+- `make check` is green, here and on GitHub.
 - Each finding below has a test that failed before its repair, or a line in the report that says why it has none or why it was refused.
-- `make mac-cost` is within its limits, and `make mac-hour` passes, since the sound and what is drawn change.
+- The pulse still meets `docs/pulse.test-vector.json` to the number.
