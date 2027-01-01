@@ -26,9 +26,9 @@ from syntone.gpu import (
     Rental,
     Step,
 )
-from syntone.gpu.pretend import PRACTICE, PretendGpu
+from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
 from syntone.library import Library, NewTrack, open_library
-from syntone.runner import NotGivenBack, Quitting, Runner
+from syntone.runner import BYTES_A_SECOND, NotGivenBack, Quitting, Runner
 from syntone.session import (
     Ending,
     Session,
@@ -477,6 +477,83 @@ def test_a_gpu_that_cannot_be_rented_ends_it_with_the_reason(folder: Path) -> No
     )
     assert states(session) == ["not made"] * 3
     assert (session.cost(), session.maybe_rented) == (0, False)
+
+
+class Counted(PretendGpu):
+    """It knows how often a GPU was asked for."""
+
+    asked = 0
+
+    def rent(
+        self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+    ) -> Rental:
+        self.asked += 1
+        return super().rent(highest_price, limit, report)
+
+
+def room(monkeypatch: pytest.MonkeyPatch, folder: Path, free: Callable[[], float]) -> None:
+    """From now on the disk of the music folder has so many bytes free. No disk is filled."""
+
+    def disk_usage(path: Path) -> SimpleNamespace:
+        assert path == folder
+        return SimpleNamespace(free=free())
+
+    monkeypatch.setattr(runner_module, "disk_usage", disk_usage)
+
+
+def test_with_too_little_room_for_the_batch_no_gpu_is_asked_for(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Three tracks of 10 seconds take 8.64 MB at most, and 8 MB are free."""
+    room(monkeypatch, folder, lambda: 8_000_000)
+    gpu = Counted()
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert gpu.asked == 0
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why == (
+        "This computer's disk has too little room for the batch: 8 MB are free, and 3 tracks can "
+        "take 9 MB. No GPU is rented until there is room."
+    )
+    assert states(session) == ["not made"] * 3
+    assert (session.cost(), session.maybe_rented) == (0, False)
+
+
+def test_with_just_enough_room_for_the_batch_it_is_made(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    room(monkeypatch, folder, lambda: 3 * 10 * BYTES_A_SECOND)
+    assert begin(folder, PretendGpu()).wait(60)
+
+    assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
+
+
+def test_room_that_goes_while_it_waits_for_stock_is_told_and_nothing_is_rented_until_it_is_back(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[tuple[int, str | None, int]] = []
+    free = {0: 1e9, 1: 1e9, 2: 1e6, 3: 1e6, 4: 2e10}  # by the tries that were in vain
+    gpu = Counted(in_stock=False)
+    gpu.play(Scenario(tries_without_stock=2))
+
+    def look() -> None:
+        session = stored(folder)
+        told.append((session.tries, runner.why_none(session), gpu.asked))
+
+    clock = JumpingClock(look)
+    room(monkeypatch, folder, lambda: free[stored(folder).tries])
+    runner = begin(folder, gpu, clock)
+    assert runner.wait(60)
+
+    little = (
+        "This computer's disk has too little room for the batch: 1 MB are free, and 3 tracks can "
+        "take 9 MB. No GPU is rented until there is room."
+    )
+    assert told[:4] == [(1, None, 1), (2, None, 2), (3, little, 2), (4, little, 2)]
+    session = stored(folder)
+    assert (session.ending, session.why, session.tries) == ("done", None, 4)
+    assert gpu.asked == 3
 
 
 @pytest.mark.parametrize(

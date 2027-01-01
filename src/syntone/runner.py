@@ -17,8 +17,10 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
+from math import ceil, floor
 from pathlib import Path
 from queue import SimpleQueue
+from shutil import disk_usage
 from threading import Event, Lock, Thread
 
 from syntone.clock import Clock
@@ -65,6 +67,9 @@ DAY = 24 * 3600  # so long a GPU of which nothing is known is taken to run
 
 RELEASES_WHEN_QUITTING = 3  # so many are tried; the next start goes on
 NEXT_WRITE = 5.0  # real seconds, after the database could not be written
+
+# What a track takes on the disk at most: 48 kHz, 24 bit, stereo. As FLAC it is smaller.
+BYTES_A_SECOND = 48_000 * 3 * 2
 
 ID_TIME = "%Y%m%d-%H%M%S"  # what the id of a track begins with: when it was made, as a local time
 
@@ -509,9 +514,11 @@ class _Run:
         return False
 
     def _try_to_rent(self, sessions: Sessions) -> bool:
-        """Says whether there is a GPU, or none is free."""
+        """Says whether there is a GPU, or none is free. None is asked for while the disk has too
+        little room for the batch."""
         session = self.session
         assert session
+        self._look_for_room(session)
         sessions.set_maybe_rented(session.id, True)
         self._maybe_rented = True
         try:
@@ -523,6 +530,22 @@ class _Run:
             self._maybe_rented = False
             raise
         return True
+
+    def _look_for_room(self, session: Session) -> None:
+        """Raises CannotRent when the disk of the music folder does not take the whole batch: what
+        it does not take would be made, paid for and lost."""
+        count = len(session.tracks)
+        needs = sum(track.asked.length for track in session.tracks) * BYTES_A_SECOND
+        try:
+            free = disk_usage(self._folder).free
+        except OSError:  # nobody can say: a copy that fails ends the session
+            return
+        if free < needs:
+            raise CannotRent(
+                f"This computer's disk has too little room for the batch: {_size(free, floor)} are "
+                f"free, and {count} {'track' if count == 1 else 'tracks'} can take "
+                f"{_size(needs, ceil)}. No GPU is rented until there is room."
+            )
 
     def _report(self, sessions: Sessions, step: Step, rental: Rental) -> None:
         """What `rent` calls at each step. It raises nothing."""
@@ -694,6 +717,12 @@ def _new_track(track: SessionTrack, id: str, model: str) -> NewTrack:
         asked_length=asked.length,
         made_at=datetime.strptime(id[:15], ID_TIME).astimezone(),
     )
+
+
+def _size(bytes: float, whole: Callable[[float], int]) -> str:
+    """`9 MB`, `3.9 GB`"""
+    megabytes = whole(bytes / 1e6)
+    return f"{megabytes} MB" if megabytes < 1000 else f"{whole(bytes / 1e8) / 10} GB"
 
 
 def _sentence(wrong: BaseException) -> str:
