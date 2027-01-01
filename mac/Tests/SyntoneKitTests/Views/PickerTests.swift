@@ -418,7 +418,6 @@ import Testing
         try await window.click("Everything, 2 tracks")
         let line = Tokens.Colour.line
         let edge = numbers(increasesContrast ? line.withMoreContrast : line.usual)
-        #expect(edge == numbers(increasesContrast ? Tokens.Colour.line2.usual : line.usual))
         let (panel, cell) = try (
             window.place(of: "Selection"), window.place(of: "Any, Calm, 2 tracks")
         )

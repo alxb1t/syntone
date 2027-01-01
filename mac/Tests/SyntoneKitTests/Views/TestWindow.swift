@@ -93,7 +93,6 @@ import Testing
             perform(#selector((any NSAccessibilityProtocol).accessibilityPerformIncrement))
         }
 
-        /// A step down.
         func decrement() -> Bool {
             perform(#selector((any NSAccessibilityProtocol).accessibilityPerformDecrement))
         }

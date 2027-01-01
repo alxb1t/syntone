@@ -42,7 +42,7 @@ enum Tokens {
 
     /// A colour, and the one that takes its place while macOS has Increase Contrast: a token of the design
     /// with more contrast, and never a new colour. `docs/design/spec.md`, section 3, has the list.
-    struct Tone: ShapeStyle, Equatable {
+    struct Tone: ShapeStyle {
         let usual: Color
         let withMoreContrast: Color
 
@@ -58,16 +58,6 @@ enum Tokens {
         /// For what is not drawn by SwiftUI.
         func shown(with contrast: ColorSchemeContrast) -> Color {
             contrast == .increased ? withMoreContrast : usual
-        }
-    }
-
-    /// How much is left of what cannot be pressed.
-    enum Dimmed {
-        static let off = 0.4
-
-        /// With Increase Contrast it loses half as much.
-        static func shown(_ share: Double, with contrast: ColorSchemeContrast) -> Double {
-            contrast == .increased ? (1 + share) / 2 : share
         }
     }
 

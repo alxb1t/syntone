@@ -14,12 +14,17 @@ struct Look {
     /// From its edge to the ring of the focus.
     var ringOffset = 2.0
     /// While it cannot be pressed.
-    var opacityOff = Tokens.Dimmed.off
+    var opacityOff = 0.4
 
     /// One colour for all of it but the edge, that the mouse does not change: it is on, or it asks.
     mutating func colour(_ ink: Color, on wash: Color) {
         (fill, fillHover) = (wash, wash)
         (self.ink, inkHover) = (ink, ink)
+    }
+
+    /// With Increase Contrast it loses half as much: `docs/design/spec.md`, section 3.
+    func opacityOff(with contrast: ColorSchemeContrast) -> Double {
+        contrast == .increased ? (1 + opacityOff) / 2 : opacityOff
     }
 }
 
@@ -132,7 +137,7 @@ private struct ControlFace<Label: View>: View {
                 }
             }
             .overlay { if let edge = look.edge { shape.strokeBorder(edge) } }
-            .opacity(isOff ? Tokens.Dimmed.shown(look.opacityOff, with: contrast) : 1)
+            .opacity(isOff ? look.opacityOff(with: contrast) : 1)
             .overlay {
                 if style.showsFocus { FocusRing(radius: look.radius, offset: look.ringOffset) }
             }

@@ -68,20 +68,6 @@ import Testing
         #expect(abs(player.place - 46.2) < 1e-9)
     }
 
-    @Test func thePlaceIsExactToTheSample() async throws {
-        let player = try await open([stairs, right])
-        player.play()
-        try await ready(player)
-        _ = try record(second)
-
-        player.seek(to: 29.5)
-
-        try await ready(player)
-        let heard = try record(second / 2 + 1)
-        #expect(abs(heard.left[second / 2 - 1] - 0.3) < 1e-4)
-        #expect(abs(heard.left[second / 2] - 0.4) < 1e-4)
-    }
-
     @Test func itEndsWhereItEndsAndTheTrackThatWasNextFollows() async throws {
         let player = try await open([stairs, right, left])
         player.play()

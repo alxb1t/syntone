@@ -126,14 +126,16 @@ import Testing
         #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Steady'") == "Medium")
     }
 
+    /// The library takes every strength of a mood but High.
+    private static let refuseHigh = """
+        CREATE TRIGGER refuse BEFORE UPDATE ON moods WHEN new.pulse = 'High'
+        BEGIN SELECT raise(ABORT, 'no'); END
+        """
+
     /// Of two quick presses the first is refused, and the second is on screen all the time.
     @Test func aStrengthThatWasSetAgainBeforeTheFirstWasRefusedStaysAndIsSaved() async throws {
         let player = try await open([left, right])
-        try folder.run(
-            """
-            CREATE TRIGGER refuse BEFORE UPDATE ON moods WHEN new.pulse = 'High'
-            BEGIN SELECT raise(ABORT, 'no'); END
-            """)
+        try folder.run(Self.refuseHigh)
         var shown: [PulseStrength] = []
         let tell = player.pulses.onNotSaved
         player.pulses.onNotSaved = { [unowned player] in
@@ -157,11 +159,7 @@ import Testing
     /// The strength of another mood, set meanwhile, is saved without the one that was refused.
     @Test func aStrengthThatWasRefusedIsNotSentAgainWithTheOneOfAnotherMood() async throws {
         let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady")])
-        try folder.run(
-            """
-            CREATE TRIGGER refuse BEFORE UPDATE ON moods WHEN new.pulse = 'High'
-            BEGIN SELECT raise(ABORT, 'no'); END
-            """)
+        try folder.run(Self.refuseHigh)
         let server = try folder.beginWriting("UPDATE player SET mood = NULL")
 
         player.setPulse(.high)
