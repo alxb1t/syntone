@@ -252,6 +252,7 @@ class _Work:
         asleep between two tries."""
         wait = pause if tried else 0
         lost_stops = time.clock_gettime(ALWAYS) + self.lost  # on the clock that nobody sets
+        is_lost = False  # the folder had nothing of it: its stop time there is of an older one
         while True:
             self.turn.give()
             alone = not server.asks()
@@ -264,7 +265,11 @@ class _Work:
             if not (known or self.lost):
                 self.events.tell(released=True)
                 return
-            left = self.turn.left if known else lost_stops - time.clock_gettime(ALWAYS)
+            if not (known or is_lost):
+                is_lost = True
+                with suppress(OSError):  # the disk is full: then only this helper knows
+                    self.turn.stops_in(self.lost)
+            left = lost_stops - time.clock_gettime(ALWAYS) if is_lost else self.turn.left
             if left < 0 and self.awake:
                 self.awake.terminate()
                 self.awake.wait()

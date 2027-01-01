@@ -311,6 +311,26 @@ def test_a_helper_left_alone_with_a_gpu_that_may_be_lost_does_not_go_on_for_ever
     assert not runpod.pods
 
 
+def test_a_helper_left_alone_with_a_lost_gpu_does_not_go_by_the_stop_time_of_an_older_one(
+    runpod: FakeRunPod, gpu: RunPodGpu, new_server: NewServer, folder: Path, tmp_path: Path
+) -> None:
+    """Once it has found the GPU the folder knows of it, but not when it stops."""
+    (folder / ".gpunit").mkdir()
+    Turn(folder).stops_in(-7 * 24 * 3600)
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unconfirmed_releases = 4
+    server = new_server(PAUSE=0.05)
+    server.start("release what may be lost")
+    assert server.says().startswith("NotReleased")
+    assert may_be_rented(folder)
+    assert Turn(folder).left > 3600  # for a later helper, too
+
+    server.end(signal.SIGKILL)
+
+    wait_until(lambda: not runpod.pods)
+    assert runpod.deletes == 5
+
+
 def test_a_new_server_waits_for_the_helper_of_the_old_one(
     runpod: FakeRunPod, gpu: RunPodGpu, new_server: NewServer, folder: Path
 ) -> None:
