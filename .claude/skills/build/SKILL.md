@@ -31,17 +31,16 @@ Your own scratch files go in such a folder too. When the sub-agent returns, look
 don't repeat `make check`. Start the next sub-agent while it runs, unless that one needs what the run shows or makes; read
 the run when the sub-agent is back. Red: a new builder or fixer repairs it before anything else starts.
 
-**The model.** Each sub-agent gets the model that suits its step, not the strongest for all: set it where you start the
-sub-agent. `phases.md` names it for each phase, with a word of why.
+**The model.** Each sub-agent gets the model that suits its step, Opus or Sonnet: set it where you start the sub-agent.
+`phases.md` names it for each phase, with a word of why.
 
 | the step | the model |
 |---|---|
-| a phase that changes how money, a rental, threads, the sound, the pulse or the library's file behave | the strongest there is: Fable |
-| the reviewer, both times; any other phase of code; a fixer that repairs code | Opus |
+| a phase of code; the reviewer, both times; a fixer that repairs code | Opus |
 | the simplifier; a phase of documents or pictures only; a fixer that repairs one test whose way out the review wrote down | Sonnet |
 
-In doubt, the stronger one. A step that comes back wrong from a smaller model is done again by the next stronger, and the
-report says so. Where a model cannot be set, the sub-agent has the session's.
+In doubt, Opus. A step that comes back wrong from Sonnet is done again by Opus, and the report says so. Where a model
+cannot be set, the sub-agent has the session's.
 
 **Attribution.** When the session asks for attribution lines, every commit message ends with them, yours and the
 sub-agents'. Write them out in each brief that commits, in place of `<attribution>`.
