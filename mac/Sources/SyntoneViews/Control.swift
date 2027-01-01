@@ -8,13 +8,13 @@ struct Look {
     var fillPressed: Color? = nil
     var ink = Tokens.Colour.text2
     var inkHover = Tokens.Colour.text1
-    var edge: Color? = Tokens.Colour.glassLine
+    var edge: Tokens.Tone? = Tokens.Colour.glassLine
     /// Of its corners.
     let radius: Double
     /// From its edge to the ring of the focus.
     var ringOffset = 2.0
     /// While it cannot be pressed.
-    var opacityOff = 0.4
+    var opacityOff = Tokens.Dimmed.off
 
     /// One colour for all of it but the edge, that the mouse does not change: it is on, or it asks.
     mutating func colour(_ ink: Color, on wash: Color) {
@@ -108,6 +108,7 @@ private struct ControlFace<Label: View>: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isOutOfReach) private var isOutOfReach
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var isUnderMouse = false
 
     var body: some View {
@@ -127,7 +128,7 @@ private struct ControlFace<Label: View>: View {
                 }
             }
             .overlay { if let edge = look.edge { shape.strokeBorder(edge) } }
-            .opacity(isOff ? look.opacityOff : 1)
+            .opacity(isOff ? Tokens.Dimmed.shown(look.opacityOff, with: contrast) : 1)
             .overlay {
                 if style.showsFocus { FocusRing(radius: look.radius, offset: look.ringOffset) }
             }
@@ -150,13 +151,20 @@ struct FocusRing: View {
     }
 }
 
-/// What the controls stand on, on the drawn background.
+/// What the controls stand on, on the drawn background. With Increase Contrast it is solid, and has nothing
+/// to blur.
 struct Glass<S: Shape>: View {
     let shape: S
 
+    @Environment(\.colorSchemeContrast) private var contrast
+
     var body: some View {
         shape.fill(Tokens.Colour.glass)
-            // As it is, also while another app is in front.
-            .background(.ultraThinMaterial.materialActiveAppearance(.active), in: shape)
+            .background {
+                if contrast != .increased {
+                    // As it is, also while another app is in front.
+                    shape.fill(.ultraThinMaterial.materialActiveAppearance(.active))
+                }
+            }
     }
 }

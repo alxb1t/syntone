@@ -13,15 +13,18 @@ import Testing
     /// So often the app was asked to quit, which would end all tests.
     private(set) var quits = 0
 
-    /// `time` is that of the drawn background. What macOS says of Reduce Motion does not count.
+    /// `time` is that of the drawn background. What macOS says of Reduce Motion and of Increase Contrast
+    /// does not count, and no setting of this Mac is changed.
     init(
         for player: Player, question: TwoSteps = TwoSteps(), time: Time = .system,
-        reducesMotion: Bool = false
+        reducesMotion: Bool = false, increasesContrast: Bool = false
     ) {
         TestApplication.begin()
         var quit: () -> Void = {}
         let hands = Hands(for: player, question: question, time: time, quit: { quit() })
-        window = SeenWindow(for: player, hands: hands, reducesMotion: reducesMotion)
+        window = SeenWindow(
+            for: player, hands: hands, reducesMotion: reducesMotion,
+            increasesContrast: increasesContrast)
         quit = { [weak self] in self?.quits += 1 }
         open()
     }
@@ -385,10 +388,13 @@ func numbers(_ colour: Color) -> [Int] {
     let sceneryTime = TestTime()
 
     /// The 4 seconds of a question are in the hands of the test, as all other time.
-    func openWindow(for player: Player, reducesMotion: Bool = false) async -> TestWindow {
+    func openWindow(
+        for player: Player, reducesMotion: Bool = false, increasesContrast: Bool = false
+    ) async -> TestWindow {
         let question = TwoSteps(time: time.time)
         let window = TestWindow(
-            for: player, question: question, time: sceneryTime.time, reducesMotion: reducesMotion)
+            for: player, question: question, time: sceneryTime.time, reducesMotion: reducesMotion,
+            increasesContrast: increasesContrast)
         windows.append(window)
         await window.rest()
         return window

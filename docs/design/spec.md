@@ -95,6 +95,17 @@ Named once, used by both surfaces. In CSS they are custom properties on `:root`;
 
 State is never carried by hue alone: selected adds a fill and weight 600; session states differ by shape (hollow ring, filled dot, tick) and wording.
 
+**More contrast.** When the reader asks for it, by Increase Contrast in macOS or `prefers-contrast: more` in a browser, a token gives way to one that is named above and has more contrast. No colour is new, and it is one switch in the tokens of each app:
+
+| Token | With more contrast | Contrast then |
+|---|---|---|
+| `glass` | `bg-0`, solid, with no blur | text on it as on the ground |
+| `glass-line` | `text-3` | 6.5 on bg-0 |
+| `line` | `line-2` | 3.5 on bg-0, 3.3 on bg-1 |
+| `line-2` | `text-3` | 6.5 on bg-0, 6.1 on bg-1 |
+
+The edge of the play button becomes `text-3` too. What is disabled loses half as much: it keeps 70% of its opacity, not 40%, and the number of an empty picker cell 81%, not 62%.
+
 ### Type
 
 Family: SF Pro on the Mac (`.system`). In CSS: `-apple-system, "SF Pro Text", Inter, system-ui, sans-serif`. Mono (wordmark, cost figures, timings): `ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace`. All numbers use tabular figures.
@@ -375,6 +386,7 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 - Focus is always visible (2 px `accent`, 2 px offset). The picker grid, the Mac app's track list and the audition are fully keyboard driven.
 - The session pill is a live status region; failures are alerts.
 - Reduce Motion stops the background drift and replaces fades with cuts.
+- More contrast, when it is asked for, gives edges that are seen and solid fills: section 3.
 
 ## 9. Not in it
 

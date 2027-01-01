@@ -199,8 +199,11 @@ import Testing
         try await until { try window.edges(in: play) == atRest }
     }
 
-    @Test func whatCannotBePressedIsDimmed() async throws {
-        let window = await openWindow(for: try await open([left, right]))
+    /// With Increase Contrast it loses half as much.
+    @Test(arguments: [(false, 0.4), (true, 0.7)])
+    func whatCannotBePressedIsDimmed(increasesContrast: Bool, left share: Double) async throws {
+        let window = await openWindow(
+            for: try await open([left, right]), increasesContrast: increasesContrast)
         let (previous, next) = try (
             window.brightest(in: window.place(of: "Previous")),
             window.brightest(in: window.place(of: "Next"))
@@ -209,7 +212,7 @@ import Testing
         // Beside its icon, for the button has no colour of its own.
         let place = try window.place(of: "Previous")
         let ground = try window.colour(place.midX, place.midY - 12)
-        let dimmed = zip(next, ground).map { Int(Double($0) * 0.4 + Double($1) * 0.6) }
+        let dimmed = zip(next, ground).map { Int(Double($0) * share + Double($1) * (1 - share)) }
         // A ring of the background may lie under it.
         #expect(zip(previous, dimmed).allSatisfy { abs($0 - $1) <= 5 })
     }
@@ -224,6 +227,42 @@ import Testing
         #expect(try window.brightest(in: place) == numbers(Tokens.Colour.accent))
         let play = try window.place(of: "Pause").insetBy(dx: 12, dy: 12)
         #expect(try window.brightest(in: play) == numbers(Tokens.Colour.text1))
+    }
+
+    // MARK: Increase Contrast: `docs/design/spec.md`, section 3
+
+    /// The edge of the window, a chip, a round control, the play button and the bar of the volume. No setting
+    /// of this Mac is changed: the window is told.
+    @Test(arguments: [false, true])
+    func withIncreaseContrastEdgesAreStrongAndGlassIsSolid(increasesContrast: Bool) async throws {
+        folder.defaults.set(50.0, forKey: "volume")
+        let window = await openWindow(
+            for: try await open([left, right]), increasesContrast: increasesContrast)
+        let chip = try window.place(of: "Electronic")
+        let (like, play) = try (window.place(of: "Like"), window.place(of: "Play"))
+        let bar = try window.slider()
+        let edges = [
+            try window.colour(200, 0.25), try window.colour(chip.midX, chip.midY - 11.75),
+            try window.colour(like.midX, like.minY + 0.25),
+            try window.colour(play.midX, play.minY + 0.25),
+            try window.colour(bar.maxX - 40, bar.midY - 1.75),
+        ]
+        let fills = [
+            try window.colour(chip.minX - 6, chip.midY),
+            try window.colour(like.minX + 8, like.midY),
+        ]
+        // A round one has its edge in a part of that pixel only.
+        let isStrong = { (edge: [Int]) in
+            zip(edge, numbers(Tokens.Colour.text3)).allSatisfy { abs($0 - $1) <= 3 }
+        }
+        if increasesContrast {
+            #expect(edges.allSatisfy(isStrong), "\(edges)")
+            #expect(fills == Array(repeating: numbers(Tokens.Colour.bg0), count: 2))
+        } else {
+            #expect(!edges.contains(where: isStrong), "\(edges)")
+            #expect(edges[4] == numbers(Tokens.Colour.line2.usual))
+            #expect(fills.allSatisfy { $0 != numbers(Tokens.Colour.bg0) })
+        }
     }
 
     // MARK: The name goes with the sound

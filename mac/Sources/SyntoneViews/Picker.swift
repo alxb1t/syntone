@@ -158,7 +158,7 @@ struct PickerPanel: View {
             radius: radius, opacityOff: 0.62)
         if isOn(cell) {
             look.colour(Tokens.Colour.accent, on: Tokens.Colour.accentWash)
-            look.edge = Tokens.Colour.accent
+            look.edge = Tokens.Tone(Tokens.Colour.accent)
         } else if isEmpty {
             (look.fill, look.ink, look.edge) = (.clear, Tokens.Colour.text3, nil)
         }

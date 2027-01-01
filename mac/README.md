@@ -39,7 +39,8 @@ window with the sample data of the design, opened where nobody sees it: nothing 
 is what the views draw into it, not what the screen shows, so it does not have the blur of the glass, for the material is drawn as
 a plain tint, nor the shadow of the window.
 
-`menu-bar-item.png` is the image of the menu bar, on a light one and on a dark one, at rest and pressed.
+`menu-bar-item.png` is the image of the menu bar, on a light one and on a dark one, at rest and pressed. Those named
+`contrast-…` are the window with Increase Contrast. The window is told so: no setting of the Mac is changed.
 
 The drawn background stands at the first moment of its motion.
 

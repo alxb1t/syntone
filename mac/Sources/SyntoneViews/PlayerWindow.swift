@@ -23,7 +23,11 @@ public class PlayerWindow: NSPanel {
         self.init(for: player, hands: Hands(for: player), reducesMotion: reducesMotion)
     }
 
-    init(for player: Player, hands: Hands, reducesMotion: Bool? = nil) {
+    /// Nil is what macOS says of that setting.
+    init(
+        for player: Player, hands: Hands, reducesMotion: Bool? = nil,
+        increasesContrast: Bool? = nil
+    ) {
         (self.player, self.hands) = (player, hands)
         super.init(
             contentRect: CGRect(origin: .zero, size: Self.size),
@@ -42,6 +46,9 @@ public class PlayerWindow: NSPanel {
 
         let view = PlayerView(player: player).environment(hands)
             .transformEnvironment(\._accessibilityReduceMotion) { $0 = reducesMotion ?? $0 }
+            .transformEnvironment(\._colorSchemeContrast) {
+                $0 = increasesContrast.map { $0 ? .increased : .standard } ?? $0
+            }
         let content = NSHostingView(rootView: view)
         content.sizingOptions = []
         content.safeAreaRegions = []
