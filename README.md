@@ -142,8 +142,8 @@ in the file `.web-key`, which stays from one start to the next. Your browser kee
 <http://127.0.0.1:8787> is enough, also after a restart. Another browser needs the link once, and so does another music
 folder, such as that of practice. Show the link to nobody.
 
-The key keeps out another program or user of this computer that can only reach Syntone's address. It does not keep out who can
-read your files, nor a program that answers at an address of this computer which your browser opens: a browser sends what it
+The key keeps another program or user of this computer that can only reach Syntone's address from renting and deleting. They can
+still read what the library has and what a session costs. It does not keep out who can read your files, nor a program that answers at an address of this computer which your browser opens: a browser sends what it
 keeps for 127.0.0.1 to every port there. In doubt, quit Syntone, delete `.web-key` and start again: that makes a new key, and no
 browser that had the old one is let in any more.
 
