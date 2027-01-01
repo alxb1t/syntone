@@ -20,7 +20,7 @@ from typing import Any
 from soundfile import SoundFileError
 
 from syntone.files import whole_file
-from syntone.library import Library, Measurement, NewTrack, NoSuchTrack, Track
+from syntone.library import Library, Measurement, NewTrack, NoSuchTrack, NotAudio, Track
 from syntone.measure import measure
 
 MOODS = {"Electronic": "Steady", "Classical": "Calm", "Cinematic": "Calm"}
@@ -109,7 +109,8 @@ def _asked(id: str, known: dict[str, Any]) -> NewTrack:
 def _measured(audio: Path, asked_tempo: float) -> Measurement:
     try:
         return measure(audio, asked_tempo)
-    except (SoundFileError, ValueError) as wrong:  # ValueError: too short for a loudness
+    # It is no audio; the file cannot be read now; or what is in it cannot be measured.
+    except (NotAudio, SoundFileError, ValueError) as wrong:
         raise CannotImport(f"its audio cannot be read: {wrong}") from wrong
 
 

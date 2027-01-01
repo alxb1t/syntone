@@ -149,9 +149,12 @@ def test_silence_has_no_beat_and_no_loudness(tmp_path: Path) -> None:
 def test_a_file_that_is_no_audio_is_told_from_one_that_cannot_be_read_now(tmp_path: Path) -> None:
     """The first never will be measured. The second may be, another time: its disk is away."""
     (tmp_path / "noise.flac").write_text("no audio")
+    write_flac(tmp_path / "short.flac", np.zeros((99, 2)))  # 2 ms: too short for a loudness
 
     with pytest.raises(NotAudio, match="noise.flac"):
         measure(tmp_path / "noise.flac", 120)
+    with pytest.raises(NotAudio, match="short.flac"):
+        measure(tmp_path / "short.flac", 120)
     with pytest.raises(Exception, match="away.flac") as wrong:
         measure(tmp_path / "away.flac", 120)
     assert not isinstance(wrong.value, NotAudio)

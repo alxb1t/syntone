@@ -58,7 +58,10 @@ def measure(path: Path, asked_tempo: float) -> Measurement:
         if wrong.code == SYSTEM_ERROR:
             raise
         raise NotAudio(str(wrong)) from wrong
-    loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
+    try:
+        loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
+    except ValueError as wrong:  # it is too short for a loudness
+        raise NotAudio(f"{path}: {wrong}") from wrong
     with _librosa_alone():
         beats = _beats(audio.mean(axis=1), rate, asked_tempo)
     return Measurement(
