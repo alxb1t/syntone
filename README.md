@@ -140,8 +140,12 @@ ends.
 **The link in the terminal has a key in it**, which lets a browser rent a GPU or delete a track. Each music folder has its own,
 in the file `.web-key`, which stays from one start to the next. Your browser keeps it, so from the second time on
 <http://127.0.0.1:8787> is enough, also after a restart. Another browser needs the link once, and so does another music
-folder, such as that of practice. Show the link to nobody. Without the file the next start makes a new key, and no browser that
-had the old one is let in any more.
+folder, such as that of practice. Show the link to nobody.
+
+The key keeps out another program or user of this computer that can only reach Syntone's address. It does not keep out who can
+read your files, nor a program that answers at an address of this computer which your browser opens: a browser sends what it
+keeps for 127.0.0.1 to every port there. In doubt, quit Syntone, delete `.web-key` and start again: that makes a new key, and no
+browser that had the old one is let in any more.
 
 **Renting a real GPU costs money, and is off** until two lines are in the file `.env` in the project's folder, which git
 ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. What to prepare, what it costs, how to see that
