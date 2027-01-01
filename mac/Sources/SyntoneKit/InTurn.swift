@@ -36,4 +36,7 @@ import Observation
             isSaving = false
         }
     }
+
+    /// The one that waits is not saved after all. The one that is on its way still is.
+    func forget() { waiting = nil }
 }

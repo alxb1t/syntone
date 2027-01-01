@@ -423,11 +423,12 @@ import Observation
     }
 
     /// As a like that could not be saved, and as the web app does it: the moods are again as the library
-    /// has them, but for those that were set anew since. Only these are in the save that waits.
+    /// has them, but for those that were set anew since. Only these are in the save that waits: a mood
+    /// that was set again to what was refused is not sent a second time.
     private func haveNotSaved(_ refused: [String: PulseStrength]) {
         for (mood, pulse) in refused where strengths[mood] == pulse { strengths[mood] = nil }
         showLibrary()
-        if !strengths.isEmpty { pulses.save(strengths) }
+        if strengths.isEmpty { pulses.forget() } else { pulses.save(strengths) }
     }
 
     private func tell(_ why: LibraryRefusal, of id: String) {
