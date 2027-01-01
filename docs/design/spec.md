@@ -104,7 +104,7 @@ State is never carried by hue alone: selected adds a fill and weight 600; sessio
 | `line` | `line-2` | 3.5 on bg-0, 3.3 on bg-1 |
 | `line-2` | `text-3` | 6.5 on bg-0, 6.1 on bg-1 |
 
-The edge of the play button becomes `text-3` too. What is disabled loses half as much: it keeps 70% of its opacity, not 40%, and the number of an empty picker cell 81%, not 62%.
+The edge of the play button becomes `text-3` too. What is disabled loses half as much: it keeps 70% of its opacity, not 40%, and the number of an empty picker cell 81%, not 62%; on the web 83%, since 81% makes 4.44 : 1 on `bg-1`, and 83% 4.6.
 
 Each row starts from the values at rest, and no row follows on another: what was `line` has the value `#736960` of `line-2`, not that of `text-3`. All other tokens stay, and so does the background itself.
 

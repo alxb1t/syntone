@@ -26,18 +26,16 @@
 @media (prefers-contrast: more) {
   :root {
     --glass-blur: none;
-    --idle: 0.6;
-    --empty: 1;
+    --idle: 0.7;
+    --empty: 0.83; /* on the Mac 0.81, which makes only 4.44 : 1 on the panel here */
     --rest-line-2: var(--line-2);
-    --rest-text-2: var(--text-2);
     --rest-text-3: var(--text-3);
   }
 
   body {
     --line: var(--rest-line-2);
     --line-2: var(--rest-text-3);
-    --text-3: var(--rest-text-2);
-    --glass: var(--bg-2);
+    --glass: var(--bg-0);
     --glass-line: var(--rest-text-3);
     --play-edge: var(--rest-text-3);
   }

@@ -72,7 +72,7 @@ test.describe('with a wish for more contrast', () => {
     for (const [name, part] of Object.entries(parts)) {
       expect(await edgeOf(page, part), name).toBeGreaterThan(3);
       if (name === 'play') continue;
-      await expect(part).toHaveCSS('background-color', 'rgb(39, 34, 32)');
+      await expect(part).toHaveCSS('background-color', 'rgb(20, 17, 15)');
       await expect(part).toHaveCSS('backdrop-filter', 'none');
     }
   });
@@ -89,12 +89,15 @@ test.describe('with a wish for more contrast', () => {
     expect(await edgeOf(page, cell('Electronic, Calm, 2 tracks'))).toBeGreaterThan(3);
     for (const name of ['Classical, Calm, 0 tracks', 'Favourites, 0 tracks']) {
       expect(await textOf(page, cell(name)), name).toBeGreaterThan(4.5);
+      await expect(cell(name)).toHaveCSS('opacity', '0.83'); // less than at rest, and still dimmed
     }
+    const mood = page.getByRole('dialog').getByText('Calm', { exact: true }).first();
+    await expect(mood).toHaveCSS('color', 'rgb(161, 150, 139)'); // as at rest
   });
 
   test('what cannot be pressed is dimmed less', async ({ page }) => {
     await open(page, [LEFT, RIGHT]);
-    await expect(page.getByRole('button', { name: 'Previous' })).toHaveCSS('opacity', '0.6');
+    await expect(page.getByRole('button', { name: 'Previous' })).toHaveCSS('opacity', '0.7');
   });
 });
 
