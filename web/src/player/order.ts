@@ -160,6 +160,7 @@ export class Order {
     const from = others.length > 0 ? others : able;
     const left = from.filter((id) => !this.round.has(id));
     const those = left.length > 0 ? left : from;
+    if (those.length === 0) return undefined;
     return those[Math.floor(this.random() * those.length)];
   }
 }
