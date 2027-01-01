@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from syntone.library import Library, Measurement, NewTrack, Pulse, Selection, open_library
+from syntone.library import Library, Measurement, NewTrack, Pulse, Selection, make_library
 from syntone.synth import SAMPLE_RATE, synthesise, write_flac
 
 FIRST_MADE = datetime(2026, 3, 1, 9, tzinfo=UTC)
@@ -66,7 +66,7 @@ def make_sample(folder: Path) -> None:
     """
     if (folder / "syntone.db").exists():
         raise FileExistsError(f"{folder} has a library already. It was left as it is.")
-    with open_library(folder) as library:
+    with make_library(folder) as library:
         for number, sample in enumerate(SAMPLES):
             _add(library, number, sample)
         library.set_selection(Selection(category="Electronic"))

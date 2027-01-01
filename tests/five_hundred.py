@@ -8,14 +8,14 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
-from syntone.library import open_library
+from syntone.library import make_library
 from tracks import MEASURED, NOON, another
 
 BEATS = tuple(round(0.2064 + 0.4967 * i, 4) for i in range(600))  # five minutes of them
 
 
 def fill(folder: Path) -> None:
-    with open_library(folder) as library:
+    with make_library(folder) as library:
         categories = [category.name for category in library.categories()]
         moods = library.moods()
         for i in range(500):

@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 import syntone.measure
-from syntone.library import Measurement, NotAudio, open_library
+from syntone.library import Measurement, NotAudio, make_library, open_library
 from syntone.measure import measure, measure_track
 from syntone.synth import synthesise, write_flac
 from tracks import LANTERN
@@ -210,7 +210,7 @@ def test_a_disk_that_fails_while_a_track_is_read_says_nothing_of_the_file(
 def test_a_like_set_while_a_track_is_measured_is_still_there_afterwards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with open_library(tmp_path) as server, open_library(tmp_path) as other_app:
+    with make_library(tmp_path) as server, open_library(tmp_path) as other_app:
         server.add(LANTERN)
         write_flac(server.audio(LANTERN.id), np.zeros((48_000, 2)))
 

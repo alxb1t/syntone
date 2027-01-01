@@ -2,7 +2,7 @@
 
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Event, Thread
 
 # One that goes on while the computer sleeps, as the GPU's cost does. On a Mac that is MONOTONIC;
@@ -40,6 +40,10 @@ class Clock:
 
         Thread(target=watch, name="alarm", daemon=True).start()
         return off.set
+
+    def after(self, moment: datetime, seconds: float) -> datetime:
+        """What time of day it is so many seconds after another."""
+        return moment + timedelta(seconds=seconds / self._speed)
 
     def since(self, moment: datetime) -> float:
         """The seconds since a time of day, also one before this process began."""

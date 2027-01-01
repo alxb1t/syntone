@@ -8,16 +8,16 @@ import { ToJudge } from './ToJudge';
 
 /** Choosing a batch, and the session that makes it, until its summary is left. */
 export function Make() {
-  const { news, lost } = useSession();
+  const { news, release, trouble } = useSession();
   const kept = useKeptFocus();
-  const notReleased = news?.release.unconfirmed && <NotReleased release={news.release} />;
+  const notReleased = release?.unconfirmed && <NotReleased release={release} />;
   const session = news?.session?.seen ? null : news?.session;
   return (
     <main aria-label="Make" className={styles.page} {...kept}>
       <title>Make – Syntone</title>
-      {lost && (
-        <p role="alert" className={styles.lost}>
-          Syntone does not answer. {news && 'This is what it said last.'}
+      {trouble !== null && (
+        <p role="alert" className={styles.trouble}>
+          {trouble} {news && 'This is what it said last.'}
         </p>
       )}
       {session ? (

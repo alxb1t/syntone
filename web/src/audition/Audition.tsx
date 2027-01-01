@@ -24,7 +24,7 @@ import { useAuditionKeys } from './keys';
 
 /** The new tracks, judged one after another: spec.md, section 6.4. */
 export function Audition() {
-  const { judging, audition, session, isThere, isAway, trouble } = useAudition();
+  const { judging, audition, session, isThere, unread, trouble } = useAudition();
   const { library, judged } = usePlayer();
   const { isPlaying, toggle } = useHearing();
   const kept = useKeptFocus();
@@ -52,8 +52,10 @@ export function Audition() {
         )}
         {session && <span className={styles.session}>{factsOf(session)}</span>}
       </header>
-      {isAway && (
-        <p role="alert">Syntone does not answer. {isThere && 'This is what it said last.'}</p>
+      {unread && (
+        <p role="alert">
+          {unread} {isThere && 'This is what it said last.'}
+        </p>
       )}
       {tracks.length > 0 && (
         <div role="group" aria-label="Tracks" className={styles.cards}>

@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -543,6 +544,26 @@ test('that a stop failed is not said any more once no GPU was free, when one is 
   expect(screen.queryByText(failed)).toBeNull();
 });
 
+test('a stop that ran into trouble with the library says which, until the session is seen to end', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said, asked } = fakeServer({ session: RUNNING });
+  open();
+  const stop = await screen.findByRole('button', { name: 'Stop now' });
+
+  said.trouble = 'The disk of the music folder /music is full. Make room on it.';
+  fireEvent.click(stop);
+  await pass(0);
+
+  expect(screen.getByText(said.trouble)).toBeDefined();
+  expect(screen.queryByText(/did not answer/)).toBeNull();
+  expect(asked).toEqual(['POST /api/session/1/stop']);
+  said.session = { ...RUNNING, ending: 'stopped' };
+  said.trouble = null;
+  await pass(2000);
+  expect(screen.getByText('Releasing the GPU.')).toBeDefined();
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 const ENDED = session({
   ...RUNNING,
   state: 'released',
@@ -1035,6 +1056,64 @@ test('Release again keeps the focus while Syntone tries by itself, and the headi
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Session' }));
 });
 
+const AWAY = 'The music folder /music is not there. Connect its disk, or put the folder back.';
+
+test('a release that ran into trouble with the library says which, until that is over', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said } = fakeServer({ release: NOT_CONFIRMED });
+  open();
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  const notice = within(screen.getByRole('region', { name: 'Release not confirmed' }));
+
+  said.trouble = AWAY;
+  fireEvent.click(again);
+  await pass(0);
+
+  expect(notice.getByText(AWAY)).toBeDefined();
+  await pass(2000);
+  expect(await stateOf('Release not confirmed')).toBeDefined();
+  expect(notice.getByText(AWAY)).toBeDefined();
+  said.trouble = null;
+  await pass(2000);
+  expect(screen.queryByText(AWAY)).toBeNull();
+});
+
+test('a release that is not confirmed is said, and can be asked for, while the library is in trouble', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said, asked } = fakeServer({ session: RUNNING });
+  open();
+  await screen.findByRole('list', { name: 'Session' });
+  const why = 'The GPU is not released: RunPod gave no answer.';
+
+  said.trouble = AWAY;
+  said.release = { ...NOT_CONFIRMED, why };
+  await pass(3000);
+
+  expect(screen.getByText(`${AWAY} This is what it said last.`)).toBeDefined();
+  const notice = within(screen.getByRole('region', { name: 'Release not confirmed' }));
+  expect(notice.getByText(why)).toBeDefined();
+  expect(await stateOf('Release not confirmed')).toBeDefined();
+  fireEvent.click(notice.getByRole('button', { name: 'Release again' }));
+  await pass(0);
+  expect(asked).toEqual(['POST /api/release']);
+
+  said.release = { ...NOT_CONFIRMED, unconfirmed: false };
+  await pass(3000);
+  expect(screen.queryByRole('region', { name: 'Release not confirmed' })).toBeNull();
+  expect(await stateOf('GPU unknown the session cannot be read')).toBeDefined();
+});
+
+test('a page that is opened while the library is in trouble says that a release is not confirmed', async () => {
+  const { asked } = fakeServer({ trouble: AWAY, release: NOT_CONFIRMED });
+  open();
+
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  expect(screen.getByText(AWAY)).toBeDefined();
+  expect(await stateOf('Release not confirmed')).toBeDefined();
+  await userEvent.click(again);
+  expect(asked).toEqual(['POST /api/release']);
+});
+
 test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {
   const why = 'The GPU is not released: RunPod gave no answer.';
   const { said } = fakeServer({ release: { ...NOT_CONFIRMED, why } });
@@ -1080,6 +1159,39 @@ test('when Syntone is quit the page says that it shows what was last known', asy
   expect(await stateOf('GPU running 6:14 · $0.03 of $0.25')).toBeDefined();
 });
 
+test('trouble with the library is told in the words of the server, until it is over', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said } = fakeServer({ session: RUNNING });
+  open();
+  await screen.findByRole('list', { name: 'Session' });
+
+  said.trouble = AWAY;
+  await pass(2000);
+
+  expect(screen.getByRole('alert').textContent).toBe(`${AWAY} This is what it said last.`);
+  expect(await stateOf('GPU unknown the session cannot be read')).toBeDefined();
+  expect(screen.queryByText(/does not answer/)).toBeNull();
+  said.trouble = null;
+  await pass(2000);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(await stateOf('GPU running 6:14 · $0.03 of $0.25')).toBeDefined();
+});
+
+test('with no news yet there is only what is wrong with the library', async () => {
+  fakeServer({ trouble: AWAY });
+  open();
+
+  expect((await screen.findByRole('alert')).textContent.trim()).toBe(AWAY);
+});
+
+test('a server that answers with an error did answer', async () => {
+  fakeServer({ broken: '/api/session' });
+  open();
+
+  expect(await screen.findByText('Syntone answered with the error 500.')).toBeDefined();
+  expect(await stateOf('GPU unknown the session cannot be read')).toBeDefined();
+});
+
 test('before the first answer the pill does not say what the GPU does', async () => {
   fakeServer();
   open('/listen');
@@ -1088,16 +1200,19 @@ test('before the first answer the pill does not say what the GPU does', async ()
   expect(await stateOf('GPU idle nothing rented')).toBeDefined();
 });
 
-test('a release that was not confirmed stays in sight when Syntone does not answer', async () => {
+test.each([
+  ['does not answer', { gone: true }, /^Syntone does not answer/],
+  ['cannot say anything of it', { broken: '/api/session' }, /^Syntone answered with the error 500/],
+])('a release that was not confirmed stays in sight when Syntone %s', async (_, how, words) => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { said } = fakeServer({ release: NOT_CONFIRMED });
   open();
   await stateOf('Release not confirmed');
 
-  said.gone = true;
+  Object.assign(said, how);
   await pass(2000);
 
-  expect(screen.getByText(/^Syntone does not answer/)).toBeDefined();
+  expect(screen.getByText(words)).toBeDefined();
   expect(await stateOf('Release not confirmed')).toBeDefined();
 });
 
@@ -1121,6 +1236,20 @@ test('the session is read every 2 seconds, on every page', async () => {
   expect(reads()).toHaveLength(2);
   await pass(10_000);
   expect(reads()).toHaveLength(7);
+});
+
+test('a scenario that the server did not take says why, and the one before stays', async () => {
+  const { said } = fakeServer({ practice: true });
+  open();
+  const practice = within(await screen.findByRole('group', { name: 'Practice' }));
+  const normal = await practice.findByRole<HTMLInputElement>('radio', { name: 'A normal run' });
+
+  said.broken = '/api/practice';
+  await userEvent.click(practice.getByRole('radio', { name: 'A track fails' }));
+
+  const why = await practice.findByRole('alert');
+  expect(why.textContent).toBe('Syntone answered with the error 500.');
+  expect(normal.checked).toBe(true);
 });
 
 test('in practice mode a scenario is chosen, and it says what will happen', async () => {

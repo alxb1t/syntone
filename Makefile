@@ -1,5 +1,5 @@
 # `make start` builds the web app and starts Syntone. SYNTONE_FOLDER is another music folder than
-# ~/Music/syntone, SYNTONE_PORT another port than 8787. Both can also be in the file
+# ~/Music/syntone, and has to be there; SYNTONE_PORT another port than 8787. Both can be in the file
 # `.env`, which has what is needed to rent a GPU: docs/gpu.md. No other command reads it, but for:
 #
 # `make practice` starts it with a pretend GPU, in a music folder of its own beside the real one:

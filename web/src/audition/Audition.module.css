@@ -30,6 +30,7 @@
 .page p[role='alert'] {
   color: var(--danger);
   font: var(--t-body-s);
+  overflow-wrap: anywhere; /* it may have a path in it */
 }
 
 .header {

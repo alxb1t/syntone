@@ -13,7 +13,7 @@ from batches import BATCH
 from clocks import JumpingClock
 from gpu_contract import will_last
 from syntone.gpu import Gpu, NotRented, Order
-from syntone.library import open_library
+from syntone.library import make_library
 from syntone.runner import RELEASE_TAKES, Runner
 from syntone.session import Session, StepName, open_sessions
 
@@ -69,7 +69,7 @@ class SessionScenarios:
 
     @pytest.fixture
     def folder(self, tmp_path: Path) -> Path:
-        open_library(tmp_path).close()
+        make_library(tmp_path).close()
         return tmp_path
 
     @pytest.fixture

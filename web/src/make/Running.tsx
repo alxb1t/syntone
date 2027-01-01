@@ -134,13 +134,13 @@ function Beside({ session }: { session: Session }) {
 
 /** In the page only while it is seen: that a press failed is not said again when the button comes back. */
 function StopNow({ session }: { session: Session }) {
-  const { state, press } = usePress(() => stopSession(session));
+  const { state, failed, press } = usePress(() => stopSession(session));
   return (
     <>
       <Ask kind="danger" waits={state === 'asking' || state === 'asked'} onClick={press}>
         Stop now
       </Ask>
-      {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
+      {failed && <p role="alert">{failed}</p>}
       <p>Releases the GPU. Keeps what is already made.</p>
     </>
   );
@@ -213,7 +213,7 @@ function NoStock({ session }: { session: Session }) {
   // For more than the server takes, the wait would be given up for nothing.
   const rental = found && Math.max(found.highestPrice, found.limit) <= most ? found : undefined;
   const asked = upTo(offers, highest_price).map(({ gpu }) => shortName(gpu));
-  const { state, press } = usePress(async (rent?: Rental) => {
+  const { state, failed, press } = usePress(async (rent?: Rental) => {
     // Its batch is chosen again, of which the page knows nothing after a reload. The stop is asked for at once.
     const presets = getPresets().catch(() => null);
     const news = await stopSession(session);
@@ -280,7 +280,7 @@ function NoStock({ session }: { session: Session }) {
           )}
         </div>
       )}
-      {isSeen && state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
+      {isSeen && failed && <p role="alert">{failed}</p>}
     </section>
   );
 }

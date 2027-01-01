@@ -136,8 +136,13 @@ class SessionEnding(Exception):
     """It has an ending: it takes no further step."""
 
 
+class NoSuchSession(LookupError):
+    """This database does not have it: another one was put in the place of the one that has."""
+
+
 def open_sessions(folder: Path) -> "Sessions":
-    """The sessions in the database of a music folder that is there."""
+    """The sessions in the database that is in the music folder. Raises NoLibrary when there is
+    none."""
     return Sessions(open_database(folder / "syntone.db"))
 
 
@@ -162,7 +167,8 @@ class Sessions:
         try:
             return self._newest()
         finally:
-            self._database.execute("COMMIT")
+            if self._database.in_transaction:  # SQLite ends it by itself on some errors
+                self._database.execute("COMMIT")
 
     def not_measured(self) -> list[tuple[Session, SessionTrack]]:
         """The tracks that are copied and not measured, of the sessions that are over all the same:
@@ -227,6 +233,14 @@ class Sessions:
         session = self.newest()
         assert session
         return session
+
+    def making_began(self, id: int, number: int) -> float:
+        """When this track of it began to be made."""
+        (at,) = self._database.execute(
+            "SELECT started FROM session_steps WHERE session = ? AND track = ? AND name = ?",
+            (id, number, StepName.MAKING),
+        ).fetchone()
+        return at
 
     def next_step(self, id: int, name: StepName, at: float, track: int | None = None) -> None:
         """The step that it was in ends, and this one begins. Raises SessionEnding once the session
@@ -329,16 +343,20 @@ class Sessions:
         )
 
     def _read(self, id: int, column: str) -> Any:
-        (value,) = self._database.execute(
+        row = self._database.execute(
             f"SELECT {column} FROM sessions WHERE id = ?", (id,)
         ).fetchone()
-        return value
+        if row is None:
+            raise NoSuchSession(id)
+        return row[0]
 
     def _change(self, id: int, **columns: object) -> None:
         changes = ", ".join(f"{column} = :{column}" for column in columns)
-        self._database.execute(
+        done = self._database.execute(
             f"UPDATE sessions SET {changes} WHERE id = :id", columns | {"id": id}
         )
+        if not done.rowcount:
+            raise NoSuchSession(id)
 
 
 def _session(
