@@ -37,6 +37,14 @@ def test_a_new_database_is_at_the_newest_version(path: Path) -> None:
     assert version(path) == len(UPGRADES)
 
 
+def test_what_is_written_is_on_the_drive_once_it_is_committed(path: Path) -> None:
+    """On a Mac SQLite only asks the drive itself to write when it is told so. No test can cut the
+    power, and elsewhere this changes nothing."""
+    for opened in make_database, open_database:
+        with closing(opened(path)) as database:
+            assert database.execute("PRAGMA fullfsync").fetchone() == (1,)
+
+
 def test_opening_makes_no_database(path: Path) -> None:
     with pytest.raises(NoLibrary, match=r"syntone\.db is not there"):
         open_database(path)

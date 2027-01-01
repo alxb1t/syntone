@@ -201,6 +201,9 @@ def _opened(path: Path, mode: str, upgrades: Sequence[str]) -> sqlite3.Connectio
         check_same_thread=False,
     )
     try:
+        # As `files.whole_file`: on macOS a write is on the drive only when that is asked for.
+        # Elsewhere it changes nothing. A checkpoint of the write-ahead log goes by it too.
+        database.execute("PRAGMA fullfsync = ON")
         version = _version(database, path, len(upgrades))
         if not version and mode == "rw":
             raise NoLibrary(f"{path} is empty")
