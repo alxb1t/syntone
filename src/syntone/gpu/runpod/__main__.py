@@ -17,6 +17,9 @@ On stdout the helper says in JSON lines what has happened:
     {"port": …}                  the tunnel to the runner is open, at this port of this machine
     {"ended": …, "why": …}       there is no GPU for tracks any more: the error in `syntone.gpu`
     {"released": false, "why": …}    RunPod did not confirm it. It waits for the next `release`
+    {"released": true}           nothing is rented any more, or nothing ever was. It ends now
+
+Only the last one says that. An end without it, as by an error or a signal, says nothing.
 
 With "waits" in it, `ended` means that a pod of ours is there that it has not rented. It waits for
 the `release` then, too, and forgets that pod only once RunPod confirms it.
@@ -78,7 +81,11 @@ def main() -> None:
     if not said.endswith(b"\n"):
         return  # the server was gone before it had said all of it
     with log.redirect(_log):  # gpunit's own way ends with an error when the disk is full
-        _do(json.loads(said), pipe, events)
+        try:
+            _do(json.loads(said), pipe, events)
+        except Exception as wrong:
+            events.tell(released=False, why=_why(wrong))
+            raise
 
 
 def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
@@ -87,11 +94,23 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     _log(f"{log.utc()} the helper is process {os.getpid()}")
     if task["keep_awake"]:
         _keep_awake()
-    turn, state = Turn(folder), Files(folder)
+    try:
+        turn = Turn(folder)
+    except OSError as wrong:
+        _log_error(wrong)
+        why = f"the file .gpunit/turn in the music folder cannot be used: {wrong.strerror}"
+        if "rent" in task:  # so none is asked for
+            events.tell(ended="CannotRent", why=why)
+            events.tell(released=True)
+        else:
+            events.tell(released=False, why=why)
+        return
+    state = Files(folder)
     provider = RunPod(task["key"], state, turn, lambda gpu: events.tell(gpu=gpu), task["settling"])
 
     def end(*_: object) -> None:
         if not (provider.created or provider.found_another):
+            events.tell(released=True)
             sys.exit()
 
     for number in SIGNALS:  # gpunit has handlers of its own, as long as it holds a GPU
@@ -124,6 +143,8 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
         if server.has_asked():
             events.tell(released=False, **_why_not(provider))
         work.release(server, task["pause"], tried=True)
+    else:
+        events.tell(released=True)
 
 
 class _Events:
@@ -236,11 +257,13 @@ class _Work:
                 return  # the other one stays at it
             known = may_be_rented(self.state.dir.parent) or self.provider.found_another
             if not (known or self.lost):
+                self.events.tell(released=True)
                 return
             left = self.turn.left if known else lost_stops - time.clock_gettime(ALWAYS)
             last = alone and left < 0
             why_not = self._release()
             if why_not is None:
+                self.events.tell(released=True)
                 return
             if last:
                 _log(f"{log.utc()} the GPU has stopped itself by now; the next release looks again")
@@ -256,9 +279,12 @@ class _Work:
                 return None
         except Exception as wrong:
             _log_error(wrong)
-            why = getattr(wrong, "strerror", None) or str(wrong) or type(wrong).__name__
-            return {"why": why[:SHOWN]}
+            return {"why": _why(wrong)}
         return _why_not(self.provider)
+
+
+def _why(wrong: Exception) -> str:
+    return (getattr(wrong, "strerror", None) or str(wrong) or type(wrong).__name__)[:SHOWN]
 
 
 def _why_not(provider: RunPod) -> dict[str, str]:
@@ -312,6 +338,7 @@ def _give_up(at: float, provider: RunPod, state: State, events: _Events) -> None
             events.tell(ended="CannotRent", why="RunPod takes too long to answer")
             if state.began:  # gpunit has marked it a moment ago, but nothing was asked for
                 state.clear_pending()
+            events.tell(released=True)
             os._exit(0)
 
     timer = threading.Timer(max(0, at - time.monotonic()), give_up)

@@ -20,7 +20,7 @@ import pytest
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from other_process import OtherServer, helper_of, wait_until
-from syntone.gpu import GpuFailed, NotReleased
+from syntone.gpu import CannotRent, GpuFailed, NotReleased
 from syntone.gpu.runpod import IMAGE, KEEP_AWAKE, RunPodGpu
 from syntone.gpu.runpod.turn import Turn, at_work, may_be_rented
 from test_runpod_scenarios import BATCH, LONG, whole
@@ -454,6 +454,122 @@ def test_a_helper_killed_before_runpod_has_listed_what_is_rented_has_not_confirm
         assert isinstance(releasing.exception(30), NotReleased)
     runpod.faults.slow_reads = 0
     gpu.release()
+
+
+def test_a_helper_killed_before_runpod_has_listed_what_may_be_lost_has_not_confirmed_the_release(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path
+) -> None:
+    """The folder has nothing of that GPU, so nothing in it says that one is rented still."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    gpu, listed = RunPodGpu(KEY, folder, api=runpod.url), Event()
+    runpod.at_a_list = lambda: listed.wait(30)
+    with ThreadPoolExecutor() as threads:
+        releasing = threads.submit(gpu.release, lost=True)
+        assert runpod.listing.wait(30)
+        os.kill(helper_of(folder), signal.SIGKILL)
+        refused = releasing.exception(30)
+    listed.set()
+
+    assert isinstance(refused, NotReleased)
+    assert str(refused) == (
+        "The GPU is not released: the program that releases it was ended by signal 9."
+    )
+    assert runpod.pods
+    gpu.release()  # it is not forgotten that one may be lost
+    assert not runpod.pods
+
+
+def test_a_helper_that_cannot_begin_has_not_confirmed_the_release_and_says_why(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path
+) -> None:
+    """The file with the turn cannot be opened, as on a full disk that has none yet."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    gpu = RunPodGpu(KEY, folder, may_rent=True, api=runpod.url)
+    (folder / ".gpunit/turn").mkdir(parents=True)
+
+    for lost in True, False:  # the second time nobody has to say it again
+        with pytest.raises(NotReleased, match=r"not released: the file \.gpunit/turn .*: Is a dir"):
+            gpu.release(lost=lost)
+    assert not runpod.heard
+
+    (folder / ".gpunit/turn").rmdir()
+    gpu.release()
+    assert not runpod.pods
+
+
+def test_a_helper_that_cannot_begin_to_rent_has_rented_nothing_and_says_why(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    (folder / ".gpunit/turn").mkdir(parents=True)
+    with pytest.raises(CannotRent, match=r"No GPU can be rented: the file \.gpunit/turn .*: Is a"):
+        rent(gpu)
+    gpu.release()  # there is nothing to ask for
+    assert not any("/pods" in call for call in runpod.heard)
+
+    (folder / ".gpunit/turn").rmdir()
+    rent(gpu)
+
+
+ENDED = "The GPU is not released: the program that releases it has ended"
+
+
+@pytest.mark.parametrize(
+    ("does", "says"),
+    [
+        ("", f"{ENDED} without a word."),  # an older one, that has released it or not
+        ("echo 'No module named gpunit.' >&2; exit 1", f"{ENDED}: No module named gpunit."),
+        ("exit 3", f"{ENDED} without a word."),
+        (
+            "kill -9 $$",
+            "The GPU is not released: the program that releases it was ended by signal 9.",
+        ),
+        ("""printf '{"released": tr'""", f"{ENDED} without a word."),  # it broke off in the middle
+        ("""echo '{"released": "perhaps"}'""", f"{ENDED} without a word."),
+        ("echo '[]'; echo released", f"{ENDED} without a word."),
+        (
+            """echo '{"released": false, "why": "RunPod gave no answer"}'""",
+            "The GPU is not released: RunPod gave no answer.",
+        ),
+    ],
+)
+def test_a_helper_that_ends_in_any_way_but_by_saying_so_has_not_confirmed_the_release(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path, does: str, says: str
+) -> None:
+    helper = tmp_path / "helper"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "executable", str(helper))
+        helper.write_text(f"#!/bin/sh\nread task\nread asked\n{does}\n")
+        helper.chmod(0o755)
+        gpu = RunPodGpu(KEY, folder, api=runpod.url)
+        for lost in True, False:
+            with pytest.raises(NotReleased) as refused:
+                gpu.release(lost=lost)
+            assert str(refused.value).startswith(says)
+
+        helper.write_text("""#!/bin/sh\nread task\nread asked\necho '{"released": true}'\n""")
+        gpu.release()
+        gpu.release()
+    assert not runpod.heard
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="this system has no full disk to give")
+def test_a_pod_that_only_a_helper_knew_of_is_not_forgotten_when_that_is_killed(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, tmp_path: Path
+) -> None:
+    """It had found the pod at RunPod, and could not note it in the folder: the disk is full."""
+    (folder / ".gpunit").mkdir()
+    (folder / ".gpunit/pending").symlink_to("/no/such/folder/file")
+    runpod.leave_behind(tmp_path, IMAGE)
+    with pytest.raises(NotReleased, match="does not know"):
+        rent(gpu)
+    helper = helper_of(folder)
+    os.kill(helper, signal.SIGKILL)
+    wait_until(lambda: gpu._helper and gpu._helper.over)
+    assert not may_be_rented(folder)
+
+    gpu.release()
+
+    assert not runpod.pods
 
 
 @pytest.mark.skipif(not Path("/dev/full").exists(), reason="this system has no full disk to give")

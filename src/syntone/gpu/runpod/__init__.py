@@ -170,6 +170,9 @@ class RunPodGpu:
                 self._session = None
             helper = self._helper
             if not helper or helper.over:
+                # One that ended without saying that nothing is rented may have known of a GPU
+                # of which the music folder has nothing.
+                lost = lost or bool(helper and not helper.released)
                 if not (lost or self._in_use()):
                     self._clear()
                     return
@@ -183,6 +186,11 @@ class RunPodGpu:
         if not helper.release(RELEASING) or self._in_use():
             if why := helper.why_not:
                 raise NotReleased(_sentence(f"The GPU is not released: {why}"))
+            if not helper.released and helper.ended(1):
+                how = helper.last_words().replace(self._key, "…")
+                raise NotReleased(
+                    _sentence(f"The GPU is not released: the program that releases it {how}")
+                )
             raise NotReleased("RunPod has not confirmed the release: the GPU may still cost money.")
         self._clear()
 
