@@ -129,6 +129,45 @@ import Testing
         #expect(player.place == 53)
     }
 
+    enum Sought: CaseIterable { case playing, paused, pausedAndSoughtBefore }
+
+    /// Its beats were read when it was opened. A library that cannot be read at the moment of a seek
+    /// takes them from no track that is open: it is not asked for them again.
+    @Test(arguments: Sought.allCases)
+    func soughtWhileTheLibraryCannotBeReadTheTrackStillPulsesOnItsBeats(
+        _ how: Sought
+    ) async throws {
+        let beats = Array(stride(from: 0.21, to: 60, by: 0.47))
+        var pulsing = left
+        pulsing.beats = "\(beats)"
+        let player = try await open([pulsing, right], pulse: .high)
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        if how != .playing {
+            player.pause()
+            try await rested()
+        }
+        if how == .pausedAndSoughtBefore {
+            player.seek(to: 20)
+            try await until { player.isOpen }
+        }
+        try folder.run("UPDATE meta SET schema_version = 5")
+
+        player.seek(to: 30)
+        player.play()
+        try await ready(player)
+
+        // From the end of the fade on, none of the place before is in it.
+        let heard = try record(2 * second).left
+        var pulse = Pulse(beats: beats)
+        let gains = (Player.seek..<2 * second).map {
+            pulse.gain(at: 30 + Double($0) / Sound.rate, depth: PulseStrength.high.depth)
+        }
+        #expect(zip(heard[Player.seek...], gains).allSatisfy { abs(Double($0) - 0.5 * $1) < 1e-5 })
+        #expect(files.asked.filter { $0 == "right" }.count == 1)
+    }
+
     @Test func withoutATrackThereIsNothingToSeekIn() async throws {
         let player = try await open([])
         player.seek(to: 10)

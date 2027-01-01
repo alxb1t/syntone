@@ -249,9 +249,12 @@ import Observation
         follow {
             // The next track may have begun just now: the place is one in that.
             guard let track else { return }
+            // Taken before it has a new turn: the library, which may refuse just now, is not asked again.
+            let beats = beatsOfCurrent
             order.again()
             let place = max(0, min(place, track.length - Self.seconds(Voice.shortest)))
             midway = order.current.map { ($0, place, Self.seek) }
+            if let beats, let turn = order.current { opening(of: turn, with: beats) }
         }
         keepPlace()
     }
@@ -516,6 +519,15 @@ import Observation
         }
     }
 
+    /// The beats of the current track, if it is open: it sounds or is paused, or waits for Play at the
+    /// place that it was moved to. Those of no other track are kept.
+    private var beatsOfCurrent: [Double]? {
+        guard let current = order.current else { return nil }
+        if let part, part.turn.track == current.track { return part.voice.beats }
+        if case .ready(let voice) = openings[current] { return voice.beats }
+        return nil
+    }
+
     /// With what was set here and is not saved yet.
     private func shown(_ id: String) -> Track? {
         var track = known[id]
@@ -628,15 +640,18 @@ import Observation
         }
     }
 
-    /// How far it is with the first seconds of this track. It begins to read them if nobody has yet.
-    private func opening(of turn: Turn) -> Opening {
+    /// How far it is with the first seconds of this track. It begins to read them if nobody has yet,
+    /// `with` the beats of the track, or else with those that the library has.
+    @discardableResult private func opening(of turn: Turn, with had: [Double]? = nil) -> Opening {
         if let opening = openings[turn] { return opening }
         guard let track = known[turn.track] else { return .broken }
         openings[turn] = .underway
         let place = start(of: turn)
         Task {
             var voice: Voice?
-            if let beats = await beats(of: track) { voice = try? await open(track, place, beats) }
+            var beats = had
+            if beats == nil { beats = await self.beats(of: track) }
+            if let beats { voice = try? await open(track, place, beats) }
             // Or it is not wanted any more.
             guard case .underway = openings[turn] else { return }
             openings[turn] = voice.map(Opening.ready) ?? .broken
