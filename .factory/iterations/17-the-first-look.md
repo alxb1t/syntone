@@ -123,7 +123,7 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 
 | | decision | by |
 |---|---|---|
-| D1 | which licence | operator |
+| D1 | the licence is MIT | operator |
 | D2 | the words on the author's part are drafted from how the iterations were planned and built, and the operator reads them before the merge | operator |
 | D3 | the history is not rewritten: `main` is never force pushed. From here on, the notes of a run are no longer kept in empty commits on `main` (L9) | agent |
 | D4 | the pictures come from `make mac-pictures` and from the web app on the sample library; no picture of the operator's own library | agent |
