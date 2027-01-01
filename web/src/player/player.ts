@@ -132,8 +132,10 @@ export class Player {
   private readonly returning = new Set<string>();
   /** What was pressed about whether each track is in the library. */
   private readonly moves = new OneByOne();
-  /** Those that an audition has said are not for me, until the library was read without them or that was refused. */
+  /** Those that an audition has said are not for me, until that was refused, or the library was read after its answer. */
   private outByVerdict: ReadonlySet<string> = new Set();
+  /** Those of which a verdict of an audition is on its way, whatever it is. */
+  private readonly judging = new Set<string>();
   /** The order of the music. */
   private readonly music = new Order();
   /** An audition's, while there is one. */
@@ -316,7 +318,7 @@ export class Player {
    */
   readonly endAudition = (removed: readonly string[], byPress: boolean) => {
     const remove = () => {
-      this.outByVerdict = new Set(removed.filter((id) => this.isInWhole(id)));
+      this.outByVerdict = new Set(removed);
       for (const id of removed) this.music.remove(id);
       this.fillOrder();
     };
@@ -336,6 +338,18 @@ export class Player {
     if (this.goesOn && maySound) this.play();
   };
 
+  /** In an audition. Until the answer no reading of the library tells what has become of it. */
+  readonly verdictGiven = (id: string) => {
+    this.markNotSaved(id, false);
+    this.judging.add(id);
+  };
+
+  /** The server has saved it, or may have. Another one on the same track may wait for that, if this is not the last. */
+  readonly verdictAnswered = (id: string, isLast: boolean) => {
+    if (isLast) this.judging.delete(id);
+    void this.readAgain();
+  };
+
   /**
    * The server did not take it that this one was removed: the music may play it again, if the library here has it, and
    * it is not being removed by another press.
@@ -343,6 +357,7 @@ export class Player {
   readonly putBack = (id: string) => {
     this.takeIn(id);
     if (!this.inLibrary(id)) return;
+    this.refused.add(id);
     this.showLibrary(
       () => ({}),
       () => {
@@ -685,9 +700,7 @@ export class Player {
     );
     for (const track of before.tracks) this.gone.set(track.id, track);
     for (const { id } of tracks) this.gone.delete(id);
-    this.outByVerdict = new Set(
-      tracks.map(({ id }) => id).filter((id) => this.outByVerdict.has(id)),
-    );
+    this.outByVerdict = new Set([...this.outByVerdict].filter((id) => this.judging.has(id)));
     this.showLibrary(
       () => ({ ...saved, tracks, not_for_me, pulses, selection: before.selection }),
       () => {

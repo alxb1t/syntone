@@ -113,8 +113,8 @@ export class Judging {
     private readonly server: Server,
     /** A verdict on this track was pressed, or taken back. */
     private readonly onPressed: (id: string) => void,
-    /** The server has saved a verdict, or may have. */
-    private readonly onSaved: () => void,
+    /** The server has saved a verdict on this track, or may have. Unless it was the last, another one waits for that. */
+    private readonly onSaved: (id: string, isLast: boolean) => void,
     private readonly sound: Sound,
   ) {
     this.order = new AuditionOrder({
@@ -258,7 +258,12 @@ export class Judging {
 
   private end(byPress = false) {
     const { tracks } = this.state.audition;
-    const removed = tracks.filter(({ verdict }) => verdict === 'not for me');
+    const isShown = (id: string) => tracks.some((track) => track.id === id);
+    // The page may have been left since the press.
+    const unsaved = [...this.judged].flatMap(([id, { isSaving, wanted }]) =>
+      isSaving && !isShown(id) ? { id, verdict: wanted } : [],
+    );
+    const removed = [...tracks, ...unsaved].filter(({ verdict }) => verdict === 'not for me');
     this.sound.endAudition(
       removed.map(({ id }) => id),
       byPress,
@@ -364,9 +369,12 @@ export class Judging {
     } else {
       console.error('The verdict was not saved', answer.wrong);
       if (isGone) this.deleted(id, judged);
-      else if (isLast) this.refused(id, judged, answer.wrong);
+      else {
+        if (isLast) this.refused(id, judged, answer.wrong);
+        if (this.verdictOf(id) !== 'not for me') this.sound.putBack(id);
+      }
     }
-    this.onSaved();
+    this.onSaved(id, isLast);
     this.readAgain();
     if (!isLast) void this.saveNow(id, judged);
   }
@@ -426,7 +434,6 @@ export class Judging {
       const trouble = `The verdict on ${judged.name} was not saved. ${whyNot(wrong)}`;
       return { audition: { ...audition, given }, trouble };
     });
-    if (this.verdictOf(id) !== 'not for me') this.sound.putBack(id);
   }
 
   /** The track is there no more, so nothing can be said of it, or be taken back. */

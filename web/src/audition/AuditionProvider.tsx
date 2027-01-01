@@ -22,9 +22,9 @@ export function AuditionProvider({ children }: { children: ReactNode }) {
     () =>
       new Judging(
         { read: getAudition, save: saveVerdict },
-        player.forgetNotSaved,
-        () => {
-          void player.readAgain();
+        player.verdictGiven,
+        (id, isLast) => {
+          player.verdictAnswered(id, isLast);
           void read(); // the pill goes by what is new
         },
         player,
