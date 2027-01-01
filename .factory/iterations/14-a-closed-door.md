@@ -3,7 +3,8 @@
 **No web page can rent or delete: the review found that sound. Three smaller doors were still open to what runs on the Mac
 itself. Now they are closed.**
 
-- **Where:** a cloud session, at the same time as 16 and 18, and as 20 on the MacBook. **Needs on `main`:** 13. **After it:** 15.
+- **Where:** a cloud session, after 13 in the same session's line, at the same time as 15, 16 or 17, 18 or 22, 19, and 20 or 21 on
+  the MacBook. **Needs on `main`:** 13.
 
 ## What is made
 

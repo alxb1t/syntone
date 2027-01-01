@@ -3,8 +3,8 @@
 **The repository is also shown to people who decide in ten minutes. The README did not say how it works, showed no picture and had
 a false line. Now a stranger sees what it is, how it looks, what was hard, and how to try it safely.**
 
-- **Where:** a cloud session, after 18 in the same session's line, at the same time as 15, 16 or 17, and 20 on the MacBook.
-  **Needs on `main`:** 18.
+- **Where:** a cloud session, from the start, at the same time as 13 or 14, 15, 16 and 18, and as 20 on the MacBook. **Needs on `main`:** nothing that is not there.
+  Iteration 13 rewrites parts of `docs/gpu.md`: row 7 is built last, after 13 is on `main` and taken in.
 
 ## What is made
 

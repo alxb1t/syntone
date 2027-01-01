@@ -4,7 +4,7 @@
 change, the rules as shared numbers. Now the Mac app is built to them, its pictures go into the README, and the long measurements
 are run.**
 
-- **Where:** the MacBook, in `mac/`. **Needs on `main`:** 16, 19 and 20.
+- **Where:** the MacBook, in `mac/`, at the same time as 14, 17 and 22 in the cloud. **Needs on `main`:** 16, 19 and 20.
 
 ## What is made
 
@@ -63,12 +63,13 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 
 | | decision | by |
 |---|---|---|
-| D1 | the long measurements are run once here, for 20 and 21 together, on the MacBook with its screen unlocked | operator |
+| D1 | the long measurements are run once, for 20 and 21 together, after their merge: they need the MacBook's screen unlocked, and the operator wants to test in the morning | operator |
 | D2 | a shared number that the Mac app does not meet is a fault of the Mac app, unless the spec says the web is wrong: then it goes back to the web, as a finding in the report | agent |
 
 ## Done when
 
 - `make check-mac` is green, and `make check`.
 - Each finding below has a test that failed before its repair, or a line in the report that says why it has none or why it was refused.
-- `MINUTES=20 make mac-cost` is within its limits and `make mac-hour` passes, both on the merge of 20 and 21 together.
+- `make mac-cost`, the short one, is within its limits before the merge.
+- After the merge, with the screen unlocked: `MINUTES=20 make mac-cost` is within its limits and `make mac-hour` passes, on `main` with 20 and 21. A failure there is repaired before anything else.
 - **By the operator:** the track list, and what 20 and 21 changed, tried once in the installed app.

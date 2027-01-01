@@ -3,7 +3,8 @@
 **What is left of the review changes nothing the operator sees: tests in Chrome that can fail by chance, lines of the design that
 the code has left behind, and code that nobody uses.**
 
-- **Where:** a cloud session, the last one. **Needs on `main`:** 14 to 21.
+- **Where:** a cloud session, after 18 in the same session's line, at the same time as 14, 17 and 21. **Needs on `main`:** 15 and 17:
+  it changes the modules that they change. It has no code of the Mac app, so it waits for neither 20 nor 21.
 
 ## What is made
 

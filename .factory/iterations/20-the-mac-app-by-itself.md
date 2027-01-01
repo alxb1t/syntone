@@ -3,7 +3,7 @@
 **What the review found in the Mac app that needs nothing from the web app: one bad value that hid the whole library, a pulse
 written over a newer one, no answer to Increase Contrast, and tests that touched the operator's Mac.**
 
-- **Where:** the MacBook, in `mac/`, at the same time as 14 to 19 in the cloud. **Needs on `main`:** 13. **After it:** 21.
+- **Where:** the MacBook, in `mac/`, at the same time as 13 to 19 in the cloud. **Needs on `main`:** nothing that is not there. **After it:** 21.
 
 ## What is made
 
@@ -133,7 +133,7 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 | D1 | Control Centre gets the place, as the web app has its seek bar since iteration 11 | agent |
 | D2 | the pulse is reached through the chip that names it, with no new control in the window: the design has none | agent |
 | D3 | Increase Contrast uses the tokens with the higher contrast that the spec names; where 18 has not written them yet, this iteration does, and 18 follows | agent |
-| D4 | the long measurements, `MINUTES=20 make mac-cost` and `make mac-hour`, are run once, at the end of 21, for both Mac iterations | operator |
+| D4 | the long measurements, `MINUTES=20 make mac-cost` and `make mac-hour`, are run once, after the merge of 21, for both Mac iterations | operator |
 
 ## Done when
 
