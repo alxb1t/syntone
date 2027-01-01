@@ -6,7 +6,7 @@ import { useLocation } from 'react-router';
  * while it has no heading.
  */
 export function usePlaceFocus() {
-  const { key } = useLocation();
+  const location = useLocation();
   const last = useRef<EventTarget>(null);
   useEffect(() => {
     const onFocus = ({ target }: FocusEvent) => {
@@ -26,5 +26,5 @@ export function usePlaceFocus() {
       if (!heading) place?.setAttribute('tabindex', '-1');
       (heading ?? place)?.focus();
     }
-  }, [key]);
+  }, [location]);
 }
