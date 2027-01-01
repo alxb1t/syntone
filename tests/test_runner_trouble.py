@@ -1332,6 +1332,75 @@ def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_li
     assert client.get("/api/session").json()["session"]["state"] == "released"
 
 
+class Held(PretendGpu):
+    """An earlier process has rented it. A release ends when the test says so."""
+
+    def __init__(self) -> None:
+        super().__init__(rented_before=True)
+        self.releasing, self.go_on = Event(), Event()
+
+    def release(self, *, lost: bool = False) -> None:
+        self.releasing.set()
+        assert self.go_on.wait(60)
+        super().release()
+
+
+def test_what_an_earlier_process_could_not_confirm_is_told_also_once_the_library_goes(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Until the provider has confirmed it now, which the library is not needed for."""
+    crashed(folder)
+    with open_sessions(folder) as sessions:
+        sessions.set_unconfirmed(1)
+    gpu, moved = Held(), tmp_path / "moved"
+    runner = Runner(folder, gpu, JumpingClock())
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    runner.recover()
+    assert gpu.releasing.wait(20)
+    there = client.get("/api/session")
+
+    folder.rename(moved)
+
+    gone = client.get("/api/session")
+    assert (there.status_code, gone.status_code) == (200, 503)
+    assert gone.json()["release"] == there.json()["release"]
+    assert gone.json()["release"]["unconfirmed"]
+    gpu.go_on.set()
+    until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
+    assert nothing_is_rented(gpu)
+    assert client.get("/api/session").status_code == 503
+    moved.rename(folder)
+    assert runner.wait(60)
+    assert stored(folder).state == "released"
+
+
+def test_of_a_release_nothing_is_said_until_the_session_before_could_be_read(
+    folder: Path, tmp_path: Path
+) -> None:
+    """The library goes as Syntone starts. The one that it cannot read may have a GPU."""
+    crashed(folder)
+    with open_sessions(folder) as sessions:
+        sessions.set_unconfirmed(1)
+    moved, clock = tmp_path / "moved", JumpingClock()
+    gpu = Refusing(clock, refuses=0)
+    runner = Runner(folder, gpu, clock)
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    folder.rename(moved)
+    runner.recover()
+    until(lambda: gpu.tried and not runner.releasing)
+
+    answer = client.get("/api/session")
+    assert (answer.status_code, answer.json()["release"]) == (503, None)
+
+    moved.rename(folder)
+    assert runner.wait(60)
+    assert gpu.lost == [False, True]
+    answer = client.get("/api/session")
+    assert (answer.status_code, answer.json()["release"]["unconfirmed"]) == (200, False)
+
+
 def test_a_release_that_is_not_confirmed_is_told_beside_a_damaged_library(
     folder: Path, tmp_path: Path
 ) -> None:

@@ -136,7 +136,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             session = shown and _shown(shown, runner, library)
             new_tracks = library.new_tracks()
             revision = library.revision()
-        release = release_of(runner)
+        release = _release(runner)
         release["unconfirmed"] |= bool(shown and shown.state == State.UNCONFIRMED)
         return {
             "practice": practice,
@@ -193,8 +193,13 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
         return news()
 
 
-def release_of(runner: Runner) -> dict[str, Any]:
-    """What the page says of a release, as far as this process knows it without the library."""
+def known_release(runner: Runner) -> dict[str, Any] | None:
+    """What the page says of a release, as far as this process knows it without the library. None
+    while it does not: then what the page knew before still counts."""
+    return _release(runner) if runner.knows_release else None
+
+
+def _release(runner: Runner) -> dict[str, Any]:
     return {
         "unconfirmed": runner.unconfirmed,
         "asking": runner.releasing,

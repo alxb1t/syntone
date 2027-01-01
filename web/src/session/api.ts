@@ -133,7 +133,7 @@ export class Refused extends Error {
   constructor(
     why: string,
     readonly status: number,
-    /** With trouble in the library there are no news, but this is known all the same. */
+    /** With trouble in the library there are no news, but this is known all the same. Null when it is not. */
     readonly release: Release | null = null,
   ) {
     super(why);
@@ -167,7 +167,7 @@ export async function ask(
   if (answer.ok) return answer.status === 204 ? null : answer.json();
   const said = (await answer.json().catch(() => null)) as {
     detail?: unknown;
-    release?: Release;
+    release?: Release | null;
   } | null;
   const why = typeof said?.detail === 'string' ? said.detail : null;
   throw new Refused(

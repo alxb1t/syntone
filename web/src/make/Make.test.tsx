@@ -1069,16 +1069,19 @@ test('before the first answer the pill does not say what the GPU does', async ()
   expect(await stateOf('GPU idle nothing rented')).toBeDefined();
 });
 
-test('a release that was not confirmed stays in sight when Syntone does not answer', async () => {
+test.each([
+  ['does not answer', { gone: true }, /^Syntone does not answer/],
+  ['cannot say anything of it', { broken: '/api/session' }, /^Syntone answered with the error 500/],
+])('a release that was not confirmed stays in sight when Syntone %s', async (_, how, words) => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { said } = fakeServer({ release: NOT_CONFIRMED });
   open();
   await stateOf('Release not confirmed');
 
-  said.gone = true;
+  Object.assign(said, how);
   await pass(2000);
 
-  expect(screen.getByText(/^Syntone does not answer/)).toBeDefined();
+  expect(screen.getByText(words)).toBeDefined();
   expect(await stateOf('Release not confirmed')).toBeDefined();
 });
 

@@ -185,6 +185,13 @@ class Runner:
         return bool(run and run.unconfirmed)
 
     @property
+    def knows_release(self) -> bool:
+        """Whether a no of `unconfirmed` counts: not while an earlier session could not be read yet,
+        which may have a GPU."""
+        run = self._run
+        return not run or run.looked or run.unconfirmed or run.session is not None
+
+    @property
     def why_not_released(self) -> str | None:
         """Why the last release was not confirmed, as a sentence; None once one is."""
         run = self._run
@@ -291,7 +298,8 @@ class _Run:
         # An earlier process has written down a rental that nobody released. See `Gpu.release`.
         self._maybe_lost = False
         self._rental: tuple[Rental, float] | None = None  # and since when, on the session's clock
-        self._releasing_since = 0.0  # when its release was first tried, on the clock of the runner
+        # When its release was first tried, on the clock of the runner; until then, since now.
+        self._releasing_since = clock.now()
         self._no_alarm: Callable[[], None] = lambda: None  # takes back the one for the limit
         self._copied: SimpleQueue[SessionTrack | None] = SimpleQueue()  # to be measured
         self._maker = Thread(target=self._make, name="maker", daemon=True)
@@ -396,6 +404,7 @@ class _Run:
             self.session = newest
             rented = newest.maybe_rented or newest.state != State.WAITING
             self._maybe_lost = rented and newest.state != State.RELEASED
+            self.unconfirmed = newest.state == State.UNCONFIRMED  # until this one's own release
         self.looked = True
 
     def _look_again(self) -> None:
