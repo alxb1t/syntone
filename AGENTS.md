@@ -12,6 +12,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `.factory/seed/` | the prototype's code, as reference; read it, never import it, never change it |
 | `docs/design/` | the design; `README.md` there says how to read it and what wins. `icon/` has the drawings of the Mac app's icon |
 | `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it; `trouble.py` says what is wrong with the library, for the start and for the server |
+| `src/syntone/server/library_news.py` | tells the pages whether the library has changed, without reading it: one connection that stays open as long as the server runs |
 | `src/syntone/gpu/runpod/` | the real GPU, rented through gpunit; `money.py` keeps the spend limit, `image.txt` pins the image |
 | `image/` | what a rented GPU runs; GitHub builds it, `make pin` pins it |
 | `src/syntone/server/door.py` | the key of the web app: its file in the music folder, its link and its cookie. `guard.py` beside it refuses what has none |
