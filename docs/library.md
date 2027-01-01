@@ -15,7 +15,8 @@ prototype, means nothing.
 
 | | the server | the Mac app |
 |---|---|---|
-| makes the folder, makes and upgrades the tables | yes | never |
+| makes the folder and the tables | at its start, when there is no library | never |
+| upgrades the tables | yes | never |
 | `verdicts`: a like, *not for me*, `heard` | writes | writes |
 | `verdicts`: `own_name` | writes | reads |
 | `player` | writes | writes |
@@ -23,8 +24,14 @@ prototype, means nothing.
 
 ## Opening it
 
+The server makes a library only when it starts: in its own folder, `~/Music/syntone`, which it makes too, or in one that
+is there. After that it only opens what is there, as the Mac app does. A folder, a `library/` or a `syntone.db` that is
+missing, and a file `syntone.db` that is empty, is an error that names it. Only at its start the server makes a
+`library/` that is missing beside a `syntone.db`; when there are tracks it says that their audio is missing.
+
 The Mac app opens `syntone.db` for reading and writing, but never creates it (`SQLITE_OPEN_READWRITE` without `CREATE`).
-When there is no file, the library is empty.
+When there is no file, or it is empty, it shows an empty library; from iteration 21 on it says instead that there is no
+library in this folder, and names it (`docs/design/spec.md`, 5.4).
 
 - **The version.** `SELECT schema_version FROM meta` gives one number. When it is not the one the app was written for, the
   app says so and writes nothing. The server can upgrade the file while the app is open, so the app reads the version
@@ -32,8 +39,7 @@ When there is no file, the library is empty.
 - **On each connection:** `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 5000`.
 - **The write-ahead log** is on, and the file keeps that by itself: `syntone.db-wal` and `syntone.db-shm` beside it belong
   to it. Nobody who reads or writes waits for a reader; a write waits for another write, up to the 5 seconds. So a write
-  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question. The
-  one exception is the server's: it removes the audio of a track inside the transaction that deletes the track.
+  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question.
 - **What the other app wrote** shows in the next read. `PRAGMA data_version` changes when another connection wrote.
   Both apps look every 2 seconds whether there is something to read, so it shows in the other one within 5.
 
@@ -45,7 +51,7 @@ When there is no file, the library is empty.
 | a length, a beat | seconds from the start of the audio, as a real number |
 | a tempo | beats a minute |
 | yes or no | 1 or 0 |
-| a track's id | when and as what it was made: `20261221-192507-electronic`; the time in it is the local one, and a track of a batch has its place in it at the end: `20261225-141907-electronic-3`. Digits, small letters and `-` only. It never changes, names the file, and is the seed of the drawn background |
+| a track's id | when and as what it was made: `20261221-192507-electronic`; the time in it is the one that the clocks showed there, and a track of a batch has its place in it at the end: `20261225-141907-electronic-3`. Digits, small letters and `-` only. It never changes, names the file, and is the seed of the drawn background. It is only a name: when a track was made, and which one is newer, is in `made_at` |
 | beats | a JSON array of numbers, rising: `[0.2064, 0.8785, 1.3782]`; `[]` when none was found |
 
 ## The tables
@@ -85,9 +91,11 @@ What was asked for and what was measured in the audio, also for the tracks of th
 are the measured ones. Of the others only `category` and `mood` change: the web app's Library can put them right, and
 measuring a track again leaves them alone.
 
-A track that is *not for me* can be deleted in the web app's Library, for good: its row here, its row in `verdicts` and its
-audio go together. No other track is ever deleted. One of the prototype's comes back when its folder is imported again.
-Of files in `library/rejected/`, where the prototype's folder was this one, none is removed.
+A track that is *not for me* can be deleted in the web app's Library, for good: its row here and its row in `verdicts`
+go together, and then its audio. When the server ends between the two, or cannot remove the audio, that is a file that
+no row names, and the log has its path in the second case. No other track is ever deleted. One of the prototype's comes
+back when its folder is imported again. Of files in `library/rejected/`, where the prototype's folder was this one, none
+is removed.
 
 | column | type | holds |
 |---|---|---|
@@ -101,7 +109,7 @@ Of files in `library/rejected/`, where the prototype's folder was this one, none
 | `model` | text | what made it |
 | `asked_tempo` | real | the tempo asked for |
 | `asked_length` | real | the length asked for |
-| `made_at` | text | when it was made |
+| `made_at` | text | when it was made; of a track of a session, when its making began |
 | `length` | real? | the length of the audio. Empty: the track is not measured yet, and is not played |
 | `sample_rate` | integer? | in Hz; empty until measured |
 | `loudness` | real? | integrated loudness in LUFS; empty for silence too |
@@ -120,7 +128,7 @@ means the same as a row of zeros and empty columns.
 | `track` | text | the `id` of the track |
 | `liked` | integer | 1: it is one of the Favourites |
 | `not_for_me_at` | text? | since when it is *not for me*; empty: it is in the library. The file does not move, and stays until the track is deleted |
-| `heard` | integer | 1: it was judged, by a like, a *not for me*, or a *keep* in the audition. 0: it is NEW. Listening does not count, and taking a verdict back leaves it at 1; only *Undo* in the audition makes the track NEW again |
+| `heard` | integer | 1: it was judged, by a like, a *not for me*, or a *keep* in the audition. 0: it is NEW. Listening does not count, and taking a verdict back leaves it at 1; only *Undo* in the audition makes a track NEW again that was NEW before, and only while it has the verdict that is taken back. One that it was given since, in either app, stays |
 | `own_name` | text? | the name given by hand, shown in place of `tracks.name`; two tracks may have the same |
 
 ### `presets`
@@ -289,3 +297,4 @@ uv run syntone import <folder>
 The folder is the one with their `.flac` and `.json` files. The command copies the audio, measures its tempo, beats and loudness
 anew, and changes no file of the prototype. It can be run again: a track that is there already is left alone. A track whose
 audio or JSON cannot be used is left out, and it says why. They go into `~/Music/syntone`, or where `SYNTONE_FOLDER` says.
+The library has to be there: `make start` makes it.

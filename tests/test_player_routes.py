@@ -13,7 +13,7 @@ from servers import HERE, browser
 from syntone.clock import Clock
 from syntone.database import open_database
 from syntone.gpu.pretend import PretendGpu
-from syntone.library import Library, Pulse, Selection, open_library
+from syntone.library import Library, Pulse, Selection, make_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from tracks import LANTERN, MEASURED, NOON, another
@@ -21,7 +21,7 @@ from tracks import LANTERN, MEASURED, NOON, another
 
 @pytest.fixture
 def library(tmp_path: Path) -> Iterator[Library]:
-    with open_library(tmp_path / "music") as library:
+    with make_library(tmp_path / "music") as library:
         yield library
 
 

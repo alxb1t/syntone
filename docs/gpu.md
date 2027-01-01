@@ -160,8 +160,10 @@ track of 5 minutes, which is the most it can be; as a rule it is about 50 MB.
 
 - **Too little room before:** while the disk that `library/` in the music folder is on has less room than that for the
   batch, no GPU is asked for, and Make says how much is free and how much is needed.
-- **A track that the disk does not take all the same** ends the session at once. The GPU is released, what was copied
-  before is kept, and Make names the disk as what failed.
+- **No library:** none is asked for either while the music folder, its `library/` or its `syntone.db` is gone, as when a disk
+  is pulled out.
+- **A track that the disk does not take all the same**, or for which there is no library any more, ends the session at once.
+  The GPU is released, what was copied before is kept, and Make says what was wrong.
 - **A database that another program holds** does not end a session: the step is written again for 1 minute, and only then has
   the session failed.
 - **A track that is copied and cannot be measured**, as when your computer is short of memory, is not lost either. Its row in

@@ -1,8 +1,11 @@
 """A file is whole at its place, or not there."""
 
+import errno
+import fcntl
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,23 +13,60 @@ import pytest
 
 from syntone.files import hold, whole_file
 
+FULL = 51  # what macOS calls F_FULLFSYNC: the drive itself is to write what it was given
 
+
+def flushed_as_on_linux(monkeypatch: pytest.MonkeyPatch, done: Callable[[int], None]) -> None:
+    fsync = os.fsync
+
+    def flush(file: int) -> None:
+        done(file)
+        fsync(file)
+
+    monkeypatch.delattr(fcntl, "F_FULLFSYNC", raising=False)
+    monkeypatch.setattr(os, "fsync", flush)
+
+
+def flushed_as_on_macos(monkeypatch: pytest.MonkeyPatch, done: Callable[[int], None]) -> None:
+    def call(file: int, command: int) -> int:
+        assert command == FULL
+        done(file)
+        return 0
+
+    monkeypatch.setattr(fcntl, "F_FULLFSYNC", FULL, raising=False)
+    monkeypatch.setattr(fcntl, "fcntl", call)
+
+
+def flushed_as_on_a_share_on_macos(
+    monkeypatch: pytest.MonkeyPatch, done: Callable[[int], None]
+) -> None:
+    """Its file system does not know that call."""
+
+    def call(file: int, command: int) -> int:
+        raise OSError(errno.ENOTSUP, os.strerror(errno.ENOTSUP))
+
+    flushed_as_on_linux(monkeypatch, done)
+    monkeypatch.setattr(fcntl, "F_FULLFSYNC", FULL, raising=False)
+    monkeypatch.setattr(fcntl, "fcntl", call)
+
+
+@pytest.mark.parametrize(
+    "flushed", [flushed_as_on_linux, flushed_as_on_macos, flushed_as_on_a_share_on_macos]
+)
 def test_a_file_is_on_the_disk_before_it_is_at_its_place_and_its_name_after(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    flushed: Callable[[pytest.MonkeyPatch, Callable[[int], None]], None],
 ) -> None:
     """No test can cut the power. So it looks at the order in which the disk is asked."""
     done: list[tuple[str, int]] = []
-    fsync, replace = os.fsync, os.replace
-
-    def flush(file: int) -> None:
-        done.append(("flushed", os.fstat(file).st_ino))
-        fsync(file)
+    replace = os.replace
 
     def rename(part: Path, to: Path) -> None:
         done.append(("renamed", os.stat(part).st_ino))
         replace(part, to)
 
-    monkeypatch.setattr(os, "fsync", flush)
+    flushed(monkeypatch, lambda file: done.append(("flushed", os.fstat(file).st_ino)))
     monkeypatch.setattr(os, "replace", rename)
     with whole_file(tmp_path / "track.flac") as part:
         part.write_text("music")

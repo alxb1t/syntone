@@ -8,9 +8,10 @@ import { useSession } from './useSession';
  * it, and tell with the press which one it was.
  */
 export function usePress<Which extends unknown[] = []>(ask: (...which: Which) => Promise<News>) {
-  const { tell } = useSession();
+  const { tell, trouble } = useSession();
   const [state, setState] = useState<'asking' | 'asked' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [before, setBefore] = useState(trouble);
   const press = async (...which: Which) => {
     setState('asking');
     setFailed(null);
@@ -23,5 +24,10 @@ export function usePress<Which extends unknown[] = []>(ask: (...which: Which) =>
       setFailed(refused ? wrong.message : 'Syntone did not answer. Press it again.');
     }
   };
+  // What the news have said too is over when they say it no more. That a press got no answer stays true.
+  if (trouble !== before) {
+    setBefore(trouble);
+    if (failed === before) setFailed(null);
+  }
   return { state, failed, press: (...which: Which) => void press(...which) };
 }

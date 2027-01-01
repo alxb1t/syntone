@@ -6,6 +6,7 @@ from contextlib import closing
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Event, Thread
 from typing import Any
 
 import pytest
@@ -17,7 +18,7 @@ from clocks import JumpingClock
 from servers import browser
 from syntone.database import open_database
 from syntone.gpu.pretend import SCENARIOS, PretendGpu
-from syntone.library import Library, Verdict, open_library
+from syntone.library import Library, Track, Verdict, make_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.session import Batch, Sessions, open_sessions
@@ -26,7 +27,7 @@ from tracks import LANTERN, MEASURED, NOON, another
 
 @pytest.fixture
 def library(tmp_path: Path) -> Iterator[Library]:
-    with open_library(tmp_path) as library:
+    with make_library(tmp_path) as library:
         yield library
 
 
@@ -91,6 +92,8 @@ def test_each_track_has_what_its_card_says(client: TestClient, library: Library)
         "preset": "Glass grid",
         "edited": False,
         "verdict": "new",
+        "made_at": "2026-03-01T09:00:00Z",
+        "place": 0,
     }
     assert [(track["preset"], track["edited"]) for track in others] == [
         ("Glass grid", True),
@@ -143,6 +146,7 @@ def test_all_tracks_of_the_newest_session_are_there_in_the_order_of_the_batch(
         (batch[1], "new"),
         (batch[2], "liked"),
     ]
+    assert [track["place"] for track in answer["tracks"]] == [0, 1, 2, 3]
 
 
 @pytest.mark.usefixtures("measured_at_once")
@@ -198,7 +202,8 @@ def test_a_verdict_is_saved(client: TestClient, library: Library, verdict: Verdi
 
     answer = client.put(f"/api/tracks/{LANTERN.id}/verdict", json=verdict)
 
-    assert answer.status_code == 204
+    assert answer.status_code == 200
+    assert answer.json() == verdict
     track = library.track(LANTERN.id)
     assert track.verdict == verdict
     if verdict == Verdict.NOT_FOR_ME:
@@ -208,7 +213,90 @@ def test_a_verdict_is_saved(client: TestClient, library: Library, verdict: Verdi
     assert shown["verdict"] == verdict
 
 
-@pytest.mark.parametrize("verdict", ["loved", "", None, True])
+def undo(client: TestClient, verdict: Verdict, *, in_place_of: list[Verdict]) -> object:
+    """Gives the verdict that stands then."""
+    body = {"verdict": verdict, "in_place_of": in_place_of}
+    answer = client.put(f"/api/tracks/{LANTERN.id}/verdict", json=body)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+@pytest.mark.parametrize("given", [Verdict.LIKED, Verdict.KEPT, Verdict.NOT_FOR_ME])
+def test_undo_takes_back_the_verdict_that_it_names(
+    client: TestClient, library: Library, given: Verdict
+) -> None:
+    library.add(LANTERN, MEASURED)
+    before = library.track(LANTERN.id)
+    client.put(f"/api/tracks/{LANTERN.id}/verdict", json=given)
+
+    assert undo(client, Verdict.NEW, in_place_of=[given]) == "new"
+
+    assert library.track(LANTERN.id) == before
+
+
+def test_undo_takes_back_any_of_the_verdicts_that_it_names(
+    client: TestClient, library: Library
+) -> None:
+    """The page names two when it was not told whether the second was saved."""
+    library.add(LANTERN, MEASURED, heard=True)
+
+    assert undo(client, Verdict.NEW, in_place_of=[Verdict.LIKED, Verdict.KEPT]) == "new"
+
+    assert library.track(LANTERN.id).verdict == Verdict.NEW
+
+
+def test_undo_leaves_a_verdict_that_was_given_elsewhere_since(
+    client: TestClient, library: Library
+) -> None:
+    library.add(LANTERN, MEASURED)
+    client.put(f"/api/tracks/{LANTERN.id}/verdict", json="kept")
+    library.set_liked(LANTERN.id, True)  # as the Mac app does
+    since = library.track(LANTERN.id)
+
+    assert undo(client, Verdict.NEW, in_place_of=[Verdict.KEPT]) == "liked"
+
+    assert library.track(LANTERN.id) == since
+
+
+def test_between_the_look_of_undo_and_its_write_nobody_else_writes(
+    client: TestClient, library: Library, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    library.add(LANTERN, MEASURED, heard=True)
+    really, pressed = Library.track, Event()
+
+    def like() -> None:
+        pressed.set()
+        library.set_liked(LANTERN.id, True)
+
+    other = Thread(target=like)
+
+    def track(looking: Library, id: str) -> Track:
+        seen = really(looking, id)
+        monkeypatch.undo()
+        other.start()
+        assert pressed.wait(20)
+        other.join(0.2)  # the like comes now, unless it has to wait
+        return seen
+
+    monkeypatch.setattr(Library, "track", track)
+    undo(client, Verdict.NEW, in_place_of=[Verdict.KEPT])
+    other.join(20)
+
+    assert library.track(LANTERN.id).liked
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        "loved",
+        "",
+        None,
+        True,
+        {"verdict": "new"},
+        {"verdict": "new", "in_place_of": ["loved"]},
+        {"verdict": "new", "in_place_of": "kept"},
+    ],
+)
 def test_a_verdict_that_there_is_not_is_refused(
     client: TestClient, library: Library, verdict: object
 ) -> None:
