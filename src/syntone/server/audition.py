@@ -29,11 +29,11 @@ class AuditionTrack:
 
 @dataclass(frozen=True)
 class Undo:
-    """Goes back to the `verdict` from before, unless the track has another one by now than the one
-    that is taken back: that was given elsewhere since, as in the Mac app."""
+    """Goes back to the `verdict` from before, unless the track has another one by now than those
+    that the page may have given it: that was given elsewhere since, as in the Mac app."""
 
     verdict: Verdict
-    in_place_of: Verdict
+    in_place_of: tuple[Verdict, ...]  # more than one when the page knows not which was saved
 
 
 @dataclass(frozen=True)

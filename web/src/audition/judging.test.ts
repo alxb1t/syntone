@@ -25,9 +25,10 @@ async function open() {
     ['c', 'new'],
   ]);
   const server = { has, wrong: undefined as Error | undefined, asked: [] as string[][] };
-  /** With an Undo is the verdict that it takes back. */
-  const sent: [string, Verdict, Verdict?][] = [];
-  const ends: ((ok?: boolean, wrong?: Error) => Promise<void>)[] = [];
+  /** With an Undo are the verdicts in place of which it may come. */
+  const sent: [string, Verdict, (readonly Verdict[])?][] = [];
+  /** One that fails was not done, unless it `isDone` and only its answer was lost. */
+  const ends: ((ok?: boolean, wrong?: Error, isDone?: boolean) => Promise<void>)[] = [];
   const onPressed = vi.fn();
   const onSaved = vi.fn();
   const sound = new FakeSound();
@@ -45,13 +46,12 @@ async function open() {
       save: (id, verdict, inPlaceOf) =>
         new Promise((resolve, reject) => {
           sent.push(inPlaceOf ? [id, verdict, inPlaceOf] : [id, verdict]);
-          ends.push(async (ok = true, wrong = new Error('no server')) => {
+          ends.push(async (ok = true, wrong = new Error('no server'), isDone = ok) => {
             const stands = has.get(id) ?? 'new';
-            const then = inPlaceOf && stands !== inPlaceOf ? stands : verdict;
-            if (ok) {
-              has.set(id, then);
-              resolve(then);
-            } else reject(wrong);
+            const then = inPlaceOf?.includes(stands) === false ? stands : verdict;
+            if (isDone) has.set(id, then);
+            if (ok) resolve(then);
+            else reject(wrong);
             await pass();
           });
         }),
@@ -313,23 +313,22 @@ test('a verdict is on screen at once, and the player hears of the press, and onc
   expect(onPressed.mock.calls).toEqual([['a'], ['b'], ['a']]);
 });
 
-test('saves go one after another, in the order of the presses', async () => {
+test('saves of one track go one after another, those of two beside each other', async () => {
   const { judging, server, sent, ends } = await open();
   judging.judge('not for me');
   judging.judge('kept');
   judging.takeBack();
   judging.takeBack();
-
-  for (let time = 0; time < 4; time++) {
-    expect(sent).toHaveLength(time + 1);
-    await ends[time]?.();
-  }
-
   expect(sent).toEqual([
     ['a', 'not for me'],
     ['b', 'kept'],
-    ['b', 'new', 'kept'],
-    ['a', 'new', 'not for me'],
+  ]);
+
+  for (let end = 0; end < 4; end++) await ends[end]?.();
+
+  expect(sent.slice(2)).toEqual([
+    ['a', 'new', ['not for me']],
+    ['b', 'new', ['kept']],
   ]);
   expect([...server.has.values()]).toEqual(['new', 'new', 'new']);
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
@@ -489,7 +488,7 @@ test.each([
     judging.takeBack();
     await ends[1]?.();
 
-    expect(sent.at(-1)).toEqual(['a', before, 'kept']);
+    expect(sent.at(-1)).toEqual(['a', before, ['kept']]);
     expect(server.has.get('a')).toBe(since);
     expect(shown(judging)).toEqual([`a ${since}`, 'b new', 'c new', 'a']);
     expect(judging.getState().trouble).toBe(
@@ -514,39 +513,113 @@ test('Undo that finds the verdict it goes back to has nothing to say', async () 
   expect(judging.getState().trouble).toBeUndefined();
 });
 
-test('Undo of a verdict that was not saved is no word about another one since', async () => {
-  const { judging, sent, ends } = await open();
+test('two quick Undos on one track, the first not saved: it is new, and nobody is said to have liked it', async () => {
+  const { judging, server, sent, ends } = await open();
   judging.judge('kept');
   judging.goTo('a');
   judging.judge('liked');
+  await ends[0]?.();
+  await ends[1]?.();
   judging.takeBack();
-  await ends[0]?.(false);
-  await ends[1]?.(false);
-  await ends[2]?.();
+  judging.takeBack();
+  await ends[2]?.(false);
+  await ends[3]?.();
 
-  expect(sent.at(-1)).toEqual(['a', 'kept', 'liked']); // it may have come there after all
+  expect(sent.slice(2)).toEqual([
+    ['a', 'kept', ['liked']],
+    ['a', 'new', ['liked', 'kept']], // the one before it may have come there after all
+  ]);
+  expect(server.has.get('a')).toBe('new');
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
-  expect(judging.getState().trouble).toBe(
-    'The verdict on a was not saved. Syntone did not answer.',
-  );
+  expect(judging.getState().trouble).toBeUndefined();
 });
 
-test('Undos that wait when the browser leaves go as one, in place of the newest verdict', async () => {
+test('two Undos on one track that are not saved can both be pressed again', async () => {
+  const { judging, server, ends } = await open();
+  judging.judge('kept');
+  judging.goTo('a');
+  judging.judge('liked');
+  await ends[0]?.();
+  await ends[1]?.();
+  judging.takeBack();
+  judging.takeBack();
+  await ends[2]?.(false);
+  await ends[3]?.(false);
+  expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'a']);
+  expect(toTakeBack(judging)).toEqual(['a', 'a']);
+  expect(judging.getState().trouble).toContain('a was not saved');
+
+  judging.takeBack();
+  judging.takeBack();
+  await ends[4]?.();
+  await ends[5]?.();
+  expect([...server.has.values()]).toEqual(['new', 'new', 'new']);
+  expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
+  expect(judging.getState().trouble).toBeUndefined();
+});
+
+test('Undo after a verdict of which only the answer was lost is no word about another one since', async () => {
+  const { judging, server, ends } = await open();
+  judging.judge('kept');
+  judging.goTo('a');
+  judging.judge('liked');
+  await ends[0]?.();
+  await ends[1]?.(false, undefined, true);
+  expect(judging.getState().trouble).toContain('a was not saved');
+  expect(shown(judging)[0]).toBe('a liked'); // as the server says when it is asked again
+
+  judging.takeBack();
+  await ends[2]?.();
+  expect(server.has.get('a')).toBe('new');
+  expect(judging.getState().trouble).toBeUndefined();
+});
+
+test('Undo goes back to a verdict that was given elsewhere and judged here again, and not past it', async () => {
+  const { judging, server, ends } = await open();
+  judging.judge('kept');
+  await ends[0]?.();
+  server.has.set('a', 'liked'); // in the Mac app
+  judging.readAgain();
+  await pass();
+  judging.goTo('a');
+  judging.judge('not for me');
+  await ends[1]?.();
+
+  judging.takeBack();
+  await ends[2]?.();
+  judging.takeBack();
+  expect(ends).toHaveLength(3);
+  expect(server.has.get('a')).toBe('liked');
+  expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'a']);
+  expect(judging.getState().trouble).toBeUndefined();
+});
+
+test('Undos that wait when the browser leaves go as one, and can be pressed again when they are not saved', async () => {
   const { judging, server, sent, ends } = await open();
   judging.judge('kept');
   await ends[0]?.();
   judging.goTo('a');
   judging.judge('liked');
-  await ends[1]?.();
-  judging.judge('kept'); // b
-  for (let time = 0; time < 3; time++) judging.takeBack();
+  judging.takeBack();
+  judging.takeBack();
   judging.sendWaiting();
-  expect(sent.slice(3)).toEqual([
-    ['b', 'new', 'kept'],
-    ['a', 'new', 'liked'],
+  judging.sendWaiting(); // it was sent already
+  expect(sent.slice(1)).toEqual([
+    ['a', 'liked'],
+    ['a', 'new', ['kept', 'liked']],
   ]);
 
-  for (let end = 2; end < ends.length; end++) await ends[end]?.();
+  await ends[2]?.(false);
+  await ends[1]?.();
+  expect(sent).toHaveLength(4); // the page is there again, and sends it once more
+  await ends[3]?.(false);
+  expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'a']);
+  expect(toTakeBack(judging)).toEqual(['a', 'a']);
+
+  judging.takeBack();
+  judging.takeBack();
+  await ends[4]?.();
+  await ends[5]?.();
   expect([...server.has.values()]).toEqual(['new', 'new', 'new']);
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
   expect(judging.getState().trouble).toBeUndefined();
@@ -555,11 +628,13 @@ test('Undos that wait when the browser leaves go as one, in place of the newest 
 test('a verdict that waits when the browser leaves, and is not saved then either, is not to be taken back', async () => {
   const { judging, ends } = await open();
   judging.judge('kept');
+  judging.goTo('a');
   judging.judge('liked');
   judging.sendWaiting();
   await ends[0]?.();
+  await ends[1]?.(false);
   await ends[2]?.(false); // the page is there again, and sends what waits once more
-  expect(shown(judging)).toEqual(['a kept', 'b new', 'c new', 'c']);
+  expect(shown(judging)).toEqual(['a kept', 'b new', 'c new', 'b']);
   expect(toTakeBack(judging)).toEqual(['a']);
 });
 
@@ -621,7 +696,7 @@ test('undo before the first answer of a new visit stays at its track', async () 
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
 });
 
-test('when the browser leaves the app, what waits is sent at once: the last verdict of each track', async () => {
+test('when the browser leaves the app, what waits for a save of its track is sent at once', async () => {
   const { judging, server, sent, ends } = await open();
   judging.sendWaiting();
   expect(sent).toEqual([]);
@@ -630,23 +705,73 @@ test('when the browser leaves the app, what waits is sent at once: the last verd
   expect(sent).toEqual([['a', 'not for me']]); // it is on its way already
 
   judging.judge('liked');
+  judging.goTo('a');
   judging.judge('kept');
-  judging.takeBack();
-  judging.takeBack();
+  judging.goTo('a');
+  judging.judge('liked');
   judging.sendWaiting();
   expect(sent.slice(1)).toEqual([
-    ['c', 'new'],
-    ['b', 'new'],
+    ['b', 'liked'],
+    ['a', 'liked'], // only the last one
   ]);
 
-  // The browser may come back to the page as it was: no verdict that was replaced is sent after the last.
-  for (let end = 0; end < ends.length; end++) await ends[end]?.(end !== 1);
-  expect(sent.slice(3)).toEqual([
-    ['c', 'new'],
-    ['b', 'new'],
-  ]);
-  expect([...server.has.values()]).toEqual(['not for me', 'new', 'new']);
+  // It overtakes the one before it. Should the browser come back to the page, it is sent after that once more.
+  await ends[1]?.();
+  await ends[2]?.();
+  await ends[0]?.();
+  expect(server.has.get('a')).toBe('not for me');
+  expect(sent.slice(3)).toEqual([['a', 'liked', ['not for me', 'liked']]]); // and not over one from elsewhere
+  await ends[3]?.();
+  expect([...server.has.values()]).toEqual(['liked', 'liked', 'new']);
+  expect(toTakeBack(judging)).toEqual(['a', 'b', 'a', 'a']);
   expect(judging.getState().trouble).toBeUndefined();
+});
+
+test('whatever is pressed, fails or is left: no verdict is said to be another one’s, and each can be taken back', async () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    let last = seed;
+    /** The same numbers for the same seed, from 0 up to this one. */
+    const any = (below: number) => {
+      last = (last * 48_271) % 2_147_483_647;
+      return last % below;
+    };
+    const { judging, server, ends } = await open();
+    const waiting = () => [...ends.keys()].filter((place) => !ended.has(place));
+    const ended = new Set<number>();
+    const end = async (place: number | undefined, ...how: Parameters<(typeof ends)[number]>) => {
+      if (place === undefined) return;
+      ended.add(place);
+      await ends[place]?.(...how);
+      expect(judging.getState().trouble ?? '', `seed ${String(seed)}`).not.toContain('since');
+    };
+
+    let isLost = false;
+    for (let step = 0; step < 30; step++) {
+      const on = waiting();
+      const place = on[any(on.length || 1)];
+      const press = any(10);
+      if (press < 3) {
+        judging.goTo('abc'[any(3)] ?? '');
+        judging.judge((['liked', 'kept', 'not for me'] as const)[any(3)] ?? 'kept');
+      } else if (press < 6) judging.takeBack();
+      else if (press < 7) judging.sendWaiting();
+      else if (press < 8) await end(place);
+      else if (press < 9) await end(place, false);
+      else if (seed % 2) {
+        await end(place, false, undefined, true);
+        isLost ||= place !== undefined;
+      }
+    }
+    for (let [next] = waiting(); next !== undefined; [next] = waiting()) await end(next);
+    expect(shown(judging).slice(0, 3)).toEqual([...server.has].map(([id, is]) => `${id} ${is}`));
+
+    while (judging.getState().audition.given.length) judging.takeBack();
+    for (let [next] = waiting(); next !== undefined; [next] = waiting()) await end(next);
+    // One of which only the answer was lost is there, and was said not to be saved.
+    if (!isLost)
+      expect([...server.has.values()], `seed ${String(seed)}`).toEqual(['new', 'new', 'new']);
+    judging.close();
+  }
 });
 
 const GONE = 'The music folder /music is not there.';

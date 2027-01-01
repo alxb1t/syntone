@@ -77,13 +77,11 @@ export function withTracks(audition: Audition, tracks: AuditionTrack[]): Auditio
 }
 
 /** The track is there no more, and none of its verdicts can be taken back. */
-export const without = (audition: Audition, id: string): Audition => ({
-  ...withTracks(
-    audition,
+export const without = (audition: Audition, id: string): Audition =>
+  withTracks(
+    withoutUndos(audition, id),
     audition.tracks.filter((track) => track.id !== id),
-  ),
-  given: audition.given.filter(({ track }) => track.id !== id),
-});
+  );
 
 /** This verdict on the current track; it moves on to the next new one. */
 export function judge(audition: Audition, verdict: Verdict): Audition {
@@ -128,14 +126,8 @@ export const withVerdict = (audition: Audition, id: string, verdict: Verdict): A
   tracks: audition.tracks.map((track) => (track.id === id ? { ...track, verdict } : track)),
 });
 
-/** One can be taken back again, after those that were given `before` it. */
-export function withUndo(audition: Audition, one: Given, before: readonly Given[]): Audition {
-  const place = audition.given.findLastIndex((other) => before.includes(other)) + 1;
-  return { ...audition, given: audition.given.toSpliced(place, 0, one) };
-}
-
-/** One of `given` can be taken back no more: it could not be saved. */
-export const withoutUndo = (audition: Audition, one: Given): Audition => ({
+/** None of the verdicts on this track can be taken back any more. */
+export const withoutUndos = (audition: Audition, id: string): Audition => ({
   ...audition,
-  given: audition.given.filter((other) => other !== one),
+  given: audition.given.filter(({ track }) => track.id !== id),
 });

@@ -151,15 +151,19 @@ test('when the tab is closed right after some verdicts, all of them are saved', 
   const other = await context.newPage();
   await other.goto(`${way.url}/make/audition`);
   await expect(cards(other)).toHaveCount(6);
-  for (const pressed of 'xklz') await other.keyboard.press(pressed);
-  await heard(other, '2 of 6');
-  await expect.poll(() => way.asked.length).toBe(1);
+  for (const pressed of 'xkl') await other.keyboard.press(pressed);
+  await expect.poll(() => way.asked.length).toBe(3);
+  await card(other, tracks[0]?.name ?? '').click();
+  await other.keyboard.press('k'); // it waits for the answer to the first
+  await card(other, tracks[1]?.name ?? '').click();
+  await other.keyboard.press('x');
+  await expect.poll(() => way.asked.length).toBe(4);
   await other.close();
 
   await expect
     .poll(saved(page, tracks))
-    .toEqual(['not for me', 'kept', 'new', 'new', 'new', 'new']);
-  await expect.poll(() => way.asked.length).toBe(3);
+    .toEqual(['kept', 'not for me', 'liked', 'new', 'new', 'new']);
+  await expect.poll(() => way.asked.length).toBe(5);
   way.close();
 });
 

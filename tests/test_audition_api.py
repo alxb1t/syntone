@@ -212,7 +212,7 @@ def test_a_verdict_is_saved(client: TestClient, library: Library, verdict: Verdi
     assert shown["verdict"] == verdict
 
 
-def undo(client: TestClient, verdict: Verdict, *, in_place_of: Verdict) -> object:
+def undo(client: TestClient, verdict: Verdict, *, in_place_of: list[Verdict]) -> object:
     """Gives the verdict that stands then."""
     body = {"verdict": verdict, "in_place_of": in_place_of}
     answer = client.put(f"/api/tracks/{LANTERN.id}/verdict", json=body)
@@ -228,9 +228,20 @@ def test_undo_takes_back_the_verdict_that_it_names(
     before = library.track(LANTERN.id)
     client.put(f"/api/tracks/{LANTERN.id}/verdict", json=given)
 
-    assert undo(client, Verdict.NEW, in_place_of=given) == "new"
+    assert undo(client, Verdict.NEW, in_place_of=[given]) == "new"
 
     assert library.track(LANTERN.id) == before
+
+
+def test_undo_takes_back_any_of_the_verdicts_that_it_names(
+    client: TestClient, library: Library
+) -> None:
+    """The page names two when it was not told whether the second was saved."""
+    library.add(LANTERN, MEASURED, heard=True)
+
+    assert undo(client, Verdict.NEW, in_place_of=[Verdict.LIKED, Verdict.KEPT]) == "new"
+
+    assert library.track(LANTERN.id).verdict == Verdict.NEW
 
 
 def test_undo_leaves_a_verdict_that_was_given_elsewhere_since(
@@ -241,7 +252,7 @@ def test_undo_leaves_a_verdict_that_was_given_elsewhere_since(
     library.set_liked(LANTERN.id, True)  # as the Mac app does
     since = library.track(LANTERN.id)
 
-    assert undo(client, Verdict.NEW, in_place_of=Verdict.KEPT) == "liked"
+    assert undo(client, Verdict.NEW, in_place_of=[Verdict.KEPT]) == "liked"
 
     assert library.track(LANTERN.id) == since
 
@@ -267,7 +278,7 @@ def test_between_the_look_of_undo_and_its_write_nobody_else_writes(
         return seen
 
     monkeypatch.setattr(Library, "track", track)
-    undo(client, Verdict.NEW, in_place_of=Verdict.KEPT)
+    undo(client, Verdict.NEW, in_place_of=[Verdict.KEPT])
     other.join(20)
 
     assert library.track(LANTERN.id).liked
@@ -275,7 +286,15 @@ def test_between_the_look_of_undo_and_its_write_nobody_else_writes(
 
 @pytest.mark.parametrize(
     "verdict",
-    ["loved", "", None, True, {"verdict": "new"}, {"verdict": "new", "in_place_of": "loved"}],
+    [
+        "loved",
+        "",
+        None,
+        True,
+        {"verdict": "new"},
+        {"verdict": "new", "in_place_of": ["loved"]},
+        {"verdict": "new", "in_place_of": "kept"},
+    ],
 )
 def test_a_verdict_that_there_is_not_is_refused(
     client: TestClient, library: Library, verdict: object

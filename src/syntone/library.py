@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import sqlite3
+from collections.abc import Collection
 from dataclasses import asdict, astuple, dataclass, fields
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -303,13 +304,17 @@ class Library:
         self._judge(id, {"heard": heard})
 
     def set_verdict(
-        self, id: str, verdict: Verdict, at: datetime, in_place_of: Verdict | None = None
+        self,
+        id: str,
+        verdict: Verdict,
+        at: datetime,
+        in_place_of: Collection[Verdict] | None = None,
     ) -> Verdict:
         """Judge the track as the audition does: this verdict, given `at`, in place of all that was
-        said before. With NEW it is as if nothing was. When it is to come only `in_place_of` one
-        verdict, any other that the track has now stays. Gives the one that it has then."""
+        said before. With NEW it is as if nothing was. When it is to come only `in_place_of`
+        some verdicts, any other that the track has now stays. Gives the one that it has then."""
         with writing(self._database):
-            if in_place_of and (stands := self.track(id).verdict) != in_place_of:
+            if in_place_of is not None and (stands := self.track(id).verdict) not in in_place_of:
                 return stands
             self._judge(
                 id,

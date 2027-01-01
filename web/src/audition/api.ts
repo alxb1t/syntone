@@ -24,13 +24,13 @@ export async function getAudition(shown: string[]): Promise<AuditionNews> {
 }
 
 /**
- * In place of what was said of the track before, or only `inPlaceOf` this one: then any other that it has by now stays.
- * Gives the verdict that it has after that. It arrives also when the page is closed while it is on its way.
+ * In place of what was said of the track before, or only `inPlaceOf` one of these: then any other that it has by now
+ * stays. Gives the verdict that it has after that. It arrives also when the page is closed while it is on its way.
  */
 export async function saveVerdict(
   id: string,
   verdict: Verdict,
-  inPlaceOf?: Verdict,
+  inPlaceOf?: readonly Verdict[],
 ): Promise<Verdict> {
   const said = inPlaceOf ? { verdict, in_place_of: inPlaceOf } : verdict;
   const stands = await ask(`/api/tracks/${id}/verdict`, 'PUT', said, { keepalive: true });

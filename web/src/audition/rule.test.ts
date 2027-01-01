@@ -13,7 +13,7 @@ import {
   takeBack,
   toNextNew,
   type Verdict,
-  withoutUndo,
+  withoutUndos,
   withTracks,
 } from './rule';
 import { track } from './fakeTracks';
@@ -155,14 +155,13 @@ test.each([
   expect(audition.tracks).toEqual([before, one, after]);
 });
 
-test('a verdict that was not given after all is not one to take back', () => {
-  const first = judge(three(), 'liked');
-  const second = judge(first, 'kept');
-  const [given] = second.given;
-  if (!given) throw new Error('nothing was given');
+test('of a track whose verdicts cannot be taken back any more, Undo goes on to the others', () => {
+  let audition = judge(judge(three(), 'liked'), 'kept');
+  audition = judge(goTo(audition, 'a'), 'kept');
 
-  const audition = takeBack(withoutUndo(second, given));
+  audition = takeBack(withoutUndos(audition, 'a'));
 
+  expect(verdicts(audition)).toEqual(['kept', 'new', 'new']);
   expect(audition.current).toBe('b');
   expect(audition.given).toEqual([]);
 });
