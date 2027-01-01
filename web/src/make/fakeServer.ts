@@ -95,6 +95,7 @@ interface Said extends News, Offers {
 export function fakeServer(changes: Partial<Said> = {}) {
   const said: Said = {
     practice: false,
+    most: { amount: 5, tracks: 45 },
     release: { unconfirmed: false, asking: false, why: null, stopped_trying: false },
     session: null,
     new_tracks: 0,
@@ -113,8 +114,8 @@ export function fakeServer(changes: Partial<Said> = {}) {
   const asked: string[] = [];
   const sent = new Map<string, unknown>();
   const news = (): News => {
-    const { practice, release, session, new_tracks, revision } = said;
-    return { practice, release, session, new_tracks, revision };
+    const { practice, most, release, session, new_tracks, revision } = said;
+    return { practice, most, release, session, new_tracks, revision };
   };
   const change = (presets: Preset[]) => (said.presets = presets);
   const answers: Record<string, (body: unknown) => unknown> = {

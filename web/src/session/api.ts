@@ -87,6 +87,13 @@ export interface Session {
 
 export interface News {
   practice: boolean;
+  /** The most that a session can be asked for: more is refused. */
+  most: {
+    /** Dollars, as a spend limit; and dollars an hour, as a highest price. */
+    amount: number;
+    /** In one batch. */
+    tracks: number;
+  };
   /** Of the GPU, in whatever session it was rented. */
   release: {
     /** The provider was asked for it and has not confirmed it: a GPU may still cost money. */

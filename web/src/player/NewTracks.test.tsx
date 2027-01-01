@@ -23,6 +23,7 @@ beforeEach(async () => {
   vi.spyOn(console, 'error').mockReturnValue();
   news = {
     practice: false,
+    most: { amount: 5, tracks: 45 },
     release: { unconfirmed: false, asking: false, why: null, stopped_trying: false },
     session: null,
     new_tracks: 0,
