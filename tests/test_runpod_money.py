@@ -166,11 +166,26 @@ def test_a_limit_that_works_gives_the_time_for_a_track_of_5_minutes() -> None:
         assert stop_time - RELEASE_TAKES >= ONE_TRACK, (limit, price)
 
 
-def test_the_limit_that_the_page_wants_for_a_track_of_5_minutes_is_taken_at_every_price() -> None:
+@pytest.mark.parametrize("length", [1, 60, 100, 150, 299, 300, 600])
+def test_the_limit_that_the_page_wants_for_a_batch_is_taken_at_every_price(length: int) -> None:
     """The page lets nobody rent with less: `needed` in web/src/make/estimate.ts counts it so, to
-    the cent above. What it lets through is not to be refused here."""
-    making = (300 / 210 + 300 / 1800) * 60
-    paid_for = money.STARTING + money.STOPPING + 6 * 60 + making + RELEASE_TAKES
+    the cent above. What it lets through, or proposes, is not to be refused here. The numbers are
+    those that the page has."""
+    page = (PROJECT / "web/src/make/estimate.ts").read_text()
+
+    def number(name: str) -> float:
+        (found,) = re.findall(rf"^(?:export )?const {name} = ([\d /]+);", page, re.M)
+        over, _, under = found.partition(" / ")
+        return float(over) / float(under or 1)
+
+    counted = max(length, number("LEAST_LENGTH"))
+    minutes = (
+        number("SETUP_MINUTES")
+        + counted / number("LENGTH_MADE_IN_A_MINUTE")
+        + counted / number("COPIED_IN_A_MINUTE")
+        + number("RELEASE_MINUTES")
+    )
+    paid_for = money.STARTING + money.STOPPING + minutes * 60
     for cents in range(1, 101):
         price = cents / 100
         needed = math.ceil(paid_for / 3600 * (price + money.DISK_PRICE) * 100 - 1e-6) / 100

@@ -76,6 +76,39 @@ test('the limit to set for a batch is the next step of 5 cents that pays for it'
   expect(limitFor([{ length: 300, count: 6 }], real)).toBe(0.15);
 });
 
+test('a batch shorter than one track of 5 minutes needs the limit of that one, and its estimate stays its own', () => {
+  // The server takes no lower one: tests/test_runpod_money.py holds both to each other.
+  for (let cents = 1; cents <= 100; cents++) {
+    const gpu = { price: cents / 100, beside: 0.00446, kept: 833 };
+    const least = needed([{ length: 300, count: 1 }], gpu);
+    for (const batch of [
+      [{ length: 60, count: 1 }],
+      [{ length: 60, count: 4 }],
+      [{ length: 1, count: 1 }],
+      [
+        { length: 60, count: 2 },
+        { length: 100, count: 1 },
+      ],
+    ]) {
+      expect(needed(batch, gpu)).toBe(least);
+      expect(limitFor(batch, gpu)).toBeGreaterThanOrEqual(least);
+    }
+  }
+  // The L4 and the A5000, at their prices of today: the server names these limits as the lowest.
+  expect(limitFor([{ length: 60, count: 1 }], { price: 0.69, beside: 0.00446, kept: 833 })).toBe(
+    0.3,
+  );
+  expect(limitFor([{ length: 60, count: 1 }], { price: 0.27, beside: 0.00446, kept: 833 })).toBe(
+    0.15,
+  );
+
+  expect(estimate([{ length: 60, count: 1 }], 0.69)).toEqual({
+    tracks: 1,
+    minutes: 6 + 60 / 210 + 60 / 1800,
+    cost: 0.08,
+  });
+});
+
 test('the GPU of the estimate is the first in stock up to the price, else the first up to it', () => {
   const dear = { gpu: 'dear', price: 0.5, in_stock: true, beside: 0, kept: 0 };
   const gone = { gpu: 'gone', price: 0.2, in_stock: false, beside: 0, kept: 0 };
