@@ -62,7 +62,8 @@ class RunPod(runpod.RunPod):
       a pod of ours was found is also known here, for a full disk may take no file; and so is when
       a GPU was asked for without an answer, for the folder may be gone by then.
     - Nothing that RunPod answers has the key in it or the secret of the rental, also when it says
-      back what it was sent: gpunit writes its words into the log, and the page shows them.
+      back what it was sent, or a program on the GPU prints it: gpunit and the helper write its
+      words into the log, and the page shows them.
     - What RunPod answered last that was not good is kept, for who asks why a release failed.
     - The words with which it refused a GPU are kept, for a refusal is not always for lack of
       stock, as gpunit takes it."""
@@ -181,10 +182,12 @@ class RunPod(runpod.RunPod):
             log.say(f"the release is not marked as unconfirmed: {wrong}")
 
     def log(self, pod_id: str, *, tail: int, since: str | None = None) -> list[str]:
+        """Comes past `_call`."""
         try:
-            return super().log(pod_id, tail=tail, since=since)
+            lines = super().log(pod_id, tail=tail, since=since)
         except HTTPException:
             return []
+        return [self._without_hidden(line) for line in lines]
 
     def list(self, project: str, image: str) -> list[tuple[str, str]]:
         def ours(pod: dict[str, Any]) -> tuple[str, str] | None:
@@ -208,10 +211,13 @@ class RunPod(runpod.RunPod):
             answer = runpod._Answer(status=0, body=b"")
         if not 200 <= answer.status < 300:
             self.refused = answer.status
-        said = answer.body
+        body = self._without_hidden(answer.body.decode(errors="surrogateescape"))
+        return replace(answer, body=body.encode(errors="surrogateescape"))
+
+    def _without_hidden(self, said: str) -> str:
         for hidden in self._hidden:
-            said = said.replace(hidden.encode(), "…".encode())
-        return replace(answer, body=said)
+            said = said.replace(hidden, "…")
+        return said
 
     def _mark(self, asked: float) -> None:
         self._state.pending.touch()

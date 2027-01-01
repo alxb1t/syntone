@@ -473,6 +473,21 @@ def test_what_runpod_says_shows_no_secret_also_when_it_says_it_back(
     assert not [one for one in (*asked, KEY) if one in log]
 
 
+def test_the_log_of_the_gpu_shows_no_secret_also_when_a_program_there_prints_it(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.LOOKING", 0.2)
+    runpod.faults.program_ends = "no model, with SYNTONE_SECRET=$SYNTONE_SECRET set"
+    with pytest.raises(GpuFailed, match="ended: no model, with SYNTONE_SECRET=… set"):
+        rent(gpu)
+
+    (pod,) = runpod.created
+    assert pod.secret in pod.log()
+    log = (folder / ".gpunit/log").read_text()
+    assert "on the GPU: no model, with SYNTONE_SECRET=… set" in log
+    assert pod.secret not in log
+
+
 def test_a_track_that_was_damaged_on_its_way_is_not_kept(
     runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path
 ) -> None:
