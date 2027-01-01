@@ -5,6 +5,7 @@ long gpunit waits is measured on gpunit itself, on a clock that only counts.
 """
 
 import json
+import math
 import re
 import time
 import urllib.request
@@ -163,6 +164,17 @@ def test_a_limit_that_works_gives_the_time_for_a_track_of_5_minutes() -> None:
         except CannotRent:
             continue
         assert stop_time - RELEASE_TAKES >= ONE_TRACK, (limit, price)
+
+
+def test_the_limit_that_the_page_wants_for_a_track_of_5_minutes_is_taken_at_every_price() -> None:
+    """The page lets nobody rent with less: `needed` in web/src/make/estimate.ts counts it so, to
+    the cent above. What it lets through is not to be refused here."""
+    making = (300 / 210 + 300 / 1800) * 60
+    paid_for = money.STARTING + money.STOPPING + 6 * 60 + making + RELEASE_TAKES
+    for cents in range(1, 101):
+        price = cents / 100
+        needed = math.ceil(paid_for / 3600 * (price + money.DISK_PRICE) * 100 - 1e-6) / 100
+        money.stop_time(needed, price)
 
 
 def test_the_spec_counts_the_minutes_of_a_limit_as_the_code_does() -> None:
