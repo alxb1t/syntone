@@ -17,6 +17,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `docs/gpu.md` | for the operator: renting a real GPU, what it costs, and when it does not go away |
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
 | `docs/pulse.md` | the pulse rule, for both apps, and beside it the numbers that test it |
+| `docs/player.md` | the rules of the player that both apps have: the order of the tracks, the selection, the sitting. Beside it the numbers that test them, `*.test-vector.json` |
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
 | `web/src/player/` | the web app's one player, above its places; `usePlayer()` gives it to a page, and `media-keys.ts` joins it to the media keys |

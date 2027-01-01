@@ -56,7 +56,7 @@ Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 
 | both | `Cinematic · Calm` |
 | favourites | `Favourites` |
 
-**Playback** is endless. Within a selection, shuffle without repeats until every track has played, then reshuffle. Tracks cross-fade over 4 s. Previous walks back through this sitting's history. The selection persists between launches and is shared by both surfaces.
+**Playback** is endless. Within a selection, shuffle without repeats until every track has played, then reshuffle. Tracks cross-fade over 4 s; after a press it takes 1 s. Previous walks back through this sitting's history. The selection persists between launches and is shared by both surfaces.
 
 **The pulse** follows the mood of the track that plays: Low for Calm, Medium for Steady, High for Driving. The pulse control and the keys 1 to 4 set it for that mood, so for all its tracks, on both surfaces, and it persists. Two tracks that cross-fade each keep their own.
 
@@ -64,7 +64,9 @@ Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 
 
 **Nearest selection** (used by "nothing matches"): keep the category and take the nearest mood in mood order that has tracks, the calmer one on a tie. If the category has none at all, offer the category-free mood. Always also offer the next wider selection (the category alone, or Everything).
 
-**Not for me** moves the track to state `not_for_me`. The file stays on disk and can be brought back from the web Library.
+**Not for me** moves the track to state `not_for_me`. The file stays on disk and can be brought back from the web Library. It acts at the press, before it is saved: the track is gone, and when it was the current one, it fades into the next in 1 s. If it cannot be saved, the track is in the library again, at its old place in the history: what plays now plays on, and Previous leads back to it. When there was no other, it is the current one again and, if it played and nobody has pressed Pause since, plays again from its start. The notice (4.1) tells of it.
+
+The order of the tracks, the selection and the session clock are in `docs/player.md` in full, with the numbers that both apps are tested with.
 
 ## 3. Tokens
 
@@ -153,6 +155,24 @@ One rule set for every control:
 
 SF Symbols: `play.fill`, `pause.fill`, `backward.end.fill`, `forward.end.fill`, `heart`, `heart.fill`, `xmark.circle`, `speaker.wave.2`, `chevron.down`, `checkmark`. The web uses stroke equivalents of the same shapes.
 
+### 4.1 The notice
+
+No frame has it. What went wrong with the music, in both apps, is one text in one place, in full sentences, in this order and with a space between them:
+
+| | Sentence | When | Until |
+|---|---|---|---|
+| 1 | `None of these tracks can be played.` | the music stopped because no track could be played; 2 is left out then | the next Play, or another track is the current one |
+| 2 | `Glass grid cannot be played.` | as soon as a track is passed over, so before the next one plays; also when it was to be the next one and the current one plays on | `OK`, the track plays after all, or it is no longer in the library |
+| 3 | `The last choice was not saved.` | the selection, or the pulse of a mood | `OK`, or the next choice that is saved |
+| 4 | `Glass grid was not saved.` | a like, *not for me*, or another change of that track | `OK`, or something else is said of that track |
+
+- **Several tracks** in 2 and 4: the first one is named. `Glass grid and another track cannot be played.` `Glass grid and 3 other tracks cannot be played.` So too `… were not saved.`
+- **Web**: when the server does not answer, no track is at fault and none is named. If the music stops by that, 1 reads `Syntone does not answer.`
+- **Mac**: after 2 it says why the library cannot be used any more, if that is so; after 3 and 4 it says why that was not saved. The same reason is given once.
+- **Place**: on the Mac and on Listen between the selection control and the session clock; on Library and Make right above the player bar. During an audition the page tells it itself.
+- **Look**: `glass` with a `glass-line` edge, `r-3`, 12 and 10 padding; the text in `body`, `text-1`; at its right the small word button `OK`, which takes away all of 2, 3 and 4. Without one of these there is no `OK`.
+- It is read aloud when it comes and when it changes.
+
 ## 5. The Mac app
 
 One panel, 400 × 600 pt with round corners of 20, that opens under the app's item in the menu bar. It is all there is of the app: no other window, no Dock icon. The app in front stays in front. Closed, the audio continues.
@@ -176,7 +196,7 @@ Opened again after it was quit, the app shows the last track, paused, and goes o
 |---|---|
 | playing | as above; background moving |
 | paused | play icon; clock in `text-2`; caption `paused`; background frozen, saturation 25%, brightness 70%; all over 1.2 s |
-| track change | name and chips cross-fade with the audio (4 s); background cross-fades |
+| track change | name and chips cross-fade with the audio, over 4 s or after a press 1 s; background cross-fades over 4 s in both cases |
 | liked | heart filled, `accent` |
 | not for me, armed | see components |
 
@@ -216,6 +236,8 @@ Template glyph: the three bars of the app icon, 13 wide and 16 high, as high as 
 | `Esc` | calls off what waits for an answer; else closes the panel |
 | `Cmd-W`, `Cmd-Q` | close the panel; quit |
 
+A letter or a digit counts as what the key types. Where it types no Latin letter and no digit, as `L` on a Cyrillic keyboard or `1` on a French one, it counts by its place: as what a US keyboard has there.
+
 ### 5.7 Track list
 
 No frame has it. A panel that lies over the dimmed player, as the picker does: 16 from the edges of the window, and as high as its rows need, at most the whole window. The list button beside the track's name opens it, and so does `T`.
@@ -224,7 +246,7 @@ No frame has it. A panel that lies over the dimmed player, as the picker does: 1
 - **Rows**, 40 high and 4 apart: the tracks of the current selection, the newest first, as Library in the web app has them. The list has no filter: for all tracks, Everything is chosen in the picker.
 - **A row**: a mark for the track that plays now (`play.fill`, and `pause.fill` while it is paused); the name (`body`, one line, cut at its end); the NEW tag if nothing was said of the track yet; the length (`5:00`, `body-s`, `text-2`); a filled heart in `accent` if it is liked. The row of the track that plays has its mark and its name in `accent`, weight 600.
 - A click on a row plays that track at once, from its start, also when the player was paused, and closes the list. After it the others follow as ever: by chance, each once before any repeats, beginning with the one that was the next before. Previous leads back to the track before it. The row of the track that plays already only goes on with that, where it is.
-- A track that cannot be played gives way to the one that was the next.
+- A track that cannot be played gives way to the one that was the next, and the notice names it: `Glass grid cannot be played.` (4.1).
 - With more rows than fit, it scrolls; no scroll bar is drawn. When it opens, the track that plays is in view, in the middle, and has the keyboard's place.
 - Keys while open: ↑ ↓ move, Tab moves too and goes from the last row to the first, Return chooses, Esc and `T` close. The other keys stay the player's, and the mark follows them.
 - A click beside it closes it and presses nothing else. The list and the picker are never open at once: `T` closes the picker.
@@ -265,6 +287,7 @@ Frame: **Web · Library**.
 
 - **Filters**: category chips (`Any category` + each), mood chips (`Any mood` + each), `Favourites` toggle; count of tracks shown at the right.
 - **Table**, one row per track: play button, name and under it the preset it came from (`from Lantern hours`; none for a prompt of its own), category, mood, tempo, length, made, liked (heart toggle), then `Rename` and Not for me. Row height 48. The playing row has a `bg-1` fill, its name in `accent` and a pause icon.
+- **A row whose track** could not be played, or whose last change could not be saved, says so beside the name, in `danger`: `Cannot be played`, `Not saved`. Each goes as in the notice (4.1).
 - **Rename** turns the name into a field in place; Return saves, Esc cancels.
 - **Not for me** here is the same two-step control.
 - **Not for me list**: a collapsed disclosure under the table (`Not for me  6`). Open, it lists name, category, mood, date removed, and `Bring back`.
@@ -312,7 +335,7 @@ limit_minutes = limit / price_per_hour × 60
 
 ### 6.5 Keys (web)
 
-Global, when focus is not in a text field: the same as the Mac (`space`, `→`, `←`, `L`, `1`–`4`).
+Global, when focus is not in a text field: the same as the Mac (`space`, `→`, `←`, `L`, `1`–`4`). Letters and digits count by their place as there (5.6), also in the audition.
 
 | Audition key | Action |
 |---|---|
@@ -339,7 +362,7 @@ Frame: **System · Background rule** (its tiles are drawn by this code). A slow,
 4. **Seven rings.** Circles centred on field 1's centre, diameters `(0.36 + 0.22 i) × m` for i = 0…6, 1 px stroke, `text-1` at 6%. Static.
 5. **Scrim.** `bg-0` at 40% over everything.
 6. **Motion.** Each field's centre oscillates ±6% of its own width on x and, independently, ±6% of its own height on y, ease-in-out, one way per period (a full cycle is two periods), starting at `phase × period`. Top speed stays under 3 pt/s in the Mac window. Motion is never tied to the beat or the pulse.
-7. **States.** Paused: motion frozen, saturation 25%, brightness 70%, 1.2 s. Track change: 4 s cross-fade. Picker open: scrim 68%. No track (nothing matches, empty library): rings only, centred at 50% / 38%. Reduce Motion: no drift.
+7. **States.** Paused: motion frozen, saturation 25%, brightness 70%, 1.2 s. Track change: 4 s cross-fade, however the next track came: also after a press, where the sound and the name take 1 s. Picker open: scrim 68%. No track (nothing matches, empty library): rings only, centred at 50% / 38%. Reduce Motion: no drift.
 8. **Hue per category.** Electronic 200, Classical 25, Cinematic 285; the next five categories take 150, 330, 240, 110, 0. No category hue may sit within 55…95, which belongs to the accent.
 
 **Readability.** The brightest pixel the rule can produce has luminance 0.089 before the scrim. After it, `text-1` holds 8.4 : 1, `text-2` 5.4 : 1 and `accent` 4.8 : 1 at worst, so those three are the only text colours allowed directly on the background (`text-3` would fall to 3.4). Controls sit on `glass`, which only raises contrast.
