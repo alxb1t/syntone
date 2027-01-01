@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 
 import { track as newTrack } from '../src/audition/fakeTracks';
 import type { Selection } from '../src/player/selection';
@@ -832,21 +832,29 @@ test('a row of Library plays its track also while the music is held back, and fr
   await wasClean(page);
 });
 
-test('while the server is away it is not said of a track that it cannot be played', async ({
-  page,
-}) => {
-  await openAt(page, '/make/audition');
-  await page.route('/api/**', (route) => route.abort());
-  await expect(page.getByText('GPU unknown')).toBeVisible();
-  await page.keyboard.press('Space');
-  await expect(said(page)).toHaveText('Syntone does not answer.');
-  await expect(notice(page)).toBeEmpty();
+const BROKEN = 'The music folder /music is not there. Connect its disk, or put the folder back.';
+for (const [what, fail, words] of [
+  ['the server is away', (route) => route.abort(), 'Syntone does not answer.'],
+  [
+    'its library is broken',
+    (route) => route.fulfill({ status: 503, json: { detail: BROKEN } }),
+    BROKEN,
+  ],
+] satisfies [string, (route: Route) => Promise<void>, string][]) {
+  test(`while ${what} it is not said of a track that it cannot be played`, async ({ page }) => {
+    await openAt(page, '/make/audition');
+    await page.route('/api/**', fail);
+    await expect(page.getByText('GPU unknown')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(said(page)).toHaveText(words);
+    await expect(notice(page)).toBeEmpty();
 
-  await page.unroute('/api/**');
-  await expect(said(page)).toHaveCount(0);
-  await page.keyboard.press('Space');
-  await plays(page, 'one');
-});
+    await page.unroute('/api/**');
+    await expect(said(page)).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await plays(page, 'one');
+  });
+}
 
 test('Undo of a track that was deleted since says so, and the music goes on', async ({ page }) => {
   await openAt(page, '/listen', { judge: [ONE] });

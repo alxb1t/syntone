@@ -63,9 +63,10 @@ class App:
 
 @contextmanager
 def apps(place: Path, built: Path | None = None) -> Generator[Callable[..., App]]:
-    """Starts the app with a change and these settings, on the music folder `music` in `place`. The
-    settings are in the environment, and those `in_file` in a file as `make start` names it. `built`
-    is the web app, else an empty page."""
+    """Starts the app with a change and these settings, on the music folder `music` in `place`. That
+    is empty at first. The settings are in the environment, and those `in_file` in a file as `make
+    start` names it. `built` is the web app, else an empty page."""
+    (place / "music").mkdir(exist_ok=True)
     if not built:
         built = place / "dist"
         (built / "assets").mkdir(parents=True)
@@ -75,8 +76,8 @@ def apps(place: Path, built: Path | None = None) -> Generator[Callable[..., App]
     def start(change: str = "", in_file: dict[str, str] | None = None, **settings: str) -> App:
         filed = in_file or {}
         (place / ".env").write_text("".join(f"{name}={value}\n" for name, value in filed.items()))
-        environment = clean_environment() | {"SYNTONE_PORT": "0"} | settings
-        environment |= {"SYNTONE_FOLDER": str(place / "music")}
+        usual = {"SYNTONE_PORT": "0", "SYNTONE_FOLDER": str(place / "music")}
+        environment = clean_environment() | usual | settings
         command = [sys.executable, "-c", SERVER.format(change), str(built), "start"]
         started.append(
             subprocess.Popen(

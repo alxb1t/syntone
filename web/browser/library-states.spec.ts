@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 
 import { test } from './app';
 import { useTestFonts } from './fonts';
@@ -26,6 +26,27 @@ test('while the server does not answer Library says so, and a moment later it is
   await expect(names(page)).toHaveText(['left']);
   await expect(page.getByText('cannot be read')).toHaveCount(0);
 });
+
+for (const place of ['library', 'listen']) {
+  test(`a library that is broken from the start is told on ${place} in the server’s own sentence`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await give(page, [LEFT]);
+    const detail = `The music folder /${'afolderwithalongname'.repeat(8)} is not there.`;
+    const isGone = (route: Route) => route.fulfill({ status: 503, json: { detail } });
+    for (const address of ['/api/session', '/api/player']) await page.route(address, isGone);
+    await page.goto(`/${place}`);
+    await useTestFonts(page);
+    const away = main(page).getByRole('status');
+    await expect(away).toHaveText(`${detail} Trying again.`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
+
+    for (const address of ['/api/session', '/api/player']) await page.unroute(address, isGone);
+    await expect(away).toHaveCount(0);
+    await expect(main(page).getByText('left').first()).toBeVisible();
+  });
+}
 
 test('when the server goes away later the tracks stay, and what is not saved says so', async ({
   page,

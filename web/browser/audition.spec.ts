@@ -175,15 +175,19 @@ test('when the tab is closed right after some verdicts, all of them are saved', 
   const other = await context.newPage();
   await other.goto(`${way.url}/make/audition`);
   await expect(cards(other)).toHaveCount(6);
-  for (const pressed of 'xklz') await other.keyboard.press(pressed);
-  await heard(other, '2 of 6');
-  await expect.poll(() => way.asked.length).toBe(1);
+  for (const pressed of 'xkl') await other.keyboard.press(pressed);
+  await expect.poll(() => way.asked.length).toBe(3);
+  await card(other, tracks[0]?.name ?? '').click();
+  await other.keyboard.press('k'); // it waits for the answer to the first
+  await card(other, tracks[1]?.name ?? '').click();
+  await other.keyboard.press('x');
+  await expect.poll(() => way.asked.length).toBe(4);
   await other.close();
 
   await expect
     .poll(saved(page, tracks))
-    .toEqual(['not for me', 'kept', 'new', 'new', 'new', 'new']);
-  await expect.poll(() => way.asked.length).toBe(3);
+    .toEqual(['kept', 'not for me', 'liked', 'new', 'new', 'new']);
+  await expect.poll(() => way.asked.length).toBe(5);
   way.close();
 });
 
@@ -299,6 +303,32 @@ test('a verdict that is given in the bar shows on its card, and is not one to un
   await bar(page).getByRole('button', { name: 'Not for me' }).click();
   await bar(page).getByRole('button', { name: 'Remove?' }).click();
   await expect(card(page, name)).toContainText('not for me');
+});
+
+test('Undo leaves a track as it is that was liked in the Mac app since, and says so', async ({
+  page,
+}) => {
+  const [first, second] = await open(page);
+  if (!first || !second) throw new Error('there are six');
+  await page.keyboard.press('k');
+  await page.keyboard.press('k');
+  await expect.poll(async () => (await toJudge(page)).length).toBe(4);
+  await judge(page, first.id, 'liked');
+
+  await page.keyboard.press('z');
+  await expect(current(page)).toContainText(second.name);
+  await expect(current(page)).toContainText('NEW');
+  await page.keyboard.press('z');
+
+  await expect(said(page)).toHaveText(
+    `${first.name} was liked since, so nothing was taken back. That Undo is used up.`,
+  );
+  await expect(current(page)).toContainText(first.name);
+  await expect(current(page)).toContainText('liked');
+  await expect(key(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+  expect((await toJudge(page, [first.id])).find(({ id }) => id === first.id)?.verdict).toBe(
+    'liked',
+  );
 });
 
 test('a verdict that cannot be saved is said, and its card is new again', async ({ page }) => {

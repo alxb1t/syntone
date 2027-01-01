@@ -7,28 +7,22 @@ import styles from './Notice.module.css';
 import { usePlayer } from './PlayerProvider';
 import { toldOf } from './told';
 
-/** What is wrong with the server, as a sentence, when it is: then no track is at fault. */
-export function useServerFault(): string | undefined {
-  const { lost } = useSession();
-  return lost ? 'Syntone does not answer.' : undefined;
-}
-
 /**
  * What went wrong with the music, while something did: spec.md, section 4.1. `className` gives it its place, which it
  * takes only then.
  */
 export function Notice({ className }: { className?: string }) {
   const { player, ...state } = usePlayer();
-  const atFault = useServerFault();
+  const { trouble } = useSession();
   const isKnown = useIsAskedAfter(state.isBroken);
   const isBroken = state.isBroken && (isKnown || state.isAudition);
-  const { text, isForOK } = toldOf({ ...state, isBroken }, atFault);
+  const { text, isForOK } = toldOf({ ...state, isBroken }, trouble);
 
-  const wasAtFault = useRef(atFault);
+  const before = useRef(trouble);
   useEffect(() => {
-    if (wasAtFault.current && !atFault) player.serverIsBack();
-    wasAtFault.current = atFault;
-  }, [player, atFault]);
+    if (before.current && !trouble) player.serverIsBack();
+    before.current = trouble;
+  }, [player, trouble]);
 
   return (
     <div data-surface="glass" data-told={text !== ''} className={classes(styles.notice, className)}>

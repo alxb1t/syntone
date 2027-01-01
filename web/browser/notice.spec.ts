@@ -253,6 +253,36 @@ test('while the server is away no track is named, and when the music stops by th
   await expect(notice(page)).toBeEmpty();
 });
 
+test('when the library breaks while the music plays, and it stops by that, the server’s own sentence says why', async ({
+  page,
+}) => {
+  const steady = { ...RIGHT, mood: 'Steady' };
+  await open(page, [LEFT, steady], { mood: 'Calm' });
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
+  const detail = `The music folder /${'afolderwithalongname'.repeat(8)} is not there. Put it back.`;
+  const isGone = (route: Route) => route.fulfill({ status: 503, json: { detail } });
+  for (const address of ['/api/session', '/api/tracks/*/audio']) await page.route(address, isGone);
+  await expect(page.getByText('the session cannot be read')).toBeVisible(); // in the pill
+  await expect(notice(page)).toBeEmpty(); // the music goes on
+  await control(page).click();
+  await page.getByRole('button', { name: 'Any, Steady, 1 track' }).click();
+  await expect(notice(page)).toHaveText(detail);
+  await expect(ok(page)).toHaveCount(0);
+  await isPaused(page);
+  await goTo(page, 'Library');
+  await expect(notice(page)).toHaveText(detail);
+  await expect(names(page)).toHaveText(['left', 'right']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1360);
+
+  for (const address of ['/api/session', '/api/tracks/*/audio'])
+    await page.unroute(address, isGone);
+  await expect(notice(page)).toBeEmpty();
+  await press(page, 'Play');
+  await hears(page, 0, 0.5);
+  await expect(notice(page)).toBeEmpty();
+});
+
 test('when the server was quit just before Play, it is not first said that no track can be played', async ({
   page,
 }) => {

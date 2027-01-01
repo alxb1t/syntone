@@ -10,10 +10,11 @@ A release that is not confirmed is tried again without anybody asking, after pau
 until it is confirmed or Syntone ends. That goes on once the limit is spent, too: the GPU should
 have stopped itself by then, which nobody has seen, and a stopped one is still to be deleted.
 
-A track that the disk of this computer does not take ends the session, as the next one would be
-paid for and lost in the same way; and no GPU is asked for while the disk has too little room for
-the batch. A database that is busy ends nothing: the maker writes again for a while. Nor does a
-track that cannot be measured now: it stays as it is, and the next start measures it.
+A track that the disk of this computer does not take, or for which there is no library any more,
+ends the session, as the next one would be paid for and lost in the same way; and no GPU is asked
+for while the library is gone, or its disk has too little room for the batch. A database that is
+busy ends nothing: the maker writes again for a while. Nor does a track that cannot be measured now:
+it stays as it is, and the next start measures it.
 """
 
 import logging
@@ -30,6 +31,7 @@ from shutil import disk_usage
 from threading import Event, Lock, Thread
 
 from syntone.clock import Clock
+from syntone.database import DatabaseRefused, NoLibrary
 from syntone.gpu import (
     CannotRent,
     Gpu,
@@ -42,12 +44,14 @@ from syntone.gpu import (
     Rental,
     Step,
 )
-from syntone.library import NewTrack, NoSuchTrack, NotAudio, open_library
+from syntone.library import NewTrack, NoSuchTrack, NotAudio, find_library, open_library
 from syntone.session import (
     Batch,
     Ending,
+    NoSuchSession,
     Session,
     SessionEnding,
+    SessionRunning,
     Sessions,
     SessionTrack,
     State,
@@ -55,6 +59,7 @@ from syntone.session import (
     TrackState,
     open_sessions,
 )
+from syntone.trouble import trouble
 
 log = logging.getLogger(__name__)
 
@@ -81,17 +86,15 @@ NEXT_BUSY_TRY = 0.1
 # What a track takes on the disk at most: 48 kHz, 24 bit, stereo. As FLAC it is smaller.
 BYTES_A_SECOND = 48_000 * 3 * 2
 
-ID_TIME = "%Y%m%d-%H%M%S"  # what the id of a track begins with: when it was made, as a local time
+# What the id of a track begins with: when it was made, as a local time, for whoever sees the file.
+# Nothing reads it back: an hour comes twice in autumn, and the computer may go to another zone.
+ID_TIME = "%Y%m%d-%H%M%S"
 
 CRASHED = "Syntone ended without releasing the GPU. The cost is the most it can have been."
 NO_MORE = "No more tracks were made: they would be lost in the same way."
 NOT_OVER = (
     "The GPU is released, but the end of the session cannot be written: {why}. Syntone tries again "
     "by itself."
-)
-NO_DISK = (
-    "The disk that the tracks go to is not there: library/ in the music folder is a link to it. "
-    "No GPU is rented until it is back."
 )
 NOT_MEASURED = (
     "Track {number} is copied, but could not be measured yet. Syntone tries again at its next "
@@ -136,7 +139,8 @@ class Runner:
 
     def start(self, batch: Batch) -> Session:
         """Begin a session, which then runs by itself. Raises SessionRunning while one does,
-        NotGivenBack and Quitting."""
+        NotGivenBack and Quitting; and as `open_library` does, when there is no whole library for
+        its tracks: then none is begun."""
         with self._lock:
             if self._quitting:
                 raise Quitting
@@ -147,6 +151,9 @@ class Runner:
                     raise NotGivenBack("The GPU before is still being released. Try again soon.")
                 if not self._run.looked:  # it would take this session for the earlier one
                     raise NotGivenBack("The session before could not be read yet. Try again soon.")
+            open_library(self.folder).close()
+            if self._run and self._run.session and not self._run.given_back.is_set():
+                raise SessionRunning  # also when its database was put back from before it
             began = self._clock.now()
             with open_sessions(self.folder) as sessions:
                 session = sessions.begin(batch)
@@ -180,6 +187,13 @@ class Runner:
         """Whether the last release was not confirmed, and none has been since."""
         run = self._run
         return bool(run and run.unconfirmed)
+
+    @property
+    def knows_release(self) -> bool:
+        """Whether a no of `unconfirmed` counts: not while an earlier session could not be read yet,
+        which may have a GPU."""
+        run = self._run
+        return not run or run.looked or run.unconfirmed or run.session is not None
 
     @property
     def why_not_released(self) -> str | None:
@@ -288,7 +302,8 @@ class _Run:
         # An earlier process has written down a rental that nobody released. See `Gpu.release`.
         self._maybe_lost = False
         self._rental: tuple[Rental, float] | None = None  # and since when, on the session's clock
-        self._releasing_since = 0.0  # when its release was first tried, on the clock of the runner
+        # When its release was first tried, on the clock of the runner; until then, since now.
+        self._releasing_since = clock.now()
         self._no_alarm: Callable[[], None] = lambda: None  # takes back the one for the limit
         self._copied: SimpleQueue[SessionTrack | None] = SimpleQueue()  # to be measured
         self._maker = Thread(target=self._make, name="maker", daemon=True)
@@ -393,6 +408,7 @@ class _Run:
             self.session = newest
             rented = newest.maybe_rented or newest.state != State.WAITING
             self._maybe_lost = rented and newest.state != State.RELEASED
+            self.unconfirmed = newest.state == State.UNCONFIRMED  # until this one's own release
         self.looked = True
 
     def _look_again(self) -> None:
@@ -486,7 +502,7 @@ class _Run:
         with open_library(self._folder) as library:
             for state in TrackState.QUEUED, TrackState.MAKING, TrackState.COPYING:
                 for track in _in_state(state, sessions):
-                    if track.track and library.audio(track.track).is_file():
+                    if track.track and self._is_there(library.audio(track.track)):
                         sessions.set_track(self.session.id, track.number, TrackState.MEASURING)
                     else:
                         sessions.set_not_made(self.session.id, track.number)
@@ -520,11 +536,13 @@ class _Run:
 
     def _make(self) -> None:
         try:
-            with open_library(self._folder) as library, open_sessions(self._folder) as sessions:
-                if self._rent(sessions):
-                    assert self.session
-                    for track in self.session.tracks:
-                        self._make_track(sessions, track, library.audio)
+            with open_library(self._folder) as library:
+                audio = library.audio  # where each goes, for which nothing has to stay open
+            if self._rent():
+                assert self.session
+                for track in self.session.tracks:
+                    with self._open() as sessions:
+                        self._make_track(sessions, track, audio)
             self._end(Ending.DONE)
         except SessionEnding:  # it was ended meanwhile, and that is what counts
             self._end(Ending.QUIT)
@@ -532,9 +550,15 @@ class _Run:
             self._end(Ending.FAILED, str(wrong))
         except BaseException as wrong:
             log.exception("making")
-            self._end(Ending.FAILED, _sentence(wrong))
+            self._end(Ending.FAILED, self._said_of(wrong))
 
-    def _rent(self, sessions: Sessions) -> bool:
+    def _open(self) -> Sessions:
+        """The sessions, for the maker: anew for what it writes until there is a GPU, and for each
+        track. Another file may be at the path by then, as a copy from a backup, and what is written
+        into one that is gone is lost."""
+        return self._write(open_sessions, self._folder)
+
+    def _rent(self) -> bool:
         """Try until there is a GPU. Says whether there is one, or the session has ended first.
 
         What goes wrong at the first try ends the session, so that the operator sees it at once.
@@ -544,28 +568,30 @@ class _Run:
         id, waited = self.session.id, False
         while not self._ended.is_set():
             try:
-                if self._try_to_rent(sessions):
+                if self._try_to_rent():
                     return True
-                self._write(sessions.add_try, id)
-            except (CannotRent, sqlite3.OperationalError) as wrong:
+                with self._open() as sessions:
+                    self._write(sessions.add_try, id)
+            except (CannotRent, NoLibrary, DatabaseRefused, sqlite3.DatabaseError) as wrong:
                 if not waited:
                     raise
-                self._tell(str(wrong) if isinstance(wrong, CannotRent) else _sentence(wrong))
+                self._tell(str(wrong) if isinstance(wrong, CannotRent) else self._said_of(wrong))
                 self._try_to(lambda sessions: sessions.add_try(id))
             waited = True
             self._clock.wait(NEXT_TRY, until=self._ended)
         return False
 
-    def _try_to_rent(self, sessions: Sessions) -> bool:
-        """Says whether there is a GPU, or none is free. None is asked for while the disk has too
-        little room for the batch."""
+    def _try_to_rent(self) -> bool:
+        """Says whether there is a GPU, or none is free. None is asked for while the library is
+        gone or does not have this session, or the disk has too little room for the batch."""
         session = self.session
         assert session
         self._look_for_room(session)
-        self._write(sessions.set_maybe_rented, session.id, True)
+        with self._open() as sessions:
+            self._write(sessions.set_maybe_rented, session.id, True)
         self._maybe_rented = True
         try:
-            self._gpu.rent(session.highest_price, session.limit, partial(self._report, sessions))
+            self._gpu.rent(session.highest_price, session.limit, self._report)
         except NoStock as none:  # this and CannotRent say that none was rented; nothing else does
             self._maybe_rented = False
             self._tell(none.said)
@@ -581,19 +607,15 @@ class _Run:
         self.why_none = why_none
 
     def _look_for_room(self, session: Session) -> None:
-        """Raises CannotRent when the disk that `library/` is on does not take the whole batch: what
-        it does not take would be made, paid for and lost. It can be another one than that of the
-        music folder, by a link."""
+        """Raises CannotRent when the library is gone, or the disk that `library/` is on does not
+        take the whole batch: what it does not take would be made, paid for and lost. It can be
+        another one than that of the music folder, by a link."""
+        if gone := self._library_gone():
+            raise CannotRent(f"{gone} No GPU is rented until it is back.")
         count = len(session.tracks)
         needs = sum(track.asked.length for track in session.tracks) * BYTES_A_SECOND
-        library = self._folder / "library"
         try:
-            try:
-                free = disk_usage(library).free
-            except FileNotFoundError:
-                if library.is_symlink():
-                    raise CannotRent(NO_DISK) from None
-                free = disk_usage(self._folder).free  # it is made there with the first track
+            free = disk_usage(self._folder / "library").free
         except OSError:  # nobody can say: a copy that fails ends the session
             return
         if free < needs:
@@ -603,7 +625,7 @@ class _Run:
                 f"{_size(needs, ceil)}. No GPU is rented until there is room."
             )
 
-    def _report(self, sessions: Sessions, step: Step, rental: Rental) -> None:
+    def _report(self, step: Step, rental: Rental) -> None:
         """What `rent` calls at each step. It raises nothing."""
         assert self.session
         at = self.now()
@@ -616,13 +638,14 @@ class _Run:
                     lambda: self._end(Ending.LIMIT),
                 )
         try:
-            self._write(self._write_rental, sessions)
-            self._write(sessions.next_step, self.session.id, STEPS[step], at)
+            with self._open() as sessions:
+                self._write(self._write_rental, sessions)
+                self._write(sessions.next_step, self.session.id, STEPS[step], at)
         except SessionEnding:
             pass
         except Exception as wrong:
             log.exception("renting")
-            self._end(Ending.FAILED, _sentence(wrong))
+            self._end(Ending.FAILED, self._said_of(wrong))
 
     def _make_track(
         self, sessions: Sessions, track: SessionTrack, audio: Callable[[str], Path]
@@ -653,7 +676,8 @@ class _Run:
             except GpuFailed:
                 self._gpu.copy(id, audio(id))
         except NotWritten as wrong:  # the next track would be paid for and lost too
-            raise GpuFailed(f"Track {number} was not copied. {wrong} {NO_MORE}") from wrong
+            why = self._library_gone() or wrong
+            raise GpuFailed(f"Track {number} was not copied. {why} {NO_MORE}") from wrong
         except GpuFailed as wrong:  # the rental goes on
             self._write(sessions.set_track, session, number, TrackState.FAILED)
             self._write(sessions.add_failure, session, f"Track {number} was not copied. {wrong}")
@@ -661,9 +685,9 @@ class _Run:
             self._write(sessions.set_track, session, number, TrackState.MEASURING)
             self._copied.put(replace(track, track=id))
 
-    def _write[**Asked](
-        self, write: Callable[Asked, None], *asked: Asked.args, **more: Asked.kwargs
-    ) -> None:
+    def _write[**Asked, Given](
+        self, write: Callable[Asked, Given], *asked: Asked.args, **more: Asked.kwargs
+    ) -> Given:
         """Write what the maker has to say: `write`, called with what comes after it. A database
         that is busy is tried again for a while: the GPU is paid for, and a session that ends for
         it loses what is not copied. Anything else, like a full disk, is raised as it is. Raises
@@ -695,8 +719,9 @@ class _Run:
         """Its audio is there: measure it, and give it a name and a place in the library. Says
         whether that is settled. It is not when measuring went wrong though there is audio: a fault
         that can pass, as too little memory. Then the track stays as it is, to be measured another
-        time. It has failed only when its file is gone, or is no audio. Once it is settled, nothing
-        says any more that it is to be measured."""
+        time. It has failed only when its file is no audio, or is gone from a library that is there;
+        when that is gone, NoLibrary is raised. Once it is settled, nothing says any more that it is
+        to be measured."""
         assert track.track
         id, number = session.id, track.number
         model = self._rental[0].model if self._rental else session.model
@@ -712,12 +737,16 @@ class _Run:
                     from syntone.measure import measure  # its audio packages take time to load
 
                     measured = measure(audio, track.asked.tempo)
-                    library.add(_new_track(track, track.track, model or "unknown"), measured)
+                    made_at = self._clock.after(
+                        session.started_at, sessions.making_began(id, number)
+                    )
+                    new = _new_track(track, track.track, model or "unknown", made_at)
+                    library.add(new, measured)
                 except sqlite3.OperationalError:  # the database is busy, or the disk is full
                     raise
                 except Exception as wrong:
                     log.exception("measuring %s", track.track)
-                    if audio.is_file() and not isinstance(wrong, NotAudio):
+                    if self._is_there(audio) and not isinstance(wrong, NotAudio):
                         return False
                     # The first failure is kept: this one counts before what can still pass.
                     for one in session.tracks:
@@ -728,6 +757,28 @@ class _Run:
         sessions.take_back(id, NOT_MEASURED.format(number=number))
         sessions.set_track(id, number, TrackState.MADE)
         return True
+
+    # What is wrong with the library, in the words that the whole server has for it
+
+    def _library_gone(self) -> str | None:
+        """That it is not there, or not all of it, or that its disk does not say. None when it is.
+        It waits for nobody: a GPU can be rented meanwhile."""
+        try:
+            find_library(self._folder)
+        except (NoLibrary, OSError) as gone:
+            return self._said_of(gone)
+        return None
+
+    def _is_there(self, audio: Path) -> bool:
+        """Whether this file is in the library. Raises NoLibrary when nobody can say that, as the
+        library itself is gone: it may well be there once that is back."""
+        if audio.is_file():
+            return True
+        find_library(self._folder)
+        return False
+
+    def _said_of(self, wrong: BaseException) -> str:
+        return trouble(self._folder, wrong) or _sentence(wrong)
 
     # What the threads write into the database
 
@@ -748,8 +799,11 @@ class _Run:
     def _until_done(self, write: Callable[[Sessions], None]) -> None:
         """Write it, as often as it takes: the disk may be full for a while, the database busy.
         Meanwhile `why_not_over` says what is wrong, for nothing else tells the operator to make
-        room. When quitting there is no time for that, and the next start does it."""
+        room. When quitting there is no time for that, and the next start does it. It gives up when
+        another database is there, without the session: the next one may get the same number."""
         while wrong := self._not_written(write):
+            if isinstance(wrong, NoSuchSession):
+                break
             self.why_not_over = NOT_OVER.format(why=_reason(wrong))
             if self._quitting.wait(NEXT_WRITE):
                 self._try_to(write)
@@ -800,7 +854,7 @@ def _in_state(state: TrackState, sessions: Sessions) -> list[SessionTrack]:
     return [track for track in newest.tracks if track.state == state] if newest else []
 
 
-def _new_track(track: SessionTrack, id: str, model: str) -> NewTrack:
+def _new_track(track: SessionTrack, id: str, model: str, made_at: datetime) -> NewTrack:
     asked = track.asked
     return NewTrack(
         id=id,
@@ -812,7 +866,7 @@ def _new_track(track: SessionTrack, id: str, model: str) -> NewTrack:
         model=model,
         asked_tempo=asked.tempo,
         asked_length=asked.length,
-        made_at=datetime.strptime(id[:15], ID_TIME).astimezone(),
+        made_at=made_at,
     )
 
 

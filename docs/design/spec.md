@@ -178,9 +178,9 @@ No frame has it. What went wrong with the music, in both apps, is one text in on
 | 4 | `Glass grid was not saved.` | a like, *not for me*, or another change of that track | `OK`, something else is said of that track, its refused *not for me* was saved after all (section 2), or it is neither in the library nor in the list of those not for me any more |
 
 - **Several tracks** in 2 and 4: the first one is named. `Glass grid and another track cannot be played.` `Glass grid and 3 other tracks cannot be played.` So too `… were not saved.`
-- **Web**: when the server does not answer, no track is at fault and none is named. If the music stops by that, 1 reads `Syntone does not answer.`, and it goes when the server answers again. If it stopped by the tracks alone, 1 stays as it is, whether the server answers or not. Only a track whose own audio is gone or cannot be decoded is named here: another failure of the server names none. So when a track is played from its row while nothing matches the selection, and the server fails, 1 is said although there is no track to play, until something else is pressed or the library changes.
+- **Web**: when the server does not answer, or answers that its library is in trouble, no track is at fault and none is named. If the music stops by that, 1 reads what is wrong: `Syntone does not answer.`, or the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` It goes when the server answers again, and has its library. If the music stopped by the tracks alone, 1 stays as it is, whatever is wrong with the server. Only a track whose own audio is gone or cannot be decoded is named here: another failure of the server names none. So when a track is played from its row while nothing matches the selection, and the server fails, 1 is said although there is no track to play, until something else is pressed or the library changes.
 - **Mac**: after 2 it says why the library cannot be used any more, if that is so; after 3 and 4 it says why that was not saved. The same reason is given once.
-- **Place**: on the Mac and on Listen between the selection control and the session clock; on Library and Make right above the player bar. During an audition the page itself says that its track cannot be played, or that Syntone does not answer, and 1 is left out here.
+- **Place**: on the Mac and on Listen between the selection control and the session clock; on Library and Make right above the player bar. During an audition the page itself says that its track cannot be played, or what is wrong with the server, and 1 is left out here.
 - **Look**: `glass` with a `glass-line` edge, `r-3`, 12 and 10 padding; the text in `body`, `text-1`; at its right the small word button `OK`, which takes away all of 2, 3 and 4. Without one of these there is no `OK`. In the web app, when `OK` had the focus, the first control of that part of the page gets it: the selection control on Listen, Previous in the player bar.
 - It is read aloud when it comes and when it changes.
 
@@ -229,6 +229,8 @@ Frame: **Mac · Nothing matches**. Reached when a saved selection has become emp
 ### 5.4 Empty library
 
 Frame: **Mac · Empty library**. `No tracks yet` and one line: `Tracks are made in the web app.` Selection control and transport disabled, clock `0:00:00`.
+
+**No library.** No frame has it. A folder without a library is not an empty one: no `syntone.db` is there, the file is empty, or the folder itself is gone. The app does not say `No tracks yet` then, but names the folder with its whole path: `There is no library in /Users/me/Music/syntone.` It looks for one all the same, and goes on when there is one. This counts above all when it has read a library before: its tracks are not lost, but the folder was moved or its disk is away. What plays then plays on to its end, with that sentence as the app's notice, and no other track follows; after it, the sentence is in the track's place. The Mac app does this from iteration 21 on; until then it shows the empty library.
 
 ### 5.5 Menu-bar item
 
@@ -287,6 +289,8 @@ The pill shows what the server last confirmed with the provider, polled every 2 
 - `Syntone tries again by itself, after longer and longer pauses. Release again tries now. Keep the lid open: while this computer sleeps, nothing is tried.` Once the limit is spent, in its place: `By now the GPU should have stopped itself, as its limit is spent. Syntone goes on trying to delete it, at least every 5 minutes. Release again tries now.`
 
 Below them the button `Release again`, `secondary`; while the provider is asked it waits, and `Asking the provider.` is below it.
+
+While the server tells nothing, the pill reads `GPU unknown`, with a dotted ring. With it stands `Syntone does not answer` when a question got no answer, and `the session cannot be read` when the server answered that something is wrong. What that is stands on Make, in the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` After it comes `This is what it said last.` when older news are still shown. The audition says the same in its place. Listen and Library say it while they have no library to show yet, with `Trying again.` after it. All go on by themselves once the server answers again. A release that is not confirmed stays on the pill before all of this. The server tells it beside trouble with the library, too, so the pill and the notice with `Release again` are there also on a page that is opened only then.
 
 - **The browser's tab** reads `Syntone`, with the small drawing of the app's icon (`icon/icon-small.svg`).
 - **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.
@@ -352,7 +356,7 @@ limit_minutes = limit / (price_per_hour + beside_per_hour) × 60 − kept_second
 
 - A row of cards, one per new track: name, category · mood, tempo · length, and either `NEW` or its verdict (`liked`, `kept`; a removed card dims and reads `not for me`). The current card has an `accent` edge.
 - Below, the current track: play/pause, name, chips (including the preset it came from), a scrub bar, and the three verdicts as large buttons with their keys, plus `Undo` and `Next new`.
-- A verdict moves on to the next new track, which starts 45 s in, past the intro. Not for me is a single step here; `Z` undoes the last verdict.
+- A verdict moves on to the next new track, which starts 45 s in, past the intro. Not for me is a single step here; `Z` undoes the last verdict, and goes back to its track. When that was given another verdict since, as in the Mac app, it keeps that one: its card shows it, a line under the buttons says `Night harbour was liked since, so nothing was taken back. That Undo is used up.`, and the next `Z` undoes the verdict before, on another track.
 - Header: `2 of 6 heard`, and the session's summary (`6 tracks made in 11:08 for $0.04. GPU released at 14:21.`). When none are new, the pill returns to idle and the page offers `Make more`.
 
 ### 6.5 Keys (web)

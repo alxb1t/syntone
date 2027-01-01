@@ -128,7 +128,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
         still be rented, why its release is not confirmed, and whether it should have stopped
         itself by now; how many tracks are new; the revision of the library, by which a page
         knows that it has changed; and the most that a session can be asked for. The page reads it
-        every 2 seconds."""
+        every 2 seconds. Without the library there are no news but the release: see `trouble.py`."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
         shown = runner.known(newest) if newest and _has_something_to_say(newest) else None
@@ -136,16 +136,12 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             session = shown and _shown(shown, runner, library)
             new_tracks = library.new_tracks()
             revision = library.revision()
+        release = _release(runner)
+        release["unconfirmed"] |= bool(shown and shown.state == State.UNCONFIRMED)
         return {
             "practice": practice,
             "most": {"amount": MOST_DOLLARS, "tracks": MOST_TRACKS},
-            "release": {
-                "unconfirmed": runner.unconfirmed
-                or bool(shown and shown.state == State.UNCONFIRMED),
-                "asking": runner.releasing,
-                "why": runner.why_not_released,
-                "should_have_stopped": runner.should_have_stopped,
-            },
+            "release": release,
             "session": session,
             "new_tracks": new_tracks,
             "revision": revision,
@@ -195,6 +191,21 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
                 raise HTTPException(409, "The newest session is another one, or not over.")
             sessions.set_seen(id)
         return news()
+
+
+def known_release(runner: Runner) -> dict[str, Any] | None:
+    """What the page says of a release, as far as this process knows it without the library. None
+    while it does not: then what the page knew before still counts."""
+    return _release(runner) if runner.knows_release else None
+
+
+def _release(runner: Runner) -> dict[str, Any]:
+    return {
+        "unconfirmed": runner.unconfirmed,
+        "asking": runner.releasing,
+        "why": runner.why_not_released,
+        "should_have_stopped": runner.should_have_stopped,
+    }
 
 
 def _has_something_to_say(session: Session) -> bool:

@@ -78,7 +78,8 @@ def address(run: subprocess.Popen[str]) -> str:
 def test_one_command_builds_the_app_makes_the_library_and_serves_both(
     start: Start, tmp_path: Path
 ) -> None:
-    folder = tmp_path / "music/syntone"
+    folder = tmp_path / "music"
+    folder.mkdir()
 
     app = address(start(folder))
 
@@ -95,7 +96,7 @@ def test_one_command_builds_the_app_makes_the_library_and_serves_both(
 
 
 def test_it_listens_on_127_0_0_1_only(start: Start, tmp_path: Path) -> None:
-    app = address(start(tmp_path / "music"))
+    app = address(start(tmp_path))
     port = int(app.rsplit(":", 1)[1])
 
     assert app == f"http://127.0.0.1:{port}"
@@ -170,7 +171,7 @@ def test_ctrl_c_ends_it_with_the_gpu_released(start: Start, tmp_path: Path) -> N
 
 
 def test_outside_practice_nothing_can_be_rented(start: Start, tmp_path: Path) -> None:
-    app = address(start(tmp_path / "music"))
+    app = address(start(tmp_path))
 
     offers = httpx2.get(f"{app}/api/offers").json()
 

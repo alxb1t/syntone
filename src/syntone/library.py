@@ -5,15 +5,19 @@ docs/library.md says what each table and column means, for whoever reads it with
 
 import hashlib
 import json
+import logging
 import sqlite3
+from collections.abc import Collection
 from dataclasses import asdict, astuple, dataclass, fields
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Self
 
-from syntone.database import open_database, writing
+from syntone.database import NoLibrary, make_database, open_database, writing
 from syntone.names import name_for
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -136,9 +140,34 @@ class PresetExists(Exception):
 
 
 def open_library(folder: Path) -> "Library":
-    """The library in the music folder. The folder, `library/` and the database are made if new."""
+    """The library that is in the music folder. Raises NoLibrary when there is none, or not all of
+    it: nothing is made in its place."""
+    database = open_database(folder / "syntone.db")
+    try:
+        find_library(folder)
+    except NoLibrary:
+        database.close()
+        raise
+    return Library(folder, database)
+
+
+def find_library(folder: Path) -> None:
+    """Raises NoLibrary when it is not in the music folder, or not all of it. It opens nothing, so
+    it waits for no other program."""
+    database, audio = folder / "syntone.db", folder / "library"
+    if not database.exists():
+        raise NoLibrary(f"{database} is not there")
+    if not audio.is_dir():
+        raise NoLibrary(f"{audio} is not there")
+
+
+def make_library(folder: Path) -> "Library":
+    """The same, but what is not there is made: the folder, `library/` and the database."""
     (folder / "library").mkdir(parents=True, exist_ok=True)
-    return Library(folder, open_database(folder / "syntone.db"))
+    try:
+        return open_library(folder)
+    except NoLibrary:
+        return Library(folder, make_database(folder / "syntone.db"), is_new=True)
 
 
 class Library:
@@ -151,7 +180,8 @@ class Library:
     other's transactions, and nothing stops them.
     """
 
-    def __init__(self, folder: Path, database: sqlite3.Connection) -> None:
+    def __init__(self, folder: Path, database: sqlite3.Connection, is_new: bool = False) -> None:
+        self.is_new = is_new  # it was made just now
         self._folder = folder
         self._database = database
         self._database.row_factory = sqlite3.Row
@@ -288,17 +318,28 @@ class Library:
         by themselves."""
         self._judge(id, {"heard": heard})
 
-    def set_verdict(self, id: str, verdict: Verdict, at: datetime) -> None:
+    def set_verdict(
+        self,
+        id: str,
+        verdict: Verdict,
+        at: datetime,
+        in_place_of: Collection[Verdict] | None = None,
+    ) -> Verdict:
         """Judge the track as the audition does: this verdict, given `at`, in place of all that was
-        said before. With NEW it is as if nothing was."""
-        self._judge(
-            id,
-            {
-                "liked": verdict == Verdict.LIKED,
-                "not_for_me_at": written(at) if verdict == Verdict.NOT_FOR_ME else None,
-                "heard": verdict != Verdict.NEW,
-            },
-        )
+        said before. With NEW it is as if nothing was. When it is to come only `in_place_of`
+        some verdicts, any other that the track has now stays. Gives the one that it has then."""
+        with writing(self._database):
+            if in_place_of is not None and (stands := self.track(id).verdict) not in in_place_of:
+                return stands
+            self._judge(
+                id,
+                {
+                    "liked": verdict == Verdict.LIKED,
+                    "not_for_me_at": written(at) if verdict == Verdict.NOT_FOR_ME else None,
+                    "heard": verdict != Verdict.NEW,
+                },
+            )
+        return verdict
 
     def set_own_name(self, id: str, name: str | None) -> None:
         """Rename the track, or with None go back to the name it was given."""
@@ -318,8 +359,10 @@ class Library:
 
     def delete(self, id: str) -> None:
         """Delete a track for good, with its audio and all that is known of it. Raises
-        StillInLibrary when it is not marked as not for me, and OSError when its audio cannot be
-        removed: then all of it stays.
+        StillInLibrary when it is not marked as not for me.
+
+        The audio goes once the rest is gone for certain, so that no delete leaves a track without
+        its audio. What cannot be removed then is a file that no track names, and the log says so.
 
         A session keeps what it was asked to make, and that this was made, which it may not have
         been told yet. An id cannot lead out of `library/`: the table lets none in with a dot or a
@@ -332,7 +375,11 @@ class Library:
             self._database.execute(
                 "UPDATE session_tracks SET state = 'made' WHERE track = ?", (id,)
             )
-            self.audio(id).unlink(missing_ok=True)
+        audio = self.audio(id)
+        try:
+            audio.unlink(missing_ok=True)
+        except OSError as wrong:
+            log.warning("a track is deleted, but its audio %s stays: %s", audio, wrong.strerror)
 
     def presets(self) -> list[Preset]:
         rows = self._database.execute(

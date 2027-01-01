@@ -46,8 +46,10 @@ export async function answerAudition(
   });
   await page.route('/api/tracks/*/verdict', (route) => {
     const id = decodeURIComponent(route.request().url().split('/').at(-2) ?? '');
-    verdicts.set(id, route.request().postDataJSON() as Verdict);
+    const said = route.request().postDataJSON() as Verdict | { verdict: Verdict };
+    const verdict = typeof said === 'string' ? said : said.verdict; // nobody else judges here
+    verdicts.set(id, verdict);
     onVerdict(verdicts);
-    return route.fulfill({ status: 204 });
+    return route.fulfill({ json: verdict });
   });
 }

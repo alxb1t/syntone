@@ -61,6 +61,12 @@ def test_something_can_be_called_at_a_moment_and_taken_back() -> None:
     assert not taken_back.is_set()
 
 
+def test_so_many_quick_seconds_later_it_is_another_time_of_day() -> None:
+    noon = datetime(2026, 3, 2, 12, tzinfo=UTC)
+
+    assert Clock(speed=10).after(noon, 600) == noon + timedelta(minutes=1)
+
+
 def test_a_time_of_day_was_so_many_quick_seconds_ago() -> None:
     minute = datetime.now(UTC) - timedelta(minutes=1)
 

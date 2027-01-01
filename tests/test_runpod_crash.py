@@ -646,6 +646,26 @@ def test_a_helper_that_cannot_write_its_log_goes_on_releasing(
     assert not may_be_rented(folder)
 
 
+def test_a_gpu_is_released_also_when_the_music_folder_is_gone(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    rent(gpu)
+    moved = folder.with_name("moved")
+    folder.rename(moved)
+
+    gpu.release()
+
+    assert not runpod.pods
+    assert not folder.exists()
+    with pytest.raises(CannotRent, match="^The music folder cannot be used: No such file"):
+        rent(gpu)
+    assert not folder.exists()
+    assert len(runpod.created) == 1
+    moved.rename(folder)
+    gpu.release()  # which finds the files of the first one
+    assert not may_be_rented(folder)
+
+
 def test_a_gpu_that_never_comes_is_not_waited_for_without_end(
     runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

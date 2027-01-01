@@ -2,6 +2,7 @@
   margin: auto;
   color: var(--text-2);
   font: var(--t-body);
+  overflow-wrap: anywhere;
 }
 
 .title {

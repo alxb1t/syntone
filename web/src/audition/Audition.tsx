@@ -14,8 +14,9 @@ import {
   TickIcon,
 } from '../parts';
 import { Control } from '../parts/Control';
-import { useIsAskedAfter, useServerFault } from '../player/Notice';
+import { useIsAskedAfter } from '../player/Notice';
 import { usePlayer } from '../player/PlayerProvider';
+import { useSession } from '../session/useSession';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay, tracks as countOf } from '../session/words';
 import styles from './Audition.module.css';
 import type { AuditionNews } from './api';
@@ -25,7 +26,7 @@ import { useAuditionKeys } from './keys';
 
 /** The new tracks, judged one after another: spec.md, section 6.4. */
 export function Audition() {
-  const { judging, audition, session, isThere, isAway, trouble } = useAudition();
+  const { judging, audition, session, isThere, unread, trouble } = useAudition();
   const { library, judged } = usePlayer();
   const { isPlaying, toggle } = useHearing();
   const kept = useKeptFocus();
@@ -52,8 +53,10 @@ export function Audition() {
         )}
         {session && <span className={styles.session}>{factsOf(session)}</span>}
       </header>
-      {isAway && (
-        <p role="alert">Syntone does not answer. {isThere && 'This is what it said last.'}</p>
+      {unread && (
+        <p role="alert">
+          {unread} {isThere && 'This is what it said last.'}
+        </p>
       )}
       {tracks.length > 0 && (
         <div role="group" aria-label="Tracks" className={styles.cards}>
@@ -201,13 +204,13 @@ function Current() {
 
 /** While its track cannot be played. The player's notice leaves that to this page. */
 function WhyStopped({ track: { name } }: { track: AuditionTrack }) {
-  const { isAway } = useAudition();
+  const { unread } = useAudition();
   const { isAudition, isBroken, isByServer } = usePlayer();
   const isAsked = useIsAskedAfter(isBroken);
-  const atFault = useServerFault();
+  const { trouble } = useSession();
   if (!isAudition || !isBroken || (isByServer && !isAsked)) return null;
-  if (!isByServer || !atFault) return <p role="alert">{name} cannot be played.</p>;
-  return isAway ? null : <p role="alert">{atFault}</p>; // the page has said so already when it is away itself
+  if (!isByServer || !trouble) return <p role="alert">{name} cannot be played.</p>;
+  return unread ? null : <p role="alert">{trouble}</p>; // the page has said already why it could not be read
 }
 
 /** By itself, so that each second draws nothing else. */
