@@ -15,6 +15,7 @@ from broken import damage, is_of_a_newer_syntone
 from copies import clean_environment
 from servers import App, apps
 from syntone.library import make_library, open_library
+from tracks import LANTERN, MEASURED
 
 type Start = Callable[..., App]
 
@@ -40,6 +41,13 @@ def refusal(start: Start, change: str = "", **more: object) -> str:
     return line
 
 
+def said_by(app: App) -> str:
+    """What it said at its start. It is over then, so that another one may use the folder."""
+    app.process.kill()
+    app.process.wait()
+    return app.said
+
+
 # Where a library is made
 
 
@@ -49,15 +57,11 @@ def test_without_a_setting_it_makes_its_own_folder_once_and_says_where(
     own = tmp_path / "home/Music/syntone"
     settings = {"HOME": str(tmp_path / "home"), "SYNTONE_FOLDER": ""}
 
-    first = start(**settings)
-
-    assert f"a new library in the music folder {own}\n" in first.said
+    assert f"a new library in the music folder {own}\n" in said_by(start(**settings))
     assert sorted(entry.name for entry in own.iterdir() if "-" not in entry.name) == [
         "library",
         "syntone.db",
     ]
-    first.process.kill()
-    first.process.wait()
     assert "new library" not in start(**settings).said
 
 
@@ -95,6 +99,37 @@ def test_practice_makes_no_folder_beside_a_place_that_is_not_there(
     assert not gone.parent.exists()
 
 
+def test_practice_says_where_it_makes_its_library(start: Start, folder: Path) -> None:
+    own = folder.with_name("music-practice")
+
+    said = start(SYNTONE_PRACTICE="1").said
+
+    assert f"a new library in the music folder {own}\n" in said
+    with open_library(own) as library:
+        assert library.tracks() == []
+    assert list(folder.iterdir()) == []
+
+
+def test_a_missing_folder_of_audio_is_made_and_that_of_tracks_is_said(
+    start: Start, folder: Path
+) -> None:
+    audio = folder / "library"
+    make_library(folder).close()
+    audio.rmdir()
+
+    assert str(audio) not in said_by(start())  # nobody misses it
+    assert audio.is_dir()
+
+    with open_library(folder) as library:
+        library.add(LANTERN, MEASURED)
+    audio.rmdir()
+    said = said_by(start())
+    assert f"{audio} was not there, so the audio of its tracks is missing." in said
+    assert "new library" not in said
+    assert audio.is_dir()
+    assert str(audio) not in start().said
+
+
 # A library that is there, and cannot be used
 
 
@@ -103,6 +138,39 @@ def test_a_file_in_the_place_of_the_folder_is_said(start: Start, folder: Path) -
     folder.touch()
 
     assert f"The music folder {folder} is a file, and no folder." in refusal(start)
+
+
+@pytest.mark.parametrize("name", ["library", "syntone.db"])
+def test_a_link_to_a_disk_that_is_away_is_said(start: Start, folder: Path, name: str) -> None:
+    (folder / name).symlink_to("/no/such/disk/part")
+
+    assert refusal(start) == (
+        f"syntone: {folder / name} is a link to /no/such/disk/part, which is not there. "
+        "Connect its disk, or put it back."
+    )
+
+
+def test_a_file_in_the_place_of_the_audio_is_said(start: Start, folder: Path) -> None:
+    (folder / "library").touch()
+
+    assert f"{folder / 'library'} is a file, and no folder." in refusal(start)
+
+
+def test_a_full_disk_is_said(start: Start, folder: Path) -> None:
+    """SQLite says it, as its file may not grow. Once there is room, the library is made."""
+    full = """
+from syntone import database
+upgrade = database._upgrade
+def upgrade_on_a_full_disk(opened, *more):
+    opened.execute("PRAGMA max_page_count = 2")
+    upgrade(opened, *more)
+database._upgrade = upgrade_on_a_full_disk
+"""
+
+    assert refusal(start, full) == (
+        f"syntone: The disk of the music folder {folder} is full. Make room on it."
+    )
+    assert "a new library" in start().said
 
 
 def test_a_damaged_library_is_said(start: Start, folder: Path) -> None:
@@ -199,6 +267,9 @@ def test_import_makes_no_library_and_says_what_does(tmp_path: Path) -> None:
 
 
 def test_a_sample_that_cannot_be_made_there_is_said(tmp_path: Path) -> None:
-    (tmp_path / "file").touch()
+    file, link = tmp_path / "file", tmp_path / "link"
+    file.touch()
+    link.symlink_to("/no/such/disk")
 
-    assert str(tmp_path / "file") in run("sample", str(tmp_path / "file"))
+    assert f"The music folder {file} is a file, and no folder." in run("sample", str(file))
+    assert f"The music folder {link} is not there. Connect its disk" in run("sample", str(link))

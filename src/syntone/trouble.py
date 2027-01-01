@@ -22,31 +22,42 @@ def trouble(folder: Path, wrong: Exception) -> str | None:
         case DatabaseRefused():
             return str(wrong)
         case NoLibrary():
-            return _no_folder(folder) or (
+            return _away(folder) or (
                 f"{wrong}. Put back the one that was there before the next start of Syntone, "
                 "which makes a new one."
             )
         case sqlite3.Error():
             said = _in_sqlite(folder, wrong)
-            return said and (_no_folder(folder) or said)
+            return said and (_away(folder) or said)
         case OSError() if wrong.filename and _is_about(folder, Path(str(wrong.filename))):
             return _in_the_system(folder, wrong)
     return None
 
 
-def is_gone(folder: Path) -> bool:
+def is_gone(path: Path) -> bool:
     try:
-        folder.stat()
+        path.stat()
     except OSError as wrong:
         return wrong.errno in NOT_THERE
     return False
 
 
-def _no_folder(folder: Path) -> str | None:
+def _away(folder: Path) -> str | None:
+    """That the folder is not there, or a part of it is a link to what is not. None when that is not
+    what is wrong."""
     if is_gone(folder):
         return f"The music folder {folder} is not there. Connect its disk, or put the folder back."
     if os.path.isfile(folder):
         return f"The music folder {folder} is a file, and no folder."
+    audio = folder / "library"
+    if os.path.isfile(audio):
+        return f"{audio} is a file, and no folder."
+    for part in (audio, folder / "syntone.db"):
+        if os.path.islink(part) and is_gone(part):
+            return (
+                f"{part} is a link to {os.readlink(part)}, which is not there. "
+                "Connect its disk, or put it back."
+            )
     return None
 
 
@@ -72,7 +83,7 @@ def _in_sqlite(folder: Path, wrong: sqlite3.Error) -> str | None:
 def _in_the_system(folder: Path, wrong: OSError) -> str:
     said = f"{wrong.filename} cannot be used: {wrong.strerror}."
     if wrong.errno in NOT_THERE:
-        return _no_folder(folder) or said
+        return _away(folder) or said
     if wrong.errno in NOT_ALLOWED:
         return f"{said} {ALLOW}"
     return _full(folder) if wrong.errno in FULL else said

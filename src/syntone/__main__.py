@@ -82,9 +82,17 @@ def start(settings: Settings, _: argparse.Namespace) -> None:
             sys.exit(
                 f"syntone: another Syntone runs with the music folder {folder}. Quit it first."
             )
+        audio = folder / "library"
+        had_audio = audio.is_dir()
         with make_library(folder) as library:
             if library.is_new:
                 print(f"Syntone has made a new library in the music folder {folder}", flush=True)
+            elif not had_audio and library.tracks(beats=False):
+                print(
+                    f"{audio} was not there, so the audio of its tracks is missing. Syntone has "
+                    "made it anew, empty. Put back the one that was there.",
+                    flush=True,
+                )
     clock = Clock(settings.practice_speed if settings.practice else 1)
     gpu = choose_gpu(settings, clock)
     runner = Runner(folder, gpu, clock)
@@ -99,6 +107,8 @@ def sample(_: Settings, arguments: argparse.Namespace) -> None:
         try:
             make_sample(arguments.folder)
         except FileExistsError as exists:
+            if exists.filename:  # it is no folder
+                raise
             sys.exit(f"syntone: {exists}")
 
 
