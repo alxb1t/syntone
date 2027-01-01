@@ -1,19 +1,20 @@
-# Iteration 17 — The first look · from the review of 2026-12-31
+# Iteration 19 — The first look · from the review of 2026-12-31
 
 **The repository is also shown to people who decide in ten minutes. The README did not say how it works, showed no picture and had
 a false line. Now a stranger sees what it is, how it looks, what was hard, and how to try it safely.**
 
-- **Where:** the MacBook, in `README.md`, `docs/` and `.factory/`. **Needs on `main`:** 16.
+- **Where:** a cloud session, from the start, at the same time as 13 or 14, 15, 16 and 18, and as 20 on the MacBook. **Needs on `main`:** nothing that is not there.
+  Iteration 13 rewrites parts of `docs/gpu.md`: row 7 is built last, after 13 is on `main` and taken in.
 
 ## What is made
 
 | | what | why | findings |
 |---|---|---|---|
 | 1 | the README says what was rented and what it cost, as `docs/gpu.md` does | it said no real GPU was ever rented; two were | L1, O3 |
-| 2 | pictures of both apps, made from the sample library | there was none anywhere | L2 |
+| 2 | pictures of the web app, made from the sample library; a place for the Mac app's, which 21 fills | there was none anywhere | L2, the web's half |
 | 3 | a short part on how the system works and what was hard: the money rule, the Mac's audio core, one rule in two languages | the best work was hidden | L3 |
 | 4 | a part on how it was built: what the author decided and what agents wrote | it was not stated | L4 |
-| 5 | a licence | there was none | L5 |
+| 5 | the licence: MIT | there was none | L5 |
 | 6 | `make practice` comes first: the safe way to try it, without a key and without money | it was hidden behind the owner's own setup | L6 |
 | 7 | `docs/gpu.md` is a guide; the owner's to-do list leaves it | the public guide was a private list | L7 |
 | 8 | `.factory/` is explained in a line, and the check's state shows, with what GitHub does not check | a reader could not tell what it was | L8, L10 |
@@ -124,12 +125,12 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 | | decision | by |
 |---|---|---|
 | D1 | the licence is MIT | operator |
-| D2 | the words on the author's part are drafted from how the iterations were planned and built, and the operator reads them before the merge | operator |
-| D3 | the history is not rewritten: `main` is never force pushed. From here on, the notes of a run are no longer kept in empty commits on `main` (L9) | agent |
-| D4 | the pictures come from `make mac-pictures` and from the web app on the sample library; no picture of the operator's own library | agent |
+| D2 | the words on the author's part are drafted from how the iterations were planned and built: the operator decided what is made and why, in short rounds, and agents wrote the code and the tests. The operator reads them after the merge, and what they change is one more commit | agent |
+| D3 | the history is not rewritten: `main` is never force pushed (L9) | agent |
+| D4 | the pictures come from the web app on the sample library; no picture of the operator's own library | agent |
+| D5 | the to-do list that leaves `docs/gpu.md` goes into the plan of iteration 9, where the rentals are planned | agent |
 
 ## Done when
 
-- `make check` is green.
-- Each finding below has a test that failed before its repair, or a line in the report that says why it has none or why it was refused.
-- **By the operator:** the README read once as a stranger would, and the licence chosen.
+- `make check` is green, here and on GitHub.
+- **By the operator:** the README read once as a stranger would.

@@ -1,42 +1,25 @@
-# Iteration 14 — When something breaks · from the review of 2026-12-31
+# Iteration 15 — When the library breaks · from the review of 2026-12-31
 
-**Both apps go on well when all is well. When the library, the disk or a track fails, they often say nothing, or the wrong thing.
-Now each failure is told in plain words, where it happened, and the operator can go on.**
+**When the library is missing, damaged or of another version, the server said the wrong thing or ended in a traceback. Now it
+says what is wrong in one plain sentence, and two small holes in what it writes are closed.**
 
-- **Where:** the MacBook, in `src/syntone/`, `web/src/` and `mac/`. **Needs on `main`:** 13.
+- **Where:** a cloud session, from the start, at the same time as 13 or 14, 16, 18 and 19, and as 20 on the MacBook. **Needs on `main`:** nothing that is not there.
+  It meets 13 in `src/syntone/runner.py` and 14 in `src/syntone/server/`: the one that merges later joins.
 
 ## What is made
 
 | | what | why | findings |
 |---|---|---|---|
-| 1 | when the music stops by a fault, Listen and the player bar say why | it stopped without a word | F4 |
-| 2 | a track that cannot be played is named before the next one plays, in both apps | it was passed over silently | F5 |
-| 3 | a library that breaks while the server runs is told as that, with its own sentence | it said "Syntone does not answer", though it did | F6 |
-| 4 | a music folder that is not there is not replaced by an empty library | a typing error in the path gave "No tracks yet" | F7 |
-| 5 | trouble with the library at the start ends in one plain sentence | it ended in a Python traceback | F8 |
-| 6 | a change that was not saved is told where it was made | it was told elsewhere, or not at all | F10 |
-| 7 | one track with bad beats is left out; the rest of the library plays in the Mac app | one bad value made the whole library unreadable | D4 |
-| 8 | a delete removes the row before the audio; the promise of `whole_file` for a power cut holds on macOS | a crash between the two left a row without audio | D3, D6 |
+| 1 | a library that breaks while the server runs is told as that, with its own sentence | it said "Syntone does not answer", though it did | F6 |
+| 2 | a music folder that is not there is not replaced by an empty library | a typing error in the path gave "No tracks yet" | F7 |
+| 3 | trouble with the library at the start ends in one plain sentence | it ended in a Python traceback | F8 |
+| 4 | a delete removes the row before the audio; the promise of `whole_file` for a power cut holds on macOS | a crash between the two left a row without audio | D3, D6 |
+| 5 | Undo in the audition keeps what the Mac app said of the track since | it erased it | D5 |
+| 6 | the time a track was made keeps its time zone | it was read back out of the id without one | A9 |
 
 ## The findings
 
 From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, and a second reader tried to disprove it. The second reader's words are the check; where they correct the first, they count.
-
-### F4 · On Listen and in the player bar the music stops and nothing says why
-
-`web/src/player/player.ts:707` · medium · confirmed
-
-- **What goes wrong:** The audio files are gone or cannot be decoded, or the script of the pulse does not load. Every track is tried, then the player sets isBroken and stands paused. Only Audition.tsx:196 reads isBroken, so Listen, Library and the bar just show a paused player, and Play pauses again without a word. When the server was quit the pill says so, but nothing joins that to the music. The Mac app does say "None of these tracks can be played."
-- **The way out:** Show a line with role=alert on Listen and in PlayerBar while isBroken and not in an audition. When the server is away, say that instead.
-- **The check:** player.ts:707 sets playing false and isBroken true; a search of web/src finds one reader outside the player, Audition.tsx:196, only during an audition. Listen.tsx, PlayerBar.tsx and Controls.tsx never read it. A pulse script that does not load fails every track through output.ready() at player.ts:809.
-
-### F5 · A track that cannot be played is replaced by another one without a word, in both apps
-
-`mac/Sources/SyntoneKit/Player.swift:528` · medium · confirmed
-
-- **What goes wrong:** One FLAC is missing or damaged. The operator clicks that track in the Mac's track list, or presses its Play in the web Library, and another track starts, each time. The Mac drops the error with try? (line 561) and logs nothing; the web app (web/src/player/player.ts:716) writes only to the browser's console. A file that breaks off in the middle just ends early on the Mac. A damaged library is not noticed until all tracks fail.
-- **The way out:** Keep the ids of the tracks that failed and tell it: "<name> cannot be played", in the Mac's notice and in the web app's row and bar. Log the error on the Mac.
-- **The check:** Player.swift:561 drops the error with try?, .broken leads to passOver (:526-529), Told in Notice.swift speaks only when isBroken, and the Mac sources have no logger. Web: player.ts:687 and :716, console.error only. That the next track comes is specified (docs/design/spec.md:227) and tested; only the silence is the fault.
 
 ### F6 · A library that breaks while the server runs is shown as "Syntone does not answer"
 
@@ -62,22 +45,6 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 - **The way out:** Catch OSError and sqlite3.Error around the opening, and exit with one sentence: the folder, the reason, and what to do.
 - **The check:** mkdir (__main__.py:50) is outside the try that catches OSError, open_library (:62) has none, and main catches only DatabaseRefused (:43). database.py lets OperationalError and SQLITE_CORRUPT through. A file that is no database at all does get a good sentence (SQLITE_NOTADB, database.py:232).
 
-### F10 · A change that was not saved is not told where it was made in the web app
-
-`web/src/player/player.ts:146` · medium · confirmed
-
-- **What goes wrong:** The save fails, as the database is locked or the server is gone. On Listen or in the bar (Controls.tsx:55) a like goes out again by itself, and after "Remove?" the track just plays on. "Not saved" stands only in the row of the track in Library. A pulse jumps back with nothing said anywhere. A selection stays on screen but is not saved, and only the console says so: at the next start the old one is back. The Mac app tells all of these in its notice.
-- **The way out:** Put the selection and the pulse into notSaved too, and show one line on Listen and in PlayerBar, as Notice.swift does.
-- **The check:** notSaved is read only in library/Row.tsx:29. A refused pulse only calls showPulse (player.ts:154); the selection's InTurn only writes to the console and leaves the screen as it is; Controls.tsx and Listen.tsx show nothing. When the server is gone the top bar's pill says 'Syntone does not answer', but nothing says that the change was not saved.
-
-### D4 · One bad beats value makes the whole library unreadable for the Mac app
-
-`mac/Sources/SyntoneKit/Library/LibraryFile.swift:214` · low · confirmed
-
-- **What goes wrong:** One row of tracks has beats that is not a JSON list of numbers: a fault of a later server, a NaN that Python's json.dumps writes as NaN, or an edit by hand. The table only checks that beats is empty or not (src/syntone/database.py:55). The Mac app's read throws for that row, so contents() throws for all rows: the app says 'The library cannot be read: the beats of X are no list' every 2 seconds and has no track at all after a restart, while the web app plays on. Not checked: I found no way in measure.py to write such a value today.
-- **The way out:** Leave out the one track instead of refusing the whole library, and add CHECK (json_valid(beats)) in the next upgrade.
-- **The check:** The guard at mac/Sources/SyntoneKit/Library/LibraryFile.swift:213-215 throws inside the one query for all tracks, so contents() throws, seen is not set (LibraryFile.swift:57), and look() (Player.swift:410) reads again every 2 seconds (Player.swift:56) and keeps the refusal; after a restart the stored library is empty. The table checks only that beats is present (src/syntone/database.py:55) and no test in mac/Tests has such a row. The mechanism is certain, but it needs a bad value first and I found no code that writes one today: measure.py rounds finite floats from FLAC audio and library.py:396 writes them with json.dumps, so it takes a hand edit or a later fault.
-
 ### D3 · A delete removes the audio before the row is gone
 
 `src/syntone/library.py:331` · low · confirmed
@@ -94,14 +61,31 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 - **The way out:** On macOS call fcntl.fcntl(file, fcntl.F_FULLFSYNC) in _flush, and consider PRAGMA fullfsync = ON on the server's connections.
 - **The check:** The code facts hold: src/syntone/files.py:46 calls os.fsync only, there is no F_FULLFSYNC and no PRAGMA fullfsync anywhere in src/ (only mac/Sources/hour/Busy.swift:70 uses F_FULLFSYNC), and the fsync manual page on this Mac says only F_FULLFSYNC asks the drive to flush to permanent storage. Missing: whether a power cut can leave a track's name with an empty or short file on this Mac's drive and APFS, which reading cannot show, and whether this Mac has a battery. After such a cut the rental is lost anyway, so at most the tracks copied in the last moments are at stake, and they would end as in finding 2.
 
+### D5 · Undo in the audition erases what the Mac app said of the track since
+
+`src/syntone/library.py:287` · low · confirmed
+
+- **What goes wrong:** In the audition the operator keeps track T; the page remembers T as it was before, new. Later T is liked in the Mac app. Back on the audition page, Undo sends the remembered verdict new (web/src/audition/judging.ts:177), and set_verdict writes all three columns: liked becomes 0 and heard 0. The like from the Mac app is gone and T is NEW again. The list of what can be taken back is not refreshed when the page reads the library again and stays when the page is left. This may be meant, as the docstring says 'in place of all that was said before'.
+- **The way out:** Let Undo take back only its own verdict: send it with the verdict it replaces, and have the server change nothing when the track's verdict is no longer that one.
+- **The check:** takeBack sends the verdict the page remembered (web/src/audition/judging.ts:177), the route passes it on with no condition (src/syntone/server/audition.py:84-87), and set_verdict writes liked, not_for_me_at and heard (src/syntone/library.py:287-297), so a like given in the Mac app since is set to 0. given is left alone by withTracks (web/src/audition/rule.ts) and kept by close (judging.ts:136), and the test 'judged tracks stay until the page is left; what can be taken back stays after that' shows keeping it is meant; no test covers a verdict given elsewhere on a track that can be taken back. Whether it is a fault is a design decision: docs/library.md:122 says Undo makes the track NEW again.
+
+### A9 · The time a track was made is read back out of its id, without the time zone
+
+`src/syntone/runner.py:615` · low · confirmed
+
+- **What goes wrong:** The id holds the local time without a zone (:477-479), and _new_track parses it to get made_at. In the hour that comes twice in autumn, a track made in the second one gets a made_at one hour too early. A track measured after a restart in another time zone is off by the difference. Both apps then show 'the newest first' in the wrong order. web/src/audition/rule.ts:94-95 also sorts by id, while the server sorts by made_at.
+- **The way out:** Store the time in UTC in session_tracks when the making begins, and use that for made_at. The id stays a name only.
+- **The check:** runner.py:615 strptime(id[:15]).astimezone() takes the first of the two equal hours and the zone of the measuring process; no zone is stored. Both apps and server/audition.py:62 sort by made_at, takeBack in rule.ts by id. Touches only tracks made in one hour a year, or left over and measured in another zone.
+
 ## Decisions
 
 | | decision | by |
 |---|---|---|
-| D1 | the words follow `docs/design/spec.md`: a failure is an alert, in the place where the operator looks then | agent |
-| D2 | a missing music folder is an error with the path in it; the folder is made only by the first start and by `make sample` | agent |
+| D1 | a missing music folder is an error with the path in it; the folder is made only by the first start and by `make sample` | agent |
+| D2 | `F_FULLFSYNC` is asked for on macOS only; on Linux `os.fsync` keeps the promise, and GitHub's run holds that | agent |
+| D3 | the page's side of F6 is the sentence in the news and on the pill; the player's own words are iteration 16's | agent |
 
 ## Done when
 
-- `make check` is green, and `make check-mac`.
+- `make check` is green, here and on GitHub.
 - Each finding below has a test that failed before its repair, or a line in the report that says why it has none or why it was refused.

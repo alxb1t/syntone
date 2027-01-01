@@ -1,57 +1,25 @@
-# Iteration 20 — A tidy house · from the review of 2026-12-31
+# Iteration 22 — A tidy house · from the review of 2026-12-31
 
-**What is left of the review changes nothing the operator sees: tests that can fail by chance or touch this Mac, lines of the
-design that the code has left behind, and code that nobody uses.**
+**What is left of the review changes nothing the operator sees: tests in Chrome that can fail by chance, lines of the design that
+the code has left behind, and code that nobody uses.**
 
-- **Where:** the MacBook, everywhere. **Needs on `main`:** 18 and 19.
+- **Where:** a cloud session, after 18 in the same session's line, at the same time as 14, 17 and 21. **Needs on `main`:** 15 and 17:
+  it changes the modules that they change. It has no code of the Mac app, so it waits for neither 20 nor 21.
 
 ## What is made
 
 | | what | why | findings |
 |---|---|---|---|
-| 1 | the tests of the Mac app wait as long as the main thread is held, use a sound device of their own, and do not count on where the mouse is | they could fail by chance, and played through the operator's output | T2, T6, T7, T8 |
-| 2 | the sound tests in Chrome wait for what they need | they needed presses within seconds of real music | T3, T9 |
-| 3 | `tests/test_make_check.py` costs less | it ran `make check` 14 times | T10 |
-| 4 | the spec says what the code does | five lines were older than the code | O5, O9, O10 |
-| 5 | one HTTP client in the web app | two treated errors differently | X1 |
-| 6 | the player of the web app does not edit the library; the library does not write the sessions' table | two jobs in one module | A3, A10 |
-| 7 | what nobody uses goes | the prototype's import as a command, code for tests only, a second way to set up the pretend GPU, copies | X2 to X9 |
+| 1 | the sound tests in Chrome wait for what they need | they needed presses within seconds of real music | T3, T9 |
+| 2 | `tests/test_make_check.py` costs less | it ran `make check` 14 times | T10 |
+| 3 | the spec says what the code does | lines were older than the code | O5, O9, O10 |
+| 4 | one HTTP client in the web app | two treated errors differently | X1 |
+| 5 | the player of the web app does not edit the library; the library does not write the sessions' table | two jobs in one module | A3, A10 |
+| 6 | what nobody uses goes | the prototype's import as a command, code for tests only, a second way to set up the pretend GPU, copies | X2 to X8 |
 
 ## The findings
 
 From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, and a second reader tried to disprove it. The second reader's words are the check; where they correct the first, they count.
-
-### T2 · `until` in the Mac tests gives up after 60 s, though the main thread can be held longer
-
-`mac/Tests/SyntoneKitTests/Recorder.swift:55` · medium · plausible
-
-- **What goes wrong:** Most suites share the main thread. Commit 155817d says that the window tests hold it for more than a minute on a busy Mac, and mended this only in AppTests. The last kept log (mac/.build/tests.txt) shows a run of 115 s. When the thread is held for over 60 s and the condition needs one more turn on it, `until` finds its time over and says "it did not come", though nothing is wrong. `make check-mac` is then red by chance.
-- **The way out:** Do not count the time in which the main thread was held: ask for a number of looks as well as for the 60 s. Or let the window tests run after the others.
-- **The check:** until uses the wall clock only, and commit 155817d records a hold of over a minute that failed nine AppTests. But it looks at the condition before the time, so only a condition that needs yet another main-thread turn after the hold fails. No such failure of until itself is recorded.
-
-### T6 · Mac tests need the built-in loudspeakers and play through the operator's own output
-
-`mac/Tests/SyntoneKitTests/SystemLoudspeakersTests.swift:154` · medium · confirmed
-
-- **What goes wrong:** `whenTheyAreGoneSoIsAllThatTheyPlayed` opens the Mac's default output, at volume 0. That may be Bluetooth headphones in use. The other tests need a device with the UID `BuiltInSpeakerDevice` (line 42), which a Mac without loudspeakers does not have. Lines 105 and 150 want no missed sound in real time while the other tests run, so a busy Mac can turn them red.
-- **The way out:** Use the test's own device in line 159, too. Skip the suite, and say so, where there is no such device. Run it apart from the others, so that `missed == 0` is a fair demand.
-- **The check:** Line 159 makes a plain Output(), which uses SystemLoudspeakers and so the Mac's default output (Loudspeakers.swift:96), against the suite's own comment; it is silent, at volume 0. The fixed UID (line 42) and missed == 0 (lines 105, 150) are there. Not proven: that a busy Mac turns these red, and what macOS does where the built-in device is missing.
-
-### T7 · The mouse tests depend on where the operator's mouse is
-
-`mac/Tests/SyntoneKitTests/Views/TestWindow.swift:221` · low · plausible
-
-- **What goes wrong:** The test puts its invisible window 2 points left of and below the real mouse, then attaches the view again. SwiftUI believes the hover only when the real mouse is in the window. If the operator moves the mouse left or down by more than 2 points in between, the hover is not believed. WindowTests then waits 60 s and fails, and the first check in PickerTests, that nothing gets brighter, passes without having tested anything.
-- **The way out:** Put the window so that the mouse is in its middle. After attaching, look again whether the mouse is still inside, and repeat if not.
-- **The check:** TestWindow.swift:222 puts the window at the mouse minus 2 points and nothing looks again; the first check in PickerTests (line 265) would pass without any hover. But the view is attached in the same turn right after the mouse is read, so the time for a move is very short, and when SwiftUI looks at the real mouse is known only from the test's comment.
-
-### T8 · A test class kills process numbers that may belong to somebody else by then
-
-`mac/Tests/SyntoneKitTests/InstallTests.swift:12` · low · plausible
-
-- **What goes wrong:** At the end SIGKILL goes to the number of each app that was started, also when that app ended long ago. macOS gives numbers out again. In the worst case a program of the operator is killed and loses unsaved work. This is very unlikely. AppTests does check first.
-- **The way out:** Send SIGKILL only while `app.isRunning`, as AppTests does.
-- **The check:** InstallTests.swift:12 sends SIGKILL without asking isRunning, and in anOlderCopyThatRunsIsAskedToEndAndReplaced that process has ended by then. The harm needs macOS to give out the same number again before the same test ends, through the whole range of numbers. Nothing in the code prevents it, but it is next to impossible.
 
 ### T3 · Browser sound tests need presses within a few seconds of real music
 
@@ -181,22 +149,14 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 - **The way out:** Let rent return None, and drop `return rental` in pretend.py and runpod/__init__.py. The tests that use the result (tests/gpu_contract.py:62,80, tests/test_runpod.py:128, tests/test_runpod_money.py:170) take it from report. This is a trade: the tests get a little longer.
 - **The check:** runner.py:442 drops the result and _report keeps the rental at Step.STARTING (line 456); no other code in src calls Gpu.rent. pretend.py:181 and runpod/__init__.py:139 return the same object that they reported. The fix touches more tests than listed: the rent helper in tests/gpu_contract.py:46, tests/test_runner_trouble.py:53-59 and 372, and tests/on_the_clock.py:60.
 
-### X9 · The Mac app carries a font variant and a track fact that nothing uses
-
-`mac/Sources/SyntoneViews/Tokens.swift:91` · low · confirmed
-
-- **What goes wrong:** isMono is never set to true, so both branches for a monospaced font (lines 113 and 119-125) are dead; the test only checks that it is false. Weight 300 in line 129 is not used either. Track.tempo (SyntoneKit/Library/Track.swift:17, LibraryFile.swift:207,219) is read from the database and used by no code but tests: the pulse goes by beats.
-- **The way out:** Remove isMono with its two branches, the weight 300, and tempo with its column in the query; the column number of beats then goes from 9 to 8. Adjust TokensTests line 76, LibraryTests lines 52 and 63, and the tests that build a Track. Leave the unused s6, s7, s8, ok and fadeTrack: a test holds the whole set to the design file.
-- **The check:** No TextStyle(...) or .with(...) in mac/Sources sets isMono or weight 300; the weights used are 200, 400, 500 and 600. tempo appears in mac/Sources only at Track.swift:17 and LibraryFile.swift:207,219, and only LibraryTests.swift:52,63 reads it.
-
 ## Decisions
 
 | | decision | by |
 |---|---|---|
 | D1 | nothing that the operator sees changes; a finding that would need that is refused, with the reason | agent |
-| D2 | the prototype's import stays until the operator says the prototype may go | operator |
+| D2 | the prototype's import stays until the operator says the prototype may go (X2) | operator |
 
 ## Done when
 
-- `make check` is green, and `make check-mac`.
+- `make check` is green, here and on GitHub.
 - Each finding below has a test that failed before its repair, or a line in the report that says why it has none or why it was refused.

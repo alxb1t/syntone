@@ -1,9 +1,10 @@
-# Iteration 16 — A closed door · from the review of 2026-12-31
+# Iteration 14 — A closed door · from the review of 2026-12-31
 
 **No web page can rent or delete: the review found that sound. Three smaller doors were still open to what runs on the Mac
 itself. Now they are closed.**
 
-- **Where:** the MacBook, in `src/syntone/server/`, `src/syntone/gpu/runpod/`, `image/` and `web/src/`. **Needs on `main`:** 13.
+- **Where:** a cloud session, after 13 in the same session's line, at the same time as 15, 16 or 17, 18 or 22, 19, and 20 or 21 on
+  the MacBook. **Needs on `main`:** 13.
 
 ## What is made
 
@@ -57,9 +58,10 @@ From the review of `main` at `c4fecd4`, each read twice: a reviewer found it, an
 | D1 | a change of `image/` needs a new image: GitHub builds it and `make pin` pins it. The old runner is served until then, and the secret is sent to both | agent |
 | D2 | the e-mail address in the commits stays: the operator set it on purpose | operator |
 | D3 | tests and `make practice` get the secret the same way the page does; no way around it is built for them | agent |
+| D4 | the ceiling of S3, a greatest limit and batch, is made by iteration 13 | agent |
 
 ## Done when
 
-- `make check` is green.
+- `make check` is green, here and on GitHub.
 - Each finding below has a test that failed before its repair, or a line in the report that says why it has none or why it was refused.
 - `web/browser/rented.spec.ts` goes the whole path with the secret in place.
