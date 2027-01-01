@@ -105,6 +105,7 @@ class RunPodGpu:
         self._half_is_old = True  # an earlier process may have been killed while it copied
         self._in_vain = 0  # so many tries in a row a GPU that is free was refused for stock
         self._helper: Helper | None = None  # the one that was started last
+        self._unconfirmed = False  # a release was needed, whatever the music folder says by now
 
     def offers(self) -> list[Offer]:
         if not self._may_rent:
@@ -175,18 +176,21 @@ class RunPodGpu:
             if not helper or helper.over:
                 # One that ended without saying that nothing is rented may have known of a GPU
                 # of which the music folder has nothing.
-                lost = lost or bool(helper and not helper.released)
+                lost = lost or self._unconfirmed or bool(helper and not helper.released)
                 if not (lost or self._in_use()):
                     self._clear()
                     return
+                self._unconfirmed = True
                 if not self._key:
                     raise NotReleased(f"A GPU may still cost money, and is not released. {NO_KEY}")
                 try:
                     # One that may be lost is in no file here: only RunPod's list has it.
-                    helper = self._helper = self._new_helper({"lost": LOST if lost else 0})
+                    known = may_be_rented(self._folder)
+                    task = {"known": known, "lost": LOST if lost else 0}
+                    helper = self._helper = self._new_helper(task)
                 except OSError as wrong:
                     raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
-        if not helper.release(RELEASING) or self._in_use():
+        if not helper.release(RELEASING):
             if why := helper.why_not:
                 raise NotReleased(_sentence(f"The GPU is not released: {why}"))
             if not helper.released and helper.ended(1):
@@ -195,6 +199,7 @@ class RunPodGpu:
                     _sentence(f"The GPU is not released: the program that releases it {how}")
                 )
             raise NotReleased("RunPod has not confirmed the release: the GPU may still cost money.")
+        self._unconfirmed = False
         self._clear()
 
     def _clear(self) -> None:

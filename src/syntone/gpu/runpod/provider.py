@@ -6,6 +6,7 @@ import signal
 import threading
 import time
 from collections.abc import Callable, Collection
+from contextlib import suppress
 from dataclasses import dataclass
 from http.client import HTTPException
 from types import FrameType
@@ -58,7 +59,8 @@ class RunPod(runpod.RunPod):
     - An answer that is cut anywhere is none, and never an error that gpunit does not expect.
     - Every pod with our name is ours, whatever else is known of it: Syntone has one user.
     - As long as a release is not confirmed to its end, a file in the music folder says so. That
-      a pod of ours was found is also known here, for a full disk may take no file.
+      a pod of ours was found is also known here, for a full disk may take no file; and so is when
+      a GPU was asked for without an answer, for the folder may be gone by then.
     - What RunPod answered last that was not good is kept, for who asks why a release failed.
     - The words with which it refused a GPU are kept, for a refusal is not always for lack of
       stock, as gpunit takes it."""
@@ -80,6 +82,7 @@ class RunPod(runpod.RunPod):
         self.too_late = False  # to ask for another, or to say that there is none
         self.refused: int | None = None  # the status of the last answer that was not good; 0: none
         self.unplaced: dict[str, str] = {}  # what was said of each GPU that it refused to rent
+        self._asked: float | None = None  # when a GPU was asked for that got no answer
         self._stop_at = ""
         self._came: list[int] = []  # the signals that wait
         self._handlers: dict[int, Any] = {}  # what they are for, while they wait
@@ -95,14 +98,20 @@ class RunPod(runpod.RunPod):
             self._mark(time.time() + LONGEST)
             self._stop_at = log.utc(money.STARTING + ceiling_s)
             self._turn.stops_in(money.STARTING + ceiling_s + money.STOPPING)
+            self._asked = time.time() + LONGEST
             self.rented = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
+            self._asked = None
         except Unplaceable as refusal:
-            self.may_be_rented = False
+            self._asked, self.may_be_rented = None, False
             self.unplaced[gpu] = self._words(str(refusal))
             self._let_signals()
             raise
         except Exception:
-            self._mark(time.time())  # however long it took
+            now = time.time()  # however long it took
+            if self._asked:
+                self._asked = now
+            with suppress(OSError):  # the folder is gone: then only this helper knows
+                self._mark(now)
             self.settle(spec)
             self._let_signals()
             raise
@@ -134,9 +143,14 @@ class RunPod(runpod.RunPod):
     def settle(self, spec: Spec) -> None:
         """When a GPU was asked for and no answer came, wait until it is in the list, or until it is
         sure that none comes any more. Only then does the list say what is to be released."""
-        if self._state.pod.exists() or not self._state.pending.exists():
+        if os.path.exists(self._state.pod):
             return
-        asked = self._state.pending.stat().st_mtime
+        asked = self._asked
+        if asked is None:
+            try:
+                asked = self._state.pending.stat().st_mtime
+            except OSError:  # there is none
+                return
         left = min(asked + self._settling - time.time(), self._settling)  # a clock can be set back
         end = time.monotonic() + left
         while time.monotonic() < end:
@@ -155,11 +169,11 @@ class RunPod(runpod.RunPod):
 
     def _remember(self) -> None:
         """Mark that something may be rented. Nothing was asked for that can still appear."""
-        if not self._state.pending.exists():
-            try:
+        try:
+            if not self._state.pending.exists():
                 self._mark(0)
-            except OSError as wrong:  # the disk is full: what is to be done now matters more
-                log.say(f"the release is not marked as unconfirmed: {wrong}")
+        except OSError as wrong:  # the disk is full, or gone: what is to be done now matters more
+            log.say(f"the release is not marked as unconfirmed: {wrong}")
 
     def log(self, pod_id: str, *, tail: int, since: str | None = None) -> list[str]:
         try:

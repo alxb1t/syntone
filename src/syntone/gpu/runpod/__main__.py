@@ -2,10 +2,10 @@
 
 It is a process of its own because gpunit opens a session on a main thread only, and because it
 outlives a server that crashes. The server's end of it is `helper.py`. The first line on its stdin
-is the task, as JSON, with the key. With seconds as `lost` in it, a GPU may be rented of which the
-music folder has nothing: then RunPod is asked whatever the files say, and the GPU is taken to stop
-itself within those seconds. With a GPU to `rent`, `free` are those that the prices called free a
-moment before. After it the server can say:
+is the task, as JSON, with the key. With `known` in it, the music folder has said that a GPU may be
+rented; with seconds as `lost`, one may be of which it has nothing, and that is taken to stop itself
+within those seconds. With either, RunPod is asked whatever the files say by then. With a GPU to
+`rent`, `free` are those that the prices called free a moment before. After it the server can say:
 
     log        keep the GPU's own log in the one here
     release    release the GPU, now
@@ -26,9 +26,11 @@ that is `about_stock`, as far as its words tell. With "waits" in it, a pod of ou
 helper has not rented. It waits for the `release` then, too, and forgets that pod only once RunPod
 confirms it.
 
-It ends once nothing is rented any more. Whether something may still be rented is in gpunit's own
-files in the music folder, not in what it says: they are right also after a crash. gpunit's lines
-and all errors go to stderr, a log file.
+It ends once nothing is rented any more. That something may be rented is in gpunit's own files in
+the music folder, for the helpers after this one. Itself it also goes by what it knows, for the
+folder can be gone with its disk: a GPU that it has known of is released only once RunPod has
+confirmed it, and for that no file is needed. gpunit's lines and all errors go to stderr, a log
+file.
 """
 
 import json
@@ -59,7 +61,7 @@ from gpunit.state import State
 from syntone.clock import ALWAYS
 from syntone.gpu.runpod import money, remote
 from syntone.gpu.runpod.provider import SHOWN, RunPod
-from syntone.gpu.runpod.turn import Files, Turn, may_be_rented
+from syntone.gpu.runpod.turn import Files, NoTurn, Turn, may_be_rented
 
 GPU_LOG = 200  # the last lines of the GPU's own log that are looked at, and kept
 # What boot.py says, after the time: at the end of the program, and before.
@@ -100,13 +102,12 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
         turn = Turn(folder)
     except OSError as wrong:
         _log_error(wrong)
-        why = f"the file .gpunit/turn in the music folder cannot be used: {wrong.strerror}"
         if "rent" in task:  # so none is asked for
+            why = f"the file .gpunit/turn in the music folder cannot be used: {wrong.strerror}"
             events.tell(ended="CannotRent", why=why)
             events.tell(released=True)
-        else:
-            events.tell(released=False, why=why)
-        return
+            return
+        turn = NoTurn()
     state = Files(folder)
     provider = RunPod(task["key"], state, turn, lambda gpu: events.tell(gpu=gpu), task["settling"])
 
@@ -128,7 +129,8 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     )
     if not (rental := task.get("rent")):
         provider.created = True  # by an earlier helper: no signal ends this one
-        work = _Work(spec, provider, state, events, turn, awake, lost=task.get("lost", 0))
+        known, lost = task.get("known", False), task.get("lost", 0)
+        work = _Work(spec, provider, state, events, turn, awake, known=known, lost=lost)
         work.release(_Server(pipe, provider), task["pause"])
         return
     if not turn.take(SOON) or may_be_rented(folder):
@@ -141,7 +143,7 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     work.rent(task["look_every"])
     if provider.found_another:  # gpunit leaves it alone
         work.release(server, task["pause"])
-    elif may_be_rented(folder):  # gpunit has tried to release it
+    elif work.known or may_be_rented(folder):  # gpunit has tried to release it
         if server.has_asked():
             events.tell(released=False, **_why_not(provider))
         work.release(server, task["pause"], tried=True)
@@ -210,6 +212,7 @@ class _Work:
     events: _Events
     turn: Turn
     awake: subprocess.Popen[bytes] | None  # what keeps this computer awake
+    known: bool = False  # a GPU may be rented, also when the files say so no more
     # For so many seconds a GPU may run of which the files here say nothing. 0: there is none.
     lost: float = 0
     said: set[str] = field(default_factory=set)  # the lines in the log about a release
@@ -227,11 +230,15 @@ class _Work:
         except gpunit.Interrupted:
             tell(ended="GpuFailed", why=STOPPED)
         except gpunit.TeardownFailed as failed:
+            self.known = True
             cause = failed.__cause__ or failed
             stopped = isinstance(cause, gpunit.Interrupted)
             tell(ended="GpuFailed", why=STOPPED if stopped else str(cause))
         except Exception as wrong:  # gpunit refused or lost an answer, or the disk is full
             _log_error(wrong)
+            # These come once gpunit has released the GPU. Any other can come out of that release.
+            released = isinstance(wrong, (gpunit.Refused, gpunit.Lost, _ProgramEnded))
+            self.known = provider.may_be_rented and not released
             if provider.found_another:  # so gpunit has asked for none
                 tell(ended="NotReleased", why=ANOTHER, waits=True)
                 return
@@ -260,18 +267,21 @@ class _Work:
         lost_stops = time.clock_gettime(ALWAYS) + self.lost  # on the clock that nobody sets
         is_lost = False  # the folder had nothing of it: its stop time there is of an older one
         while True:
-            self.turn.give()
+            with suppress(OSError):  # its disk is gone
+                self.turn.give()
             alone = not server.asks()
             if alone:
                 time.sleep(wait)
                 wait = min(max(pause, 2 * wait), LONGEST)
-            if not self.turn.take(0 if alone else math.inf):
-                return  # the other one stays at it
-            known = may_be_rented(self.state.dir.parent) or self.provider.found_another
-            if not (known or self.lost):
+            with suppress(OSError):  # its disk is gone, and with it what another one could hold
+                if not self.turn.take(0 if alone else math.inf):
+                    return  # the other one stays at it
+            in_files = may_be_rented(self.state.dir.parent)
+            self.known = self.known or in_files or self.provider.found_another
+            if not (self.known or self.lost):
                 self.events.tell(released=True)
                 return
-            if not (known or is_lost):
+            if not (self.known or is_lost):
                 is_lost = True
                 with suppress(OSError):  # the disk is full: then only this helper knows
                     self.turn.stops_in(self.lost)

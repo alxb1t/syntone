@@ -17,17 +17,24 @@ SHOWN = 300  # characters of its last line that the page shows
 
 class Helper:
     """It starts at once with its task, and releases the GPU when this process ends, in any way.
-    `folder` is the music folder: gpunit's files are in its `.gpunit`, and the helper's log."""
+    `folder` is the music folder: gpunit's files are in its `.gpunit`, and the helper's log. No GPU
+    is rented without it, but one is released: then there is no log."""
 
     def __init__(self, folder: Path, task: dict[str, Any]) -> None:
-        files = folder / ".gpunit"
-        files.mkdir(mode=0o700, parents=True, exist_ok=True)
         # The key goes through the pipe: other programs can read arguments and environments.
         environment = {name: value for name, value in os.environ.items() if name != KEY_NAME}
+        files = folder / ".gpunit"
         self._log = files / "log"
-        with suppress(OSError):  # there is none yet
-            if self._log.stat().st_size > LONG:
-                self._log.replace(files / "log.before")
+        try:
+            files.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with suppress(OSError):  # there is none yet
+                if self._log.stat().st_size > LONG:
+                    self._log.replace(files / "log.before")
+            self._log.touch()
+        except OSError:
+            if "rent" in task:
+                raise
+            self._log = Path(os.devnull)
         with self._log.open("a") as log:
             self._log_began = log.tell()
             self._process = subprocess.Popen(

@@ -174,6 +174,11 @@ In this order, until the list is empty:
    rents. When there is one, the session fails, and Make says that a GPU is still rented that the music folder does not know;
    nothing new is rented, all of these pods are deleted, and what they have cost is only in the bill. That would also take the GPU of a second Syntone with another music folder: never let
    two of them rent at the same time.
+
+   **The music folder is gone**, with its disk or moved, while a GPU is rented: that confirms nothing. Syntone and its helper
+   keep in mind that there is one, go on asking RunPod, and say that it is released once RunPod says so. They need no file for
+   that; only the log may be missing. A start with a new, empty folder knows nothing of that GPU: put the old folder back
+   first, or start a session with one track, as above.
 2. **Look at the log**, `~/Music/syntone/.gpunit/log`. It says what RunPod answered; a try that goes as one before adds no
    line. A helper whose Syntone is gone goes on
    by itself, with pauses of up to 5 minutes, until RunPod confirms the release or the GPU has stopped itself for sure. It
