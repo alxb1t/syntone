@@ -1,5 +1,6 @@
 """The pretend GPU keeps every promise of the GPU interface."""
 
+import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -10,7 +11,7 @@ import pytest
 
 from clocks import JumpingClock
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
-from syntone.gpu import GpuFailed, NoStock, NotReleased, NotRented, Rental, Step
+from syntone.gpu import Gpu, GpuFailed, NoStock, NotReleased, NotRented, Rental, Step
 from syntone.gpu.pretend import PRACTICE, SCENARIOS, PretendGpu, Scenario, Takes
 from syntone.synth import SAMPLE_RATE
 
@@ -168,3 +169,15 @@ class TestTheScenariosOfPractice:
             with pytest.raises(NotReleased):
                 gpu.release()
             gpu.release()
+
+
+def test_the_times_that_the_interface_names_as_the_rule_are_those_of_practice() -> None:
+    """Both are the times of the first real rental. Who sets a wait by the interface sets it by
+    these."""
+    (ready,) = re.findall(r"(\d+) as a rule", " ".join((Gpu.rent.__doc__ or "").split()))
+    (made,) = re.findall(
+        r"about (\d+) seconds for a track of 5 minutes", " ".join((Gpu.make.__doc__ or "").split())
+    )
+
+    assert int(ready) * 60 == PRACTICE.starting + PRACTICE.loading
+    assert int(made) == pytest.approx(300 * PRACTICE.making, abs=1)

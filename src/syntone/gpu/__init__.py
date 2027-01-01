@@ -123,7 +123,7 @@ class Gpu(Protocol):
         no action.
 
         NoStock and CannotRent come within 30 seconds; it never waits for stock. Else at most 15
-        minutes, 5 as a rule. Ends also with GpuFailed, with NotRented when `release` was called
+        minutes, 6 as a rule. Ends also with GpuFailed, with NotRented when `release` was called
         meanwhile, and with NotReleased, renting nothing, while an earlier rental, also of an
         earlier process, is not confirmed as released. After a release it can be called again.
         """
@@ -132,7 +132,8 @@ class Gpu(Protocol):
     def make(self, order: Order) -> None:
         """Make one track. It stays on the GPU until it is copied, and is lost with the rental.
 
-        At most 10 minutes; about 1 for a track of 5 minutes. Ends with GpuFailed or NotRented.
+        At most 10 minutes; about 85 seconds for a track of 5 minutes. Ends with GpuFailed or
+        NotRented.
         """
         ...
 
