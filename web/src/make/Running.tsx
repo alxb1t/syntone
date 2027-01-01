@@ -39,7 +39,7 @@ export function Running({ session, children }: RunningProps) {
           <Figures session={session} />
           <Beside session={session} />
         </div>
-        {session.state === 'running' && <p>{LID}</p>}
+        <Status>{session.state === 'running' && LID}</Status>
         {children}
         {session.why_not_over !== null && <NotOver why={session.why_not_over} />}
         <NoStock session={session} />

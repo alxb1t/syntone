@@ -44,7 +44,29 @@ test('that the limit is too low', async ({ page }) => {
   await expect(review).toBeFocused();
 });
 
-test('in the confirmation, that only a dearer GPU is free, and that none is so cheap', async ({
+test('that the limit, and then the batch, is above the greatest that the server takes', async ({
+  page,
+}) => {
+  await answerMake(page, { news: { ...NEWS, most: { amount: 2, tracks: 6 } } });
+  await page.goto('/make');
+  await chooseAsDrawn(page);
+  const says = page.getByRole('status').filter({ hasText: 'Nothing is rented yet.' });
+  await says.evaluate((status) => {
+    status.setAttribute('data-was', 'there');
+  });
+  const note = page.locator('[data-was=there]');
+  await page.getByLabel('Spend limit').fill('25');
+  await expect(note).toHaveText('The spend limit is at most $2.00.');
+  await page.getByLabel('Spend limit').fill('0.25');
+  await expect(note).toHaveText('Nothing is rented yet.');
+  await page
+    .getByRole('article', { name: 'Study in D' })
+    .getByRole('button', { name: 'One more' })
+    .click();
+  await expect(note).toHaveText('A batch has at most 6 tracks: this one has 7.');
+});
+
+test('in the confirmation, that only a dearer GPU is free, and why the highest price is none', async ({
   page,
 }) => {
   await answerMake(page, {
@@ -59,6 +81,8 @@ test('in the confirmation, that only a dearer GPU is free, and that none is so c
   await isSaidOnce(dialog, 'No GPU up to this price is free now.');
   await page.getByLabel('Highest price').fill('0.1');
   await isSaidOnce(dialog, 'No GPU costs $0.10 an hour or less.');
+  await page.getByLabel('Highest price').fill('30');
+  await isSaidOnce(dialog, 'The highest price is at most $5.00.');
 });
 
 for (const [what, offers, words] of [
@@ -99,6 +123,13 @@ const but = (news: News, changes: Partial<Session>): News => ({
   session: news.session && { ...news.session, ...changes },
 });
 const ENDED = but(RUNNING, { state: 'released', ending: 'stopped', over: true });
+const MEASURING = but(RUNNING, { state: 'released', ending: 'stopped' });
+const PILLS = {
+  waiting: 'Waiting for a GPU',
+  running: 'GPU running',
+  released: 'GPU released',
+  unconfirmed: 'Release not confirmed',
+};
 
 for (const [what, before, after, words] of [
   [
@@ -108,10 +139,28 @@ for (const [what, before, after, words] of [
     'Waiting for a free GPUAll GPUs up to $0.30 an hour are taken now',
   ],
   [
+    'why the last try to rent failed',
+    but(NO_STOCK, { tries: 0 }),
+    but(NO_STOCK, { why_none: 'RunPod refused the request.' }),
+    'The last try failedRunPod refused the request.',
+  ],
+  [
+    'that the lid stays open, once a GPU is rented',
+    NO_STOCK,
+    RUNNING,
+    'Keep the lid open until the GPU is released.',
+  ],
+  [
     'that a session is given up',
     NO_STOCK,
     but(NO_STOCK, { ending: 'given up' }),
     'Ending the session.',
+  ],
+  [
+    'what is still done, once it can be written again',
+    but(MEASURING, { why_not_over: 'The disk is full.' }),
+    MEASURING,
+    'Measuring what was copied.',
   ],
   ['how a session ended', RUNNING, ENDED, 'StoppedKept1 track'],
   [
@@ -130,9 +179,8 @@ for (const [what, before, after, words] of [
   test(what, async ({ page }) => {
     const { said } = await answerMake(page, { news: before });
     await page.goto('/make');
-    const pill = before.release.unconfirmed ? 'Release not confirmed' : 'Waiting for a GPU';
-    const isShown = before === RUNNING ? 'GPU running' : pill;
-    await expect(page.getByRole('link', { name: isShown })).toBeVisible();
+    const state = before.release.unconfirmed ? 'unconfirmed' : before.session?.state;
+    await expect(page.getByRole('link', { name: PILLS[state ?? 'waiting'] })).toBeVisible();
     await markEmpty(page);
     said.news = after;
     await isSaidOnce(page, words);
