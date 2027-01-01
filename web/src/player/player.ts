@@ -288,10 +288,11 @@ export class Player {
     if (!library) return;
     const known = new Set([...this.music.tracks, id]);
     this.go(() => {
+      this.music.putBack(id);
       this.music.tracks = chosen(library)
         .map((track) => track.id)
         .filter((other) => known.has(other));
-      if (!this.music.current) this.music.forward(); // it was the only one
+      if (!this.music.current) this.music.forward(); // there was none to choose from
     });
   };
 

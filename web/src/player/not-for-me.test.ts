@@ -203,3 +203,16 @@ test('one that still played here gives way when it is deleted, and is not gone b
   await server.answer('/api/tracks/a');
   expect(player.getState()).toMatchObject({ track: { id: 'b' }, hasPrevious: false });
 });
+
+test('one of an audition that could not be removed is gone back to again', async () => {
+  const player = await server.loaded();
+  player.next();
+  player.endAudition(['b'], false);
+  expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: true });
+  player.putBack('b');
+  expect(player.getState().track?.id).toBe('a');
+  player.previous();
+  expect(player.getState().track?.id).toBe('b');
+  player.previous();
+  expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
+});
