@@ -64,6 +64,23 @@ import Testing
                 "\(next) and another track were not saved."))
     }
 
+    /// It goes by itself, once the beats are a list.
+    @Test func aTrackThatIsLeftOutForItsBeatsIsToldWhileTheOthersPlay() async throws {
+        var bad = right
+        bad.beats = "no list"
+        let player = try await open([left, bad, both])
+        let window = await openWindow(for: player)
+        #expect(Told(by: player) == nil)
+
+        player.play()
+        try await ready(player)
+
+        let told = "right cannot be played: its beats in the library are no list of numbers."
+        try await until { window.has(told) }
+        #expect(!window.has("OK"))
+        #expect(player.isPlaying && player.track?.name == "left")
+    }
+
     @Test func aLibraryOfAnotherVersionIsRefusedAndIsThereOnceItCanBeRead() async throws {
         try folder.addLibrary(of: [left])
         try folder.run("UPDATE meta SET schema_version = 5")
