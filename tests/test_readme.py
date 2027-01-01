@@ -81,8 +81,61 @@ def test_the_first_that_it_starts_is_practice() -> None:
     assert re.findall(r"^make \S+", "\n".join(code(README)), re.M)[0] == "make practice"
 
 
+def version(words: str) -> tuple[int, ...]:
+    """(24, 15, 0) of `24.15`."""
+    parts = [int(part) for part in words.split(".")]
+    return (*parts, 0, 0)[:3]
+
+
+def choices(wanted: str) -> list[tuple[str, str]]:
+    """What a range of npm gives to choose from: [("^", "22.22.2"), (">=", "26")] of
+    `^22.22.2 || >=26`. `18` is every 18, as `^18` is."""
+    found = []
+    for choice in wanted.split(" || "):
+        one = re.fullmatch(r"(\^|>=|) ?v?([\d.]+)", choice)
+        assert one and (one[1] or one[2].isdecimal()), wanted  # no other kind is read here
+        found.append((one[1] or "^", one[2]))
+    return found
+
+
+def takes(wanted: str, node: tuple[int, ...]) -> bool:
+    return any(
+        node >= version(first) and (sign == ">=" or node[0] == version(first)[0])
+        for sign, first in choices(wanted)
+    )
+
+
+def test_the_web_app_takes_no_node_that_a_package_of_it_refuses() -> None:
+    """Or `npm ci`, the first thing that `make practice` does, ends with EBADENGINE."""
+    packages = json.loads((PROJECT / "web/package-lock.json").read_text())["packages"]
+    ours = PACKAGE["engines"]["node"]
+    assert packages.pop("")["engines"]["node"] == ours
+    wanted = {name: one["engines"]["node"] for name, one in packages.items() if "engines" in one}
+    assert wanted
+
+    # A range begins at a version that it names and ends at a new major one. So what holds for these
+    # holds for each version between them.
+    named = {version(first) for one in (ours, *wanted.values()) for _, first in choices(one)}
+    edges = named | {(major + 1, 0, 0) for major, *_ in named}
+    refused = {
+        (edge, name)
+        for edge in edges
+        if takes(ours, edge)
+        for name, one in wanted.items()
+        if not takes(one, edge)
+    }
+    assert not refused
+
+
 def test_the_node_it_asks_for_is_the_one_that_the_web_app_needs() -> None:
-    assert f"Node {PACKAGE['engines']['node'].removeprefix('>=')} or later" in README
+    *older, (sign, newest) = choices(PACKAGE["engines"]["node"])
+    assert sign == ">="
+    assert {sign for sign, _ in older} == {"^"}
+
+    from_on = [f"{version(first)[0]} from {first.removesuffix('.0')} on" for _, first in older]
+    assert f"Node {', '.join(from_on)}, or {version(newest)[0]} and later" in " ".join(
+        README.split()
+    )
 
 
 def test_the_folder_and_the_address_it_names_are_the_ones_of_a_plain_start() -> None:

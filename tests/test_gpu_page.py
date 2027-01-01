@@ -116,6 +116,16 @@ def test_the_limits_give_the_times_of_the_page() -> None:
         assert int(latest) == round(latest_stop(float(limit)) / 60)
 
 
+def test_each_case_that_is_not_known_is_named_where_the_limit_is_said_to_hold() -> None:
+    """Nobody knows yet that the limit bounds them."""
+    (limit,) = re.findall(r"^## The spend limit\n(.*?)^## ", PAGE, re.M | re.S)
+    (unknown,) = re.findall(r"^## Not known yet\n(.*?)^## ", PAGE, re.M | re.S)
+    cases = re.findall(r"^### (.+)$", unknown, re.M)
+    assert cases
+    for case in cases:
+        assert f"](#{case.lower().replace(' ', '-')})" in limit, case
+
+
 def test_a_gpu_that_is_not_reached_is_given_back_after_the_time_of_the_page() -> None:
     assert f"not reached within {money.WAITING // 60} minutes" in PAGE
 

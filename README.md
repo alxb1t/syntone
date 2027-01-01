@@ -21,15 +21,15 @@ Both pictures show practice: a pretend GPU, and a small library of synthesised t
 <!-- The Mac app's picture goes here: docs/pictures/mac-player.png, one of those that `make mac-pictures` draws, on a Mac. -->
 
 **Where it stands.** Both apps work. On 2026-12-31 two sessions on real GPUs made seven tracks, for $0.05 a session. No rental
-has shown yet that the GPU goes away after *Stop now*, when I quit in the middle of a batch, or when the Mac itself is gone:
-so far there are only tests, with a pretend RunPod. [docs/gpu.md](docs/gpu.md#not-tried-yet) says what else was not
-tried, and what is not known. What comes next is in the [plans](.factory/iterations/); those from 13 on repair what a review of
-the whole code found.
+has shown yet that the GPU goes away after *Stop now*, when I quit in the middle of a batch, or when the Mac itself is gone.
+The first two have tests, with a pretend RunPod. For the last the GPU has to stop itself: only the time for that is tested,
+not the stop. [docs/gpu.md](docs/gpu.md#not-tried-yet) says what else was not tried, and what is not known. What comes next
+is in the [plans](.factory/iterations/); those from 13 on repair what a review of the whole code found.
 
 ## Try it
 
 It needs no account, no key and no money. On macOS or Linux, with git, `make`, [uv](https://docs.astral.sh/uv/) and
-Node 22.22.2 or later:
+Node 22 from 22.22.2 on, 24 from 24.15 on, or 26 and later:
 
 ```
 git clone https://github.com/alxb1t/syntone
@@ -96,8 +96,9 @@ the compiler refuses both. Other threads hand it tracks through atomics, and
 
 ## How it was built
 
-I decided what is made and why, in short rounds before each iteration. Agents wrote the code and the tests, in
-[Claude Code](https://claude.com/claude-code).
+Agents wrote the code and the tests, in [Claude Code](https://claude.com/claude-code). Up to iteration 12 I decided
+what is made and why, in short rounds. What is made from 13 on comes from a review by agents: I chose to have its findings
+repaired, and decided single points, such as the MIT licence.
 
 Each iteration has a plan: what is made, the decisions, and when it is done. In its table of decisions, *operator* is me, and
 *agent* is a choice that I left open and the agent made and wrote down. [Iteration 11](.factory/iterations/11-first-findings.md)
@@ -161,8 +162,9 @@ stops at the first that is red, and changes no file in git. To repair the format
 `npm --prefix web run format -- --write`. GitHub runs the same command on every push: that is the badge at the top.
 
 **The badge says nothing of the Mac app.** GitHub's check runs on Linux, and the Mac app needs macOS 27 and Xcode. Its format,
-build and tests are a command of their own, `make check-mac`, which is run on my Mac before a merge that changes `mac/`.
-`make mac-hour` plays for an hour while the Mac is busy, and looks for holes in the sound: [mac/README.md](mac/README.md).
+build and tests are a command of their own, `make check-mac`, with about 500 tests. It is run on my Mac before a
+merge that changes `mac/`. `make mac-hour` plays for an hour while the Mac is busy, and looks for holes in the sound:
+[mac/README.md](mac/README.md).
 
 ## Licence
 

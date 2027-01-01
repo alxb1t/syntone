@@ -5,7 +5,7 @@ This guide is for you if you want your own Syntone to make tracks with the real 
 to do when it is not. To try Make without an account and without money, use `make practice`: it never rents anything.
 
 **What was tried.** Two sessions were made on real GPUs, on 2026-12-31: three tracks, then four, for $0.05 each. The times
-below are theirs. Much of the rest has only been tested against a pretend RunPod: read what is [not tried
+below are theirs. Much of the rest has at most been tested against a pretend RunPod: read what is [not tried
 yet](#not-tried-yet) and [not known yet](#not-known-yet) before you rent. `tests/test_gpu_page.py` keeps the settings, the
 limits and the commands here true to the code.
 
@@ -32,13 +32,15 @@ Three things end a rental that goes another way:
 - **The helper** releases it when Syntone itself is gone, as after a crash.
 - **The GPU** stops itself once its time is over, when your whole computer is gone or cannot reach RunPod.
 
-On a real GPU only the release after the last track has been seen so far. These three have tests, but
-[no rental has shown them](#not-tried-yet).
+On a real GPU only the release after the last track has been seen so far: [no rental has shown these three](#not-tried-yet).
+The first two have tests, against a pretend RunPod. Of the third only the time is tested: that it keeps within the limit, and
+that the GPU is given it. The stop itself is the work of gpunit's `boot.py` in the image, and no test of this project lets it
+come to that.
 
 ## Prepare
 
 1. **An account at RunPod with a small balance.** Leave RunPod's automatic top-up off: the balance is then the most that a
-   fault can cost, also the one that [no limit bounds](#not-known-yet). Read it in the console, under *Billing*, and write it
+   fault can cost, also where [no limit bounds it](#not-known-yet). Read it in the console, under *Billing*, and write it
    down, to compare it afterwards.
 2. **The tools.** Syntone runs, as the [README](../README.md#try-it) says, and `ssh -V` answers. Syntone uses the `ssh`,
    `ssh-keygen` and `ssh-keyscan` of OpenSSH, which comes with macOS. On Linux you may have to install it.
@@ -81,7 +83,7 @@ your batch will cost at them, before anything is rented.
 
 Make counts the hourly price alone, from *starting* until the release is confirmed: the disk is $0.0045 an hour on top.
 
-**Six GPUs** can run the model. Syntone tries them in this order and takes the first one that is free:
+**Six GPUs** have the memory for the model. Syntone tries them in this order and takes the first one that is free:
 
 | | an hour, on 2026-12-31 |
 |---|---|
@@ -110,7 +112,11 @@ Step by step, at $0.28 an hour, the disk included:
 
 **The limit is what a rental costs when nobody releases it.** It becomes the time after which the GPU stops itself. The
 slowest start and the stop are taken off first, so that not even a rental where everything is slow passes the limit. It
-also means that a rental ends well before the limit is spent. [One case](#not-known-yet) is not bound by it.
+also means that a rental ends well before the limit is spent.
+
+**Two things may cost more than the limit**: a GPU whose image never comes to run, when
+[RunPod does not stop it either](#whether-runpod-keeps-its-own-stop-time), and [the disk of a GPU that has stopped
+itself](#what-a-stopped-gpu-costs), until it is deleted.
 
 For the dearest GPU of $0.28 an hour:
 
@@ -220,9 +226,9 @@ back first, or start a session with one track, as above.
 `~/Music/syntone/.gpunit/log` says what RunPod answered; a try that goes as one before adds no line.
 
 A helper whose Syntone is gone goes on by itself, with pauses of up to 5 minutes, until RunPod confirms the release or the
-GPU has stopped itself for sure. A GPU of which only the session before tells is taken to run for a day from the first try
-on, however often Syntone starts. The helper keeps a Mac awake meanwhile. Let it work; `the helper is process …` in the
-log is its number, and `ps -p <number>` says whether it is there.
+GPU should have stopped itself at the very latest. A GPU of which only the session before tells is taken to run for a day
+from the first try on, however often Syntone starts. The helper keeps a Mac awake meanwhile. Let it work; `the helper is
+process …` in the log is its number, and `ps -p <number>` says whether it is there.
 
 ### 3. Release it without Syntone
 
