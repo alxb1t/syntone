@@ -8,6 +8,18 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 - **The web app** plays the library, and makes new tracks: pick presets, see the price, confirm, listen, judge.
 - **The Mac app** only plays, from the menu bar.
 
+![The page Listen of the web app while the track Faded Rainfall plays. Left, the selection Electronic and a large clock of this sitting, 0:42:17. Right, the track's chips, its pulse, set to High, and the buttons to like it or remove it. Behind it all, a dark teal glow with thin rings, drawn for this track.](docs/pictures/web-listen.jpg)
+
+*Listen.* Each track has a slow drawn background of its own, in the colour of its category.
+
+![The page Make of the web app. Left, a list of presets, each with its category, mood, tempo and prompt: Glass grid is ticked for 2 tracks, Quiet study for 1. Right, this batch: about $0.05 for 3 tracks in about 11 minutes, on a pretend GPU at $0.25 an hour, with a spend limit of $0.25, and the button Review and rent.](docs/pictures/web-make.png)
+
+*Make.* The price, the time and the spend limit are there before anything is rented.
+
+Both pictures show practice: a pretend GPU, and a small library of synthesised tracks.
+
+<!-- The Mac app's picture goes here: docs/pictures/mac-player.png, one of those that `make mac-pictures` draws, on a Mac. -->
+
 **Where it stands.** Both apps work. On 2026-12-31 two sessions on real GPUs made seven tracks, for $0.05 a session. No rental
 has shown yet that the GPU goes away after *Stop now*, when I quit in the middle of a batch, or when the Mac itself is gone:
 so far there are only tests, with a pretend RunPod. [docs/gpu.md](docs/gpu.md#not-tried-yet) has the whole list. What comes

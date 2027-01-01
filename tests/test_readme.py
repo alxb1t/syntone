@@ -47,6 +47,18 @@ def test_each_link_to_this_project_leads_somewhere(name: str) -> None:
             assert anchor in anchors((PROJECT / there).read_text()), link
 
 
+def test_each_picture_has_words_for_who_cannot_see_it_and_none_lies_unused() -> None:
+    shown = re.findall(r"!\[([^\]]*)\]\((docs/pictures/[^)]+)\)", README)
+    there = [path for path in (PROJECT / "docs/pictures").rglob("*") if path.is_file()]
+
+    # In git, or it would be with `git add`: an ignored one is seen on this machine only.
+    assert {name for _, name in shown} <= set(project_files())
+    assert {path.relative_to(PROJECT).as_posix() for path in there} == {name for _, name in shown}
+    assert shown
+    for words, name in shown:
+        assert len(words.split()) > 5, name
+
+
 def test_each_make_command_it_names_is_there() -> None:
     targets = re.findall(r"^([\w-]+):(?!=)", (PROJECT / "Makefile").read_text(), re.M)
     named = {name for piece in code(README) for name in re.findall(r"\bmake ([\w-]+)", piece)}
