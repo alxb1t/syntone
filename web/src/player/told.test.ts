@@ -19,6 +19,8 @@ const after = (cannotPlay: string[], changes: Partial<PlayerState> = {}) => ({
   isBroken: false,
   isAudition: false,
   cannotPlay: new Set(cannotPlay),
+  isChoiceUnsaved: false,
+  notSaved: new Set<string>(),
   ...changes,
 });
 
@@ -30,6 +32,25 @@ test.each([
   [['d', 'c', 'b', 'a'], 'D and 3 other tracks cannot be played.'],
 ])('of %j it tells: %s', (cannotPlay, text) => {
   expect(toldOf(after(cannotPlay))).toEqual({ text, isForOK: text !== '' });
+});
+
+test.each([
+  [['b'], 'B was not saved.'],
+  [['b', 'a'], 'B and another track were not saved.'],
+  [['d', 'c', 'b', 'a'], 'D and 3 other tracks were not saved.'],
+])('of %j that were not saved it tells: %s', (notSaved, text) => {
+  expect(toldOf(after([], { notSaved: new Set(notSaved) }))).toEqual({ text, isForOK: true });
+});
+
+test('all that went wrong is told at once, in one order', () => {
+  const all = { isChoiceUnsaved: true, notSaved: new Set(['b', 'deleted']) };
+  expect(toldOf(after(['a'], all)).text).toBe(
+    'A cannot be played. The last choice was not saved. B was not saved.',
+  );
+  expect(toldOf(after(['a'], { ...all, isBroken: true }))).toEqual({
+    text: 'None of these tracks can be played. The last choice was not saved. B was not saved.',
+    isForOK: true,
+  });
 });
 
 test('once the music has stopped no track is named, nor is any at fault when the server is', () => {

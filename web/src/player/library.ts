@@ -1,6 +1,7 @@
 /** What the player gets from the server, and saves there: `src/syntone/server/player.py`. */
 
 import type { PulseStrength } from '../parts';
+import { Refused } from '../session/api';
 import type { Selection } from './selection';
 
 export interface Track {
@@ -117,6 +118,6 @@ async function ask(address: string, request?: RequestInit): Promise<Response> {
 }
 
 function checked(answer: Response, address: string): Response {
-  if (!answer.ok) throw new Error(`/api/${address}: ${String(answer.status)}`);
+  if (!answer.ok) throw new Refused(`/api/${address}: ${String(answer.status)}`, answer.status);
   return answer;
 }

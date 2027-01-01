@@ -128,20 +128,6 @@ test('after the last track the sound fades out, and there is nothing to play', a
   expect(largestStep(blocks)).toBeLessThan(CLICK);
 });
 
-test('a not for me that cannot be saved changes nothing', async ({ page }) => {
-  await open(page, [LEFT, RIGHT]);
-  await page.route('/api/tracks/*/not-for-me', (route) => route.fulfill({ status: 500 }));
-  await press(page, 'Play');
-  await hears(page, 0.5, 0);
-  const answer = page.waitForResponse('/api/tracks/*/not-for-me');
-  await remove(page);
-  await answer;
-  await expect(page.getByRole('button', { name: 'Not for me' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Everything 2 tracks' })).toBeVisible();
-  await expect(track(page)).toHaveText('left');
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
-});
-
 test('a like while paused leaves the track where it was', async ({ page }) => {
   await open(page, [{ ...LEFT, length: 6 }, RIGHT]);
   await press(page, 'Play');

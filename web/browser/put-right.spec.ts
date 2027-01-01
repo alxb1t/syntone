@@ -43,7 +43,7 @@ async function choose(menu: Locator, choice: string) {
   await reach(menu);
   await menu.selectOption(choice);
 }
-const notSaved = (page: Page) => page.getByRole('main').getByRole('alert');
+const notSaved = (page: Page) => page.getByRole('main').getByText('Not saved');
 
 /** Every name that is sent to be saved from here on. */
 function sentNames(page: Page) {

@@ -13,6 +13,7 @@ import {
   LEFT,
   longestSilence,
   noChance,
+  notice,
   open,
   press,
   RIGHT,
@@ -28,7 +29,6 @@ const table = (page: Page) => page.getByRole('table', { name: 'Tracks' });
 /** What opens the list, with its count. */
 const list = (page: Page, count: number) =>
   page.getByRole('main').getByRole('button', { name: `Not for me ${String(count)}`, exact: true });
-const said = (page: Page) => page.getByRole('main').getByRole('alert');
 
 const OLD = { ...BOTH, name: 'old', category: 'Classical', removed_at: '2026-12-09T12:00:00Z' };
 
@@ -215,7 +215,7 @@ test('what cannot be removed, brought back or deleted stays, with a word', async
       : route.fallback(),
   );
   await remove(page, 'left');
-  await expect(said(page)).toHaveText('Not saved');
+  await expect(notice(page)).toHaveText('left was not saved.');
   await expect(names(page)).toHaveText(['leftNot saved']);
 
   await list(page, 1).click();
@@ -231,5 +231,5 @@ test('what cannot be removed, brought back or deleted stays, with a word', async
   await remove(page, 'left');
   await expect(names(page)).toHaveCount(0);
   await expect(removed(page)).toHaveText(['left']);
-  await expect(said(page)).toHaveCount(0);
+  await expect(notice(page)).toBeEmpty();
 });

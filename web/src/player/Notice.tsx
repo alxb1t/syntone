@@ -35,12 +35,34 @@ export function Notice({ className }: { className?: string }) {
       {/* It is always here: of one that came with its text in it a screen reader says nothing. */}
       <p role="alert">{text}</p>
       {isForOK && (
-        <Button kind="small" onClick={player.noticeSeen}>
+        <Button
+          kind="small"
+          onClick={({ currentTarget }) => {
+            leave(currentTarget);
+            player.noticeSeen();
+          }}
+        >
           OK
         </Button>
       )}
     </div>
   );
+}
+
+/** The button is about to go. If it has the focus, the first control of the part of the page that it is in gets that. */
+function leave(button: HTMLElement) {
+  if (document.activeElement !== button) return;
+  const part = button.closest('[data-told]')?.parentElement;
+  const controls = part?.querySelectorAll<HTMLElement>('button:enabled, input:enabled') ?? [];
+  [...controls].find((control) => control !== button)?.focus();
+  // Return that is held down would press that one too.
+  const over = new AbortController();
+  const options = { capture: true, signal: over.signal };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.repeat) event.preventDefault();
+    else over.abort();
+  };
+  window.addEventListener('keydown', onKey, options);
 }
 
 /**

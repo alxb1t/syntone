@@ -1,5 +1,6 @@
 /** What the notice tells of the music: docs/design/spec.md, section 4.1, has the sentences and their order. */
 
+import type { Track } from './library';
 import type { PlayerState } from './player';
 
 interface Told {
@@ -16,14 +17,27 @@ export function toldOf(
     isBroken,
     isAudition,
     cannotPlay,
-  }: Pick<PlayerState, 'library' | 'isBroken' | 'isAudition' | 'cannotPlay'>,
+    isChoiceUnsaved,
+    notSaved,
+  }: Pick<
+    PlayerState,
+    'library' | 'isBroken' | 'isAudition' | 'cannotPlay' | 'isChoiceUnsaved' | 'notSaved'
+  >,
   atFault?: string,
 ): Told {
-  const nameOf = (id: string) => library?.tracks.find((track) => track.id === id)?.name ?? [];
-  const names = [...cannotPlay].flatMap(nameOf);
+  const { tracks = [], not_for_me = [] } = library ?? {};
+  const namesOf = (ids: ReadonlySet<string>, among: Pick<Track, 'id' | 'name'>[]) =>
+    [...ids].flatMap((id) => among.find((track) => track.id === id)?.name ?? []);
+  const silent = namesOf(cannotPlay, tracks);
+  const unsaved = namesOf(notSaved, [...tracks, ...not_for_me]);
   // An audition tells this by itself, on its page.
   const stopped = isBroken && !isAudition && (atFault ?? 'None of these tracks can be played.');
-  const untilOK = [!isBroken && names.length > 0 && `${withOthers(names)} cannot be played.`];
+  const untilOK = [
+    !isBroken && silent.length > 0 && `${withOthers(silent)} cannot be played.`,
+    isChoiceUnsaved && 'The last choice was not saved.',
+    unsaved.length > 0 &&
+      `${withOthers(unsaved)} ${unsaved.length > 1 ? 'were' : 'was'} not saved.`,
+  ];
   return {
     text: [stopped, ...untilOK].filter(Boolean).join(' '),
     isForOK: untilOK.some(Boolean),

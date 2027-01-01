@@ -34,13 +34,9 @@ export const Row = memo(function Row(track: RowProps) {
   // Beside the name, whichever change of the track it was: only there is the room for it.
   const words = (
     <>
-      {/* No alert: the notice is the one for this. */}
+      {/* No alerts: the notice is the one for these. */}
       {isSilent && <span className={styles.trouble}>Cannot be played</span>}
-      {isNotSaved && (
-        <span role="alert" className={styles.trouble}>
-          Not saved
-        </span>
-      )}
+      {isNotSaved && <span className={styles.trouble}>Not saved</span>}
     </>
   );
   return (
