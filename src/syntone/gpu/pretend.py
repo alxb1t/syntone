@@ -17,6 +17,7 @@ from syntone.gpu import (
     NoStock,
     NotReleased,
     NotRented,
+    NotWritten,
     Offer,
     Order,
     Rental,
@@ -102,10 +103,12 @@ SCENARIOS = (
         takes=UNHURRIED,
     ),
     Scenario(
-        name="A release fails once",
-        says="At the end the release is not confirmed. Press Release again.",
+        name="A release fails",
+        says="At the end the release is not confirmed, 12 times. Syntone tries again by itself, "
+        "after longer and longer pauses, until it is. With a limit of $0.05 that is spent before, "
+        "and Make says so. Release again makes the next try come at once.",
         takes=PRACTICE,
-        unconfirmed_releases=1,
+        unconfirmed_releases=12,
     ),
 )
 
@@ -203,9 +206,12 @@ class PretendGpu:
             with whole_file(to) as part:
                 part.write_bytes(session.made[id])
         except OSError as wrong:
-            raise GpuFailed(f"The track {id} cannot be written: {wrong.strerror}.") from wrong
+            raise NotWritten(
+                f"The track {id} cannot be written to this computer's disk: {wrong.strerror}."
+            ) from wrong
 
-    def release(self) -> None:
+    def release(self, *, lost: bool = False) -> None:
+        """This one loses nothing: what is rented it knows, `lost` or not."""
         with self._lock:
             if not (session := self._session):
                 self._tries_without_stock = self.scenario.tries_without_stock

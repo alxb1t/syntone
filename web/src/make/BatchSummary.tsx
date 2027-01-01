@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 
 import { Button, Status } from '../parts';
 import { getOffers, type News, type Offers } from '../session/api';
-import { useSession } from '../session/useSession';
+import { useMost, useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
 import { overLimit, type Part, wrongIn } from './batch';
@@ -23,7 +23,7 @@ import {
 } from './estimate';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
-import { amount, HIGHEST_PRICE, LEAST_AMOUNT } from './numbers';
+import { amount, bound, HIGHEST_PRICE } from './numbers';
 import { SOON, useAnswer } from './useAnswer';
 
 /** After so many seconds price and stock are read again: soon, when the provider did not tell them. */
@@ -32,6 +32,7 @@ const nextOffers = ({ why_none }: Offers) => (why_none === null ? 60 : SOON);
 /** What the batch will take and cost, up to which limit, and the way to the confirmation. */
 export function BatchSummary({ parts }: { parts: Part[] }) {
   const { news } = useSession();
+  const most = useMost();
   const { choice, change } = useChoice();
   const asked = useAnswer(getOffers, nextOffers);
   const [reviewing, setReviewing] = useState(false);
@@ -39,22 +40,22 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
 
   const batch = parts.map((part) => part.asked);
   const offers = asked.answer?.offers ?? [];
-  const highestPrice = amount(choice.highestPrice) ?? Number(HIGHEST_PRICE);
+  const highestPrice = amount(choice.highestPrice, most.amount) ?? Number(HIGHEST_PRICE);
   const fitting = offerFor(offers, highestPrice);
   // The next step can raise the highest price: until then the figures are those of the cheapest one.
   const offer = fitting ?? cheapest(offers);
   const about = estimate(batch, offer?.price ?? 0);
-  const limit = amount(choice.limit);
+  const limit = amount(choice.limit, most.amount);
 
   // Only for what can be changed here: the confirmation, where the highest price is, looks at the dearer GPUs.
   const noGpu = whyNotNow(news) ?? whyNoGpu(asked);
-  const wrong = noGpu ?? wrongIn(parts);
+  const wrong = noGpu ?? wrongIn(parts, most.tracks);
   const dear = offer && dearest(offer, upTo(offers, highestPrice));
   // It is told above the button, with the way out of it, and not under it as the others.
   const tooLow = wrong === null && limit !== null ? overLimit(batch, limit, offer) : null;
   const enough = dear && tooLow !== null ? limitFor(batch, dear) : undefined;
   const whyNot =
-    wrong ?? (limit === null ? `The spend limit is at least ${dollars(LEAST_AMOUNT)}.` : tooLow);
+    wrong ?? (limit === null ? `The spend limit is ${bound(choice.limit, most.amount)}.` : tooLow);
   const note = fitting
     ? 'Nothing is rented yet.'
     : `No GPU costs ${dollars(highestPrice)} an hour or less. ` +

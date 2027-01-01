@@ -2,12 +2,15 @@ import type { Batch, Preset, Session, SessionTrack } from '../session/api';
 import type { Choice } from './choice';
 import { MOST_TRACKS } from './numbers';
 
+/** Whether it is one to make again. Not one that is copied and still to be measured: its audio is there. */
+export const isMissing = ({ state }: SessionTrack) => state !== 'made' && state !== 'measuring';
+
 /** What a session did not make, chosen as it was asked for, with the amounts that were confirmed for it. The server knows
  * it, also after it was started again. */
 export function missingFrom({ tracks, limit, highest_price }: Session, presets: Preset[]) {
   const groups = new Map<string, { asked: Omit<Preset, 'name'>; preset?: Preset; count: number }>();
   for (const track of tracks) {
-    if (track.state === 'made') continue;
+    if (!isMissing(track)) continue;
     const { prompt, category, mood, tempo, length } = track;
     const preset = presets.find((one) => isOf(track, one));
     const key = JSON.stringify([preset?.name, prompt, category, mood, tempo, length]);

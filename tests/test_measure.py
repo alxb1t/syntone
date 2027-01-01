@@ -1,16 +1,18 @@
 """A track's length, loudness, tempo and beats are found in its audio, and only they are written."""
 
+import errno
 import os
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 import syntone.measure
-from syntone.library import Measurement, open_library
+from syntone.library import Measurement, NotAudio, open_library
 from syntone.measure import measure, measure_track
 from syntone.synth import synthesise, write_flac
 from tracks import LANTERN
@@ -144,6 +146,65 @@ def test_silence_has_no_beat_and_no_loudness(tmp_path: Path) -> None:
         beats=(),
         beat_fit=None,
     )
+
+
+def test_a_file_that_is_no_audio_is_told_from_one_that_cannot_be_read_now(tmp_path: Path) -> None:
+    """The first never will be measured. The second may be, another time: its disk is away."""
+    (tmp_path / "noise.flac").write_text("no audio")
+    write_flac(tmp_path / "short.flac", np.zeros((99, 2)))  # 2 ms: too short for a loudness
+
+    with pytest.raises(NotAudio, match="noise.flac"):
+        measure(tmp_path / "noise.flac", 120)
+    with pytest.raises(NotAudio, match="short.flac"):
+        measure(tmp_path / "short.flac", 120)
+    with pytest.raises(Exception, match="away.flac") as wrong:
+        measure(tmp_path / "away.flac", 120)
+    assert not isinstance(wrong.value, NotAudio)
+
+
+def zeros_within(audio: bytes) -> bytes:
+    middle = len(audio) // 2
+    return audio[:middle] + bytes(4096) + audio[middle + 4096 :]
+
+
+def a_bit_changed(audio: bytes) -> bytes:
+    middle = len(audio) // 2
+    return audio[:middle] + bytes([audio[middle] ^ 1]) + audio[middle + 1 :]
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        lambda audio: b"",
+        lambda audio: bytes(len(audio)),
+        lambda audio: audio[: len(audio) // 2],
+        lambda audio: audio[:100] + bytes(len(audio) - 100),
+        zeros_within,
+        a_bit_changed,
+    ],
+    ids=["empty", "zeros", "half of it", "zeros after the head", "zeros within", "a bit changed"],
+)
+def test_a_damaged_file_is_no_audio(
+    kicks: Path, tmp_path: Path, damaged: Callable[[bytes], bytes]
+) -> None:
+    """The disk gives it as it is, so it is never measured, at whatever start."""
+    (tmp_path / "track.flac").write_bytes(damaged(kicks.read_bytes()))
+    with pytest.raises(NotAudio, match="track.flac"):
+        measure(tmp_path / "track.flac", 100)
+
+
+def test_a_disk_that_fails_while_a_track_is_read_says_nothing_of_the_file(
+    kicks: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It is read once, and whole: nothing else can meet the disk. It is measured another time."""
+
+    def fails(_: Path) -> bytes:
+        raise OSError(errno.EIO, "Input/output error")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(Path, "read_bytes", fails)
+        with pytest.raises(OSError, match="Input/output"):
+            measure(kicks, 100)
 
 
 def test_a_like_set_while_a_track_is_measured_is_still_there_afterwards(

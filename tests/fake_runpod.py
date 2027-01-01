@@ -25,6 +25,9 @@ import runner
 from fake_ssh import FINGERPRINT
 
 KEY = "rpa_THE0KEY0OF0THE0TESTS"
+NO_STOCK = (
+    "There are no instances currently available"  # what a pod that finds no GPU is refused with
+)
 TESTS = Path(__file__).parent
 
 Answer = tuple[int, dict[str, Any] | str | None] | None  # none: the connection ends without one
@@ -77,12 +80,15 @@ class Faults:
     unconfirmed_releases: int = 0  # so many times deleting a pod fails
     unread_lists: int = 0  # so many times the pods are not listed
     model_breaks: str = ""  # why the model of the next pod does not load
+    never_loads: bool = False  # the model of the next pod loads for ever
     program_ends: str = ""  # the last words of the next pod's program, which ends at its start
     program_late: float = 0  # seconds until the program of the next pod answers
     slow: float = 0  # seconds from the call that creates a pod to its answer
     unanswered: bool = False  # the call that creates a pod gets no answer, and yet makes one
+    refuses: str = ""  # the call that creates a pod is refused with these words, whatever is free
     unreachable: bool = False  # no pod has an address
     slow_reads: float = 0  # seconds that the answer to every other question takes
+    clock_behind: float = 0  # seconds that its clock is behind the one of this computer
     cut: str = ""  # an answer to a call that has this in it ends in the middle of a chunk
 
 
@@ -108,7 +114,8 @@ class FakeRunPod:
         self.waited_for = Event()  # somebody looks whether a pod can be reached
         self.deleting = Event()  # a pod is to be deleted
         self.deletes = 0  # how often that was asked for
-        self.at_a_create: Callable[[], object] = lambda: None  # called before one goes on
+        self.at_a_list: Callable[[], object] = lambda: None  # called before one goes on
+        self.at_a_create: Callable[[], object] = lambda: None
         self.at_a_delete: Callable[[], object] = lambda: None
         self._lock = Lock()
         self.cards = {
@@ -119,7 +126,7 @@ class FakeRunPod:
             "NVIDIA RTX PRO 4500 Blackwell": Card(0.79, 32),
             "NVIDIA GeForce RTX 4090": Card(0.89, 24),
         }
-        self._server = Server(("127.0.0.1", 0), _handler(self._answer, self._cuts))
+        self._server = Server(("127.0.0.1", 0), _handler(self._answer, self._cuts, self._time))
         self._server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self._server.server_port}/v2"
 
@@ -149,6 +156,10 @@ class FakeRunPod:
             pod.process.kill()
             pod.process.communicate()
 
+    def _time(self) -> float:
+        """What its own clock says."""
+        return time.time() - self.faults.clock_behind
+
     def _cuts(self, call: str) -> bool:
         return bool(self.faults.cut) and self.faults.cut in call
 
@@ -160,6 +171,7 @@ class FakeRunPod:
         if method == "GET":
             if parts.path.endswith("/pods"):
                 self.listing.set()
+                self.at_a_list()
             time.sleep(faults.slow_reads)
         match (method, *map(unquote, parts.path.split("/")[2:])):
             case "GET", "catalog", "gpus", name if name in self.cards:
@@ -267,8 +279,10 @@ class FakeRunPod:
         self.at_a_create()
         time.sleep(self.faults.slow)
         card = self.cards.get(asked["gpu"]["id"])
+        if self.faults.refuses:
+            return _problem(400, "Bad Request", self.faults.refuses)
         if not card or not card.in_stock or asked["cloud"] != "SECURE":
-            return _problem(400, "Bad Request", "There are no instances currently available")
+            return _problem(400, "Bad Request", NO_STOCK)
         with self._lock:
             id = f"pod-{len(self.created) + 1}"
             pod = self._boot(id, asked)
@@ -281,7 +295,8 @@ class FakeRunPod:
         disk.mkdir()
         paths = os.pathsep.join([str(TESTS), str(TESTS.parent / "image")])
         faults = self.faults
-        does = [faults.model_breaks, faults.program_ends, str(faults.program_late)]
+        loads = "never" if faults.never_loads else ""
+        does = [faults.model_breaks, faults.program_ends, str(faults.program_late), loads]
         with (disk / "log").open("w") as log:
             process = subprocess.Popen(
                 [sys.executable, TESTS / "synth_runner.py", disk, *does],
@@ -322,9 +337,15 @@ def _problem(status: int, title: str, detail: str) -> Answer:
 
 
 def _handler(
-    answer: Callable[[str, str, str, dict[str, Any]], Answer], cuts: Callable[[str], bool]
+    answer: Callable[[str, str, str, dict[str, Any]], Answer],
+    cuts: Callable[[str], bool],
+    now: Callable[[], float],
 ) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
+        def date_time_string(self, timestamp: float | None = None) -> str:
+            """The `Date` of each answer."""
+            return super().date_time_string(now() if timestamp is None else timestamp)
+
         def _any(self) -> None:
             sent = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             key = self.headers.get("Authorization", "").removeprefix("Bearer ")
