@@ -9,7 +9,7 @@ import { AmountField } from './AmountField';
 import { Ask } from './Ask';
 import { overLimit } from './batch';
 import { useChoice } from './choice';
-import { cheapest, dearest, estimate, freeButDearer, limitFor, offerFor, upTo } from './estimate';
+import { amountsFor, cheapest, estimate, freeButDearer, offerFor, upTo } from './estimate';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
 import { amount, bound, shortName } from './numbers';
@@ -60,10 +60,13 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
     overLimit(batch, limit, offer, upTo(offers, highestPrice ?? 0));
   const dearer = highestPrice === null ? undefined : freeButDearer(offers, highestPrice);
   // What the batch needs there, when it is more than the limit: the dearer GPU is taken with both.
-  const needs = dearer && limitFor(batch, dearest(dearer, upTo(offers, dearer.price)));
-  const more = needs !== undefined && needs > limit ? needs : undefined;
+  const needs = dearer && amountsFor(batch, dearer, offers);
+  const more = needs && needs.limit > limit ? needs.limit : undefined;
   // Of more than the server takes, this dialog could show nothing, and would be gone with the focus.
-  const payable = dearer && Math.max(dearer.price, more ?? 0) <= most ? dearer : undefined;
+  const payable =
+    needs && Math.max(needs.highestPrice, more ?? 0) <= most
+      ? { gpu: dearer, highestPrice: needs.highestPrice }
+      : undefined;
   // What was seen of the offers when this was opened, or when the dearer GPU was taken.
   const [seen, setSeen] = useState(offers);
   const [taken, setTaken] = useState<Offer>();
@@ -75,13 +78,13 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
     if (!isPayable && document.activeElement === document.body) back.current?.focus();
   }, [isPayable]);
 
-  const payUpTo = (dearer: Offer) => {
+  const payUpTo = ({ gpu, highestPrice }: NonNullable<typeof payable>) => {
     change(() => ({
-      highestPrice: dearer.price.toFixed(2),
+      highestPrice: highestPrice.toFixed(2),
       ...(more !== undefined && { limit: more.toFixed(2) }),
     }));
     setSeen(offers);
-    setTaken(dearer);
+    setTaken(gpu);
   };
 
   const rent = async () => {
@@ -161,7 +164,7 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
               payUpTo(payable);
             }}
           >
-            {`Pay up to ${dollars(payable.price)} an hour` +
+            {`Pay up to ${dollars(payable.highestPrice)} an hour` +
               (more === undefined ? '' : `, with a limit of ${dollars(more)}`)}
           </Button>
         )}

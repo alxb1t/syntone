@@ -15,7 +15,7 @@ import { clock, COST_NOT_KNOWN, dollars, timeOfDay } from '../session/words';
 import { Ask } from './Ask';
 import { Bar } from './Bar';
 import { useChoice } from './choice';
-import { dearest, estimate, freeButDearer, limitFor, upTo } from './estimate';
+import { amountsFor, estimate, freeButDearer, upTo } from './estimate';
 import styles from './Make.module.css';
 import { batchOf, missingFrom } from './missing';
 import { shortName } from './numbers';
@@ -174,11 +174,11 @@ interface Rental {
 /** The session's batch on a GPU that is dearer than its highest price. */
 function rentalOn(gpu: Offer, offers: Offer[], session: Session): Rental {
   const batch = batchOf(session);
-  const needs = limitFor(batch, dearest(gpu, upTo(offers, gpu.price)));
+  const needs = amountsFor(batch, gpu, offers);
   return {
     gpu: gpu.gpu,
-    highestPrice: gpu.price,
-    limit: Math.max(session.limit, needs),
+    highestPrice: needs.highestPrice,
+    limit: Math.max(session.limit, needs.limit),
     about: estimate(batch, gpu.price).cost,
   };
 }

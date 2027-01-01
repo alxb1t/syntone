@@ -357,11 +357,13 @@ test('when only a dearer GPU is free, one press rents it, with the limit that th
 });
 
 test.each([
-  ['whose price is', 0.65],
-  ['where the batch needs a limit that is', 0.7],
-])('a dearer GPU %s above the greatest amount is not offered', async (_, amount) => {
-  const [taken, , l4] = DEARER;
-  const offers = [taken, { ...l4, kept: 5000 }] as typeof DEARER;
+  ['whose price is', 0.65, {}], // its limit of $0.30 is not
+  ['where the batch needs a limit that is', 0.7, { kept: 5000 }],
+])('a dearer GPU %s above the greatest amount is not offered', async (_, amount, changes) => {
+  const offers = [
+    real('NVIDIA RTX A4500', 0.25, false),
+    { ...real('NVIDIA L4', 0.69, true), ...changes },
+  ];
   fakeServer({ session: session({ tries: 1 }), offers, most: { amount, tracks: 45 } });
   open();
 
@@ -403,6 +405,27 @@ test('when the dearer GPU is not rented after all, the batch is chosen for it, a
   await userEvent.click(review());
   expect(screen.getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.69');
   expect(screen.getByRole('dialog').textContent).toContain('GPUNVIDIA L4Price$0.69 an hour');
+});
+
+test('a dearer GPU whose price has a part of a cent is rented and chosen up to the whole cent', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true; // jsdom has none
+  };
+  const { said, sent } = fakeServer({
+    session: session({ tries: 1 }),
+    offers: [real('NVIDIA L4', 0.344, true)],
+    notStarted: 'A session is running already.',
+  });
+  open();
+  const rent = await screen.findByRole('button', { name: /^Rent the L4 now/ });
+  said.session = null;
+  await userEvent.click(rent);
+
+  await screen.findByRole('checkbox', { name: 'Glass grid' });
+  expect(sent.get('POST /api/session')).toMatchObject({ limit: 0.25, highest_price: 0.35 });
+  await userEvent.click(review());
+  expect(screen.getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.35');
+  expect(screen.getByRole('dialog').textContent).toContain('GPUNVIDIA L4Price$0.35 an hour');
 });
 
 test('given up, it is back at choosing, with the batch as it was', async () => {

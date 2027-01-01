@@ -585,6 +585,32 @@ test('the dearer GPU is taken with the limit that the batch needs there, and the
   expect(rent().disabled).toBe(false);
 });
 
+test('a price with a part of a cent is raised to the whole cent that the button says', async () => {
+  const dearer = { ...L4, price: 0.344 };
+  fakeServer({ offers: [dearer], most: { amount: 0.35, tracks: 45 } });
+  const dialog = await confirm();
+
+  await press('Pay up to $0.35 an hour');
+
+  expect(within(dialog).getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.35');
+  expect(dialog.textContent).toContain('GPUNVIDIA L4Price$0.35 an hour');
+  expect(rent().disabled).toBe(false);
+});
+
+test('the raised limit is enough for each GPU that the raised price lets in', async () => {
+  const dearer = { ...L4, price: 0.344, kept: 2550 }; // alone it needs $0.30
+  const beside = { ...dearer, gpu: 'NVIDIA RTX PRO 4500 Blackwell', price: 0.35, in_stock: false };
+  const taken = { gpu: 'NVIDIA RTX A4500', price: 0.25, in_stock: false, beside: 0, kept: 0 };
+  fakeServer({ offers: [taken, dearer, beside] });
+  const dialog = await confirm();
+
+  await press('Pay up to $0.35 an hour, with a limit of $0.35');
+
+  expect(dialog.textContent).toContain('GPUNVIDIA L4Price$0.35 an hour');
+  expect(dialog.textContent).toContain('$0.35limit, cannot be passed');
+  expect(rent().disabled).toBe(false);
+});
+
 test.each([
   ['whose price is', 0.65, L4],
   ['where the batch needs a limit that is', 0.7, { ...L4, kept: 5000 }],
