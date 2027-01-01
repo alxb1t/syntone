@@ -109,23 +109,28 @@ function charged({ state, ending, price, maybe_rented }: Session): string {
 
 /** At the right of the figures: the way to stop it, and then what it still does. Without either, it is not seen. */
 function Beside({ session }: { session: Session }) {
-  const { state, press } = usePress(() => stopSession(session));
   // What is said of a release that is not confirmed is a notice of its own.
   const isSeen = !session.over && session.state !== 'unconfirmed' && !hasNoStock(session);
   const does = isSeen ? stillDoes(session) : null;
   return (
     <div className={isSeen ? styles.stop : styles.nothing}>
-      {isSeen && does === null && (
-        <>
-          <Ask kind="danger" waits={state === 'asking' || state === 'asked'} onClick={press}>
-            Stop now
-          </Ask>
-          {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
-          <p>Releases the GPU. Keeps what is already made.</p>
-        </>
-      )}
+      {isSeen && does === null && <StopNow session={session} />}
       <Status>{does}</Status>
     </div>
+  );
+}
+
+/** In the page only while it is seen: that a press failed is not said again when the button comes back. */
+function StopNow({ session }: { session: Session }) {
+  const { state, press } = usePress(() => stopSession(session));
+  return (
+    <>
+      <Ask kind="danger" waits={state === 'asking' || state === 'asked'} onClick={press}>
+        Stop now
+      </Ask>
+      {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
+      <p>Releases the GPU. Keeps what is already made.</p>
+    </>
   );
 }
 

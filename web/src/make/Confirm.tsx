@@ -96,6 +96,8 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
     <dialog
       ref={dialog}
       aria-labelledby="confirm"
+      // It may open with something to say. The statuses tell only what changes after that.
+      aria-describedby="only-dearer why-not"
       className={styles.confirm}
       onClose={() => {
         if (dialog.current) onClose(); // the browser closed it by itself
@@ -138,7 +140,7 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
       </dl>
       {offer && before && <Changed before={before} now={offer} />}
       <div className={dearer ? styles.dearer : styles.nothing}>
-        <Status>
+        <Status id="only-dearer">
           {dearer &&
             `No GPU up to this price is free now. The ${shortName(dearer.gpu)} is, ` +
               `at ${dollars(dearer.price)} an hour.`}
@@ -156,7 +158,7 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
           </Button>
         )}
       </div>
-      <Status>{wrong}</Status>
+      <Status id="why-not">{wrong}</Status>
       <Status unseen>
         {asking && 'Renting.'}
         {taken &&

@@ -61,6 +61,29 @@ test('in the confirmation, that only a dearer GPU is free, and that none is so c
   await isSaidOnce(dialog, 'No GPU costs $0.10 an hour or less.');
 });
 
+for (const [what, offers, words] of [
+  [
+    'only a dearer GPU is free',
+    [offer('Taken GPU', 0.25, false), offer('NVIDIA L4', 0.69, true)],
+    'No GPU up to this price is free now. The L4 is, at $0.69 an hour.',
+  ],
+  [
+    'none is so cheap',
+    [offer('NVIDIA L4', 0.69, false)],
+    'No GPU costs $0.30 an hour or less. The cheapest costs $0.69.',
+  ],
+] as const) {
+  // The dialog comes with these words, so they are no change that a status tells: they describe it.
+  test(`a confirmation that opens when ${what} is read out with that`, async ({ page }) => {
+    await answerMake(page, { offers: [...offers] });
+    await page.goto('/make');
+    await chooseAsDrawn(page);
+    await page.getByRole('button', { name: 'Review and rent' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Rent a GPU and make 6 tracks' });
+    await expect(dialog).toHaveAccessibleDescription(words);
+  });
+}
+
 test('why a new prompt cannot be added', async ({ page }) => {
   await answerMake(page);
   await page.goto('/make');

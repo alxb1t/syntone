@@ -461,6 +461,25 @@ test('when the server does not take the stop, that is said and it can be pressed
   expect(screen.queryByText('Syntone did not answer. Press it again.')).toBeNull();
 });
 
+test('that a stop failed is not said any more once no GPU was free, when one is rented after all', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said } = fakeServer({ session: session({ tries: 0 }) });
+  open();
+  const stop = await screen.findByRole('button', { name: 'Stop now' });
+  said.gone = true;
+  await userEvent.click(stop);
+  const failed = 'Syntone did not answer. Press it again.';
+  expect(await screen.findByText(failed)).toBeDefined();
+
+  Object.assign(said, { gone: false, session: session({ tries: 1 }) });
+  await pass(2000);
+  await screen.findByRole('button', { name: 'Give up' });
+  said.session = RUNNING;
+  await pass(2000);
+  await screen.findByRole('button', { name: 'Stop now' });
+  expect(screen.queryByText(failed)).toBeNull();
+});
+
 const ENDED = session({
   ...RUNNING,
   state: 'released',
