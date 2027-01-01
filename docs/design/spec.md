@@ -309,7 +309,7 @@ limit_minutes = limit / price_per_hour × 60
 
 - A row of cards, one per new track: name, category · mood, tempo · length, and either `NEW` or its verdict (`liked`, `kept`; a removed card dims and reads `not for me`). The current card has an `accent` edge.
 - Below, the current track: play/pause, name, chips (including the preset it came from), a scrub bar, and the three verdicts as large buttons with their keys, plus `Undo` and `Next new`.
-- A verdict moves on to the next new track, which starts 45 s in, past the intro. Not for me is a single step here; `Z` undoes the last verdict.
+- A verdict moves on to the next new track, which starts 45 s in, past the intro. Not for me is a single step here; `Z` undoes the last verdict, and goes back to its track. When that was given another verdict since, as in the Mac app, it keeps that one: its card shows it, a line under the buttons says `Night harbour was liked since, so nothing was taken back. That Undo is used up.`, and the next `Z` undoes the verdict before.
 - Header: `2 of 6 heard`, and the session's summary (`6 tracks made in 11:08 for $0.04. GPU released at 14:21.`). When none are new, the pill returns to idle and the page offers `Make more`.
 
 ### 6.5 Keys (web)

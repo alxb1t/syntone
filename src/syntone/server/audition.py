@@ -23,6 +23,17 @@ class AuditionTrack:
     preset: str | None  # None for a prompt of its own
     edited: bool  # its prompt is not the one of the preset; not known once that is gone
     verdict: Verdict
+    made_at: datetime
+    place: int  # in the batch of the newest session, from 1; 0 for a track of none
+
+
+@dataclass(frozen=True)
+class Undo:
+    """Goes back to the `verdict` from before, unless the track has another one by now than the one
+    that is taken back: that was given elsewhere since, as in the Mac app."""
+
+    verdict: Verdict
+    in_place_of: Verdict
 
 
 @dataclass(frozen=True)
@@ -58,7 +69,8 @@ def add_audition(app: FastAPI, folder: Path) -> None:
                 for track in library.tracks(beats=False)
                 if track.is_new or track.id in batch or track.id in shown
             ]
-        # Two of a batch may be made within one second.
+        # Two of a batch may be made within one second. The page puts a track back by the same rule,
+        # `isBefore` in web/src/audition/rule.ts.
         tracks.sort(key=lambda track: (track.made_at, batch.get(track.id, 0), track.id))
         return Audition(
             tracks=[
@@ -73,6 +85,8 @@ def add_audition(app: FastAPI, folder: Path) -> None:
                     preset=track.preset,
                     edited=prompts.get(track.preset or "", track.prompt) != track.prompt,
                     verdict=track.verdict,
+                    made_at=track.made_at,
+                    place=batch.get(track.id, 0),
                 )
                 for track in tracks
                 if track.measured
@@ -80,11 +94,13 @@ def add_audition(app: FastAPI, folder: Path) -> None:
             session=_made_in(newest) if newest and any(t.id in batch for t in tracks) else None,
         )
 
-    @app.put("/api/tracks/{id}/verdict", status_code=204)
-    def judge(id: str, verdict: Annotated[Verdict, Body()]) -> None:
-        """In place of all that was said of it before. `new` takes back the only one it had."""
+    @app.put("/api/tracks/{id}/verdict")
+    def judge(id: str, said: Annotated[Verdict | Undo, Body()]) -> Verdict:
+        """A verdict comes in place of all that was said of it before. Answers with the one that the
+        track has then."""
+        verdict, only = (said.verdict, said.in_place_of) if isinstance(said, Undo) else (said, None)
         with open_library(folder) as library:
-            library.set_verdict(id, verdict, datetime.now(UTC))
+            return library.set_verdict(id, verdict, datetime.now(UTC), in_place_of=only)
 
 
 def _made_in(session: Session) -> MadeIn | None:

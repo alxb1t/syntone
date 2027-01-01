@@ -7,6 +7,7 @@ import {
   type AuditionTrack,
   cardBefore,
   currentOf,
+  type Given,
   goTo,
   judge,
   NOTHING_YET,
@@ -39,7 +40,8 @@ export interface JudgingState {
 interface Server {
   /** `shown` are the tracks that the page has already, by their ids: they come again, whatever their verdict. */
   read: (shown: string[]) => Promise<AuditionNews>;
-  save: (id: string, verdict: Verdict) => Promise<void>;
+  /** Only `inPlaceOf` that verdict, if one is named. Gives the one that the track has then. */
+  save: (id: string, verdict: Verdict, inPlaceOf?: Verdict) => Promise<Verdict>;
 }
 
 /** The player: what the page is at sounds there. */
@@ -54,12 +56,31 @@ interface Sound {
   putBack: (id: string) => void;
 }
 
+/** A verdict to save, or to take back. */
 interface Save {
-  track: AuditionTrack;
-  verdict: Verdict;
-  /** When it takes a verdict back: those that were given before that one, and could be taken back too. */
-  before?: readonly AuditionTrack[];
+  given: Given;
+  /** When it is taken back: those that were given before it, and could be taken back too. */
+  before?: readonly Given[];
 }
+
+/** The verdict that the track gets. */
+const wanted = ({ given, before }: Save) => (before ? given.track.verdict : given.verdict);
+
+/** What saves of one track come to when the last is made alone. */
+function asOne(saves: readonly Save[], last: Save): Save {
+  if (!last.before) return last;
+  const { track } = last.given;
+  // A verdict among them comes in place of whatever the track has, and so does then what it is taken back to.
+  if (saves.some(({ before }) => !before)) return { given: { track, verdict: track.verdict } };
+  return { ...last, given: { track, verdict: (saves[0] ?? last).given.verdict } };
+}
+
+const SINCE: Record<Verdict, string> = {
+  new: 'made new again',
+  liked: 'liked',
+  kept: 'kept',
+  'not for me': 'marked not for me',
+};
 
 /** From a question that came to nothing to the next one, in milliseconds. */
 const RETRY = 2000;
@@ -88,6 +109,8 @@ export class Judging {
   private readonly saves: Save[] = [];
   /** The track whose verdict could not be saved last. Undefined after one that was deleted: the next press settles that. */
   private troubled: string | undefined;
+  /** Those that could not be saved. One may still be waiting to be taken back. */
+  private readonly notSaved = new WeakSet<Given>();
   private readonly order: AuditionOrder;
 
   constructor(
@@ -161,35 +184,37 @@ export class Judging {
 
   /** This verdict on the current track, and on to the next new one. */
   readonly judge = (verdict: Verdict) => {
-    const track = currentOf(this.state.audition);
-    if (!track) return;
-    this.press(judge(this.state.audition, verdict));
-    this.save({ track, verdict });
+    if (!currentOf(this.state.audition)) return;
+    const audition = judge(this.state.audition, verdict);
+    this.press(audition);
+    const given = audition.given.at(-1);
+    if (given) this.save({ given });
   };
 
   /** Takes back the last verdict of this audition, and goes to its track. */
   readonly takeBack = () => {
-    const track = this.state.audition.given.at(-1);
-    if (!track) return;
+    const given = this.state.audition.given.at(-1);
+    if (!given) return;
     this.changes++; // an answer that is on its way may be one without this track
     const audition = takeBack(this.state.audition);
     this.press(audition);
-    this.save({ track, verdict: track.verdict, before: audition.given });
+    this.save({ given, before: audition.given });
   };
 
   /**
-   * The browser leaves the app, and what waits here would go with it. The last verdict of each track is enough, and those
-   * of different tracks need no order. One whose track has another on its way might overtake that: then it is as if it
+   * The browser leaves the app, and what waits here would go with it. One save for each track is enough, and those of
+   * different tracks need no order. One whose track has another on its way might overtake that: then it is as if it
    * had not been sent. Only these wait on, should the browser come back to the page or let it run a little longer: one
    * that was replaced may not come after the last.
    */
   readonly sendWaiting = () => {
     const waiting = this.saves.splice(1);
-    const isLast = (save: Save) =>
-      save === waiting.findLast(({ track }) => track.id === save.track.id);
-    this.saves.push(...waiting.filter(isLast));
-    for (const { track, verdict } of this.saves.slice(1)) {
-      this.server.save(track.id, verdict).catch(() => undefined); // nobody is there to be told
+    for (const save of waiting) {
+      const same = waiting.filter(({ given }) => given.track.id === save.given.track.id);
+      if (save === same.at(-1)) this.saves.push(asOne(same, save));
+    }
+    for (const save of this.saves.slice(1)) {
+      this.ask(save).catch(() => undefined); // nobody is there to be told
     }
   };
 
@@ -279,14 +304,14 @@ export class Judging {
 
   /** The one to show: the last that was given here and waits, or what the server has. */
   private verdictOf(id: string): Verdict {
-    const waiting = this.saves.findLast(({ track }) => track.id === id);
-    return waiting?.verdict ?? this.saved.get(id) ?? 'new';
+    const waiting = this.saves.findLast(({ given }) => given.track.id === id);
+    return waiting ? wanted(waiting) : (this.saved.get(id) ?? 'new');
   }
 
   /** After a press. */
   private save(save: Save) {
     if (!this.troubled) this.change({ trouble: undefined });
-    this.onPressed(save.track.id);
+    this.onPressed(save.given.track.id);
     this.saves.push(save);
     if (this.saves.length === 1) void this.send();
   }
@@ -294,12 +319,13 @@ export class Judging {
   /** One after another, so that a verdict and its undo end as they were pressed. */
   private async send() {
     for (let save = this.saves[0]; save; save = this.saves[0]) {
-      const { track, verdict } = save;
+      const { id } = save.given.track;
       try {
-        await this.server.save(track.id, verdict);
+        const stands = await this.ask(save);
         this.saves.shift();
-        this.saved.set(track.id, verdict);
-        if (this.troubled === track.id) this.change({ trouble: undefined });
+        this.saved.set(id, stands);
+        if (stands !== wanted(save)) this.keptSince(save.given, stands);
+        else if (this.troubled === id) this.change({ trouble: undefined });
       } catch (error) {
         console.error('The verdict was not saved', error);
         this.saves.shift();
@@ -310,19 +336,39 @@ export class Judging {
     }
   }
 
-  private refused({ track, before }: Save, wrong: unknown) {
+  private ask(save: Save): Promise<Verdict> {
+    const { given, before } = save;
+    return this.server.save(given.track.id, wanted(save), before && given.verdict);
+  }
+
+  /** The verdict was not taken back, for the track has another one, which stays. */
+  private keptSince(given: Given, stands: Verdict) {
+    const { id, name } = given.track;
+    this.update(() => ({
+      audition: withVerdict(this.state.audition, id, this.verdictOf(id)),
+    }));
+    if (this.notSaved.has(given)) return; // it never had the one to take back, and that was said
+    this.troubled = undefined;
+    this.change({
+      trouble: `${name} was ${SINCE[stands]} since, so nothing was taken back. That Undo is used up.`,
+    });
+  }
+
+  private refused({ given, before }: Save, wrong: unknown) {
+    const { track } = given;
     if (wrong instanceof Refused && wrong.status === 404) {
       this.deleted(track);
       return;
     }
+    if (!before) this.notSaved.add(given);
     this.troubled = track.id;
     const trouble = `The verdict on ${track.name} was not saved. ${whyNot(wrong)}`;
     this.update(() => {
       let audition = withVerdict(this.state.audition, track.id, this.verdictOf(track.id));
-      if (!before) audition = withoutUndo(audition, track);
+      if (!before) audition = withoutUndo(audition, given);
       // It is still to be taken back, unless the verdict itself was not saved either.
       else if (this.saved.get(track.id) !== track.verdict) {
-        audition = withUndo(audition, track, before);
+        audition = withUndo(audition, given, before);
       }
       return { audition, trouble };
     });

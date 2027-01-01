@@ -23,7 +23,16 @@ export async function getAudition(shown: string[]): Promise<AuditionNews> {
   return (await ask(`/api/audition?${asked.toString()}`)) as AuditionNews;
 }
 
-/** In place of what was said of the track before. It arrives also when the page is closed while it is on its way. */
-export async function saveVerdict(id: string, verdict: Verdict): Promise<void> {
-  await ask(`/api/tracks/${id}/verdict`, 'PUT', verdict, { keepalive: true });
+/**
+ * In place of what was said of the track before, or only `inPlaceOf` this one: then any other that it has by now stays.
+ * Gives the verdict that it has after that. It arrives also when the page is closed while it is on its way.
+ */
+export async function saveVerdict(
+  id: string,
+  verdict: Verdict,
+  inPlaceOf?: Verdict,
+): Promise<Verdict> {
+  const said = inPlaceOf ? { verdict, in_place_of: inPlaceOf } : verdict;
+  const stands = await ask(`/api/tracks/${id}/verdict`, 'PUT', said, { keepalive: true });
+  return stands as Verdict;
 }

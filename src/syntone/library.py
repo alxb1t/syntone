@@ -302,17 +302,24 @@ class Library:
         by themselves."""
         self._judge(id, {"heard": heard})
 
-    def set_verdict(self, id: str, verdict: Verdict, at: datetime) -> None:
+    def set_verdict(
+        self, id: str, verdict: Verdict, at: datetime, in_place_of: Verdict | None = None
+    ) -> Verdict:
         """Judge the track as the audition does: this verdict, given `at`, in place of all that was
-        said before. With NEW it is as if nothing was."""
-        self._judge(
-            id,
-            {
-                "liked": verdict == Verdict.LIKED,
-                "not_for_me_at": written(at) if verdict == Verdict.NOT_FOR_ME else None,
-                "heard": verdict != Verdict.NEW,
-            },
-        )
+        said before. With NEW it is as if nothing was. When it is to come only `in_place_of` one
+        verdict, any other that the track has now stays. Gives the one that it has then."""
+        with writing(self._database):
+            if in_place_of and (stands := self.track(id).verdict) != in_place_of:
+                return stands
+            self._judge(
+                id,
+                {
+                    "liked": verdict == Verdict.LIKED,
+                    "not_for_me_at": written(at) if verdict == Verdict.NOT_FOR_ME else None,
+                    "heard": verdict != Verdict.NEW,
+                },
+            )
+        return verdict
 
     def set_own_name(self, id: str, name: str | None) -> None:
         """Rename the track, or with None go back to the name it was given."""

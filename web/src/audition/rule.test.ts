@@ -134,6 +134,27 @@ test('undo brings a track back that is on the page no more, at its place', () =>
   expect(audition.current).toBe('b');
 });
 
+test.each([
+  [
+    'by when it was made, whatever its id says',
+    { ...track('20261025-021500-classical-1'), made_at: '2026-10-25T01:15:00Z' },
+    { ...track('20261025-025900-electronic-1'), made_at: '2026-10-25T00:59:00Z' },
+    { ...track('20261025-021500-electronic-1'), made_at: '2026-10-25T01:16:00Z' },
+  ],
+  [
+    'by its place in the batch, when two were made in one second',
+    { ...track('20261225-141907-electronic-10'), place: 10 },
+    { ...track('20261225-141907-electronic-9'), place: 9 },
+    { ...track('20261225-141907-cinematic-11'), place: 11 },
+  ],
+])('undo puts a track back where the server has it: %s', (_, one, before, after) => {
+  const judged = judge(on(one), 'kept');
+
+  const audition = takeBack(withTracks(judged, [before, after]));
+
+  expect(audition.tracks).toEqual([before, one, after]);
+});
+
 test('a verdict that was not given after all is not one to take back', () => {
   const first = judge(three(), 'liked');
   const second = judge(first, 'kept');

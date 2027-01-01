@@ -19,6 +19,17 @@ export interface AuditionTrack {
   edited: boolean;
   /** `new` until it has one. */
   verdict: Verdict;
+  /** In UTC, to the second. */
+  made_at: string;
+  /** Its place in the batch of the newest session, from 1; 0 when it is not of that one. */
+  place: number;
+}
+
+/** A verdict of this audition that can be taken back. */
+export interface Given {
+  /** As it was before. */
+  track: AuditionTrack;
+  verdict: Verdict;
 }
 
 export interface Audition {
@@ -26,8 +37,8 @@ export interface Audition {
   tracks: AuditionTrack[];
   /** The id of the one to judge. Undefined when none is new, until a card is chosen. */
   current: string | undefined;
-  /** Each verdict of this audition that can be taken back, the last one at the end: its track as it was before it. */
-  given: AuditionTrack[];
+  /** All that can be taken back, the last one at the end. */
+  given: Given[];
 }
 
 export const NOTHING_YET: Audition = { tracks: [], current: undefined, given: [] };
@@ -71,30 +82,36 @@ export const without = (audition: Audition, id: string): Audition => ({
     audition,
     audition.tracks.filter((track) => track.id !== id),
   ),
-  given: audition.given.filter((track) => track.id !== id),
+  given: audition.given.filter(({ track }) => track.id !== id),
 });
 
 /** This verdict on the current track; it moves on to the next new one. */
 export function judge(audition: Audition, verdict: Verdict): Audition {
-  const before = currentOf(audition);
-  if (!before) return audition;
-  const judged = withVerdict(audition, before.id, verdict);
-  return { ...judged, current: nextNew(judged), given: [...audition.given, before] };
+  const track = currentOf(audition);
+  if (!track) return audition;
+  const judged = withVerdict(audition, track.id, verdict);
+  return { ...judged, current: nextNew(judged), given: [...audition.given, { track, verdict }] };
 }
 
 /** Takes the last verdict back, and goes to its track. */
 export function takeBack(audition: Audition): Audition {
-  const before = audition.given.at(-1);
+  const before = audition.given.at(-1)?.track;
   if (!before) return audition;
   const { id, verdict } = before;
   const given = audition.given.slice(0, -1);
   if (audition.tracks.some((track) => track.id === id)) {
     return { ...withVerdict(audition, id, verdict), current: id, given };
   }
-  // The page was left since, and has it no more. An id begins with the time the track was made.
-  const after = audition.tracks.findIndex((track) => track.id > id);
+  // The page was left since, and has it no more.
+  const after = audition.tracks.findIndex((track) => isBefore(before, track));
   const tracks = audition.tracks.toSpliced(after < 0 ? audition.tracks.length : after, 0, before);
   return { tracks, current: id, given };
+}
+
+/** The order of the server, in `src/syntone/server/audition.py`. */
+function isBefore(one: AuditionTrack, other: AuditionTrack): boolean {
+  if (one.made_at !== other.made_at) return one.made_at < other.made_at;
+  return one.place === other.place ? one.id < other.id : one.place < other.place;
 }
 
 export const toNextNew = (audition: Audition): Audition => ({
@@ -112,17 +129,13 @@ export const withVerdict = (audition: Audition, id: string, verdict: Verdict): A
 });
 
 /** One can be taken back again, after those that were given `before` it. */
-export function withUndo(
-  audition: Audition,
-  one: AuditionTrack,
-  before: readonly AuditionTrack[],
-): Audition {
+export function withUndo(audition: Audition, one: Given, before: readonly Given[]): Audition {
   const place = audition.given.findLastIndex((other) => before.includes(other)) + 1;
   return { ...audition, given: audition.given.toSpliced(place, 0, one) };
 }
 
 /** One of `given` can be taken back no more: it could not be saved. */
-export const withoutUndo = (audition: Audition, one: AuditionTrack): Audition => ({
+export const withoutUndo = (audition: Audition, one: Given): Audition => ({
   ...audition,
   given: audition.given.filter((other) => other !== one),
 });

@@ -277,6 +277,32 @@ test('a verdict that is given in the bar shows on its card, and is not one to un
   await expect(card(page, name)).toContainText('not for me');
 });
 
+test('Undo leaves a track as it is that was liked in the Mac app since, and says so', async ({
+  page,
+}) => {
+  const [first, second] = await open(page);
+  if (!first || !second) throw new Error('there are six');
+  await page.keyboard.press('k');
+  await page.keyboard.press('k');
+  await expect.poll(async () => (await toJudge(page)).length).toBe(4);
+  await judge(page, first.id, 'liked');
+
+  await page.keyboard.press('z');
+  await expect(current(page)).toContainText(second.name);
+  await expect(current(page)).toContainText('NEW');
+  await page.keyboard.press('z');
+
+  await expect(page.getByRole('alert')).toHaveText(
+    `${first.name} was liked since, so nothing was taken back. That Undo is used up.`,
+  );
+  await expect(current(page)).toContainText(first.name);
+  await expect(current(page)).toContainText('liked');
+  await expect(key(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
+  expect((await toJudge(page, [first.id])).find(({ id }) => id === first.id)?.verdict).toBe(
+    'liked',
+  );
+});
+
 test('a verdict that cannot be saved is said, and its card is new again', async ({ page }) => {
   const [first = ''] = (await open(page)).map(({ name }) => name);
   await page.route('/api/tracks/*/verdict', (route) => route.fulfill({ status: 500 }));
