@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { Button } from '../parts';
+import { Button, Status } from '../parts';
 import { type Batch, type Offer, startSession, whyNot } from '../session/api';
 import { useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
+import { Ask } from './Ask';
 import { overLimit } from './batch';
 import { useChoice } from './choice';
 import { cheapest, dearest, estimate, freeButDearer, limitFor, offerFor, upTo } from './estimate';
@@ -55,12 +56,30 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
   // What the batch needs there, when it is more than the limit: the dearer GPU is taken with both.
   const needs = dearer && limitFor(batch, dearest(dearer, upTo(offers, dearer.price)));
   const more = needs !== undefined && needs > limit ? needs : undefined;
-  const [opened] = useState(offers);
-  const before = highestPrice === null ? undefined : offerFor(opened, highestPrice);
+  // What was seen of the offers when this was opened, or when the dearer GPU was taken.
+  const [seen, setSeen] = useState(offers);
+  const [taken, setTaken] = useState<Offer>();
+  const before = highestPrice === null ? undefined : offerFor(seen, highestPrice);
+
+  const isDearer = dearer !== undefined;
+  useEffect(() => {
+    // The button that pays more goes when it is pressed, or when its GPU is taken too. It may have had the focus.
+    if (!isDearer && document.activeElement === document.body) back.current?.focus();
+  }, [isDearer]);
+
+  const payUpTo = (dearer: Offer) => {
+    change(() => ({
+      highestPrice: dearer.price.toFixed(2),
+      ...(more !== undefined && { limit: more.toFixed(2) }),
+    }));
+    setSeen(offers);
+    setTaken(dearer);
+  };
 
   const rent = async () => {
     if (highestPrice === null) return;
     setAsking(true);
+    setTaken(undefined); // said once
     setRefusal(null);
     try {
       tell(await startSession({ limit, highest_price: highestPrice, tracks: batch }));
@@ -69,7 +88,7 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
         setRefusal(whyNot(wrong));
         setAsking(false);
       });
-      back.current?.focus(); // the button that had it was disabled meanwhile
+      back.current?.focus(); // from the button that rents: another Return does not rent
     }
   };
 
@@ -118,48 +137,64 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
         <Fact name="Released" value="when the batch is done, when you stop it, or at the limit" />
       </dl>
       {offer && before && <Changed before={before} now={offer} />}
-      {dearer && (
-        <div className={styles.dearer}>
-          <p role="status">
-            {`No GPU up to this price is free now. The ${shortName(dearer.gpu)} is, ` +
+      <div className={dearer ? styles.dearer : styles.nothing}>
+        <Status>
+          {dearer &&
+            `No GPU up to this price is free now. The ${shortName(dearer.gpu)} is, ` +
               `at ${dollars(dearer.price)} an hour.`}
-          </p>
+        </Status>
+        {dearer && (
           <Button
             kind="small"
             disabled={asking}
             onClick={() => {
-              change(() => ({
-                highestPrice: dearer.price.toFixed(2),
-                ...(more !== undefined && { limit: more.toFixed(2) }),
-              }));
+              payUpTo(dearer);
             }}
           >
             {`Pay up to ${dollars(dearer.price)} an hour` +
               (more === undefined ? '' : `, with a limit of ${dollars(more)}`)}
           </Button>
-        </div>
-      )}
-      {wrong && <p role="status">{wrong}</p>}
+        )}
+      </div>
+      <Status>{wrong}</Status>
+      <Status unseen>
+        {asking && 'Renting.'}
+        {taken &&
+          offer &&
+          isSame(taken, offer) &&
+          `It is the ${shortName(offer.gpu)} now, at ${dollars(offer.price)} an hour. ` +
+            `The limit is ${dollars(limit)}.`}
+      </Status>
       {refusal && <p role="alert">The session was not started. {refusal}</p>}
       <div className={styles.buttons}>
-        <Button kind="secondary" ref={back} disabled={asking} onClick={close}>
+        <Ask kind="secondary" ref={back} waits={asking} onClick={close}>
           Back
-        </Button>
-        <Button kind="primary" disabled={asking || wrong !== null} onClick={() => void rent()}>
+        </Ask>
+        <Ask
+          kind="primary"
+          waits={asking}
+          disabled={!asking && wrong !== null}
+          onClick={() => void rent()}
+        >
           {offer ? `Rent now, about ${dollars(about.cost)}, limit ${dollars(limit)}` : 'Rent now'}
-        </Button>
+        </Ask>
       </div>
     </dialog>
   );
 }
 
+const isSame = (one: Offer, other: Offer) => one.gpu === other.gpu && one.price === other.price;
+
 /** The offers are read again while the confirmation is open: what it says is not to change unseen. */
 function Changed({ before, now }: { before: Offer; now: Offer }) {
-  if (before.gpu === now.gpu && before.price === now.price) return null;
+  if (isSame(before, now)) return null;
+  const price = `${dollars(now.price)} an hour`;
   return (
     <p role="alert">
-      {before.gpu === now.gpu ? 'The price has changed. ' : 'It is another GPU now. '}
-      {`When this was opened, it was the ${before.gpu} at ${dollars(before.price)} an hour.`}
+      {before.gpu === now.gpu
+        ? `The price has changed: it is ${price} now. `
+        : `It is another GPU now: the ${now.gpu} at ${price}. `}
+      {`Before, it was the ${before.gpu} at ${dollars(before.price)} an hour.`}
     </p>
   );
 }

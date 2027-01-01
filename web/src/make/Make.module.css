@@ -314,6 +314,11 @@
   background: var(--accent-wash);
 }
 
+/* In the place of a box whose status says nothing: it takes no room, as that. */
+.nothing {
+  position: absolute;
+}
+
 .page .tooLow p {
   color: var(--text-1);
   font: 400 13px/18px var(--font);

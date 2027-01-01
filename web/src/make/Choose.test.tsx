@@ -456,7 +456,7 @@ test('a price that changes while the confirmation is open is told there', async 
 
   expect(dialog.textContent).toContain('Price$0.28 an hour');
   expect(within(dialog).getByRole('alert').textContent).toBe(
-    'The price has changed. When this was opened, it was the RTX A4500 at $0.19 an hour.',
+    'The price has changed: it is $0.28 an hour now. Before, it was the RTX A4500 at $0.19 an hour.',
   );
   expect(rent().disabled).toBe(false);
 });
@@ -473,7 +473,7 @@ test('a GPU that is gone while the confirmation is open is told there too', asyn
   await later(61);
 
   expect(within(dialog).getByRole('alert').textContent).toBe(
-    'It is another GPU now. When this was opened, it was the RTX A4500 at $0.19 an hour.',
+    'It is another GPU now: the RTX 4090 at $0.19 an hour. Before, it was the RTX A4500 at $0.19 an hour.',
   );
 });
 
@@ -486,7 +486,10 @@ test('nothing is rented while the price cannot be read', async () => {
   said.why_none = 'The provider was not reached.';
   await later(61);
 
-  expect(within(dialog).getByRole('status').textContent).toBe('The provider was not reached.');
+  const words = within(dialog)
+    .getAllByRole('status')
+    .map((status) => status.textContent);
+  expect(words.filter(Boolean)).toEqual(['The provider was not reached.']);
   expect(rent().disabled).toBe(true);
 });
 
