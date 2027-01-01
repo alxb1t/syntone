@@ -9,6 +9,12 @@ public actor LibraryFile {
 
     private let folder: URL
     private let patience: Int
+    /// A thread of its own. A write waits for the other app, for seconds, and on a thread that all
+    /// share it would hold up whatever else is to run there.
+    private let queue = DispatchSerialQueue(label: "syntone.library")
+    public nonisolated var unownedExecutor: UnownedSerialExecutor {
+        queue.asUnownedSerialExecutor()
+    }
     /// Nil until there is a file.
     private var database: Database?
     /// Tells whether there was a write by another connection between two of them.

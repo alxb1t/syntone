@@ -543,6 +543,28 @@ extension LibraryFile {
         #expect(try await library.read().pulses["Calm"] == .low)
     }
 
+    /// More of them than the Mac has cores: each library waits on a thread of its own, not on one of those
+    /// that all the rest of the app shares.
+    @Test func writesThatWaitForTheOtherAppHoldUpNothingElse() async throws {
+        var waiting: [(MusicFolder, MusicFolder.Connection, Task<Void, any Error>)] = []
+        for _ in 0..<2 * ProcessInfo.processInfo.activeProcessorCount {
+            let folder = try MusicFolder()
+            try folder.addLibrary()
+            let server = try folder.beginWriting("UPDATE player SET mood = 'Calm'")
+            let library = LibraryFile(in: folder.url, patience: 60)
+            let saved = Task { try await library.save(pulses: ["Calm": .off]) }
+            waiting.append((folder, server, saved))
+        }
+
+        // They are on their way then, as a rule. When they are not, there is less to wait for.
+        try await Task.sleep(for: .milliseconds(200))
+
+        for (_, server, saved) in waiting {
+            try server.commit()
+            try await saved.value
+        }
+    }
+
     @Test func aWriteWaitsForTheOneOfTheOtherApp() async throws {
         try folder.addLibrary()
         _ = try await library.read()
