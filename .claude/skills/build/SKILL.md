@@ -36,9 +36,8 @@ sub-agent. `phases.md` names it for each phase, with a word of why.
 
 | the step | the model |
 |---|---|
-| the reviewer, both times | the strongest there is: Fable |
-| a phase that changes how money, a rental, threads, the sound, the pulse or the library's file behave | the strongest |
-| any other phase of code, and a fixer that repairs code | Opus |
+| a phase that changes how money, a rental, threads, the sound, the pulse or the library's file behave | the strongest there is: Fable |
+| the reviewer, both times; any other phase of code; a fixer that repairs code | Opus |
 | the simplifier; a phase of documents or pictures only; a fixer that repairs one test whose way out the review wrote down | Sonnet |
 
 In doubt, the stronger one. A step that comes back wrong from a smaller model is done again by the next stronger, and the
