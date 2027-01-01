@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { Button } from '../parts';
+import { Button, Status } from '../parts';
 import { getOffers, type News, type Offers } from '../session/api';
 import { useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
@@ -101,9 +101,9 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
         />
       </div>
       <p className={styles.means}>{limitMeans(limit, dear)}</p>
-      {enough !== undefined && (
-        <div className={styles.tooLow}>
-          <p role="status">{tooLow}</p>
+      <div className={enough === undefined ? styles.nothing : styles.tooLow}>
+        <Status>{enough !== undefined && tooLow}</Status>
+        {enough !== undefined && (
           <Button
             kind="small"
             onClick={() => {
@@ -115,8 +115,8 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
           >
             {`Raise the limit to ${dollars(enough)}`}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
       <Button
         ref={review}
         kind="primary"
@@ -127,9 +127,7 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
       >
         Review and rent
       </Button>
-      <p role="status" className={styles.note}>
-        {(enough === undefined ? whyNot : null) ?? note}
-      </p>
+      <Status className={styles.note}>{(enough === undefined ? whyNot : null) ?? note}</Status>
       {reviewing && limit !== null && (
         <Confirm
           batch={batch}

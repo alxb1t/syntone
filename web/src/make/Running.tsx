@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { CrossIcon, TickIcon } from '../parts';
+import { CrossIcon, Status, TickIcon } from '../parts';
 import {
   getOffers,
   getPresets,
@@ -31,18 +31,17 @@ interface RunningProps {
 
 /** The session as the server last told it: its steps, its clock and cost, and its tracks. */
 export function Running({ session, children }: RunningProps) {
-  const noStock = session.state === 'waiting' && session.tries > 0 && !session.ending;
   return (
     <>
       <Steps session={session} />
       <div className={styles.session}>
         <div className={styles.figures}>
           <Figures session={session} />
-          {!noStock && <Beside session={session} />}
+          <Beside session={session} />
         </div>
         {children}
-        {noStock && <NoStock session={session} />}
-        {session.over && <Summary session={session} />}
+        <NoStock session={session} />
+        <Summary session={session} />
         <Tracks session={session} />
       </div>
     </>
@@ -106,21 +105,24 @@ function charged({ state, ending, price, maybe_rented }: Session): string {
   return maybe_rented && (state !== 'waiting' || ending) ? COST_NOT_KNOWN : 'nothing charged';
 }
 
-/** At the right of the figures: the way to stop it, and then what it still does. */
+/** At the right of the figures: the way to stop it, and then what it still does. Without either, it is not seen. */
 function Beside({ session }: { session: Session }) {
   const { state, press } = usePress(() => stopSession(session));
   // What is said of a release that is not confirmed is a notice of its own.
-  if (session.over || session.state === 'unconfirmed') return null;
-  const does = stillDoes(session);
+  const isSeen = !session.over && session.state !== 'unconfirmed' && !hasNoStock(session);
+  const does = isSeen ? stillDoes(session) : null;
   return (
-    <div className={styles.stop}>
-      {does === null && (
-        <Ask kind="danger" waits={state === 'asking' || state === 'asked'} onClick={press}>
-          Stop now
-        </Ask>
+    <div className={isSeen ? styles.stop : styles.nothing}>
+      {isSeen && does === null && (
+        <>
+          <Ask kind="danger" waits={state === 'asking' || state === 'asked'} onClick={press}>
+            Stop now
+          </Ask>
+          {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
+          <p>Releases the GPU. Keeps what is already made.</p>
+        </>
       )}
-      {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
-      <p role="status">{does ?? 'Releases the GPU. Keeps what is already made.'}</p>
+      <Status>{does}</Status>
     </div>
   );
 }
@@ -147,6 +149,10 @@ function rentalOn(gpu: Offer, offers: Offer[], session: Session): Rental {
   };
 }
 
+/** It tried to rent a GPU, and goes on trying. */
+const hasNoStock = ({ state, tries, ending }: Session) =>
+  state === 'waiting' && tries > 0 && !ending;
+
 /** What there is to do after its ending. */
 function stillDoes({ state, ending, gpu }: Session): string | null {
   if (state === 'released') return 'Measuring what was copied.';
@@ -160,7 +166,8 @@ const nextOffers = () => 30;
 function NoStock({ session }: { session: Session }) {
   const { started_at, tries, why_none, highest_price } = session;
   const { change } = useChoice();
-  const offers = useAnswer(getOffers, nextOffers).answer?.offers ?? [];
+  const isSeen = hasNoStock(session);
+  const offers = useAnswer(isSeen ? getOffers : null, nextOffers).answer?.offers ?? [];
   const batch = batchOf(session);
   const dearer = freeButDearer(offers, highest_price);
   const rental = dearer && rentalOn(dearer, offers, session);
@@ -183,46 +190,56 @@ function NoStock({ session }: { session: Session }) {
   const waits = state === 'asking' || state === 'asked';
   const count = `${String(tries)} ${tries === 1 ? 'try' : 'tries'}`;
   return (
-    <section aria-labelledby="no-stock" className={styles.notice} data-kind="accent">
-      <div role="status" className={styles.said}>
-        <h2 id="no-stock">
-          {why_none === null ? 'Waiting for a free GPU' : 'The last try failed'}
-        </h2>
-        <p>
-          {why_none ??
-            `All GPUs up to ${dollars(highest_price)} an hour are taken now` +
-              `${asked.length ? `: ${asked.join(', ')}` : ''}. Syntone takes the first that is free.`}
-        </p>
-        {/* It counts the tries, which would be read out every half minute. */}
-        <p aria-live="off">
-          {`Trying again every 30 seconds since ${timeOfDay(started_at)}. ${count} so far. ` +
-            'Nothing is rented and nothing is charged while waiting.'}
-        </p>
-      </div>
-      <div className={styles.buttons}>
-        <Ask
-          kind="secondary"
-          waits={waits}
-          onClick={() => {
-            press();
-          }}
-        >
-          Give up
-        </Ask>
-        {rental && (
+    <section
+      aria-labelledby="no-stock"
+      className={isSeen ? styles.notice : styles.nothing}
+      data-kind="accent"
+    >
+      <Status as="div" className={styles.said}>
+        {isSeen && (
+          <>
+            <h2 id="no-stock">
+              {why_none === null ? 'Waiting for a free GPU' : 'The last try failed'}
+            </h2>
+            <p>
+              {why_none ??
+                `All GPUs up to ${dollars(highest_price)} an hour are taken now` +
+                  `${asked.length ? `: ${asked.join(', ')}` : ''}. Syntone takes the first that is free.`}
+            </p>
+            {/* It counts the tries, which would be read out every half minute. */}
+            <p aria-live="off">
+              {`Trying again every 30 seconds since ${timeOfDay(started_at)}. ${count} so far. ` +
+                'Nothing is rented and nothing is charged while waiting.'}
+            </p>
+          </>
+        )}
+      </Status>
+      {isSeen && (
+        <div className={styles.buttons}>
           <Ask
             kind="secondary"
             waits={waits}
             onClick={() => {
-              press(rental);
+              press();
             }}
           >
-            {`Rent the ${shortName(rental.gpu)} now: about ${dollars(rental.about)}, ` +
-              `limit ${dollars(rental.limit)}`}
+            Give up
           </Ask>
-        )}
-      </div>
-      {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
+          {rental && (
+            <Ask
+              kind="secondary"
+              waits={waits}
+              onClick={() => {
+                press(rental);
+              }}
+            >
+              {`Rent the ${shortName(rental.gpu)} now: about ${dollars(rental.about)}, ` +
+                `limit ${dollars(rental.limit)}`}
+            </Ask>
+          )}
+        </div>
+      )}
+      {isSeen && state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
     </section>
   );
 }

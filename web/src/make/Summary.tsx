@@ -1,6 +1,7 @@
 import { startTransition, useEffect, useRef, useState } from 'react';
 import { type NavigateOptions, useNavigate } from 'react-router';
 
+import { Status } from '../parts';
 import { getPresets, leaveSummary, type Session, whyNot } from '../session/api';
 import { useSession } from '../session/useSession';
 import { auditionOf, dollars, timeOfDay, tracks } from '../session/words';
@@ -12,8 +13,9 @@ import { missingFrom } from './missing';
 import { brokeOff, wasDeleted, WORDS } from './steps';
 
 /**
- * How the session ended, what of it is kept, and where to go on. It stays until one of its buttons leaves it. When all
- * went well there is nothing to read: then the audition opens in its place, whose header says what it cost.
+ * Once the session is over: how it ended, what of it is kept, and where to go on. It stays until one of its buttons
+ * leaves it. When all went well there is nothing to read: then the audition opens in its place, whose header says what
+ * it cost.
  */
 export function Summary({ session }: { session: Session }) {
   const { why, tracks: all } = session;
@@ -21,8 +23,13 @@ export function Summary({ session }: { session: Session }) {
   const missing = all.length - made;
   const wrong = session.ending === 'failed' || why !== null;
   const waiting = all.filter(({ is_new }) => is_new).length;
-  // As it is when the page comes to it: a verdict that is taken back later on takes it from nobody.
-  const [isShown, setShown] = useState(missing > 0 || wrong || waiting === 0);
+  const [isShown, setShown] = useState(false);
+  const [isOver, setOver] = useState(false);
+  if (session.over && !isOver) {
+    setOver(true);
+    // As it is when the page comes to it: a verdict that is taken back later on takes it from nobody.
+    setShown(missing > 0 || wrong || waiting === 0);
+  }
   const { news, tell } = useSession();
   const newTracks = news?.new_tracks ?? 0;
   const { change } = useChoice();
@@ -67,49 +74,60 @@ export function Summary({ session }: { session: Session }) {
   }, []);
   const isBegun = useRef(false);
   useEffect(() => {
-    if (isShown || isBegun.current) return;
+    if (!isOver || isShown || isBegun.current) return;
     isBegun.current = true;
     // In the place of this page: Back leads to the one before it.
     press(() => toAudition({ replace: true }));
   });
-  if (!isShown) return null;
 
+  const words = isShown && (
+    <>
+      <h2 id="summary">{titleOf(session, missing)}</h2>
+      <dl>
+        {why && <Fact name="What failed" value={why} />}
+        <Fact name="Kept" value={keptWords(made, all.filter(wasDeleted).length, waiting)} />
+        <Fact name="GPU" value={gpuFact(session)} />
+      </dl>
+    </>
+  );
   return (
     <section
       aria-labelledby="summary"
-      className={styles.notice}
+      className={isShown ? styles.notice : styles.nothing}
       data-kind={wrong ? 'danger' : undefined}
     >
-      <div role={wrong ? 'alert' : 'status'} className={styles.said}>
-        <h2 id="summary">{titleOf(session, missing)}</h2>
-        <dl>
-          {why && <Fact name="What failed" value={why} />}
-          <Fact name="Kept" value={keptWords(made, all.filter(wasDeleted).length, waiting)} />
-          <Fact name="GPU" value={gpuFact(session)} />
-        </dl>
-      </div>
-      <div className={styles.buttons}>
-        {newTracks > 0 && (
+      <Status as="div" className={styles.said}>
+        {!wrong && words}
+      </Status>
+      {wrong && isShown && (
+        <div role="alert" className={styles.said}>
+          {words}
+        </div>
+      )}
+      {isShown && (
+        <div className={styles.buttons}>
+          {newTracks > 0 && (
+            <Ask
+              kind="primary"
+              waits={waits}
+              onClick={() => {
+                press(toAudition);
+              }}
+            >
+              {auditionOf(newTracks)}
+            </Ask>
+          )}
           <Ask
-            kind="primary"
+            kind="secondary"
             waits={waits}
             onClick={() => {
-              press(toAudition);
+              press(leave);
             }}
           >
-            {auditionOf(newTracks)}
+            {missing ? `Make the missing ${String(missing)}` : 'Make more'}
           </Ask>
-        )}
-        <Ask
-          kind="secondary"
-          waits={waits}
-          onClick={() => {
-            press(leave);
-          }}
-        >
-          {missing ? `Make the missing ${String(missing)}` : 'Make more'}
-        </Ask>
-      </div>
+        </div>
+      )}
       {trouble && <p role="alert">The summary was not left. {trouble}</p>}
     </section>
   );

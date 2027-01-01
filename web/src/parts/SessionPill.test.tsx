@@ -36,5 +36,10 @@ test('a new state is announced, the running clock is not, and a failure is an al
 
   rerender(pill(<SessionPill state="unconfirmed" />));
   expect(screen.getByRole('alert').textContent).toContain('Release not confirmed');
-  expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.getByRole('status')).toBe(status); // for what comes after it
+  expect(status.textContent).toBe('');
+
+  rerender(pill(<SessionPill state="released" detail="$0.04 spent" />));
+  expect(status.textContent).toContain('GPU released');
+  expect(screen.queryByRole('alert')).toBeNull();
 });

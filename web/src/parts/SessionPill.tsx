@@ -4,6 +4,7 @@ import { classes } from './classes';
 import control from './control.module.css';
 import { CrossIcon, TickIcon } from './icons';
 import styles from './SessionPill.module.css';
+import { Status } from './Status';
 
 /** Each state differs by its sign and its words, not by its colour alone. */
 const STATES = {
@@ -28,24 +29,28 @@ type SessionPillProps = {
  * Make. */
 export function SessionPill({ state, detail, practice = false }: SessionPillProps) {
   const { sign, words } = STATES[state];
-  const role = state === 'unconfirmed' ? 'alert' : 'status';
   const said = detail ?? (state === 'unconfirmed' ? undefined : 'nothing rented');
+  const pill = (
+    <Link to="/make" className={classes(control.control, styles.pill, styles[state])}>
+      {practice && <span className={styles.practice}>PRACTICE</span>}{' '}
+      <span aria-hidden="true" className={styles.sign}>
+        {sign}
+      </span>{' '}
+      <span>{words}</span>{' '}
+      {said && (
+        // It has a clock, which would be read out every other second.
+        <span aria-live="off" className={styles.detail}>
+          {said}
+        </span>
+      )}
+    </Link>
+  );
+  const isAlert = state === 'unconfirmed';
   return (
-    // An alert is a new element: a screen reader reads those out as they appear.
-    <div key={role} role={role}>
-      <Link to="/make" className={classes(control.control, styles.pill, styles[state])}>
-        {practice && <span className={styles.practice}>PRACTICE</span>}{' '}
-        <span aria-hidden="true" className={styles.sign}>
-          {sign}
-        </span>{' '}
-        <span>{words}</span>{' '}
-        {said && (
-          // It has a clock, which would be read out every other second.
-          <span aria-live="off" className={styles.detail}>
-            {said}
-          </span>
-        )}
-      </Link>
-    </div>
+    <>
+      <Status as="div">{isAlert ? null : pill}</Status>
+      {/* An alert is a new element: a screen reader reads those out as they appear. */}
+      {isAlert && <div role="alert">{pill}</div>}
+    </>
   );
 }

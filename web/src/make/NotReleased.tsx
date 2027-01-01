@@ -1,3 +1,4 @@
+import { Status } from '../parts';
 import { type News, releaseAgain } from '../session/api';
 import { usePress } from '../session/usePress';
 import { Ask } from './Ask';
@@ -20,7 +21,7 @@ export function NotReleased({ release }: { release: News['release'] }) {
           Release again
         </Ask>
       </div>
-      {release.asking && <p role="status">Asking the provider.</p>}
+      <Status>{release.asking && 'Asking the provider.'}</Status>
       {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
     </section>
   );
