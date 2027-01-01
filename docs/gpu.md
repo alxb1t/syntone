@@ -37,6 +37,10 @@ The first two have tests, against a pretend RunPod. Of the third only the time i
 that the GPU is given it. The stop itself is the work of gpunit's `boot.py` in the image, and no test of this project lets it
 come to that.
 
+**Nobody but Syntone gives the GPU work.** SSH ends at a port of your computer, which any program there can reach, and perhaps
+a web page. So each rental has a secret of its own: RunPod passes it to the GPU, and the program there refuses whoever does
+not send it, or asks for it by another name than your computer's own. It counts for this one rental.
+
 ## Prepare
 
 1. **An account at RunPod with a small balance.** Leave RunPod's automatic top-up off: the balance is then the most that a
@@ -73,8 +77,8 @@ come to that.
 
 7. **Nothing is rented yet.** Ask RunPod, as [below](#is-it-gone).
 
-Then `make start`, and begin with a few tracks. This page says `~/Music/syntone` for the music folder: if you have set
-`SYNTONE_FOLDER`, take that one in its place.
+Then `make start`, open the app by the link in the terminal when this browser has not had it yet, and begin with a few
+tracks. This page says `~/Music/syntone` for the music folder: if you have set `SYNTONE_FOLDER`, take that one in its place.
 
 ## What a rental costs
 
@@ -291,7 +295,8 @@ The balance in the console is the other way to see it.
 | the terminal of `make start` | Syntone itself |
 | `~/.local/state/gpunit/ledger.jsonl` | gpunit: a line for each GPU that was ever rented |
 
-The key is in none of them.
+The RunPod key is in none of them, and neither is the secret of a rental. The terminal has the link that lets a browser rent:
+leave out the line `Open Syntone:` when you show it to somebody.
 
 ## When RunPod refuses a request
 
@@ -318,6 +323,9 @@ that was missing there belongs to one of them.
   [plan of iteration 9](../.factory/iterations/09-test-together.md#the-four-rentals) has the four rentals that will try this.
 - **RunPod's own stop time**, the field `stopAt`. RunPod accepts it; whether it stops a GPU was not seen:
   [below](#not-known-yet).
+- **The image that asks for the secret of a rental.** Both sessions were made with the one before it. Should the two not
+  agree, Make says *The GPU refuses what Syntone asks of it*, or *The GPU failed: the program on it has ended:
+  SYNTONE_SECRET is not set*. Either ends the session before the first track, and the GPU is given back.
 - **The three dearer GPUs.** They have the memory, and a driver as new as the image needs is asked for with each.
 - **A start of more than 10 minutes.** gpunit gives such a GPU back, and Make says that the GPU failed. `WAITING` in
   `src/syntone/gpu/runpod/money.py` is the number; with a higher one every limit gives a little less time.

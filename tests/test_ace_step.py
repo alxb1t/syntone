@@ -17,6 +17,7 @@ from syntone.gpu import Order
 from syntone.gpu.runpod.remote import Remote
 
 FAKE = Path(__file__).with_name("fake_ace_step.py")
+SECRET = "the-secret-of-this-rental"
 ORDER = Order(id="a-track", prompt="warm analogue pads", tempo=110.0, length=180.0, seed=530178416)
 
 
@@ -34,7 +35,8 @@ class Image:
         self.folder = place / "work"
         self.process = subprocess.Popen(
             [*fake, self.folder],
-            env=os.environ | {"PATH": f"{hf.parent}{os.pathsep}{os.environ['PATH']}"},
+            env=os.environ
+            | {"PATH": f"{hf.parent}{os.pathsep}{os.environ['PATH']}", "SYNTONE_SECRET": SECRET},
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -42,7 +44,7 @@ class Image:
 
     def remote(self) -> Remote:
         assert self.process.stdout
-        return Remote(int(self.process.stdout.readline().split()[-1]))
+        return Remote(int(self.process.stdout.readline().split()[-1]), SECRET)
 
     def done(self) -> list[dict[str, Any]]:
         return [json.loads(line) for line in self.notes.read_text().splitlines()]
@@ -108,6 +110,7 @@ def test_the_pinned_models_are_downloaded_and_make_a_track(
         "Qwen3-Embedding-0.6B/*",
         "vae/*",
     ]
+    assert not hf["secret"], "a program that uses the network has no need of it"
     assert dit["project_root"] == str(started.folder)
     assert lm["checkpoint_dir"] == str(models)
     assert (hf["offline"], dit["offline"]) == (None, "1"), "ACE-Step downloads nothing itself"

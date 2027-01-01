@@ -11,6 +11,7 @@ import uvicorn
 from fastapi import FastAPI
 
 from syntone.runner import Runner
+from syntone.server.door import link
 
 
 def serve(app: FastAPI, runner: Runner, port: int) -> None:
@@ -25,7 +26,7 @@ def serve(app: FastAPI, runner: Runner, port: int) -> None:
         lifespan="off",  # the app has none, and a second Ctrl-C would leave it with a traceback
         timeout_graceful_shutdown=2,
     )
-    server = _Server(config, runner)
+    server = _Server(config, app, runner)
     # uvicorn knows Ctrl-C and `kill`. This one comes when the terminal's window is closed.
     if signal.getsignal(signal.SIGHUP) == signal.SIG_DFL:
         signal.signal(signal.SIGHUP, server.handle_exit)
@@ -40,14 +41,18 @@ def serve(app: FastAPI, runner: Runner, port: int) -> None:
 
 
 class _Server(uvicorn.Server):
-    def __init__(self, config: uvicorn.Config, runner: Runner) -> None:
+    def __init__(self, config: uvicorn.Config, app: FastAPI, runner: Runner) -> None:
         super().__init__(config)
+        self._app = app
         self._runner = runner
 
     async def startup(self, sockets: list[socket.socket] | None = None) -> None:
         await super().startup(sockets)
         # Not before: when the port is taken, another Syntone may run, and the GPU be its own.
         self._runner.recover()
+        # The port may be one that the system has chosen.
+        host, port = self.servers[0].sockets[0].getsockname()[:2]
+        _say(f"Open Syntone: {link(self._app, f'http://{host}:{port}')}")
 
     async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
         await asyncio.to_thread(self._runner.quit)

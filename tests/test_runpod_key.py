@@ -1,4 +1,5 @@
-"""The RunPod key goes to RunPod, in the header of a request, and shows nowhere else."""
+"""The RunPod key goes to RunPod, in the header of a request, and shows nowhere else. The secret of
+a rental goes there, too, with the request for its GPU, and to that GPU."""
 
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def seen_by_others(process: int) -> str:
     return subprocess.run(shown, capture_output=True, text=True).stdout
 
 
-def test_a_whole_session_with_all_that_can_fail_shows_the_key_nowhere(
+def test_a_whole_session_with_all_that_can_fail_shows_the_key_and_the_secrets_nowhere(
     runpod: FakeRunPod,
     gpu: RunPodGpu,
     folder: Path,
@@ -60,6 +61,10 @@ def test_a_whole_session_with_all_that_can_fail_shows_the_key_nowhere(
         assert does("rent").startswith("GpuFailed")
         assert does("release") == "done"
         runpod.faults.model_breaks = ""
+        runpod.faults.secret = "another"
+        assert does("rent").startswith("GpuFailed: The GPU refuses what Syntone asks")
+        assert does("release") == "done"
+        runpod.faults.secret = None
 
         assert does("rent") == "done"
         assert does("make", BATCH[0]) == "done"
@@ -82,5 +87,11 @@ def test_a_whole_session_with_all_that_can_fail_shows_the_key_nowhere(
     assert "Traceback" in errors
     home = everything_in(Path.home())  # what gpunit keeps there, and the disks of the pods
     assert "ledger.jsonl" in home
-    for place in (*shown, *said, errors, everything_in(folder), home, *runpod.heard):
+    places = (*shown, *said, errors, everything_in(folder), home)
+    for place in (*places, *runpod.heard):
         assert KEY not in place
+    secrets = {pod.secret for pod in runpod.created}
+    assert len(secrets) == 3  # one for each rental
+    for secret in secrets:
+        assert [call.split(" {")[0] for call in runpod.heard if secret in call] == ["POST /v2/pods"]
+        assert not [place for place in places if secret in place]

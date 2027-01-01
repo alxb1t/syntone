@@ -6,6 +6,7 @@
 The helper releases the GPU when it is told to, and when this process is gone.
 """
 
+import secrets
 import sys
 import time
 from collections.abc import Callable
@@ -30,7 +31,7 @@ from syntone.gpu import (
 )
 from syntone.gpu.runpod import money, prices
 from syntone.gpu.runpod.helper import Helper
-from syntone.gpu.runpod.remote import PATIENCE, Remote, Unreachable
+from syntone.gpu.runpod.remote import PATIENCE, SECRET, Remote, Unreachable
 from syntone.gpu.runpod.turn import at_work, may_be_rented
 
 # What the GPU runs, by its digest, and the checksum of the files in `image/` it was built from.
@@ -72,8 +73,10 @@ KEEP_AWAKE = sys.platform == "darwin"  # a rental on a Mac: it does not fall asl
 
 @dataclass(eq=False)
 class _Session:
-    """From the start of `rent` to `release`."""
+    """From the start of `rent` to `release`. `secret` is what the runner on its GPU asks of whoever
+    asks it. It is here, with the helper and RunPod, and on the GPU, and nowhere else."""
 
+    secret: str = field(default_factory=lambda: secrets.token_urlsafe(32), repr=False)
     released: Event = field(default_factory=Event)
     helper: Helper | None = None
     ends: float = 0  # when the GPU stops itself, on the clock
@@ -100,6 +103,7 @@ class RunPodGpu:
         self._half = folder / ".gpunit/copying"  # the track that is being copied
         self._api = api
         self._clock = clock
+        self._kept = prices.KeptOffers()
         self._lock = Lock()  # held for a moment only, so that a release never waits for it
         self._session: _Session | None = None
         self._half_is_old = True  # an earlier process may have been killed while it copied
@@ -108,11 +112,14 @@ class RunPodGpu:
         self._unconfirmed = False  # a release was needed, whatever the music folder says by now
 
     def offers(self) -> list[Offer]:
+        self._check_that_it_may_rent()
+        return self._kept.offers(self._key, self._api)
+
+    def _check_that_it_may_rent(self) -> None:
         if not self._may_rent:
             raise CannotRent(SWITCHED_OFF)
         if not self._key:
             raise CannotRent(NO_KEY)
-        return prices.offers(self._key, self._api)
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
@@ -136,7 +143,7 @@ class RunPodGpu:
                     self._session = None
             raise
         report(Step.STARTING, rental)
-        remote = Remote(self._told(session, end)["port"])
+        remote = Remote(self._told(session, end)["port"], session.secret)
         report(Step.LOADING, rental)
         # Its program answers only once PyTorch is loaded, which can take minutes.
         self._wait(session, "ready", remote.model, end, NOT_READY, heard=end)
@@ -212,7 +219,9 @@ class RunPodGpu:
         self, session: _Session, highest_price: float, limit: float, answer_by: float, end: float
     ) -> Rental:
         """Rent a GPU. Ends with NoStock, CannotRent or NotReleased only when it has rented none."""
-        offers = [offer for offer in self.offers() if offer.price <= highest_price]
+        self._check_that_it_may_rent()
+        now = prices.offers(self._key, self._api)
+        offers = [offer for offer in now if offer.price <= highest_price]
         cards = {offer.gpu: offer.price for offer in offers}
         no_stock = f"No GPU up to ${highest_price:.2f} an hour is free."
         if not cards:
@@ -224,6 +233,7 @@ class RunPodGpu:
             "max_hourly": dearest,
             "ceiling_s": lasts,
             "timeout_s": money.WAITING,
+            "env": {SECRET: session.secret},
         }
         free = [offer.gpu for offer in offers if offer.in_stock]
         task = {"rent": rental, "free": free, "answer_by": answer_by, "look_every": LOOKING}
