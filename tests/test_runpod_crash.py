@@ -214,6 +214,25 @@ def left_alone(runpod: FakeRunPod, folder: Path, *, set_forward: float = 0) -> N
     )
 
 
+@pytest.mark.parametrize("count", range(1, 7))  # three signals, each set twice
+def test_a_helper_that_is_ended_while_it_begins_does_not_say_that_it_has_released(
+    runpod: FakeRunPod, folder: Path, count: int
+) -> None:
+    runpod.leave_behind(folder, IMAGE)
+    known = {"folder": str(folder), "key": KEY, "api": runpod.url, "image": IMAGE, "known": True}
+    timings = {"settling": 30, "pause": 0.1, "keep_awake": False}
+
+    helper = subprocess.run(
+        [sys.executable, Path(__file__).with_name("helper_ended.py"), str(count)],
+        input=json.dumps(known | timings) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert ('"released": true' in helper.stdout) == (not runpod.pods)
+
+
 @pytest.mark.parametrize("set_forward", [0, -2 * 3600])
 def test_the_helper_gives_up_once_the_gpu_has_stopped_itself_and_the_next_release_goes_on(
     runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, set_forward: float

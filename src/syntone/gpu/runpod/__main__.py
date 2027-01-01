@@ -111,6 +111,9 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     state = Files(folder)
     provider = RunPod(task["key"], state, turn, lambda gpu: events.tell(gpu=gpu), task["settling"])
 
+    rental = task.get("rent")
+    provider.created = not rental  # by an earlier helper: then no signal ends this one
+
     def end(*_: object) -> None:
         if not (provider.created or provider.found_another):
             events.tell(released=True)
@@ -127,8 +130,7 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
         disk_gb=money.DISK,
         cuda="12.8",  # the one that the image's PyTorch is built for
     )
-    if not (rental := task.get("rent")):
-        provider.created = True  # by an earlier helper: no signal ends this one
+    if not rental:
         known, lost = task.get("known", False), task.get("lost", 0)
         work = _Work(spec, provider, state, events, turn, awake, known=known, lost=lost)
         work.release(_Server(pipe, provider), task["pause"])
