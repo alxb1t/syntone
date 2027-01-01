@@ -210,6 +210,8 @@ Frame: **Mac · Nothing matches**. Reached when a saved selection has become emp
 
 Frame: **Mac · Empty library**. `No tracks yet` and one line: `Tracks are made in the web app.` Selection control and transport disabled, clock `0:00:00`.
 
+**No library.** No frame has it. A folder without a library is not an empty one: no `syntone.db` is there, the file is empty, or the folder itself is gone. The app does not say `No tracks yet` then, but names the folder with its whole path: `There is no library in /Users/me/Music/syntone.` It looks for one all the same, and goes on when there is one. This counts above all when it has read a library before: its tracks are not lost, but the folder was moved or its disk is away. What plays then plays on to its end, with that sentence as the app's notice, and no other track follows; after it, the sentence is in the track's place. The Mac app does this from iteration 21 on; until then it shows the empty library.
+
 ### 5.5 Menu-bar item
 
 Template glyph: the three bars of the app icon, 13 wide and 16 high, as high as the items of macOS. A click opens the panel, 6 under the menu bar, its middle under the item, but always whole on the screen. Closing it: a second click, a click anywhere else, Esc, Cmd-W. Opening the app opens it too, also when it runs already; a start at login does not.
@@ -265,6 +267,8 @@ The pill shows what the server last confirmed with the provider, polled every 2 
 - `Syntone tries again by itself, after longer and longer pauses. Release again tries now. Keep the lid open: while this computer sleeps, nothing is tried.` Once the limit is spent, in its place: `By now the GPU should have stopped itself, as its limit is spent. Syntone goes on trying to delete it, at least every 5 minutes. Release again tries now.`
 
 Below them the button `Release again`, `secondary`; while the provider is asked it waits, and `Asking the provider.` is below it.
+
+While the server tells nothing, the pill reads `GPU unknown`, with a dotted ring. With it stands `Syntone does not answer` when a question got no answer, and `the session cannot be read` when the server answered that something is wrong. What that is stands on Make, in the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` After it comes `This is what it said last.` when older news are still shown. The audition says the same in its place. Both go on by themselves once the server answers again. A release that is not confirmed stays on the pill before all of this. The server tells it beside trouble with the library, too, so the pill and the notice with `Release again` are there also on a page that is opened only then.
 
 - **The browser's tab** reads `Syntone`, with the small drawing of the app's icon (`icon/icon-small.svg`).
 - **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.
@@ -329,7 +333,7 @@ limit_minutes = limit / (price_per_hour + beside_per_hour) × 60 − kept_second
 
 - A row of cards, one per new track: name, category · mood, tempo · length, and either `NEW` or its verdict (`liked`, `kept`; a removed card dims and reads `not for me`). The current card has an `accent` edge.
 - Below, the current track: play/pause, name, chips (including the preset it came from), a scrub bar, and the three verdicts as large buttons with their keys, plus `Undo` and `Next new`.
-- A verdict moves on to the next new track, which starts 45 s in, past the intro. Not for me is a single step here; `Z` undoes the last verdict.
+- A verdict moves on to the next new track, which starts 45 s in, past the intro. Not for me is a single step here; `Z` undoes the last verdict, and goes back to its track. When that was given another verdict since, as in the Mac app, it keeps that one: its card shows it, a line under the buttons says `Night harbour was liked since, so nothing was taken back. That Undo is used up.`, and the next `Z` undoes the verdict before, on another track.
 - Header: `2 of 6 heard`, and the session's summary (`6 tracks made in 11:08 for $0.04. GPU released at 14:21.`). When none are new, the pill returns to idle and the page offers `Make more`.
 
 ### 6.5 Keys (web)

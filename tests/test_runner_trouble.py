@@ -1,10 +1,12 @@
 """Whatever goes wrong, and whenever something is pressed: the GPU is released, the database says
 what the provider has confirmed, and the session comes to its end."""
 
+import errno
 import sqlite3
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterator
 from contextlib import closing
-from datetime import datetime
+from datetime import UTC, datetime
 from itertools import pairwise
 from math import inf
 from pathlib import Path
@@ -13,12 +15,15 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from batches import BATCH
+from broken import damage
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, only_when_asked, states, stored, until
 from syntone import database as database_module
 from syntone import runner as runner_module
+from syntone.database import NoLibrary, open_database
 from syntone.gpu import (
     CannotRent,
     GpuFailed,
@@ -30,8 +35,9 @@ from syntone.gpu import (
     Step,
 )
 from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
-from syntone.library import Library, NewTrack, NotAudio, open_library
+from syntone.library import Library, NewTrack, NotAudio, make_library, open_library
 from syntone.runner import BYTES_A_SECOND, NotGivenBack, Quitting, Runner
+from syntone.server import create_app
 from syntone.session import (
     Ending,
     Session,
@@ -45,11 +51,21 @@ from tracks import NOON, another
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
 
+ASKED = {
+    "preset": None,
+    "prompt": "soft kick",
+    "category": "Electronic",
+    "mood": "Steady",
+    "tempo": 120,
+    "length": 10,
+    "count": 1,
+}
+
 
 @pytest.fixture
 def folder(tmp_path: Path) -> Path:
-    open_library(tmp_path).close()
-    return tmp_path
+    make_library(tmp_path / "music").close()
+    return tmp_path / "music"
 
 
 @pytest.fixture(autouse=True)
@@ -614,29 +630,128 @@ def test_the_room_is_that_of_the_disk_that_the_tracks_go_to(
     assert stored(folder).ending == ("done" if asked else "failed")
 
 
-def test_the_room_is_that_of_the_music_folder_when_there_is_no_folder_for_the_tracks(
-    folder: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("part", ["", "library", "syntone.db"], ids=["all", "tracks", "database"])
+def test_while_the_library_is_gone_no_gpu_is_asked_for(
+    folder: Path, tmp_path: Path, part: str
 ) -> None:
-    """It is made with the first one of them."""
-    room(monkeypatch, folder, lambda: 1e12, elsewhere=8e6)
-    gpu = Counted(in_stock=False)
+    """It is taken away while the session waits for a GPU, and is back later. Nothing is made in its
+    place."""
+    gone, moved = folder / part, tmp_path / "moved"
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+    sessions: list[Session] = []
     told: list[str | None] = []
 
-    def take_it_away() -> None:
-        told.append(runner.why_none(stored(folder)))
-        if (folder / "library").is_dir():
-            (folder / "library").rmdir()
-        else:
-            runner.stop(1)
+    def look() -> None:
+        if not told:
+            sessions.append(stored(folder))
+            gone.rename(moved)
+        elif len(told) == 2:
+            assert not gone.exists()
+            moved.rename(gone)
+        told.append(runner.why_none(sessions[0]))
 
-    clock = JumpingClock(take_it_away)
+    clock = JumpingClock(look)
     runner = Runner(folder, gpu, clock)
     runner.start(BATCH)
     assert runner.wait(60)
 
-    assert gpu.asked == 1
+    assert gpu.asked == 2
     assert told[0] is None
-    assert told[1] and "8 MB are free" in told[1]
+    for away in told[1:3]:
+        assert away and away.startswith(f"{gone} is not there." if part else "The music folder")
+        assert away.endswith("No GPU is rented until it is back.")
+    assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
+
+
+def takes_away(folder: Path, copy: Path) -> None:
+    """The database is gone, and a copy of it as it was is kept somewhere else."""
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("VACUUM INTO ?", (str(copy),))
+    for file in folder.glob("syntone.db*"):
+        file.unlink()
+
+
+def test_a_copy_of_the_database_that_is_put_back_while_it_waits_gets_the_tracks(
+    folder: Path, tmp_path: Path
+) -> None:
+    """As after a look into a backup. What is written goes there, not into the file that is gone."""
+    copy, looks = tmp_path / "copy.db", []
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+
+    def look() -> None:
+        looks.append(True)
+        if len(looks) == 1:
+            takes_away(folder, copy)
+        if len(looks) == 2:
+            copy.rename(folder / "syntone.db")
+
+    assert begin(folder, gpu, JumpingClock(look)).wait(60)
+
+    session = stored(folder)
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
+    assert gpu.asked == 2
+    with open_library(folder) as library:
+        assert len(library.tracks()) == 3
+
+
+def test_a_database_that_is_damaged_while_it_waits_is_told_until_a_whole_one_is_back(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Or one that is half copied still."""
+    copy, looks = tmp_path / "copy.db", []
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+    told: list[str | None] = []
+
+    def look() -> None:
+        looks.append(True)
+        told.append(runner.why_none(before[0]))
+        if len(looks) == 1:
+            takes_away(folder, copy)
+            (folder / "syntone.db").write_bytes(copy.read_bytes())
+            damage(folder)
+        if len(looks) == 2:
+            copy.replace(folder / "syntone.db")
+
+    before: list[Session] = []
+    runner = Runner(folder, gpu, JumpingClock(look))
+    before.append(runner.start(BATCH))
+    assert runner.wait(60)
+
+    assert told[1] and "syntone.db is damaged. Put back a copy of it" in told[1]
+    assert (gpu.asked, states(stored(folder))) == (2, ["made"] * 3)
+
+
+def test_in_a_database_from_before_the_session_nothing_is_rented_for_it(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Nobody would see that session, nor its cost. The next one begins as if it had not been."""
+    copy, looks = tmp_path / "copy.db", []
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("VACUUM INTO ?", (str(copy),))
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+
+    def look() -> None:
+        looks.append(True)
+        if len(looks) == 1:
+            for file in folder.glob("syntone.db*"):
+                file.unlink()
+            copy.rename(folder / "syntone.db")
+            with pytest.raises(SessionRunning):  # and no second GPU is rented beside its own
+                runner.start(BATCH)
+
+    runner = begin(folder, gpu, JumpingClock(look))
+    assert runner.wait(60)  # nobody goes on trying to write its end into another one
+
+    assert gpu.asked == 1
+    assert nothing_is_rented(gpu)
+    gpu.play(Scenario())
+    runner.start(BATCH)
+    assert runner.wait(60)
+    assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
 
 
 def test_while_the_disk_that_the_tracks_go_to_is_away_no_gpu_is_asked_for(
@@ -664,8 +779,8 @@ def test_while_the_disk_that_the_tracks_go_to_is_away_no_gpu_is_asked_for(
 
     assert gpu.asked == 2
     away = (
-        "The disk that the tracks go to is not there: library/ in the music folder is a link to "
-        "it. No GPU is rented until it is back."
+        f"{folder / 'library'} is a link to {disk}, which is not there. Connect its disk, or put "
+        "it back. No GPU is rented until it is back."
     )
     assert told[:3] == [None, away, away]
     assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
@@ -683,6 +798,39 @@ def test_room_that_nobody_can_tell_of_does_not_keep_a_session_from_a_gpu(
     assert begin(folder, PretendGpu()).wait(60)
 
     assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
+
+
+@pytest.mark.parametrize("error", [errno.EIO, errno.EACCES, errno.ESTALE])
+def test_a_disk_that_fails_once_while_it_waits_for_stock_is_one_more_try(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, error: int
+) -> None:
+    """As a network share does, or a disk that is slow to wake up. Why is told meanwhile."""
+    audio, really = folder / "library", Path.is_dir
+    told: list[str | None] = []
+
+    def look() -> None:
+        told.append(runner.why_none(stored(folder)))
+
+    def is_dir(self: Path) -> bool:
+        if self == audio and len(told) == 2 and current_thread().name == "maker" and not failed:
+            failed.append(True)
+            raise OSError(error, "It did not work", str(audio))
+        return really(self)
+
+    failed: list[bool] = []
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    gpu, clock = Counted(), JumpingClock(look)
+    gpu.play(Scenario(tries_without_stock=2))
+    runner = Runner(folder, gpu, clock)
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    assert failed
+    assert told[:2] == [None, None]
+    assert told[2] and told[2].startswith(f"{audio} cannot be used: It did not work.")
+    session = stored(folder)
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
+    assert (gpu.asked, session.tries) == (3, 3)
 
 
 def test_with_just_enough_room_for_the_batch_it_is_made(
@@ -1065,7 +1213,9 @@ def test_a_database_that_stays_busy_ends_the_session_after_a_while(
     session = stored(folder)
     assert len(tries) > 1
     assert (session.state, session.ending) == ("released", "failed")
-    assert session.why == "Something went wrong in Syntone: database is locked."
+    assert session.why == (
+        f"Another program keeps {folder / 'syntone.db'} locked. Try again, or quit that program."
+    )
     assert nothing_is_rented(gpu)
 
 
@@ -1171,12 +1321,363 @@ def test_the_release_is_when_it_was_confirmed_however_late_that_is_written(
     assert session.released_at == known.released_at.replace(microsecond=0)
 
 
+# The library is taken away while the session runs
+
+
+@pytest.mark.parametrize("ends", ["by itself", "by Stop now", "by a quit"])
+def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
+    folder: Path, tmp_path: Path, ends: str
+) -> None:
+    """The session stays as it was written last. It comes to its end once the folder is back: here,
+    or after a quit at the next start."""
+    moved, built = tmp_path / "moved", tmp_path / "dist"
+    (built / "assets").mkdir(parents=True)
+    said = f"The music folder {folder} is not there."
+
+    class Loses(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            if order.id.endswith("-2"):
+                folder.rename(moved)
+                if ends == "by Stop now":
+                    answer = client.post("/api/session/1/stop")
+                    assert (answer.status_code, said in answer.json()["detail"]) == (503, True)
+                if ends == "by a quit":
+                    runner.quit()
+
+    gpu = Loses()
+    runner = Runner(folder, gpu, JumpingClock())
+    app = create_app(built, runner)
+    client = TestClient(app, base_url="http://127.0.0.1:8787")
+    runner.start(BATCH)
+
+    until(lambda: moved.exists() and runner.known(stored(moved)).state == "released")
+    assert nothing_is_rented(gpu)
+    refused = client.post("/api/session", json={"limit": 1, "highest_price": 1, "tracks": [ASKED]})
+    assert refused.status_code == (409 if ends == "by a quit" else 503)
+    assert not folder.exists()
+    if ends == "by a quit":
+        assert runner.given_back(20)
+        assert runner.wait(20)
+        assert not runner.unconfirmed
+        moved.rename(folder)
+        runner = Runner(folder, PretendGpu(), JumpingClock())
+        runner.recover()
+    else:
+        assert not runner.wait(0.1)
+        moved.rename(folder)
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.state, bool(session.ended_at)) == ("released", True)
+    assert states(session)[0] == "made"
+    assert set(states(session)[1:]) <= {"failed", "not made"}
+
+
+def test_a_copy_of_the_database_that_is_put_back_while_tracks_are_made_gets_them(
+    folder: Path, tmp_path: Path
+) -> None:
+    """They are paid for. The first one is found by its file, for it was being made."""
+    copy = tmp_path / "copy.db"
+
+    class Swaps(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            if order.id.endswith("-1"):
+                takes_away(folder, copy)
+                copy.rename(folder / "syntone.db")
+
+    gpu = Swaps()
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending, session.why) == ("released", "done", None)
+    assert states(session) == ["made"] * 3
+    with open_library(folder) as library:
+        assert len(library.tracks()) == 3
+    assert nothing_is_rented(gpu)
+
+
+def test_a_database_that_goes_while_a_track_is_made_ends_the_session_before_the_next_one(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Nobody can say what becomes of that one. The GPU does not wait for an answer."""
+    gone, moved = folder / "syntone.db", tmp_path / "moved"
+    made: list[str] = []
+    released = Event()
+
+    class Loses(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            made.append(order.id[-1])
+            if not moved.exists():
+                gone.rename(moved)
+
+        def release(self, *, lost: bool = False) -> None:
+            super().release()
+            released.set()
+
+    gpu = Loses()
+    runner = begin(folder, gpu)
+    assert released.wait(60)
+
+    assert nothing_is_rented(gpu)
+    moved.rename(gone)
+    assert runner.wait(60)
+    session = stored(folder)
+    assert made == ["1"]
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why == (
+        f"{gone} is not there. Put back the one that was there before the next start of Syntone, "
+        "which makes a new one."
+    )
+    assert states(session) == ["made", "not made", "not made"]
+
+
+@pytest.mark.parametrize("part", ["", "library"], ids=["all", "tracks"])
+def test_a_track_that_cannot_be_copied_as_the_library_is_gone_is_the_last_that_is_made(
+    folder: Path, tmp_path: Path, part: str
+) -> None:
+    """Each further one would be paid for and lost. The GPU is released while the library is still
+    away, and the session says what was wrong."""
+    gone, moved = folder / part, tmp_path / "moved"
+    made: list[str] = []
+
+    class Loses(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            made.append(order.id[-1])
+            if made == ["1", "2"]:
+                gone.rename(moved)
+
+    gpu = Loses()
+    runner = begin(folder, gpu)
+    until(lambda: moved.exists() and runner.known(stored(folder if part else moved)).released_at)
+
+    assert nothing_is_rented(gpu)
+    assert not gone.exists()
+    moved.rename(gone)
+    assert runner.wait(60)
+    session = stored(folder)
+    assert made == ["1", "2"]
+    assert (session.state, session.ending) == ("released", "failed")
+    assert states(session) == ["made", "failed", "not made"]
+    away = (
+        f"{gone} is not there. Put back the one that was there before the next start of Syntone, "
+        "which makes a new one."
+        if part
+        else f"The music folder {folder} is not there. Connect its disk, or put the folder back."
+    )
+    assert session.why == (
+        f"Track 2 was not copied. {away} No more tracks were made: they would be lost in the same "
+        "way."
+    )
+
+
+def test_a_copy_that_fails_as_the_disk_fails_says_so_of_its_track(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audio, really = folder / "library", Path.is_dir
+    fails: list[bool] = []
+
+    def is_dir(self: Path) -> bool:
+        if self == audio and fails and current_thread().name == "maker":
+            raise OSError(errno.EIO, "Input/output error", str(audio))
+        return really(self)
+
+    class Fails(PretendGpu):
+        def copy(self, id: str, to: Path) -> None:
+            fails.append(True)
+            raise NotWritten("It cannot be written.")
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    gpu = Fails()
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why == (
+        f"Track 1 was not copied. {audio} cannot be used: Input/output error. No more tracks were "
+        "made: they would be lost in the same way."
+    )
+    assert nothing_is_rented(gpu)
+
+
+@pytest.mark.parametrize("breaks", ["all", "tracks", "database"])
+def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_library(
+    folder: Path, tmp_path: Path, breaks: str
+) -> None:
+    """To a page, also one that is opened only then. Nobody asks for the release but this one."""
+    moved, clock = tmp_path / "moved", JumpingClock()
+    gone = {"all": folder, "tracks": folder / "library", "database": folder / "syntone.db"}[breaks]
+
+    class Breaks(Refusing):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            if not moved.exists():
+                gone.rename(moved)
+                runner.stop(1)
+
+    gpu = Breaks(clock)
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    runner.start(BATCH)
+    until(lambda: runner.unconfirmed and not runner.releasing)
+
+    not_confirmed = {"unconfirmed": True, "asking": False, "why": gpu.says}
+    answer = client.get("/api/session")
+    assert answer.status_code == 503
+    assert f"{gone} is not there" in answer.json()["detail"]
+    assert answer.json()["release"] == not_confirmed | {"should_have_stopped": False}
+
+    gpu.refuses, tries = 0, len(gpu.tried)
+    assert client.post("/api/release").status_code == 503
+    until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
+    assert len(gpu.tried) == tries + 1
+    assert nothing_is_rented(gpu)
+    assert client.get("/api/session").json()["release"]["why"] is None
+    assert client.get("/api/session").status_code == 503
+
+    moved.rename(gone)
+    assert runner.wait(60)
+    assert client.get("/api/session").json()["session"]["state"] == "released"
+
+
+class Held(PretendGpu):
+    """An earlier process has rented it. A release ends when the test says so."""
+
+    def __init__(self) -> None:
+        super().__init__(rented_before=True)
+        self.releasing, self.go_on = Event(), Event()
+
+    def release(self, *, lost: bool = False) -> None:
+        self.releasing.set()
+        assert self.go_on.wait(60)
+        super().release()
+
+
+def test_what_an_earlier_process_could_not_confirm_is_told_also_once_the_library_goes(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Until the provider has confirmed it now, which the library is not needed for."""
+    crashed(folder)
+    with open_sessions(folder) as sessions:
+        sessions.set_unconfirmed(1)
+    gpu, moved = Held(), tmp_path / "moved"
+    runner = Runner(folder, gpu, JumpingClock())
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    runner.recover()
+    assert gpu.releasing.wait(20)
+    there = client.get("/api/session")
+
+    folder.rename(moved)
+
+    gone = client.get("/api/session")
+    assert (there.status_code, gone.status_code) == (200, 503)
+    assert gone.json()["release"] == there.json()["release"]
+    assert gone.json()["release"]["unconfirmed"]
+    gpu.go_on.set()
+    until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
+    assert nothing_is_rented(gpu)
+    assert client.get("/api/session").status_code == 503
+    moved.rename(folder)
+    assert runner.wait(60)
+    assert stored(folder).state == "released"
+
+
+def test_of_a_release_nothing_is_said_until_the_session_before_could_be_read(
+    folder: Path, tmp_path: Path
+) -> None:
+    """The library goes as Syntone starts. The one that it cannot read may have a GPU."""
+    crashed(folder)
+    with open_sessions(folder) as sessions:
+        sessions.set_unconfirmed(1)
+    moved, clock = tmp_path / "moved", JumpingClock()
+    gpu = Refusing(clock, refuses=0)
+    runner = Runner(folder, gpu, clock)
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    folder.rename(moved)
+    runner.recover()
+    until(lambda: gpu.tried and not runner.releasing)
+
+    answer = client.get("/api/session")
+    assert (answer.status_code, answer.json()["release"]) == (503, None)
+
+    moved.rename(folder)
+    assert runner.wait(60)
+    assert gpu.lost == [False, True]
+    answer = client.get("/api/session")
+    assert (answer.status_code, answer.json()["release"]["unconfirmed"]) == (200, False)
+
+
+def test_a_release_that_is_not_confirmed_is_told_beside_a_damaged_library(
+    folder: Path, tmp_path: Path
+) -> None:
+    clock = JumpingClock()
+    gpu = Refusing(clock)
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    runner.start(BATCH)
+    until(lambda: runner.unconfirmed and not runner.releasing)
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    damage(folder)
+
+    answer = client.get("/api/session")
+
+    assert (answer.status_code, answer.json()["release"]["unconfirmed"]) == (503, True)
+    assert "is damaged. Put back a copy" in answer.json()["detail"]
+    gpu.refuses = 0
+    client.post("/api/release")
+    until(lambda: nothing_is_rented(gpu))
+    until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
+    runner.quit()  # its end is never written
+    assert runner.wait(60)
+
+
+def test_no_gpu_is_rented_for_a_library_that_is_gone(folder: Path) -> None:
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    folder.rename(folder.with_name("moved"))
+
+    with pytest.raises(NoLibrary):
+        runner.start(BATCH)
+
+    assert runner.wait(0)
+    assert not folder.exists()
+
+
+@pytest.mark.parametrize("part", ["library", "syntone.db"])
+def test_no_session_is_begun_while_a_part_of_the_library_is_gone(
+    folder: Path, tmp_path: Path, part: str
+) -> None:
+    """Each press of Make says so, and once it is back a session begins as if nothing was."""
+    gpu = Counted()
+    runner = Runner(folder, gpu, JumpingClock())
+    (folder / part).rename(tmp_path / "moved")
+
+    for _ in range(2):
+        with pytest.raises(NoLibrary, match=f"{part} is not there"):
+            runner.start(BATCH)
+
+    assert runner.wait(0)
+    (tmp_path / "moved").rename(folder / part)
+    assert runner.start(BATCH).id == 1
+    assert runner.wait(60)
+    assert (gpu.asked, stored(folder).ending) == (1, "done")
+
+
 # The next start
 
 
-def crashed(folder: Path) -> None:
+def crashed(folder: Path, minute: str = "20260301-0900") -> None:
     """A process that is gone made the first track, and was measuring the second and copying the
-    third, whose audio is there."""
+    third, whose audio is there. `minute` is in their ids."""
     with open_sessions(folder) as sessions:
         id = sessions.begin(BATCH).id
         sessions.set_rented(id, "Pretend GPU", 0.25, "synthesised", at=30)
@@ -1184,7 +1685,7 @@ def crashed(folder: Path) -> None:
         gpu.rent(1, 1, lambda *_: None)
         for number, state in enumerate(("made", "measuring", "copying"), start=1):
             sessions.next_step(id, StepName.MAKING, 300 + number, number)
-            track = f"20260301-09000{number}-electronic-{number}"
+            track = f"{minute}0{number}-electronic-{number}"
             sessions.set_track(id, number, TrackState(state), track)
             if number > 1:
                 gpu.make(Order(id=track, prompt="", tempo=120, length=10, seed=number))
@@ -1215,6 +1716,39 @@ def test_after_a_crash_the_gpu_is_released_and_every_copied_track_counts(
     runner.start(BATCH)
     runner.quit()
     assert runner.wait(60)
+
+
+@pytest.fixture
+def local(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], None]]:
+    """Sets the time zone of the computer."""
+
+    def set_zone(zone: str) -> None:
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+
+    yield set_zone
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.mark.parametrize("measured_in", ["CET-1CEST,M3.5.0,M10.5.0/3", "JST-9"])
+def test_a_track_keeps_the_time_it_was_made_whatever_the_time_is_where_it_is_measured(
+    folder: Path, local: Callable[[str], None], measured_in: str
+) -> None:
+    """In central Europe it is a quarter past two twice that night. They were made in the second."""
+    crashed(folder, minute="20261025-0215")
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("UPDATE sessions SET started_at = '2026-10-25T01:10:00Z'")
+    local(measured_in)
+
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    with open_library(folder) as library:
+        assert [track.made_at for track in library.tracks()] == [
+            datetime(2026, 10, 25, 1, 15, second, tzinfo=UTC) for second in (3, 2)
+        ]
 
 
 def asked_for(folder: Path) -> None:
@@ -1520,6 +2054,84 @@ def test_a_track_that_cannot_be_measured_is_tried_at_each_start_while_its_audio_
     assert stored(folder).why == "Track 2 could not be measured."
 
 
+def goes_while_it_is_measured(
+    measured_at_once: SimpleNamespace, track: str, gone: Path, moved: Path
+) -> None:
+    """Once, as the audio of this track of a batch is about to be read."""
+    really = measured_at_once.measure
+
+    def measure(audio: Path, asked_tempo: float) -> object:
+        if audio.stem.endswith(f"-{track}"):
+            measured_at_once.measure = really
+            gone.rename(moved)
+        return really(audio, asked_tempo)
+
+    measured_at_once.measure = measure
+
+
+@pytest.mark.parametrize("part", ["", "library"], ids=["all", "tracks"])
+def test_a_track_whose_library_goes_while_it_is_measured_is_measured_once_it_is_back(
+    folder: Path, tmp_path: Path, measured_at_once: SimpleNamespace, part: str
+) -> None:
+    """Its audio is not to be seen, and it is whole."""
+    gone, moved = folder / part, tmp_path / "moved"
+    goes_while_it_is_measured(measured_at_once, "3", gone, moved)
+    runner = begin(folder, PretendGpu())
+
+    until(lambda: moved.exists() and runner.known(stored(folder if part else moved)).released_at)
+    assert not runner.wait(0.1)
+    moved.rename(gone)
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending, session.why) == ("released", "done", None)
+    assert states(session) == ["made"] * 3
+
+
+def test_a_track_whose_library_goes_while_its_audio_is_looked_for_counts_once_it_is_back(
+    folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It was copied, and the process ended before it had written that."""
+    crashed(folder)
+    third, moved = stored(folder).tracks[2].track, tmp_path / "moved"
+    really = Library.audio
+
+    def audio(self: Library, id: str) -> Path:
+        if id == third and not moved.exists():
+            monkeypatch.setattr(Library, "audio", really)
+            folder.rename(moved)
+        return really(self, id)
+
+    monkeypatch.setattr(Library, "audio", audio)
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    until(moved.exists)
+    assert not runner.wait(0.1)
+    moved.rename(folder)
+    assert runner.wait(60)
+
+    assert states(stored(folder)) == ["made"] * 3
+
+
+def test_a_track_of_an_earlier_session_whose_library_goes_while_it_is_measured_is_not_given_up(
+    folder: Path, tmp_path: Path, measured_at_once: SimpleNamespace
+) -> None:
+    """At one start the folder goes, and at the next it is back."""
+    really, moved = measured_at_once.measure, tmp_path / "moved"
+    measuring_fails(measured_at_once, MemoryError())
+    assert begin(folder, PretendGpu()).wait(60)
+    measured_at_once.measure = really
+    goes_while_it_is_measured(measured_at_once, "2", folder, moved)
+
+    for state in ("measuring", "made"):
+        runner = Runner(folder, PretendGpu(), JumpingClock())
+        runner.recover()
+        assert runner.wait(60)
+        if moved.exists():
+            moved.rename(folder)
+        assert states(stored(folder)) == ["made", state, "made"]
+
+
 def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_next_start(
     folder: Path, measured_at_once: SimpleNamespace
 ) -> None:
@@ -1535,6 +2147,9 @@ def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_
         sessions.set_ending(later.id, Ending.GIVEN_UP, None, 0)
         sessions.set_released(later.id, 0, NOON)
         sessions.set_over(later.id)
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("UPDATE sessions SET started_at = '2026-10-25T01:10:00Z' WHERE id = 1")
+        database.execute("UPDATE session_steps SET started = 315 WHERE track = 2 AND session = 1")
 
     runner = Runner(folder, PretendGpu(), JumpingClock())
     runner.recover()
@@ -1542,6 +2157,7 @@ def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_
 
     with open_library(folder) as library:
         assert library.track(second).model == "synthesised"
+        assert library.track(second).made_at == datetime(2026, 10, 25, 1, 15, 15, tzinfo=UTC)
     with open_sessions(folder) as sessions:
         assert sessions.not_measured() == []
     assert stored(folder).id == later.id

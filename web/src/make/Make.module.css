@@ -31,6 +31,7 @@
 
 .page p[role='alert'] {
   color: var(--danger);
+  overflow-wrap: anywhere; /* it may have a path in it */
 }
 
 .page ol {
@@ -569,6 +570,12 @@
   font: 400 12px/normal var(--font);
 }
 
+/* As wide as the line under it: whatever it says, the button stays beside the cost. */
+.page .stop p[role='alert'] {
+  max-width: 270px;
+  text-align: right;
+}
+
 .notice {
   box-sizing: border-box;
   display: flex;
@@ -636,7 +643,7 @@
   text-align: left;
 }
 
-.lost {
+.trouble {
   width: 100%;
 }
 

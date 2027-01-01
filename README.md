@@ -135,6 +135,13 @@ this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` anot
 beside it, `~/Music/syntone-practice`, and never opens the real one. One Syntone runs per music folder: a second one says so and
 ends.
 
+A folder that `SYNTONE_FOLDER` names has to be there: a typing error, or a disk that is not connected, is said and gets no
+new, empty library. In a folder without a library the start makes one, and says where.
+
+When the library is missing, damaged, locked, of a newer Syntone or on a full disk, the start ends with one sentence that
+says so, with the path and what to do. When that happens while Syntone runs, each request is answered with the same sentence,
+and nothing is made in place of what is missing. Once it is put right, Syntone goes on.
+
 **Renting a real GPU costs money, and is off** until two lines are in the file `.env` in the project's folder, which git
 ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. What to prepare, what it costs, how to see that
 a GPU is gone and what to do when it is not: the guide, [docs/gpu.md](docs/gpu.md).

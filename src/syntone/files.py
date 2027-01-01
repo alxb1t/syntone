@@ -10,8 +10,8 @@ from pathlib import Path
 @contextmanager
 def whole_file(to: Path, part: Path | None = None) -> Generator[Path]:
     """Gives the path to write to. The file appears at `to`, or replaces the one there, once all
-    that is written inside is on the disk, and stays there when the power goes; when it fails,
-    nothing is left of it.
+    that is written inside is on the disk, and stays there when the power goes, as far as the drive
+    keeps its word; when it fails, nothing is left of it.
 
     Only a process that is killed meanwhile leaves the half of it: at `part`, for the next one to
     remove, or else, and when that is on another disk, beside `to`."""
@@ -40,9 +40,19 @@ def hold(folder: Path) -> bool:
 
 
 def _flush(path: Path) -> None:
-    """Wait until a file, or the names in a folder, are on the disk."""
+    """Wait until a file, or the names in a folder, are on the disk.
+
+    On macOS `os.fsync` only hands them to the drive, which may keep them in its memory for a while;
+    another call has the drive write them. Linux does not have it, nor need it."""
+    full = getattr(fcntl, "F_FULLFSYNC", None)
     file = os.open(path, os.O_RDONLY)
     try:
+        if full is not None:
+            try:
+                fcntl.fcntl(file, full)
+                return
+            except OSError:  # not every file system knows it, as on some network shares
+                pass
         os.fsync(file)
     finally:
         os.close(file)

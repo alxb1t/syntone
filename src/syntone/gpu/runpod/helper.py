@@ -26,7 +26,7 @@ class Helper:
         files = folder / ".gpunit"
         self._log = files / "log"
         try:
-            files.mkdir(mode=0o700, parents=True, exist_ok=True)
+            files.mkdir(mode=0o700, exist_ok=True)
             with suppress(OSError):  # there is none yet
                 if self._log.stat().st_size > LONG:
                     self._log.replace(files / "log.before")

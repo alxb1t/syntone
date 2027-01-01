@@ -1,4 +1,4 @@
-import { type News, releaseAgain } from '../session/api';
+import { type Release, releaseAgain } from '../session/api';
 import { usePress } from '../session/usePress';
 import { Ask } from './Ask';
 import styles from './Make.module.css';
@@ -7,8 +7,8 @@ import styles from './Make.module.css';
  * The provider has not confirmed the release: the one state that wants the operator at once. Syntone tries again by
  * itself until it is confirmed, and the button makes the next try come now.
  */
-export function NotReleased({ release }: { release: News['release'] }) {
-  const { state, press } = usePress(releaseAgain);
+export function NotReleased({ release }: { release: Release }) {
+  const { state, failed, press } = usePress(releaseAgain);
   return (
     <section aria-labelledby="not-released" className={styles.notice} data-kind="danger">
       <div role="alert" className={styles.said}>
@@ -32,7 +32,7 @@ export function NotReleased({ release }: { release: News['release'] }) {
         </Ask>
       </div>
       {release.asking && <p role="status">Asking the provider.</p>}
-      {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
+      {failed && <p role="alert">{failed}</p>}
     </section>
   );
 }
