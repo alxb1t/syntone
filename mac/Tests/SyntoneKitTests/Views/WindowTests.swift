@@ -273,12 +273,14 @@ import Testing
     }
 
     /// The hand of a test on the mouse: `TestWindow.move`. The real mouse may be moved at any time by
-    /// whoever sits at this Mac, so it is put as far from the edges of the window as it can be.
-    @Test func forAHoverTheWindowGoesAroundTheRealMouse() async throws {
+    /// whoever sits at this Mac, so it is put as far from the edges of the window as it can be. Here the
+    /// mouse is one of the test, which stays where it is.
+    @Test func forAHoverTheMiddleOfTheWindowGoesToTheMouse() async throws {
         let window = await openWindow(for: try await open([left, right]))
+        window.mouse = { CGPoint(x: 700, y: 500) }
         try await window.move(to: "Next")
-        let (frame, mouse) = (window.window.frame, NSEvent.mouseLocation)
-        #expect(abs(frame.midX - mouse.x) < 100 && abs(frame.midY - mouse.y) < 100)
+        let frame = window.window.frame
+        #expect(CGPoint(x: frame.midX, y: frame.midY) == CGPoint(x: 700, y: 500))
     }
 
     /// Here the mouse is one of the test, which is elsewhere after the view has come.
