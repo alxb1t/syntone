@@ -12,6 +12,10 @@ Syntone ──▶ the helper, a process of its own ──gpunit──▶ RunPod:
    └──────────────── each track, through SSH ───────────────┘
 ```
 
+Nobody but Syntone gives the GPU work. SSH ends at a port of the Mac, which any program there can reach, and perhaps a web
+page. So each rental has a secret of its own: RunPod passes it to the GPU, and the program there refuses whoever does not
+send it, or asks for it by another name than the Mac's own. It counts for this one rental.
+
 The helper releases the GPU when Syntone says so, and also when Syntone is gone. When the whole Mac is gone, the GPU stops
 itself.
 
@@ -232,7 +236,7 @@ The balance in the console is the other way to see it.
 | the terminal of `make start` | Syntone itself |
 | `~/.local/state/gpunit/ledger.jsonl` | gpunit: a line for each GPU that was ever rented |
 
-The RunPod key is in none of them. The terminal has the link that lets a browser rent: leave out the line `Open Syntone:` when
+The RunPod key is in none of them, and neither is the secret of a rental. The terminal has the link that lets a browser rent: leave out the line `Open Syntone:` when
 you show it to somebody.
 
 ## Not tried yet
@@ -240,6 +244,9 @@ you show it to somebody.
 - **A GPU that has to end by itself**: *Stop now*, quitting, and a Mac that is gone. The four rentals above are for that.
 - **RunPod's own stop time**, the field `stopAt`. RunPod accepts it; whether it stops a GPU was not seen:
   [below](#not-known-yet).
+- **The image that asks for the secret of a rental.** The two sessions above were made with the one before it. Should
+  the two not agree, Make says *The GPU refuses what Syntone asks of it*, or *The GPU failed: the program on it has ended:
+  SYNTONE_SECRET is not set*. Either ends the session before the first track, and the GPU is given back.
 - **The three dearer GPUs.** They have the memory, and a driver as new as the image needs is asked for with each.
 - **A start of more than 10 minutes.** gpunit gives such a GPU back, and Make says that the GPU failed. `WAITING` in
   `src/syntone/gpu/runpod/money.py` is the number; with a higher one every limit gives a little less time.

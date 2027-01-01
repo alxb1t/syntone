@@ -19,6 +19,7 @@ import subprocess
 import sys
 from contextlib import suppress
 from dataclasses import asdict, dataclass
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,9 @@ class Report:
     runpod: str  # the address that the app has for RunPod
     heard: list[str]  # each call that came there
     rented: list[Rented]
+    # What the program on each GPU that is there now answers to who has not the secret of its
+    # rental, when it is asked how it is: an HTTP status.
+    strangers: list[int]
     outside: list[str]  # each other machine that the app has tried to reach, in vain
 
 
@@ -80,7 +84,15 @@ def _serve(folder: Path) -> None:
                 )
                 for pod in runpod.created
             ]
-            said = Report(app.address, app.link, runpod.url, runpod.heard, rented, outside(folder))
+            said = Report(
+                address=app.address,
+                link=app.link,
+                runpod=runpod.url,
+                heard=runpod.heard,
+                rented=rented,
+                strangers=_strangers(runpod),
+                outside=outside(folder),
+            )
             with suppress(BrokenPipeError):  # nobody listens any more
                 print(json.dumps(asdict(said)), flush=True)
 
@@ -98,6 +110,17 @@ def _serve(folder: Path) -> None:
                 # As a rule nothing is rented any more. After a crash the helper still releases it.
                 RunPodGpu(KEY, folder / "music", api=runpod.url).release()
                 report(app)
+
+
+def _strangers(runpod: FakeRunPod) -> list[int]:
+    answers = []
+    for pod in list(runpod.pods.values()):
+        connection = HTTPConnection("127.0.0.1", pod.port, timeout=30)
+        with suppress(OSError, HTTPException):  # it was deleted a moment ago
+            connection.request("GET", "/")
+            answers.append(connection.getresponse().status)
+        connection.close()
+    return answers
 
 
 def _change(

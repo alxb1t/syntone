@@ -18,6 +18,7 @@ interface Report {
   runpod: string;
   heard: string[];
   rented: { gpu: string; stops_after: number; deleted: boolean }[];
+  strangers: number[];
   outside: string[];
 }
 
@@ -152,8 +153,11 @@ test('from the presets to the last verdict with the code for the real GPU: only 
   const steps = page.getByRole('list', { name: 'Session' }).getByRole('listitem');
   await soon(steps.and(page.locator('[aria-current="step"]'))).toContainText('starting');
   await soon(pill(page, /GPU running/)).toBeVisible();
-  const [gpu, ...others] = (await rented.tell({ holds: 'copying' })).rented;
+  const running = await rented.tell({ holds: 'copying' });
+  const [gpu, ...others] = running.rented;
   expect(others).toEqual([]);
+  // The program on it asks for the secret of this rental: so all that follows was asked for with it.
+  expect(running.strangers).toEqual([403]);
   expect(gpu).toMatchObject({ gpu: A5000, deleted: false });
   expect(Math.round((gpu?.stops_after ?? 0) / 60)).toBe(Number(minutes)); // the limit, as RunPod gets it
   await soon(steps).toHaveText([
