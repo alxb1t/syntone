@@ -155,6 +155,36 @@ test('the last track of the selection is removed: it fades out, and Tab goes on 
   await expect(button(page, 'Play')).toBeVisible();
 });
 
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
+
+test('the focus goes to what stands in the place of the last track, and then to the track of an offer', async ({
+  page,
+}) => {
+  const steady = [RIGHT, BOTH].map((tone) => ({ ...tone, mood: 'Steady' }));
+  await open(page, [LEFT, ...steady], { mood: 'Calm' });
+  await button(page, 'Not for me').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'Nothing in Calm')).toBeFocused();
+  await expect(heading(page, 'Nothing in Calm')).toHaveCSS('outline-style', 'solid');
+
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(heading(page, 'right')).toBeFocused();
+
+  // Each track has a heading of its own.
+  await page.keyboard.press('ArrowRight');
+  await expect(heading(page, 'both')).toBeFocused();
+});
+
+test('by mouse the focus goes there too, and is not shown', async ({ page }) => {
+  await open(page, [LEFT]);
+  await press(page, 'Not for me');
+  await press(page, 'Remove?');
+  await expect(heading(page, 'No tracks yet')).toBeFocused();
+  await expect(heading(page, 'No tracks yet')).toHaveCSS('outline-style', 'none');
+});
+
 test('the last Favourite that is no longer liked plays to its end, and then nothing matches', async ({
   page,
 }) => {

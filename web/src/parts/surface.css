@@ -1,10 +1,11 @@
 /*
  * What a control stands on. On the drawn background its edge and fill are glass: put `data-surface="glass"` on the
  * element that holds the controls, and `data-surface="solid"` on a panel inside it that has a ground of its own.
+ * At rest it stands on `body`, not `:root`: with more contrast the tokens change from there on, in base.css.
  */
 
 @layer parts {
-  :root,
+  body,
   [data-surface='solid'] {
     --control-edge: var(--line-2);
     --control-fill: var(--bg-2);
@@ -20,6 +21,6 @@
     --control-well: var(--glass);
     --control-clear: var(--glass);
     --chip-edge: var(--glass-line);
-    --control-blur: blur(20px);
+    --control-blur: var(--glass-blur);
   }
 }

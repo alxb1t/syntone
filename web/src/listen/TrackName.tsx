@@ -36,7 +36,9 @@ export function TrackName({ track, fade }: { track: Playable; fade: number }) {
             }}
           >
             <div>
-              <h1 className={styles.name}>{track.name}</h1>
+              <h1 tabIndex={-1} className={styles.name}>
+                {track.name}
+              </h1>
               <Chips track={track} />
             </div>
           </div>

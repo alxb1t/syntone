@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { give, LEFT } from './music';
 
 const PLACES = ['Listen', 'Library', 'Make'];
 
@@ -34,6 +35,56 @@ for (const place of PLACES) {
     await expectPlace(page, place);
   });
 }
+
+test('each place has a title of its own, also after Back', async ({ page }) => {
+  await page.goto('/listen');
+  await expect(page).toHaveTitle('Listen – Syntone');
+  for (const place of ['Library', 'Make']) {
+    await page.getByRole('banner').getByRole('link', { name: place }).click();
+    await expect(page).toHaveTitle(`${place} – Syntone`);
+  }
+  await page.goBack();
+  await expect(page).toHaveTitle('Library – Syntone');
+
+  await page.goto('/make/audition');
+  await expect(page).toHaveTitle('Audition – Syntone');
+});
+
+/** By keyboard, for only then the focus is also shown where it is led to. */
+async function toFirstPreset(page: Page) {
+  await page.getByRole('banner').getByRole('link', { name: 'Make' }).press('Enter');
+  await page.getByRole('checkbox').first().focus();
+}
+
+for (const [place, heading] of [
+  ['Listen', 'left'],
+  ['Library', 'Library'],
+] as const) {
+  test(`Back from Make to ${place} leads the focus to a heading there`, async ({ page }) => {
+    await give(page, [LEFT]);
+    await page.goto(`/${place.toLowerCase()}`);
+    await expect(page.getByRole('main').getByText('left', { exact: true })).toBeVisible();
+    await toFirstPreset(page);
+
+    await page.goBack();
+    await expectPlace(page, place);
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeFocused();
+    await expect(page.getByRole('heading', { name: heading })).toHaveCSS(
+      'outline',
+      '2px solid rgb(240, 167, 60)',
+    );
+  });
+}
+
+test('Back to a place that has no heading yet leads the focus to the place', async ({ page }) => {
+  await page.route('/api/player', (route) => route.fulfill({ status: 500 }));
+  await page.goto('/listen');
+  await expect(page.getByText('The library cannot be read.')).toBeVisible();
+  await toFirstPreset(page);
+
+  await page.goBack();
+  await expect(page.getByRole('main', { name: 'Listen' })).toBeFocused();
+});
 
 test('the top bar has the measures and colours of the design', async ({ page }) => {
   await page.goto('/library');

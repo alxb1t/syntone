@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
-import { useKeptFocus } from '../make/useKeptFocus';
 import {
   Button,
   Chip,
@@ -16,6 +15,7 @@ import {
 import { Control } from '../parts/Control';
 import { usePlayer } from '../player/PlayerProvider';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay, tracks as countOf } from '../session/words';
+import { useKeptFocus } from '../shell/useKeptFocus';
 import styles from './Audition.module.css';
 import type { AuditionNews } from './api';
 import { type AuditionTrack, currentOf, heardOf, toNextNew, type Verdict } from './rule';
@@ -44,6 +44,7 @@ export function Audition() {
   const { tracks } = audition;
   return (
     <main aria-label="Audition" className={styles.page} {...kept}>
+      <title>Audition – Syntone</title>
       <header className={styles.header}>
         <h1 tabIndex={-1}>Audition</h1>
         {tracks.length > 0 && (
@@ -172,12 +173,12 @@ function Current() {
           <Large
             key={verdict}
             keyCap={keyCap}
+            icon={<Icon size={20} />}
             isIdle={!track}
             onPress={() => {
               judging.judge(verdict);
             }}
           >
-            <Icon size={20} />
             {words}
           </Large>
         ))}
@@ -218,19 +219,20 @@ function Position({ track: { id, name, length } }: { track: AuditionTrack }) {
 
 interface LargeProps {
   keyCap: string;
+  icon?: ReactNode;
   /** It judges nothing. */
   isQuiet?: boolean;
   /** There is nothing that it could do. It keeps the focus: a disabled one would lose it. */
   isIdle: boolean;
   onPress: () => void;
-  children: ReactNode;
+  children: string;
 }
 
 /** A large button, with the key that does the same. */
-function Large({ keyCap, isQuiet = false, isIdle, onPress, children }: LargeProps) {
+function Large({ keyCap, icon, isQuiet = false, isIdle, onPress, children }: LargeProps) {
   return (
     <Control aria-disabled={isIdle} data-quiet={isQuiet} className={styles.large} onClick={onPress}>
-      {children} <KeyCap>{keyCap}</KeyCap>
+      {icon} <span>{children}</span> <KeyCap>{keyCap}</KeyCap>
     </Control>
   );
 }

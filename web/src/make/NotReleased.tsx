@@ -1,3 +1,4 @@
+import { Status } from '../parts';
 import { type Release, releaseAgain } from '../session/api';
 import { usePress } from '../session/usePress';
 import { Ask } from './Ask';
@@ -31,7 +32,7 @@ export function NotReleased({ release }: { release: Release }) {
           Release again
         </Ask>
       </div>
-      {release.asking && <p role="status">Asking the provider.</p>}
+      <Status>{release.asking && 'Asking the provider.'}</Status>
       {failed && <p role="alert">{failed}</p>}
     </section>
   );

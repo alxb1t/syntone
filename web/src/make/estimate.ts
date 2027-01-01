@@ -81,6 +81,19 @@ export const upTo = (offers: Offer[], highestPrice: number) =>
 export const dearest = <Gpu extends Cost>(gpu: Gpu, others: Gpu[]): Gpu =>
   others.reduce((most, other) => (other.price > most.price ? other : most), gpu);
 
+/**
+ * The highest price that lets this GPU in, in whole cents as it is said and typed, and the limit that the batch needs
+ * on whichever is rented up to it.
+ */
+export function amountsFor(
+  batch: { length: number; count: number }[],
+  gpu: Offer,
+  offers: Offer[],
+) {
+  const highestPrice = toCent(gpu.price);
+  return { highestPrice, limit: limitFor(batch, dearest(gpu, upTo(offers, highestPrice))) };
+}
+
 /** The cheapest that is free now, when none up to the highest price is. */
 export function freeButDearer(offers: Offer[], highestPrice: number): Offer | undefined {
   if (upTo(offers, highestPrice).some((offer) => offer.in_stock)) return undefined;

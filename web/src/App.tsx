@@ -7,6 +7,7 @@ import { ViewProvider } from './library/ViewProvider';
 import { Listen } from './listen/Listen';
 import { ChoiceProvider } from './make/ChoiceProvider';
 import { Make } from './make/Make';
+import { QuestionProvider } from './parts';
 import { useKeys } from './player/keys';
 import { NewTracks } from './player/NewTracks';
 import { PlayerBar } from './player/PlayerBar';
@@ -23,16 +24,18 @@ import { usePlaceFocus } from './shell/usePlaceFocus';
 export function App() {
   return (
     <PlayerProvider>
-      <Routes>
-        <Route element={<Shell />}>
-          <Route path="/listen" element={<Listen />} />
-          <Route path="/library" element={<Library />} />
-          <Route path="/make" element={<Make />} />
-          <Route path="/make/audition" element={<Audition />} />
-        </Route>
-        <Route path="/sample" element={<Sample />} />
-        <Route path="*" element={<Navigate to="/listen" replace />} />
-      </Routes>
+      <QuestionProvider>
+        <Routes>
+          <Route element={<Shell />}>
+            <Route path="/listen" element={<Listen />} />
+            <Route path="/library" element={<Library />} />
+            <Route path="/make" element={<Make />} />
+            <Route path="/make/audition" element={<Audition />} />
+          </Route>
+          <Route path="/sample" element={<Sample />} />
+          <Route path="*" element={<Navigate to="/listen" replace />} />
+        </Routes>
+      </QuestionProvider>
     </PlayerProvider>
   );
 }

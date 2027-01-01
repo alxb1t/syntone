@@ -8,6 +8,7 @@ import { serve, test } from './app';
 import { useTestFonts } from './fonts';
 import { answerMake } from './makeServer';
 import { RUNNING } from './sessions';
+import { isSaidOnce, markEmpty } from './statuses';
 
 test('the music folder is taken away while the app runs: the page says so, and goes on when it is back', async ({
   page,
@@ -116,4 +117,59 @@ test('a release that is not confirmed is told and asked for again without the li
   expect((await asked).method()).toBe('POST');
   await expect(notice.getByRole('alert').filter({ hasText: detail })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
+});
+
+test('on a page without the library, the focus stays with the pill, and what is said of the GPU has its status', async ({
+  page,
+}) => {
+  const detail = 'The music folder /music is not there. Connect its disk, or put the folder back.';
+  const release = { ...RUNNING.release };
+  const main = page.getByRole('main', { name: 'Make' });
+  const pill = page.getByRole('banner').getByRole('link', { name: /GPU unknown|Release/ });
+  let isGone = true;
+  await answerMake(page);
+  await page.route('/api/session', (route) =>
+    isGone ? route.fulfill({ status: 503, json: { detail, release } }) : route.fallback(),
+  );
+  await page.goto('/make');
+  await expect(main.getByRole('alert')).toHaveText(detail);
+  await pill.focus();
+
+  release.unconfirmed = true;
+  await expect(pill).toHaveText(/Release not confirmed/);
+  await expect(pill).toBeFocused();
+
+  const again = main.getByRole('button', { name: 'Release again' });
+  await again.focus();
+  await markEmpty(page);
+  release.asking = true;
+  await isSaidOnce(page, 'Asking the provider.');
+  await expect(again).toBeFocused();
+
+  release.unconfirmed = false;
+  await isSaidOnce(page, 'GPU unknown');
+  await expect(main).toBeFocused();
+  // Tab goes on from a click beside all controls, also once the whole page has had the focus.
+  isGone = false;
+  await main.getByRole('heading', { name: 'New prompt' }).click();
+  await page.keyboard.press('Tab');
+  await expect(main.getByRole('textbox', { name: 'New prompt' })).toBeFocused();
+});
+
+test('a page that is scrolled down stays there when a release is not confirmed, though the pill was clicked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 400 });
+  const { said } = await answerMake(page, { news: RUNNING });
+  await page.goto('/library');
+  const pill = page.getByRole('banner').getByRole('link', { name: /GPU running|Release/ });
+  await pill.click();
+  const last = page.getByRole('list', { name: 'Tracks' }).getByRole('listitem').last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(pill).not.toBeInViewport();
+
+  said.news = { ...RUNNING, release: { ...RUNNING.release, unconfirmed: true } };
+  await expect(pill).toHaveText(/Release not confirmed/);
+  await expect(pill).toBeFocused();
+  await expect(pill).not.toBeInViewport();
 });

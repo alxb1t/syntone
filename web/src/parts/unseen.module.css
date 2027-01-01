@@ -1,0 +1,16 @@
+@layer parts {
+  /* In the page, and out of its flow. What is not displayed at all, a screen reader does not know either. */
+  .status:empty,
+  .unseen {
+    position: absolute;
+  }
+
+  .unseen {
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

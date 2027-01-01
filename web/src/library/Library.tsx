@@ -21,11 +21,16 @@ export function Library() {
   const tracks = library && shown(library, view, named);
   return (
     <main aria-label="Library" className={styles.page} {...focus}>
+      <title>Library – Syntone</title>
       <Away />
-      {library?.tracks.length === 0 && (
+      {library?.tracks.length === 0 ? (
         <div className={styles.empty}>
           <NoTracksYet />
         </div>
+      ) : (
+        <h1 tabIndex={-1} className={styles.title}>
+          Library
+        </h1>
       )}
       {library && library.tracks.length > 0 && tracks && (
         <>

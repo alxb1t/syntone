@@ -22,7 +22,7 @@ for (const [missing, settings, why] of [
         await page.getByRole('checkbox', { name: 'Glass grid' }).check();
 
         const batch = page.getByRole('complementary', { name: 'This batch' });
-        await expect(batch.getByRole('status')).toContainText(why);
+        await expect(batch.getByRole('status').filter({ hasText: why })).toBeVisible();
         await expect(batch.getByRole('button', { name: 'Review and rent' })).toBeDisabled();
       },
       settings,
