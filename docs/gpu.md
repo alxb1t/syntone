@@ -5,7 +5,7 @@ For the operator at the MacBook: what to prepare, the four rentals that are left
 `tests/test_gpu_page.py` keeps the settings, the limits and the commands here true to the code.
 
 **Two sessions of Make were made on real GPUs**, on 2026-12-31: three tracks, then four, for $0.05 each. The times below are
-theirs. What no rental has met yet is [at the end](#not-tried-yet).
+theirs. What no rental has met yet is [at the end](#not-tried-yet), and after it [what is not known](#not-known-yet).
 
 ```
 Syntone ──▶ the helper, a process of its own ──gpunit──▶ RunPod: a GPU with our image
@@ -33,7 +33,8 @@ itself.
    nothing. `make start` reads this file, once, when it starts. A variable that is set in the terminal goes before the
    file: `SYNTONE_RENT=0 make start` cannot rent. `make practice` reads it too, and rents nothing, whatever it says.
 5. **The balance.** Read it in the console, under *Billing*, and write it down. The four rentals together cost about $0.24,
-   and by their limits at most $0.70.
+   and by their limits at most $0.70. Keep it small, and leave RunPod's automatic top-up off: the balance is then the most
+   that a fault can cost, also the one that [no limit bounds](#not-known-yet).
 6. **The image** that the GPU runs can still be pulled. This prints `200`:
 
    ```sh
@@ -134,7 +135,7 @@ stops itself, with the limit spent: so Make says, as long as a GPU is rented, to
    RunPod gave no answer. That is right: nobody could tell RunPod. Syntone tries again by itself, and Make says so. Leave
    the Wi-Fi off: this rental is to show that the GPU stops without the Mac.
 4. On the phone the GPU still runs. It has to stop by itself within 18 minutes, and 32 minutes after it was asked for at the
-   very latest. A stopped GPU costs nothing more, but stays in the list.
+   very latest. A stopped GPU stays in the list. What it costs there is [not known yet](#not-known-yet).
 5. Switch the Wi-Fi on. Syntone's next try deletes the GPU, and it leaves the list, too. That try comes within 5 minutes,
    and at once with *Release again*. When Make says that Syntone does not try again by itself, the limit is spent on
    Syntone's clock: then only the button tries.
@@ -223,9 +224,8 @@ The key is in none of them.
 ## Not tried yet
 
 - **A GPU that has to end by itself**: *Stop now*, quitting, and a Mac that is gone. The four rentals above are for that.
-- **RunPod's own stop time.** Each request for a GPU has the field `stopAt`, for the case that the Mac is gone before the GPU
-  runs. RunPod accepts it; whether it stops the GPU then was not seen. It is a time of day that the Mac counts. So while the
-  Mac's clock is more than 2 minutes from RunPod's, Make rents nothing and says to set the clock right.
+- **RunPod's own stop time**, the field `stopAt`. RunPod accepts it; whether it stops a GPU was not seen:
+  [below](#not-known-yet).
 - **The three dearer GPUs.** They have the memory, and a driver as new as the image needs is asked for with each.
 - **A start of more than 10 minutes.** gpunit gives such a GPU back, and Make says that the GPU failed. `WAITING` in
   `src/syntone/gpu/runpod/money.py` is the number; with a higher one every limit gives a little less time.
@@ -237,6 +237,53 @@ request for the NVIDIA RTX A4500, which its prices call free: …*. A session en
 One that was waiting for a GPU before goes on trying, and says them as why the last try failed. Which words RunPod has for *no
 stock* was not collected: the tests have one answer, *There are no instances currently available*. Should a session end with
 other words that mean the same, they belong to `ABOUT_STOCK` in `src/syntone/gpu/runpod/provider.py`.
+
+## Not known yet
+
+Two things that only a real rental shows. Until they are seen, a small balance at RunPod with its automatic top-up off is the
+guard: the balance is the most that either can cost.
+
+**Whether RunPod keeps its own stop time.** Each request for a GPU has the field `stopAt`: the time of day by which RunPod is
+to stop the GPU. RunPod accepts it. Nobody has seen it stop one. It is a time of day that the Mac counts. So while the Mac's
+clock is more than 2 minutes from RunPod's, Make rents nothing and says to set the clock right.
+
+`stopAt` is the only guard in one case: the Mac is off or asleep before our image runs, and the image never comes to run, as
+when RunPod's pull of it hangs. The GPU's own stop time counts only once the image runs, and a Mac that sleeps gives nothing
+back. If RunPod does not stop the GPU then, it costs its hourly price until the Mac is awake and Syntone releases it, or
+until the balance is spent. No limit bounds that.
+
+To try it, rent for one track with a limit of $0.15, with a phone as for rental 4:
+
+1. As soon as Make says *starting*, switch the Mac's Wi-Fi off, and write down the time. Leave it off.
+2. Watch on the phone when the GPU stops. About 18 minutes after our image began to run, some 23 minutes after it was asked
+   for, it was the GPU's own stop time. That shows that this one needs no Mac from the start on. It does not show `stopAt`,
+   for it comes later, 30 minutes after the GPU was asked for. Only a GPU whose image never runs shows it, and Syntone cannot
+   ask for such a one.
+3. A GPU that stops only at those 30 minutes was stopped by RunPod: `stopAt` works, and the GPU's own stop time did not.
+   One that still runs after 32 minutes was stopped by nothing: delete it on the phone, and go on with nothing until that is
+   understood.
+4. Switch the Wi-Fi on. Syntone's next try deletes the GPU, or *Release again* does, as in rental 4. Then:
+   [is it gone?](#is-it-gone)
+
+**What a stopped GPU costs.** A GPU that has stopped itself is not deleted. It stays in RunPod's list, with its disk of 30 GB,
+until Syntone deletes it. This page used to say that it costs nothing more. gpunit's own documents say that the disk of a
+stopped pod is billed until the pod is deleted. Nobody has looked at a bill for it.
+
+It matters when nobody deletes the GPU for long. Syntone tries until the limit is spent. After that only *Release again*
+does, or the next `make start`; the Mac app never does. Billed as while the GPU runs, the disk is $0.0045 an hour: about 4
+cents in 10 hours, and $3.00 in a month.
+
+To try it, at the end of rental 4:
+
+1. When the GPU has stopped itself, leave the Wi-Fi off until Make says that Syntone does not try again by itself. Then
+   switch it on, and do not press *Release again*. Do not start Syntone anew either: a start deletes the GPU.
+2. An hour later, read [the bill](#the-bill), with `--days 2` in the place of `--days 1`, and write it down.
+3. Ten hours later or more, read it again in the same way. An hour alone is half a cent, which a bill in whole cents does
+   not show.
+4. Press *Release again*, and see that [it is gone](#is-it-gone).
+
+If the second bill is higher, a stopped GPU costs money. Then a GPU that has stopped itself is to be deleted on the same
+day, and this page and `src/syntone/gpu/runpod/money.py` are to say so.
 
 ## Building the image again
 

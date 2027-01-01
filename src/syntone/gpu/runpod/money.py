@@ -42,8 +42,9 @@ STOPPING = 30 + 30 + 30  # boot.py asks for the stop without an answer, waits an
 # the release: RELEASE_TAKES in `syntone/runner.py`.
 SHORTEST = 6 * 60 + 85 + 10 + 70
 
-# A running GPU's disk is billed beside its hourly price: $0.10 a GB and month, by the second; a
-# stopped one's is not. Traffic is free. From docs.runpod.io/pods/pricing, read on 2026-12-25.
+# A running GPU's disk is billed beside its hourly price: $0.10 a GB and month, by the second.
+# Traffic is free. From docs.runpod.io/pods/pricing, read on 2026-12-25. Whether the disk of a GPU
+# that has stopped itself is billed until it is deleted is not known: `docs/gpu.md` says how to see.
 DISK = 30  # GB beside the image: the models are 10
 DISK_PRICE = DISK * 0.10 / (28 * 24)  # dollars an hour, in the shortest month
 

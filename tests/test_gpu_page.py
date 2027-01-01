@@ -181,6 +181,39 @@ def test_the_greatest_limit_and_the_greatest_batch_are_those_of_the_page() -> No
     )
 
 
+def test_the_trial_of_runpods_own_stop_time_has_the_times_of_the_code() -> None:
+    """Of what is not known yet. The GPU's own stop time comes first, and RunPod's after it."""
+    words = " ".join(PAGE.split())
+    ((limit, own, since_asked, runpods, latest),) = re.findall(
+        r"rent for one track with a limit of \$(\d\.\d\d)\b.*?"
+        r"About (\d+) minutes after our image began to run, some (\d+) minutes after it was asked "
+        r"for,.*?it comes later, (\d+) minutes after the GPU was asked for\..*?"
+        r"still runs after (\d+) minutes",
+        words,
+    )
+    (starting,) = re.findall(r"^\| starting \| (\d+) minutes", PAGE, re.M)
+    stop_time = money.stop_time(float(limit), DEAREST)
+
+    assert int(own) == round(stop_time / 60)
+    assert int(since_asked) == int(starting) + int(own)
+    assert int(runpods) == round((money.STARTING + stop_time) / 60)
+    assert int(latest) == round((money.STARTING + stop_time + money.STOPPING) / 60)
+    assert f"\n| ${limit} | {own} min | {latest} min |" in PAGE
+
+
+def test_the_disk_costs_on_the_page_what_the_limit_counts_for_it() -> None:
+    words = " ".join(PAGE.split())
+    an_hour = f"${money.DISK_PRICE:.4f} an hour"
+
+    assert f"the disk is {an_hour} on top" in words
+    assert f"with its disk of {money.DISK} GB" in words
+    in_ten_hours, in_a_month = round(10 * money.DISK_PRICE * 100), money.DISK * 0.10
+    assert (
+        f"the disk is {an_hour}: about {in_ten_hours} cents in 10 hours, and ${in_a_month:.2f} in "
+        "a month"
+    ) in words
+
+
 def test_its_way_to_the_bill_works(runpod: FakeRunPod, gpu: RunPodGpu, project: Path) -> None:
     rent(gpu)
     gpu.release()
