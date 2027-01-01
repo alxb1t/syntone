@@ -1,7 +1,7 @@
 """Keeps other sites that are open in the browser, and other programs, away from the server."""
 
 from fastapi import FastAPI
-from starlette.datastructures import Headers, MutableHeaders
+from starlette.datastructures import MutableHeaders
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
@@ -52,7 +52,8 @@ class OwnPageOnly:
         await self.app(scope, receive, send)
 
     def _why_not(self, scope: Scope) -> str | None:
-        headers = Headers(scope=scope)
+        connection = HTTPConnection(scope)
+        headers = connection.headers
         # For whom a browser asks; one that is older, or a program that is no browser, does not say.
         asks_for = headers.get("sec-fetch-site", "none")
         if _is_api(scope["path"]) and asks_for not in ("same-origin", "none"):
@@ -63,7 +64,7 @@ class OwnPageOnly:
         origin = headers.get("origin")
         if origin is not None and origin != f"http://{headers.get('host')}":
             return FOREIGN
-        return None if self._door.knows(HTTPConnection(scope).cookies) else NO_KEY
+        return None if self._door.knows(connection.cookies) else NO_KEY
 
 
 class NoFrames:

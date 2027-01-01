@@ -9,7 +9,6 @@ browser sends its cookies to every port: also to another server on this computer
 it at 127.0.0.1.
 """
 
-import os
 import re
 import secrets
 from collections.abc import Mapping
@@ -73,7 +72,6 @@ def _kept_key(file: Path) -> str:
     # releases a GPU, and is not to fail for this.
     with suppress(OSError), whole_file(file) as part:
         part.unlink(missing_ok=True)
-        made = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(made, "w") as writing:
-            writing.write(f"{key}\n")
+        part.touch(0o600, exist_ok=False)  # closed before the key is in it
+        part.write_text(f"{key}\n")
     return key

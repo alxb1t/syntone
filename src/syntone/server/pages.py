@@ -24,8 +24,8 @@ def add_pages(app: FastAPI, built: Path, door: Door) -> None:
             raise HTTPException(404)
         if ASKED in request.query_params:
             # The whole address, for a path that begins with `//` alone is that of another site.
-            address = str(request.url.remove_query_params(ASKED))
-            onward = RedirectResponse(address, status_code=303, headers=NOT_KEPT)
+            without = str(request.url.remove_query_params(ASKED))
+            onward = RedirectResponse(without, status_code=303, headers=NOT_KEPT)
             if door.fits(request.query_params[ASKED]):
                 door.let_in(onward)
             return onward
