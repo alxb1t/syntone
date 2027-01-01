@@ -88,7 +88,6 @@ enum Tokens {
         let weight: Int
         /// In parts of the size.
         var tracking = 0.0
-        var isMono = false
 
         static let clock = TextStyle(size: 88, line: 88, weight: 200, tracking: -0.02)
         static let title = TextStyle(size: 22, line: 28, weight: 600, tracking: -0.01)
@@ -105,29 +104,20 @@ enum Tokens {
         {
             TextStyle(
                 size: size ?? self.size, line: line ?? self.line, weight: weight ?? self.weight,
-                tracking: tracking ?? self.tracking, isMono: isMono)
+                tracking: tracking ?? self.tracking)
         }
 
-        var font: Font {
-            .system(
-                size: size, weight: Self.weights[weight]!.0, design: isMono ? .monospaced : .default
-            )
-            .monospacedDigit()
-        }
+        var font: Font { .system(size: size, weight: Self.weights[weight]!.0).monospacedDigit() }
 
         /// So much is `line` higher than the lines that the font makes by itself.
         @MainActor var leading: Double {
-            let weight = Self.weights[weight]!.1
-            let font =
-                isMono
-                ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-                : NSFont.systemFont(ofSize: size, weight: weight)
+            let font = NSFont.systemFont(ofSize: size, weight: Self.weights[weight]!.1)
             return line - NSLayoutManager().defaultLineHeight(for: font)
         }
 
         private static let weights: [Int: (Font.Weight, NSFont.Weight)] = [
-            200: (.thin, .thin), 300: (.light, .light), 400: (.regular, .regular),
-            500: (.medium, .medium), 600: (.semibold, .semibold),
+            200: (.thin, .thin), 400: (.regular, .regular), 500: (.medium, .medium),
+            600: (.semibold, .semibold),
         ]
     }
 }

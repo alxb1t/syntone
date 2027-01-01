@@ -49,7 +49,6 @@ extension LibraryFile {
         #expect(!named.isLiked)
         #expect(named.length == 14)
         #expect(named.loudness == -20)
-        #expect(named.tempo == 90)
         let beats = try await library.beats(of: named)
         #expect(beats.count == 20)
         #expect(beats.prefix(3) == [0.52, 1.1867, 1.8533])
@@ -61,7 +60,6 @@ extension LibraryFile {
         let new = try #require(tracks.first { $0.id == "20260301-090600-cinematic" })
         #expect(!new.isLiked)  // nothing was said of it yet: it has no verdict
         #expect(try await library.beats(of: new).isEmpty)
-        #expect(new.tempo == nil)
     }
 
     /// A fault of a later server, or an edit by hand: the table only wants them to be there.
@@ -130,7 +128,7 @@ extension LibraryFile {
         for (length, words) in written {
             let track = Track(
                 id: "", name: "", category: "", mood: "", isLiked: false, length: length,
-                loudness: nil, tempo: nil)
+                loudness: nil)
             #expect(track.clock == words)
         }
     }

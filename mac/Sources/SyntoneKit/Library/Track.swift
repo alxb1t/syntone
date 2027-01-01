@@ -13,8 +13,6 @@ public struct Track: Identifiable, Equatable, Sendable {
     public let length: Double
     /// In LUFS. Nil for silence.
     public let loudness: Double?
-    /// In beats a minute. Nil when no beat was found.
-    public let tempo: Double?
 
     /// As the web app's Library marks it: nothing was said of it yet.
     public var isNew: Bool { !isHeard && !isLiked }

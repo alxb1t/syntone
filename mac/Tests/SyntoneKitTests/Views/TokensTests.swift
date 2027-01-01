@@ -73,7 +73,7 @@ private struct DesignTokens: Decodable {
             #expect(style.line == designed.line, "\(name)")
             #expect(style.weight == Int(designed.weight), "\(name)")
             #expect(style.tracking == designed.tracking ?? 0, "\(name)")
-            #expect(!style.isMono && designed.family == "sans", "\(name)")
+            #expect(designed.family == "sans", "\(name)")
         }
     }
 

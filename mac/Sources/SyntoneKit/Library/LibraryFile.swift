@@ -247,7 +247,7 @@ public actor LibraryFile {
         try database.rows(
             """
             SELECT id, coalesce(own_name, name), category, mood, coalesce(liked, 0),
-                   coalesce(heard, 0), length, loudness, tempo
+                   coalesce(heard, 0), length, loudness
             FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
             WHERE not_for_me_at IS NULL AND length IS NOT NULL
             ORDER BY made_at DESC, id DESC
@@ -256,7 +256,7 @@ public actor LibraryFile {
             Track(
                 id: row.text(0), name: row.text(1), category: row.text(2), mood: row.text(3),
                 isLiked: row.integer(4) == 1, isHeard: row.integer(5) == 1, length: row.real(6),
-                loudness: row.realOrNil(7), tempo: row.realOrNil(8))
+                loudness: row.realOrNil(7))
         }
     }
 }
