@@ -1342,19 +1342,22 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
             if order.id.endswith("-2"):
                 folder.rename(moved)
                 if ends == "by Stop now":
-                    assert stranger.post("/api/session/1/stop").status_code == 403
-                    answer = client.post("/api/session/1/stop")
-                    assert (answer.status_code, said in answer.json()["detail"]) == (503, True)
+                    for who in (stranger, client):  # the runner would catch what fails here
+                        stops.append(who.post("/api/session/1/stop"))
                 if ends == "by a quit":
                     runner.quit()
 
-    gpu = Loses()
+    gpu, stops = Loses(), []
     runner = Runner(folder, gpu, JumpingClock())
     client = browser(create_app(built, runner))
     stranger = TestClient(client.app, base_url=HERE)
     runner.start(BATCH)
 
     until(lambda: moved.exists() and runner.known(stored(moved)).state == "released")
+    if ends == "by Stop now":
+        unknown, pressed = stops
+        assert unknown.status_code == 403
+        assert (pressed.status_code, said in pressed.json()["detail"]) == (503, True)
     assert nothing_is_rented(gpu)
     refused = client.post("/api/session", json={"limit": 1, "highest_price": 1, "tracks": [ASKED]})
     assert refused.status_code == (409 if ends == "by a quit" else 503)
@@ -1372,6 +1375,7 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
     assert runner.wait(60)
 
     session = stored(folder)
+    assert (session.ending == "stopped") == (ends == "by Stop now")
     assert (session.state, bool(session.ended_at)) == ("released", True)
     assert states(session)[0] == "made"
     assert set(states(session)[1:]) <= {"failed", "not made"}
