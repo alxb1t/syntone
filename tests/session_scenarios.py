@@ -50,7 +50,7 @@ def states(session: Session) -> list[str]:
 def only_when_asked(runner: Runner, clock: JumpingClock) -> None:
     """From now on a release that was not confirmed is tried again only when it is asked for: the
     pause after it does not end by itself. So a test can look at what is there meanwhile."""
-    clock.at_wait = lambda: runner.unconfirmed and not runner.releasing
+    clock.hold = lambda: runner.unconfirmed and not runner.releasing
 
 
 def nothing_is_rented(gpu: Gpu) -> bool:
