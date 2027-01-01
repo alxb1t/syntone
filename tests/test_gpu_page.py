@@ -121,6 +121,26 @@ def test_a_batch_needs_the_limits_of_the_page() -> None:
     assert f"{RELEASE_TAKES} seconds before" in PAGE
 
 
+def test_no_limit_is_taken_that_leaves_less_than_a_track_of_5_minutes_takes_on_the_page() -> None:
+    (starting,) = re.findall(r"^\| starting \| (\d+) minutes", PAGE, re.M)
+    (loading,) = re.findall(r"^\| loading the models \| (\d+) minute", PAGE, re.M)
+    ((making, copying),) = re.findall(
+        r"^\| making a track of 5 minutes \| (\d+) seconds, and up to (\d+) more to copy",
+        PAGE,
+        re.M,
+    )
+    a_track = (int(starting) + int(loading)) * 60 + int(making) + int(copying)
+    assert a_track + RELEASE_TAKES == money.SHORTEST
+
+    ((price, refused, named),) = re.findall(
+        r"at \$(\S+) an hour it refuses \$(\S+) and names \$(\d\.\d\d)", " ".join(PAGE.split())
+    )
+    assert float(price) == DEAREST
+    with pytest.raises(CannotRent, match=rf"the lowest limit that works is \${named}\.$"):
+        money.stop_time(float(refused), DEAREST)
+    assert float(refused) == pytest.approx(float(named) - money.STEP)
+
+
 def test_its_way_to_see_what_is_rented_works(
     runpod: FakeRunPod, project: Path, folder: Path, tmp_path: Path
 ) -> None:

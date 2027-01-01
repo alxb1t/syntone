@@ -89,6 +89,8 @@ dearest GPU of $0.28 an hour:
 Make lets nobody rent with a limit that is too low for the batch, and says which one it needs: $0.11 for one track of 5
 minutes, $0.13 for three, $0.17 for nine. That is counted with the usual times. When *starting* and *loading the
 models* together take longer than 6 minutes, the last tracks can still be missing in the end, and the money is safe.
+Whoever asks, Syntone rents nothing with a limit that leaves less time than one track of 5 minutes takes by the table
+above: at $0.28 an hour it refuses $0.10 and names $0.15, the next step of 5 cents.
 
 The limit is what a rental costs when nobody releases it. So Syntone takes no limit above $5.00 and no batch of more than 45
 tracks, neither on Make nor from another program that asks the server: `25` typed for `0.25` rents nothing. The highest price

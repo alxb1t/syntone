@@ -24,9 +24,13 @@ from gpunit.state import State
 from fake_runpod import FakeRunPod
 from syntone.gpu import CannotRent
 from syntone.gpu.runpod import RunPodGpu, money
+from syntone.runner import RELEASE_TAKES
 
 # boot.py asks RunPod for the stop, gets no answer for 30 s, waits for 30 s and asks again.
 STOPPING = 30 + 30 + 30
+# As the two rentals of 2026-12-31 went: 6 minutes until the GPU was ready for tracks, then 85
+# seconds to make a track of 5 minutes and 10 to copy it.
+ONE_TRACK = 6 * 60 + 85 + 10
 
 
 def cost(price: float, disk: int, seconds: float) -> float:
@@ -149,14 +153,27 @@ def test_a_limit_that_is_too_low_says_which_is_the_lowest_that_works() -> None:
                 money.stop_time(round(lowest - 0.05, 2), price)
 
 
-@pytest.mark.parametrize("price", [0.25, 0.30])
-def test_ten_cents_is_the_lowest_limit_at_the_prices_of_today(price: float) -> None:
-    assert money.stop_time(0.10, price) >= 5 * 60
-    with pytest.raises(CannotRent, match=r"\$0\.10\.$"):
-        money.stop_time(0.05, price)
+def test_a_limit_that_works_gives_the_time_for_a_track_of_5_minutes() -> None:
+    """The session is ended before the stop time, by what the release takes. A limit that leaves
+    less than a track takes is money for nothing."""
+    for limit, price in every_limit_and_price():
+        try:
+            stop_time = money.stop_time(limit, price)
+        except CannotRent:
+            continue
+        assert stop_time - RELEASE_TAKES >= ONE_TRACK, (limit, price)
 
 
-@pytest.mark.parametrize(("limit", "price"), [(0.10, 0.30), (0.25, 0.28), (1.00, 0.25)])
+@pytest.mark.parametrize(
+    ("price", "lowest"), [(0.25, 0.10), (0.28, 0.15), (0.30, 0.15), (0.69, 0.30), (0.89, 0.35)]
+)
+def test_the_lowest_limits_at_the_prices_of_today(price: float, lowest: float) -> None:
+    assert money.stop_time(lowest, price) - RELEASE_TAKES >= ONE_TRACK
+    with pytest.raises(CannotRent, match=rf"\${lowest:.2f}\.$"):
+        money.stop_time(round(lowest - 0.05, 2), price)
+
+
+@pytest.mark.parametrize(("limit", "price"), [(0.15, 0.30), (0.25, 0.28), (1.00, 0.25)])
 def test_what_runpod_is_asked_for_keeps_the_limit(
     runpod: FakeRunPod, gpu: RunPodGpu, slowest: Slowest, limit: float, price: float
 ) -> None:
@@ -213,6 +230,6 @@ def test_a_clock_that_is_a_minute_off_runpods_is_good_enough(
 
 
 def test_a_limit_that_is_too_low_rents_nothing(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
-    with pytest.raises(CannotRent, match=r"the lowest limit that works is \$0\.10"):
-        gpu.rent(0.30, 0.05, lambda *_: None)
+    with pytest.raises(CannotRent, match=r"the lowest limit that works is \$0\.15"):
+        gpu.rent(0.30, 0.10, lambda *_: None)
     assert not runpod.created

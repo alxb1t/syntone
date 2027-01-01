@@ -35,7 +35,12 @@ STARTING = (
     + (hostkey.LOG_WAIT_S + lifecycle.POLL_S + runpod.LOG_READ_S + runpod.LOG_IDLE_S)
 )
 STOPPING = 30 + 30 + 30  # boot.py asks for the stop without an answer, waits and asks again
-SHORTEST = 5 * 60  # a stop time below it is money for nothing: the models take 3 minutes, a track 1
+
+# A stop time below it is money for nothing: it does not leave the time for one track of 5 minutes.
+# As the two rentals of 2026-12-31 went: 6 minutes until the GPU was ready for tracks, 85 seconds to
+# make the track and 10 to copy it. And the session is ended 70 seconds before the stop time, for
+# the release: RELEASE_TAKES in `syntone/runner.py`.
+SHORTEST = 6 * 60 + 85 + 10 + 70
 
 # A running GPU's disk is billed beside its hourly price: $0.10 a GB and month, by the second; a
 # stopped one's is not. Traffic is free. From docs.runpod.io/pods/pricing, read on 2026-12-25.
@@ -47,7 +52,7 @@ STEP = 0.05  # dollars, from one limit that can be set to the next
 
 def stop_time(limit: float, price: float) -> int:
     """The seconds after which a GPU of `price` dollars an hour has to stop itself, so that it never
-    costs more than `limit` dollars. Ends with CannotRent when they are too few for a track."""
+    costs more than `limit` dollars. Ends with CannotRent when they are fewer than SHORTEST."""
     left = math.floor(limit / _a_second(price)) - STARTING - STOPPING
     if left < SHORTEST:
         lowest = math.ceil((STARTING + SHORTEST + STOPPING) * _a_second(price) / STEP) * STEP
