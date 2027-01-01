@@ -33,6 +33,8 @@ struct Control<Label: View>: View {
     /// Dimmed as when it is disabled, but it keeps the focus: a press may have led to where there is
     /// nothing more for it to do.
     var isAtItsEnd = false
+    /// The keys have a way of their own to what it does, so Tab passes it over.
+    var isPassedOverByTab = false
     let press: () -> Void
     @ViewBuilder let label: Label
 
@@ -49,7 +51,9 @@ struct Control<Label: View>: View {
             .accessibilityLabel(name)
             .disabled(isAtItsEnd)
             .focusable(false)
-            .focusable(isEnabled && !isOutOfReach && (!isAtItsEnd || showsFocus))
+            .focusable(
+                !isPassedOverByTab && isEnabled && !isOutOfReach && (!isAtItsEnd || showsFocus)
+            )
             .focused($isFocused)
             .focusEffectDisabled()
             .onKeyPress(keys: [.space, .return], phases: .down) { _ in

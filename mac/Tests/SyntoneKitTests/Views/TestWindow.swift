@@ -12,6 +12,8 @@ import Testing
     let window: NSWindow
     /// So often the app was asked to quit, which would end all tests.
     private(set) var quits = 0
+    /// What VoiceOver was told, wherever it stood.
+    private(set) var said: [String] = []
 
     /// `time` is that of the drawn background. What macOS says of Reduce Motion and of Increase Contrast
     /// does not count, and no setting of this Mac is changed.
@@ -21,11 +23,14 @@ import Testing
     ) {
         TestApplication.begin()
         var quit: () -> Void = {}
-        let hands = Hands(for: player, question: question, time: time, quit: { quit() })
+        var say: (String) -> Void = { _ in }
+        let hands = Hands(
+            for: player, question: question, time: time, quit: { quit() }, say: { say($0) })
         window = SeenWindow(
             for: player, hands: hands, reducesMotion: reducesMotion,
             increasesContrast: increasesContrast)
         quit = { [weak self] in self?.quits += 1 }
+        say = { [weak self] in self?.said.append($0) }
         open()
     }
 
@@ -69,6 +74,8 @@ import Testing
         var role: String { ask("accessibilityRole") ?? "" }
         var name: String { ask("accessibilityLabel") ?? "" }
         var value: String { node.value(forKey: "accessibilityValue").map { "\($0)" } ?? "" }
+        /// What it says of itself when it is asked.
+        var help: String { ask("accessibilityHelp") ?? "" }
         /// VoiceOver goes where the keyboard is.
         var isFocused: Bool { ask("accessibilityFocused") ?? false }
         var isEnabled: Bool { ask("accessibilityEnabled") ?? false }
@@ -78,10 +85,23 @@ import Testing
         fileprivate var children: [NSObject] { ask("accessibilityChildren") ?? [] }
         /// False when it is nothing that can be pressed.
         func press() -> Bool {
-            let press = #selector((any NSAccessibilityProtocol).accessibilityPerformPress)
-            guard node.responds(to: press) else { return false }
-            typealias Press = @convention(c) (NSObject, Selector) -> Bool
-            return unsafeBitCast(node.method(for: press), to: Press.self)(node, press)
+            perform(#selector((any NSAccessibilityProtocol).accessibilityPerformPress))
+        }
+
+        /// A step up, as VoiceOver asks for it. False when it is nothing that has steps.
+        func increment() -> Bool {
+            perform(#selector((any NSAccessibilityProtocol).accessibilityPerformIncrement))
+        }
+
+        /// A step down.
+        func decrement() -> Bool {
+            perform(#selector((any NSAccessibilityProtocol).accessibilityPerformDecrement))
+        }
+
+        private func perform(_ action: Selector) -> Bool {
+            guard node.responds(to: action) else { return false }
+            typealias Action = @convention(c) (NSObject, Selector) -> Bool
+            return unsafeBitCast(node.method(for: action), to: Action.self)(node, action)
         }
     }
 

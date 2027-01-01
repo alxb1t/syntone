@@ -16,6 +16,9 @@ player, and a second click, a click elsewhere, Esc or Cmd-W closes it. The music
 player too, also when it runs already: another copy of it then ends by itself, for one copy at most plays a library
 (`OnlyCopy`). For that it keeps a small file for each library in `~/Library/Application Support/syntone`.
 
+The chip under the name of the track says how strong the pulse is, and the keys 1 to 4 set it, for all tracks of that mood.
+A click on the chip takes the next strength, and VoiceOver can step it up and down.
+
 The list button beside the name of the track, and the key T, show the tracks of what is played. A click on one of them
 plays it at once, and the others follow as ever. The arrows and Return do the same, and Esc closes the list.
 

@@ -144,7 +144,7 @@ One rule set for every control:
 
 | Component | Notes |
 |---|---|
-| Chip, quiet | 24 high, `r-pill`, `line` edge, `text-2`. Not interactive (category, mood, tempo) |
+| Chip, quiet | 24 high, `r-pill`, `line` edge, `text-2`. Not interactive (category, mood, tempo); the pulse chip of the Mac app is a control (5.1) |
 | Chip, filter | 28 high, `line-2` edge; on = selected |
 | Pulse control | four steps `Off · Low · Medium · High`, 32 high, one always on. `role=group`, each step `aria-pressed` |
 | Like | 44 circle, heart outline; on = filled heart in `accent` |
@@ -176,7 +176,7 @@ Top to bottom, 24 pt padding on each side:
 
 1. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
 2. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
-3. **Track**: name (`title`), and at the right of its last line a quiet `list.bullet` button of 28 that opens the track list (5.7); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood.
+3. **Track**: name (`title`), and at the right of its last line a quiet `list.bullet` button of 28 that opens the track list (5.7); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood. The pulse chip is the way without those keys. At rest it looks as the chips beside it, and it answers the mouse as every control does. A click takes the next strength, and after High comes Off; its tooltip names the mood (`For all Calm tracks`). For VoiceOver it is a button named `Pulse` with the strength as its value, which can be pressed and stepped up and down; when a key sets the strength, VoiceOver is told (`Pulse high`). Tab passes it over: the keys 1 to 4 are its way by the keyboard.
 4. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
 5. **Transport**: previous, play/pause, next, centred, 28 apart.
 6. **Volume**: icon + slider; at its right **Quit**, a quiet `power` icon of 28.

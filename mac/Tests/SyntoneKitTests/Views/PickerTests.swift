@@ -274,7 +274,7 @@ import Testing
         let next = try window.part("Next")
         try await window.click("Everything, 2 tracks")
         let hidden = [
-            "left", "Pulse off", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
+            "left", "Pulse", "Like", "Not for me", "Previous", "Play", "Next", "Volume",
             "Session clock 0:00:00, paused",
         ]
         for name in hidden { #expect(!window.has(name), "\(name)") }

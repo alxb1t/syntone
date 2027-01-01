@@ -173,7 +173,7 @@ final class Pictures: WindowSuite {
 
     @Test(
         arguments: [
-            "Cinematic · Calm, 4 tracks", "Show tracks", "Not for me", "Pause", "Next",
+            "Cinematic · Calm, 4 tracks", "Show tracks", "Pulse", "Not for me", "Pause", "Next",
             "Quit Syntone",
         ])
     func hover(name: String) async throws {
