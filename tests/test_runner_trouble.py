@@ -962,6 +962,65 @@ def test_the_maker_goes_on_when_another_writer_held_the_database_for_longer_than
     assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
 
 
+@pytest.mark.parametrize("press", ["stop", "limit", "quit"])
+def test_the_gpu_is_released_also_while_the_maker_waits_for_a_busy_database(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, press: str
+) -> None:
+    """The database is held until the GPU is gone, and the maker would try for a minute."""
+    monkeypatch.setattr(database_module, "PATIENCE", 0.05)
+    refused, released, really = Event(), Event(), Sessions.next_step
+
+    class Alarmed(JumpingClock):
+        alarm: Callable[[], object]
+
+        def at(self, moment: float, call: Callable[[], object]) -> Callable[[], None]:
+            self.alarm = call
+            return super().at(moment, call)
+
+    class Releases(PretendGpu):
+        def release(self, *, lost: bool = False) -> None:
+            super().release()
+            released.set()
+
+    def next_step(self: Sessions, *asked: Any, **more: Any) -> None:
+        try:
+            really(self, *asked, **more)
+        except sqlite3.OperationalError:
+            refused.set()
+            raise
+
+    def hold() -> None:
+        last = stored(folder).steps[-1]
+        if not other.in_transaction and (last.name, last.track) == (StepName.MAKING, 2):
+            other.execute("BEGIN IMMEDIATE")
+
+    monkeypatch.setattr(Sessions, "next_step", next_step)
+    clock = Alarmed(hold)
+    gpu = Releases(takes=PRACTICE, clock=clock)
+    with closing(
+        sqlite3.connect(folder / "syntone.db", autocommit=True, check_same_thread=False)
+    ) as other:
+        runner = begin(folder, gpu, clock)
+        assert refused.wait(60)
+        clock.at_wait = lambda: None
+        {"stop": lambda: runner.stop(1), "limit": clock.alarm, "quit": runner.quit}[press]()
+        assert released.wait(30)  # and not only after the minute
+        assert other.in_transaction
+        assert nothing_is_rented(gpu)
+        assert press != "quit" or runner.given_back(30)
+        other.execute("COMMIT")
+
+    assert runner.wait(60)
+    if press == "quit":  # there was no time to write it
+        runner = Runner(folder, gpu, JumpingClock())
+        runner.recover()
+        assert runner.wait(60)
+    session = stored(folder)
+    ending = "stopped" if press == "stop" else press
+    assert (session.state, session.ending) == ("released", ending)
+    assert states(session) == ["made", "not made", "not made"]
+
+
 @pytest.mark.parametrize(
     "write", ["set_maybe_rented", "set_rented", "next_step", "set_track", "add_try"]
 )
