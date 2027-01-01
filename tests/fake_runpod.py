@@ -59,6 +59,11 @@ class Pod:
         known = {name: self.asked[name] for name in ("name", "image")}
         return known | {"id": self.id, "status": "RUNNING", "ssh": {"direct": address}}
 
+    @property
+    def secret(self) -> str:
+        """Of this rental, as RunPod was given it."""
+        return self.asked["env"][runner.SECRET]
+
     def log(self) -> str:
         env = self.asked["env"]
         lines = (
@@ -83,6 +88,8 @@ class Faults:
     never_loads: bool = False  # the model of the next pod loads for ever
     program_ends: str = ""  # the last words of the next pod's program, which ends at its start
     program_late: float = 0  # seconds until the program of the next pod answers
+    secret: str | None = None  # what the next pod has as its secret, in place of what was asked for
+    asks_for_no_secret: bool = False  # the next pod has the image from before there was one
     slow: float = 0  # seconds from the call that creates a pod to its answer
     unanswered: bool = False  # the call that creates a pod gets no answer, and yet makes one
     refuses: str = ""  # the call that creates a pod is refused with these words, whatever is free
@@ -261,7 +268,8 @@ class FakeRunPod:
     def leave_behind(self, folder: Path, image: str) -> None:
         """A pod that an earlier process rented and did not release, as gpunit has it in its files
         in the music folder."""
-        gpu, env = {"id": next(iter(self.cards))}, {"GPUNIT_CEILING": "3600", "GPUNIT_NONCE": ""}
+        gpu = {"id": next(iter(self.cards))}
+        env = {"GPUNIT_CEILING": "3600", "GPUNIT_NONCE": "", runner.SECRET: "an older one"}
         asked = {"name": "gpunit-syntone", "image": image, "gpu": gpu, "env": env}
         self._create(asked | {"cloud": "SECURE"})
         record = {"id": self.created[-1].id, "image": image, "host": None, "port": None}
@@ -296,11 +304,13 @@ class FakeRunPod:
         paths = os.pathsep.join([str(TESTS), str(TESTS.parent / "image")])
         faults = self.faults
         loads = "never" if faults.never_loads else ""
-        does = [faults.model_breaks, faults.program_ends, str(faults.program_late), loads]
+        asks = "nothing" if faults.asks_for_no_secret else ""
+        does = [faults.model_breaks, faults.program_ends, str(faults.program_late), loads, asks]
+        secret = {} if faults.secret is None else {runner.SECRET: faults.secret}
         with (disk / "log").open("w") as log:
             process = subprocess.Popen(
                 [sys.executable, TESTS / "synth_runner.py", disk, *does],
-                env=os.environ | asked["env"] | {"PYTHONPATH": paths},
+                env=os.environ | asked["env"] | secret | {"PYTHONPATH": paths},
                 stdout=subprocess.PIPE,
                 stderr=log,
                 text=True,

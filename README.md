@@ -37,14 +37,16 @@ cd syntone
 make practice
 ```
 
-The first start fetches the packages and builds the web app. Then open <http://127.0.0.1:8787>.
+The first start fetches the packages and builds the web app. Then the terminal says `Open Syntone: http://127.0.0.1:8787/?key=…`:
+open that link. Each browser needs it once; until then the app shows it only a page that says where the link is.
 
 **`make practice` runs on a pretend GPU.** Its library starts empty, so begin on *Make*: choose presets, press *Review and
 rent*, and confirm. The session goes through the steps of a real one, about 30 times as fast. After it you judge each track:
 like, keep or *not for me*. The tracks are synthesised, a chord with a kick on the beat: they show the app, not the music. On
 *Make* you also choose what will happen: a normal run, no GPU free, a track that fails, the spend limit, a release that fails.
 
-**To listen first**, stop it with Ctrl-C, and start the app on a small library of synthesised tracks:
+**To listen first**, stop it with Ctrl-C, start the app on a small library of synthesised tracks, and open the link that it says
+then, for each library has its own:
 
 ```
 make sample
@@ -134,6 +136,17 @@ It makes the music folder `~/Music/syntone` with its database when there is none
 this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port. Practice has a folder of its own
 beside it, `~/Music/syntone-practice`, and never opens the real one. One Syntone runs per music folder: a second one says so and
 ends.
+
+**The link in the terminal has a key in it**, which lets a browser rent a GPU or delete a track. Each music folder has its own,
+in the file `.web-key`, which stays from one start to the next. Your browser keeps it, so from the second time on
+<http://127.0.0.1:8787> is enough, also after a restart. Another browser needs the link once, and so does another music
+folder, such as that of practice. Show the link to nobody.
+
+The key keeps another program or user of this computer that can only reach Syntone's address from renting and deleting. They
+can still read what the library has and what a session costs. It does not keep out who can read your files, nor a program
+that answers at an address of this computer which your browser opens: a browser sends what it keeps for 127.0.0.1 to every
+port there. In doubt, quit Syntone, delete `.web-key` and start again: that makes a new key, and no browser that had the old
+one is let in any more.
 
 A folder that `SYNTONE_FOLDER` names has to be there: a typing error, or a disk that is not connected, is said and gets no
 new, empty library. In a folder without a library the start makes one, and says where.

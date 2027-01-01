@@ -16,7 +16,8 @@ for (const [missing, settings, why] of [
     const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
     await serve(
       folder,
-      async ({ url }) => {
+      async ({ url, link }) => {
+        await page.goto(link);
         await page.goto(`${url}/make`);
         await page.getByRole('checkbox', { name: 'Glass grid' }).check();
 

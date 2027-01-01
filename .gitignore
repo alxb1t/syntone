@@ -1,8 +1,10 @@
 # The harness's working notes, one folder per run
 .factory/.runs/
 
-# Secrets
+# Secrets; the second is the web app's, where the music folder is in the project
 .env
+.web-key
+..web-key.part
 
 # Audio and the local library never enter git
 *.flac

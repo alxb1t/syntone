@@ -5,12 +5,12 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from servers import HERE, browser
 from syntone.clock import Clock
 from syntone.gpu.pretend import PretendGpu
 from syntone.runner import Runner
 from syntone.server import create_app
 
-HERE = "http://127.0.0.1:8787"
 PAGE = "<!doctype html><title>syntone</title>"
 
 
@@ -23,7 +23,7 @@ def client(tmp_path: Path) -> TestClient:
     (built / "assets/app.js").write_text("let app")
     (tmp_path / "secret.txt").write_text("secret")
     runner = Runner(tmp_path / "music", PretendGpu(), Clock())
-    return TestClient(create_app(built, runner), base_url=HERE)
+    return browser(create_app(built, runner))
 
 
 @pytest.mark.parametrize("address", ["/", "/listen", "/library", "/make", "/make/"])
@@ -106,3 +106,33 @@ def test_a_read_from_another_origin_gets_no_leave_to_be_read(client: TestClient)
     answer = client.get("/", headers={"Origin": "http://evil.example"})
 
     assert "access-control-allow-origin" not in answer.headers
+
+
+@pytest.mark.parametrize("site", ["cross-site", "same-site"])
+@pytest.mark.parametrize("address", ["/api/offers", "/api/session", "/api/nothing", "/api"])
+def test_a_read_of_the_api_for_another_site_is_refused(
+    client: TestClient, address: str, site: str
+) -> None:
+    """`same-site` is another program's page on this machine, at a port of its own. What the page
+    was shown in, an image or a script, changes nothing: the browser says for whom it asks."""
+    answer = client.get(address, headers={"Sec-Fetch-Site": site})
+
+    assert answer.status_code == 403
+    assert answer.json() == {"detail": "Only Syntone's own page can ask this."}
+
+
+@pytest.mark.parametrize("headers", [{"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}])
+def test_a_read_of_the_api_for_the_page_or_by_the_address_line_is_answered(
+    client: TestClient, headers: dict[str, str]
+) -> None:
+    assert client.get("/api/offers", headers=headers).status_code == 200
+
+
+def test_a_browser_that_does_not_say_for_whom_it_reads_is_answered(client: TestClient) -> None:
+    assert client.get("/api/offers").status_code == 200
+
+
+def test_a_link_on_another_site_leads_to_the_app(client: TestClient) -> None:
+    answer = client.get("/library", headers={"Sec-Fetch-Site": "cross-site"})
+
+    assert (answer.status_code, answer.text) == (200, PAGE)

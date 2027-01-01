@@ -7,7 +7,7 @@ import threading
 import time
 from collections.abc import Callable, Collection
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http.client import HTTPException
 from types import FrameType
 from typing import Any
@@ -61,6 +61,9 @@ class RunPod(runpod.RunPod):
     - As long as a release is not confirmed to its end, a file in the music folder says so. That
       a pod of ours was found is also known here, for a full disk may take no file; and so is when
       a GPU was asked for without an answer, for the folder may be gone by then.
+    - Nothing that RunPod answers has the key in it or the secret of the rental, also when it says
+      back what it was sent, or a program on the GPU prints it: gpunit and the helper write its
+      words into the log, and the page shows them.
     - What RunPod answered last that was not good is kept, for who asks why a release failed.
     - The words with which it refused a GPU are kept, for a refusal is not always for lack of
       stock, as gpunit takes it."""
@@ -69,7 +72,7 @@ class RunPod(runpod.RunPod):
         self, key: str, state: State, turn: Turn, tell: Callable[[str], None], settling: float
     ) -> None:
         super().__init__({"RUNPOD_API_KEY": key})
-        self._key = key
+        self._hidden = {key}  # what no answer is to show
         self._state = state
         self._turn = turn
         self._tell = tell
@@ -92,6 +95,7 @@ class RunPod(runpod.RunPod):
             if self.too_late:
                 raise Unplaceable("the time for an answer is over")
             self.created = self.may_be_rented = True
+        self._hidden.update(spec.env.values())
         self._hold_signals()
         try:
             # `settle` counts from it: the last moment at which this call can still be under way.
@@ -135,7 +139,7 @@ class RunPod(runpod.RunPod):
     def _words(self, refusal: str) -> str:
         """What RunPod said, of gpunit's line `create on '…' returned HTTP 400: …`."""
         said = refusal.partition(" returned HTTP 400: ")[2] or refusal
-        return said.replace(self._key, "…")[:SHOWN]
+        return said[:SHOWN]
 
     def get(self, pod_id: str) -> PodInfo | None:
         """gpunit asks this first once it has written down the name of its pod."""
@@ -178,10 +182,12 @@ class RunPod(runpod.RunPod):
             log.say(f"the release is not marked as unconfirmed: {wrong}")
 
     def log(self, pod_id: str, *, tail: int, since: str | None = None) -> list[str]:
+        """Comes past `_call`."""
         try:
-            return super().log(pod_id, tail=tail, since=since)
+            lines = super().log(pod_id, tail=tail, since=since)
         except HTTPException:
             return []
+        return [self._without_hidden(line) for line in lines]
 
     def list(self, project: str, image: str) -> list[tuple[str, str]]:
         def ours(pod: dict[str, Any]) -> tuple[str, str] | None:
@@ -205,7 +211,13 @@ class RunPod(runpod.RunPod):
             answer = runpod._Answer(status=0, body=b"")
         if not 200 <= answer.status < 300:
             self.refused = answer.status
-        return answer
+        body = self._without_hidden(answer.body.decode(errors="surrogateescape"))
+        return replace(answer, body=body.encode(errors="surrogateescape"))
+
+    def _without_hidden(self, said: str) -> str:
+        for hidden in self._hidden:
+            said = said.replace(hidden, "…")
+        return said
 
     def _mark(self, asked: float) -> None:
         self._state.pending.touch()

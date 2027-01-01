@@ -46,7 +46,7 @@ syntone.db ─▶ library ─▶ shuffle ─▶ player ─▶ pulse ─▶ speak
 
 ## Facts
 
-- The MacBook is an M1 Pro with 16 GB on macOS 27.0.1. Its command line tools alone do not build SwiftUI.
+- The command line tools alone do not build SwiftUI: it needs Xcode.
 - One decoded 5-minute track is about 115 MB in memory.
 - `docs/design/background/backdrop.test-vector.json` holds the expected numbers for three tracks; the Swift port uses
   wrapping arithmetic (`&*`), as `spec.md` section 7 says.

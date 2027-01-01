@@ -53,6 +53,33 @@ def test_a_gpu_that_nobody_knows_of_ends_the_session_and_is_given_back(
     assert not runpod.pods
 
 
+@pytest.mark.parametrize(
+    ("secret", "why"),
+    [
+        ("another", "The GPU refuses what Syntone asks of it: the secret of this rental"),
+        ("", "The GPU failed: the program on it has ended: SYNTONE_SECRET is not set"),
+    ],
+    ids=["another", "none"],
+)
+def test_a_gpu_that_has_not_the_secret_ends_the_session_and_is_given_back(
+    runpod: FakeRunPod, folder: Path, monkeypatch: pytest.MonkeyPatch, secret: str, why: str
+) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.LOOKING", 0.2)
+    make_library(folder).close()
+    runpod.faults.secret = secret
+    clock = JumpingClock()
+    runner = Runner(folder, OnTheClock(runpod, folder, clock), clock)
+
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why and session.why.startswith(why)
+    assert len(runpod.created) == 1
+    assert not runpod.pods
+
+
 @pytest.mark.usefixtures("measured_at_once")
 @pytest.mark.parametrize(("limit", "ending"), [(0.15, "done"), (0.14, "limit")])
 def test_the_limit_that_the_page_wants_is_enough_and_a_cent_less_is_not(

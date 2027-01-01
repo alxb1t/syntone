@@ -116,7 +116,8 @@ class Gpu(Protocol):
     def offers(self) -> list[Offer]:
         """Price and stock of every kind of GPU that `rent` takes, in the order it tries them.
 
-        At most 10 seconds. Ends with CannotRent. Promises no GPU: another may take it first.
+        At most 10 seconds. Ends with CannotRent. Promises no GPU: another may take it first, and
+        the answer can be some seconds old. `rent` goes by the prices of its own time.
         """
         ...
 

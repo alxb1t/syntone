@@ -14,6 +14,7 @@ are run.**
 | 2 | where the report of 16 says that the Mac differs from the spec: *Not for me* and the time of the background follow it | the two apps did not do the same | A5, A6, the Mac's half |
 | 3 | the Mac's tests of the order, the selection and the sitting read the shared numbers that 16 wrote | they were copies of the web's tests | A7, the Mac's half |
 | 4 | pictures of the Mac app in the README, from `make mac-pictures` | there was none | L2, the Mac's half |
+| 5 | the tests with the real server come by its link, as a browser does. `mac/Tests/SyntoneKitTests/Server.swift` waits for the line `Open Syntone: …`, opens that link first with the same `URLSession` as its later questions, and keeps the cookie; `OpenPage.swift` opens the link before the page | since 14 the server takes a write only from who has its key, and shows the app to nobody else: `make check-mac` is red on `main` from then until this is done | S3 of [14](14-a-closed-door.md), the Mac's tests |
 
 ## The findings
 
