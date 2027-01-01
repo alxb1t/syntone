@@ -1,17 +1,21 @@
 """Which GPU the app gets from its settings: a pretend one in practice, and else the real one, which
 rents only when all is there."""
 
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 
 import pytest
 
+from clocks import JumpingClock
 from fake_runpod import KEY, FakeRunPod
+from gpu_contract import ORDER, rent
 from syntone.clock import Clock
-from syntone.gpu import CannotRent
+from syntone.gpu import CannotRent, NotRented
 from syntone.gpu.choose import choose_gpu
 from syntone.gpu.pretend import PretendGpu
+from syntone.gpu.runpod import RunPodGpu
 from syntone.settings import Settings
 
 
@@ -67,3 +71,22 @@ def test_the_app_asks_the_real_runpod_and_a_test_that_has_a_proxy_never_gets_the
             choose_gpu(Settings(folder, 0, may_rent=True, runpod_key="a-key"), Clock()).offers()
         proxy.shutdown()
     assert asked == {"api.runpod.io:443"}
+
+
+def test_the_time_of_a_real_rental_passes_on_the_clock_of_the_session(
+    runpod: FakeRunPod, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As the session's own alarm does. The time of day can be set in the middle of a rental, and
+    the GPU would be taken for one that has stopped itself."""
+    monkeypatch.setattr("syntone.gpu.choose.RunPodGpu", partial(RunPodGpu, api=runpod.url))
+    clock = JumpingClock()
+    gpu = choose_gpu(Settings(folder, 0, may_rent=True, runpod_key=KEY), clock)
+    try:
+        rental = rent(gpu)
+
+        clock.time += rental.lasts
+
+        with pytest.raises(NotRented, match="The GPU has stopped itself: the limit is spent"):
+            gpu.make(ORDER)
+    finally:
+        gpu.release()

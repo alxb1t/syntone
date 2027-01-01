@@ -27,6 +27,15 @@ test('only what was not made is chosen, each preset with its count', () => {
   ]);
 });
 
+test('a track that is copied and not measured yet is not one to make again', () => {
+  const ended = session({
+    over: true,
+    tracks: [track(1, { state: 'measuring' }), track(2, { state: 'not made' })],
+  });
+
+  expect(askedAgain(ended).map(({ asked }) => asked.count)).toEqual([1]);
+});
+
 test('the limit and the highest price are those that were confirmed', () => {
   const ended = session({ limit: 0.4, highest_price: 1 });
 

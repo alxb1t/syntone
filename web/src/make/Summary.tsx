@@ -8,7 +8,7 @@ import { Ask } from './Ask';
 import { type Choice, NOTHING_CHOSEN, useChoice } from './choice';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
-import { missingFrom } from './missing';
+import { isMissing, missingFrom } from './missing';
 import { brokeOff, wasDeleted, WORDS } from './steps';
 
 /**
@@ -18,7 +18,7 @@ import { brokeOff, wasDeleted, WORDS } from './steps';
 export function Summary({ session }: { session: Session }) {
   const { why, tracks: all } = session;
   const made = all.filter(({ state }) => state === 'made').length;
-  const missing = all.length - made;
+  const missing = all.filter(isMissing).length;
   const wrong = session.ending === 'failed' || why !== null;
   const waiting = all.filter(({ is_new }) => is_new).length;
   // As it is when the page comes to it: a verdict that is taken back later on takes it from nobody.

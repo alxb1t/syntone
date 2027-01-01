@@ -15,9 +15,16 @@ from copies import PROJECT
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from syntone.gpu import CannotRent
-from syntone.gpu.runpod import IMAGE, RunPodGpu, money
+from syntone.gpu.runpod import IMAGE, IN_VAIN, RunPodGpu, helper, money, prices
 from syntone.gpu.runpod.turn import may_be_rented
-from syntone.runner import RELEASE_TAKES
+from syntone.runner import (
+    BUSY_FOR,
+    BYTES_A_SECOND,
+    LONGEST_PAUSE,
+    NEXT_RELEASE,
+    RELEASE_TAKES,
+)
+from syntone.server.make import MOST_DOLLARS, MOST_TRACKS
 from syntone.settings import Settings, read_env_file
 
 PAGE = (PROJECT / "docs/gpu.md").read_text()
@@ -114,6 +121,26 @@ def test_a_batch_needs_the_limits_of_the_page() -> None:
     assert f"{RELEASE_TAKES} seconds before" in PAGE
 
 
+def test_no_limit_is_taken_that_leaves_less_than_a_track_of_5_minutes_takes_on_the_page() -> None:
+    (starting,) = re.findall(r"^\| starting \| (\d+) minutes", PAGE, re.M)
+    (loading,) = re.findall(r"^\| loading the models \| (\d+) minute", PAGE, re.M)
+    ((making, copying),) = re.findall(
+        r"^\| making a track of 5 minutes \| (\d+) seconds, and up to (\d+) more to copy",
+        PAGE,
+        re.M,
+    )
+    a_track = (int(starting) + int(loading)) * 60 + int(making) + int(copying)
+    assert a_track + RELEASE_TAKES == money.SHORTEST
+
+    ((price, refused, named),) = re.findall(
+        r"at \$(\S+) an hour it refuses \$(\S+) and names \$(\d\.\d\d)", " ".join(PAGE.split())
+    )
+    assert float(price) == DEAREST
+    with pytest.raises(CannotRent, match=rf"the lowest limit that works is \${named}\.$"):
+        money.stop_time(float(refused), DEAREST)
+    assert float(refused) == pytest.approx(float(named) - money.STEP)
+
+
 def test_its_way_to_see_what_is_rented_works(
     runpod: FakeRunPod, project: Path, folder: Path, tmp_path: Path
 ) -> None:
@@ -123,6 +150,83 @@ def test_its_way_to_see_what_is_rented_works(
     assert run(asks, project) == "[]"
     runpod.leave_behind(folder, IMAGE)
     assert run(asks, project) == "[('pod-2', 'RUNNING')]"
+
+
+def test_a_release_is_tried_again_after_the_pauses_of_the_page() -> None:
+    first, longest = NEXT_RELEASE, LONGEST_PAUSE // 60
+    in_a_line = " ".join(PAGE.split())
+    tries = f"after {first} seconds, then {2 * first}, and so on up to every {longest} minutes"
+    assert tries in in_a_line
+    assert f"That try comes within {longest} minutes" in in_a_line
+
+
+def test_what_it_says_that_make_says_of_a_release_is_what_make_says() -> None:
+    said = re.findall(r"Make says \*(By now .+?)\*", " ".join(PAGE.split()))
+    words = (PROJECT / "web/src/make/NotReleased.tsx").read_text()
+
+    assert len(said) == 2
+    for sentence in said:
+        assert sentence in words
+    assert f"at least every {LONGEST_PAUSE // 60} minutes" in words
+    assert f"Above {helper.LONG / 1e6:g} MB it begins anew" in PAGE
+
+
+def test_a_refusal_for_stock_is_shown_after_as_many_tries_as_the_page_says() -> None:
+    assert f"the prices call free {IN_VAIN} times in a row, Make shows" in " ".join(PAGE.split())
+
+
+def test_the_clock_may_be_as_far_from_runpods_as_the_page_says() -> None:
+    assert f"more than {prices.OFF // 60} minutes from RunPod's" in " ".join(PAGE.split())
+
+
+def test_the_room_that_a_batch_needs_on_the_disk_is_that_of_the_page() -> None:
+    megabytes = math.ceil(5 * 60 * BYTES_A_SECOND / 1e6)
+    words = " ".join(PAGE.split())  # a sentence goes over lines
+
+    assert f"counts {megabytes} MB for a track of 5 minutes" in words
+    assert f"written again for {BUSY_FOR / 60:g} minute," in words
+
+
+def test_the_greatest_limit_and_the_greatest_batch_are_those_of_the_page() -> None:
+    words = " ".join(PAGE.split())
+
+    assert (
+        f"no limit above ${MOST_DOLLARS:.2f} and no batch of more than {MOST_TRACKS} tracks"
+        in words
+    )
+
+
+def test_the_trial_of_runpods_own_stop_time_has_the_times_of_the_code() -> None:
+    """Of what is not known yet. The GPU's own stop time comes first, and RunPod's after it."""
+    words = " ".join(PAGE.split())
+    ((limit, own, since_asked, runpods, latest),) = re.findall(
+        r"rent for one track with a limit of \$(\d\.\d\d)\b.*?"
+        r"About (\d+) minutes after our image began to run, some (\d+) minutes after it was asked "
+        r"for,.*?it comes later, (\d+) minutes after the GPU was asked for\..*?"
+        r"still runs after (\d+) minutes",
+        words,
+    )
+    (starting,) = re.findall(r"^\| starting \| (\d+) minutes", PAGE, re.M)
+    stop_time = money.stop_time(float(limit), DEAREST)
+
+    assert int(own) == round(stop_time / 60)
+    assert int(since_asked) == int(starting) + int(own)
+    assert int(runpods) == round((money.STARTING + stop_time) / 60)
+    assert int(latest) == round((money.STARTING + stop_time + money.STOPPING) / 60)
+    assert f"\n| ${limit} | {own} min | {latest} min |" in PAGE
+
+
+def test_the_disk_costs_on_the_page_what_the_limit_counts_for_it() -> None:
+    words = " ".join(PAGE.split())
+    an_hour = f"${money.DISK_PRICE:.4f} an hour"
+
+    assert f"the disk is {an_hour} on top" in words
+    assert f"with its disk of {money.DISK} GB" in words
+    in_ten_hours, in_a_month = round(10 * money.DISK_PRICE * 100), money.DISK * 0.10
+    assert (
+        f"the disk is {an_hour}: about {in_ten_hours} cents in 10 hours, and ${in_a_month:.2f} in "
+        "a month"
+    ) in words
 
 
 def test_its_way_to_the_bill_works(runpod: FakeRunPod, gpu: RunPodGpu, project: Path) -> None:

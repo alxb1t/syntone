@@ -79,9 +79,20 @@ test('a batch of nothing, and one with an empty prompt, cannot be made', () => {
   const counts = new Map([['Glass grid', 1]]);
   const edited = { ...NOTHING_CHOSEN, counts, edits: new Map([['Glass grid', ' \n']]) };
 
-  expect(wrongIn([])).toBe('Tick a preset, or add a prompt, to make tracks of it.');
-  expect(wrongIn(partsOf(PRESETS, edited))).toBe('The prompt of Glass grid is empty.');
-  expect(wrongIn(partsOf(PRESETS, { ...NOTHING_CHOSEN, counts }))).toBeNull();
+  expect(wrongIn([], 45)).toBe('Tick a preset, or add a prompt, to make tracks of it.');
+  expect(wrongIn(partsOf(PRESETS, edited), 45)).toBe('The prompt of Glass grid is empty.');
+  expect(wrongIn(partsOf(PRESETS, { ...NOTHING_CHOSEN, counts }), 45)).toBeNull();
+});
+
+test('a batch of more tracks than the server takes cannot be made', () => {
+  const counts = new Map([
+    ['Glass grid', 5],
+    ['Lantern hours', 2],
+  ]);
+  const parts = partsOf(PRESETS, { ...NOTHING_CHOSEN, counts, own: [OWN] });
+
+  expect(wrongIn(parts, 9)).toBeNull();
+  expect(wrongIn(parts, 8)).toBe('A batch has at most 8 tracks: this one has 9.');
 });
 
 const offer = (price: number, kept = 0) => ({ price, beside: 0, kept });

@@ -11,6 +11,7 @@ import fcntl
 import math
 from collections.abc import Generator
 from contextlib import contextmanager
+from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
@@ -20,7 +21,7 @@ import numpy as np
 import pyloudnorm
 import soundfile
 
-from syntone.library import Library, Measurement
+from syntone.library import Library, Measurement, NotAudio
 
 ANALYSIS_RATE = 22_050
 HOP = 128  # samples from one onset frame to the next, about 5.8 ms
@@ -48,9 +49,18 @@ def measure_track(library: Library, id: str) -> None:
 
 
 def measure(path: Path, asked_tempo: float) -> Measurement:
-    """Measure one audio file, of a track for which this many beats a minute were asked."""
-    audio, rate = soundfile.read(path, always_2d=True, dtype="float32")
-    loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
+    """Measure one audio file, of a track for which this many beats a minute were asked. Raises
+    NotAudio for a file that is none, or is damaged; one that cannot be read now raises OSError."""
+    # From memory, as libsndfile does not tell a disk that fails from a file that is damaged.
+    whole = BytesIO(path.read_bytes())
+    try:
+        audio, rate = soundfile.read(whole, always_2d=True, dtype="float32")
+    except soundfile.LibsndfileError as wrong:
+        raise NotAudio(f"{path}: {wrong.error_string}") from wrong
+    try:
+        loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
+    except ValueError as wrong:  # it is too short for a loudness
+        raise NotAudio(f"{path}: {wrong}") from wrong
     with _librosa_alone():
         beats = _beats(audio.mean(axis=1), rate, asked_tempo)
     return Measurement(
