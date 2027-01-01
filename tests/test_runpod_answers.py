@@ -53,13 +53,28 @@ def test_a_release_whose_answers_are_cut_is_not_confirmed(
     rent(gpu)
     runpod.faults.cut = cut
     runpod.faults.unconfirmed_releases = 1 if cut == "DELETE" else 0
-    with pytest.raises(NotReleased):
+    with pytest.raises(NotReleased, match="The GPU is not released: RunPod gave no answer."):
         gpu.release()
     assert may_be_rented(folder)
 
     runpod.faults.cut = ""
     gpu.release()
     assert not runpod.pods
+
+
+def test_a_release_with_a_key_that_runpod_does_not_accept_says_so(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    """The key in `.env` was changed since the GPU was rented, and Syntone started again."""
+    runpod.leave_behind(folder, IMAGE)
+    changed = RunPodGpu("rpa_ANOTHER0KEY", folder, api=runpod.url)
+
+    for _ in range(2):  # the helper stays, and is asked again
+        with pytest.raises(
+            NotReleased, match="The GPU is not released: RunPod does not accept the key."
+        ):
+            changed.release()
+    assert runpod.pods
 
 
 def test_a_log_of_the_gpu_that_is_cut_does_not_make_the_helper_deaf(
@@ -144,7 +159,7 @@ def test_a_release_just_when_a_pod_that_this_folder_does_not_know_is_found_delet
     known = {"folder": str(folder), "key": KEY, "api": runpod.url, "image": IMAGE}
     timings = {"settling": 30, "pause": 0.1, "keep_awake": False, "look_every": 30}
     asked = {"gpus": [next(iter(runpod.cards))], "max_hourly": 1, "ceiling_s": 600, "timeout_s": 60}
-    task = known | timings | {"rent": asked, "answer_by": time.monotonic() + 60}
+    task = known | timings | {"rent": asked, "free": [], "answer_by": time.monotonic() + 60}
     with subprocess.Popen(
         [sys.executable, Path(__file__).with_name("helper_at.py"), moment],
         stdin=subprocess.PIPE,
@@ -168,11 +183,11 @@ def test_nobody_knows_when_a_pod_that_this_folder_does_not_know_stops_itself(
 ) -> None:
     """So a helper that is left alone with it does not give it up early."""
     (folder / ".gpunit").mkdir()
-    Turn(folder).stops = time.time() - 1  # of a rental from before
+    Turn(folder).stops_in(-1)  # of a rental from before
     runpod.leave_behind(tmp_path, IMAGE)
     with pytest.raises(NotReleased):
         rent(gpu)
-    assert Turn(folder).stops > time.time() + 3600
+    assert Turn(folder).left > 3600
 
 
 @pytest.mark.parametrize("pod", ["", '{"id": "po', "[]", '{"id": "pod-1"}'])

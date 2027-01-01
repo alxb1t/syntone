@@ -52,7 +52,9 @@ test('the time of the making is said for each track while they are equally long'
   ).toBe('about 12 min');
 });
 
-test('a limit of $0.25 is reached after 79 minutes at $0.19 an hour', () => {
+test('a limit of $0.25 at $0.19 an hour is reached after 63 minutes on a real GPU, and after 79 on the pretend one', () => {
+  // The example of the spec, 6.4: tests/test_runpod_money.py holds its numbers to the server's.
+  expect(limitMinutes(0.25, { price: 0.19, beside: 0.0045, kept: 833 })).toBe(63);
   expect(limitMinutes(0.25, costs(0.19))).toBe(79);
 });
 
@@ -72,6 +74,39 @@ test('the limit to set for a batch is the next step of 5 cents that pays for it'
   const real = { price: 0.28, beside: 0.0045, kept: 833 };
   expect(needed([{ length: 300, count: 6 }], real)).toBe(0.15);
   expect(limitFor([{ length: 300, count: 6 }], real)).toBe(0.15);
+});
+
+test('a batch shorter than one track of 5 minutes needs the limit of that one, and its estimate stays its own', () => {
+  // The server takes no lower one: tests/test_runpod_money.py holds both to each other.
+  for (let cents = 1; cents <= 100; cents++) {
+    const gpu = { price: cents / 100, beside: 0.00446, kept: 833 };
+    const least = needed([{ length: 300, count: 1 }], gpu);
+    for (const batch of [
+      [{ length: 60, count: 1 }],
+      [{ length: 60, count: 4 }],
+      [{ length: 1, count: 1 }],
+      [
+        { length: 60, count: 2 },
+        { length: 100, count: 1 },
+      ],
+    ]) {
+      expect(needed(batch, gpu)).toBe(least);
+      expect(limitFor(batch, gpu)).toBeGreaterThanOrEqual(least);
+    }
+  }
+  // The L4 and the A5000, at their prices of today: the server names these limits as the lowest.
+  expect(limitFor([{ length: 60, count: 1 }], { price: 0.69, beside: 0.00446, kept: 833 })).toBe(
+    0.3,
+  );
+  expect(limitFor([{ length: 60, count: 1 }], { price: 0.27, beside: 0.00446, kept: 833 })).toBe(
+    0.15,
+  );
+
+  expect(estimate([{ length: 60, count: 1 }], 0.69)).toEqual({
+    tracks: 1,
+    minutes: 6 + 60 / 210 + 60 / 1800,
+    cost: 0.08,
+  });
 });
 
 test('the GPU of the estimate is the first in stock up to the price, else the first up to it', () => {

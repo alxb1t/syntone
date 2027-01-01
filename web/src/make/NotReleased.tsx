@@ -3,7 +3,10 @@ import { usePress } from '../session/usePress';
 import { Ask } from './Ask';
 import styles from './Make.module.css';
 
-/** The provider has not confirmed the release: the one state that wants the operator at once. */
+/**
+ * The provider has not confirmed the release: the one state that wants the operator at once. Syntone tries again by
+ * itself until it is confirmed, and the button makes the next try come now.
+ */
 export function NotReleased({ release }: { release: News['release'] }) {
   const { state, failed, press } = usePress(releaseAgain);
   return (
@@ -13,6 +16,14 @@ export function NotReleased({ release }: { release: News['release'] }) {
         <p>
           The provider has not confirmed that the GPU is released. It may still be rented and cost
           money.
+        </p>
+        {release.why && <p>{release.why}</p>}
+        <p>
+          {release.should_have_stopped
+            ? 'By now the GPU should have stopped itself, as its limit is spent. ' +
+              'Syntone goes on trying to delete it, at least every 5 minutes. Release again tries now.'
+            : 'Syntone tries again by itself, after longer and longer pauses. Release again tries now. ' +
+              'Keep the lid open: while this computer sleeps, nothing is tried.'}
         </p>
       </div>
       <div className={styles.buttons}>

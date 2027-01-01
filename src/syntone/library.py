@@ -55,6 +55,10 @@ class Measurement:
     beat_fit: float | None  # how far the beats lie from that grid, in milliseconds (RMS)
 
 
+class NotAudio(Exception):
+    """A file that was to be measured is no audio: nothing will ever be measured in it."""
+
+
 class Verdict(StrEnum):
     """What the audition says of a track. It has one of these at a time."""
 

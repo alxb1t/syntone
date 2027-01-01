@@ -22,3 +22,6 @@ export const SessionContext = createContext<SessionNews>({
 });
 
 export const useSession = () => use(SessionContext);
+
+/** The most that a session can be asked for, as the server names it. Until it has, that is nothing. */
+export const useMost = () => useSession().news?.most ?? { amount: 0, tracks: 0 };

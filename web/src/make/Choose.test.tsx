@@ -115,6 +115,40 @@ test('without a limit nothing can be reviewed', async () => {
   expect(review().disabled).toBe(true);
 });
 
+test('a limit above the greatest that the server names cannot be reviewed', async () => {
+  fakeServer();
+  await open();
+  await tick('Glass grid');
+  expect(limit().max).toBe('5');
+
+  await fill(limit(), '25'); // a slip of the hand for 0.25
+  expect(summary().textContent).toContain('The spend limit is at most $5.00.');
+  expect(review().disabled).toBe(true);
+  await userEvent.tab();
+  expect(limit().value).toBe('25');
+
+  await fill(limit(), '5');
+  expect(review().disabled).toBe(false);
+});
+
+test('the greatest limit and the greatest batch are the ones that the server names', async () => {
+  fakeServer({ most: { amount: 2, tracks: 6 } });
+  await open();
+  await tick('Glass grid');
+  await more('Glass grid', 4);
+  await tick('Lantern hours');
+  expect(review().disabled).toBe(false);
+
+  await more('Lantern hours');
+  expect(summary().textContent).toContain('A batch has at most 6 tracks: this one has 7.');
+  expect(review().disabled).toBe(true);
+
+  await userEvent.click(card('Lantern hours').getByRole('button', { name: 'One fewer' }));
+  await fill(limit(), '2.05');
+  expect(limit().max).toBe('2');
+  expect(summary().textContent).toContain('The spend limit is at most $2.00.');
+});
+
 test('a prompt is edited for this run only, and the saved one comes back', async () => {
   fakeServer();
   await open();
@@ -442,6 +476,21 @@ test('a highest price that lets in a GPU too dear for the limit is lowered again
   await press('Review and rent');
   await fill(highest(), '0.5');
   expect(rent().disabled).toBe(false);
+});
+
+test('a highest price above the greatest that the server names rents nothing', async () => {
+  fakeServer();
+  const dialog = await confirm();
+  const highest = within(dialog).getByLabelText<HTMLInputElement>('Highest price');
+  expect(highest.max).toBe('5');
+
+  await fill(highest, '30'); // a slip of the hand for 0.30
+  expect(dialog.textContent).toContain('The highest price is at most $5.00.');
+  expect(rent().disabled).toBe(true);
+
+  await fill(highest, '0.04');
+  expect(dialog.textContent).toContain('The highest price is at least $0.05.');
+  expect(rent().disabled).toBe(true);
 });
 
 test('a price that changes while the confirmation is open is told there', async () => {

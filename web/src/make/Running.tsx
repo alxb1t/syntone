@@ -40,7 +40,9 @@ export function Running({ session, children }: RunningProps) {
           <Figures session={session} />
           {!noStock && <Beside session={session} />}
         </div>
+        {session.state === 'running' && <p>{LID}</p>}
         {children}
+        {session.why_not_over !== null && <NotOver why={session.why_not_over} />}
         {noStock && <NoStock session={session} />}
         {session.over && <Summary session={session} />}
         <Tracks session={session} />
@@ -48,6 +50,14 @@ export function Running({ session, children }: RunningProps) {
     </>
   );
 }
+
+/**
+ * What only the operator can do for the limit. No rule of Syntone keeps a computer awake whose lid is closed, and
+ * asleep it releases nothing: the GPU then stops itself, once all of the limit is spent.
+ */
+const LID =
+  'Keep the lid open until the GPU is released. ' +
+  'While this computer sleeps, the GPU runs on until the limit is spent.';
 
 function Steps({ session }: { session: Session }) {
   return (
@@ -109,8 +119,8 @@ function charged({ state, ending, price, maybe_rented }: Session): string {
 /** At the right of the figures: the way to stop it, and then what it still does. */
 function Beside({ session }: { session: Session }) {
   const { state, failed, press } = usePress(() => stopSession(session));
-  // What is said of a release that is not confirmed is a notice of its own.
-  if (session.over || session.state === 'unconfirmed') return null;
+  // What is said of a release that is not confirmed is a notice of its own, and so is why it cannot be brought to its end.
+  if (session.over || session.state === 'unconfirmed' || session.why_not_over !== null) return null;
   const does = stillDoes(session);
   return (
     <div className={styles.stop}>
@@ -122,6 +132,21 @@ function Beside({ session }: { session: Session }) {
       {does === null && failed && <p role="alert">{failed}</p>}
       <p role="status">{does ?? 'Releases the GPU. Keeps what is already made.'}</p>
     </div>
+  );
+}
+
+/**
+ * The GPU is released, and the session cannot be written to its end, as on a full disk. The server tries again by itself,
+ * but only the operator can make room: so it is said as loud as a failure.
+ */
+function NotOver({ why }: { why: string }) {
+  return (
+    <section aria-labelledby="not-over" className={styles.notice} data-kind="danger">
+      <div role="alert" className={styles.said}>
+        <h2 id="not-over">The end cannot be written</h2>
+        <p>{why}</p>
+      </div>
+    </section>
   );
 }
 
@@ -157,6 +182,10 @@ function stillDoes({ state, ending, gpu }: Session): string | null {
 /** So often it is asked which GPUs are free, in seconds: as often as the server tries to rent one. */
 const nextOffers = () => 30;
 
+/**
+ * A session that waits for a GPU. Its second button rents a dearer one at once: the one place that rents beside the
+ * confirmation, `Confirm.tsx`. A check on renting belongs to both.
+ */
 function NoStock({ session }: { session: Session }) {
   const { started_at, tries, why_none, highest_price } = session;
   const { change } = useChoice();

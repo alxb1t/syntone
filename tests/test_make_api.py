@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clocks import JumpingClock
-from session_scenarios import until
+from session_scenarios import only_when_asked, until
 from syntone import runner as runner_module
 from syntone.gpu import CannotRent, Gpu, NoStock, NotRented, Rental, Step
 from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
@@ -34,7 +34,9 @@ TRACK = {
     "length": 10,
     "count": 2,
 }
-NEWS = {"practice", "release", "session", "new_tracks", "revision"}
+NEWS = {"practice", "most", "release", "session", "new_tracks", "revision"}
+NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "should_have_stopped": False}
+ONE = TRACK | {"count": 1}
 BATCH = {"limit": 0.25, "highest_price": 0.3, "tracks": [TRACK]}
 
 
@@ -151,7 +153,8 @@ def test_before_the_first_session_there_is_none(client: TestClient) -> None:
     assert news.pop("revision")
     assert news == {
         "practice": True,
-        "release": {"unconfirmed": False, "asking": False},
+        "most": {"amount": 5.0, "tracks": 45},
+        "release": NOT_RENTED,
         "session": None,
         "new_tracks": 0,
     }
@@ -318,7 +321,10 @@ def test_the_summary_of_a_session_that_runs_cannot_be_left(
         {"tracks": []},
         {"limit": 0.04},
         {"highest_price": 0.04},
+        {"limit": 5.01},  # as `25` for `0.25`: what a sleeping computer then spends
+        {"highest_price": 5.01},
         {"tracks": [TRACK | {"count": 6}]},
+        pytest.param({"tracks": [TRACK | {"count": 5}] * 9 + [ONE]}, id="46 tracks"),
         {"tracks": [TRACK | {"tempo": 39}]},
         {"tracks": [TRACK | {"tempo": 181}]},
         {"tracks": [TRACK | {"length": 601}]},
@@ -332,6 +338,21 @@ def test_a_batch_that_cannot_be_made_is_refused_and_nothing_begins(
 ) -> None:
     assert client.post("/api/session", json=BATCH | wrong).status_code == 422
     assert get(client, "/api/session")["session"] is None
+
+
+def test_the_greatest_limit_and_the_greatest_batch_that_the_news_name_are_taken(
+    client: TestClient, runner: Runner
+) -> None:
+    most = get(client, "/api/session")["most"]
+    fives = [TRACK | {"count": 5}] * (most["tracks"] // 5)
+    greatest = {"limit": most["amount"], "highest_price": most["amount"], "tracks": fives}
+
+    begun = client.post("/api/session", json=greatest)
+
+    assert begun.status_code == 201, begun.text
+    assert len(begun.json()["session"]["tracks"]) == most["tracks"] == 45
+    client.post("/api/session/1/stop")
+    assert runner.wait(60)
 
 
 def test_a_session_is_stopped(client: TestClient, clock: JumpingClock, runner: Runner) -> None:
@@ -418,7 +439,7 @@ class TestWithAGpuThatIsBeingRented:
                 assert self.asked_back.wait(20)
                 raise NotRented("No GPU is rented.")
 
-            def release(self) -> None:
+            def release(self, *, lost: bool = False) -> None:
                 super().release()
                 self.asked_back.set()
 
@@ -481,17 +502,50 @@ def test_a_release_that_cannot_be_written_yet_is_told(
     assert get(client, "/api/session")["session"]["clock"] == pytest.approx(390.6)
 
 
+@pytest.mark.parametrize("write", ["set_released", "set_over"])
+def test_a_session_whose_end_cannot_be_written_says_why_until_it_is(
+    client: TestClient, runner: Runner, monkeypatch: pytest.MonkeyPatch, write: str
+) -> None:
+    """Else it would say for ever that it measures what was copied, and nobody would make room."""
+    really, there_is_room = getattr(Sessions, write), Event()
+
+    def full(self: Sessions, *asked: Any) -> None:
+        if not there_is_room.is_set():
+            raise sqlite3.OperationalError("database or disk is full")
+        really(self, *asked)
+
+    monkeypatch.setattr(Sessions, write, full)
+    monkeypatch.setattr(runner_module, "NEXT_WRITE", 0.01)
+    client.post("/api/session", json=BATCH)
+
+    why = (
+        "The GPU is released, but the end of the session cannot be written: database or disk is "
+        "full. Syntone tries again by itself."
+    )
+    until(lambda: get(client, "/api/session")["session"]["why_not_over"] == why)
+    session = get(client, "/api/session")["session"]
+    assert (session["state"], session["over"]) == ("released", False)
+    there_is_room.set()
+    assert runner.wait(60)
+    session = get(client, "/api/session")["session"]
+    assert (session["over"], session["why_not_over"]) == (True, None)
+
+
 def test_only_the_newest_session_can_be_stopped(client: TestClient) -> None:
     assert client.post("/api/session/1/stop").status_code == 409
 
 
 def test_a_release_that_is_not_confirmed_is_asked_for_again(
-    client: TestClient, gpu: Gpu, runner: Runner
+    client: TestClient, gpu: Gpu, runner: Runner, clock: JumpingClock
 ) -> None:
     assert isinstance(gpu, PretendGpu)
     gpu.play(Scenario(unconfirmed_releases=1))
+    only_when_asked(runner, clock)
     client.post("/api/session", json=BATCH)
-    not_confirmed = {"unconfirmed": True, "asking": False}
+    not_confirmed = NOT_RENTED | {
+        "unconfirmed": True,
+        "why": "The release of the GPU was not confirmed.",
+    }
     until(lambda: get(client, "/api/session")["release"] == not_confirmed)
     session = get(client, "/api/session")["session"]
     assert (session["state"], session["released_at"], session["over"]) == (
@@ -505,7 +559,7 @@ def test_a_release_that_is_not_confirmed_is_asked_for_again(
     assert (answer.status_code, set(answer.json())) == (202, NEWS)
     assert runner.wait(60)
     news = get(client, "/api/session")
-    assert news["release"] == {"unconfirmed": False, "asking": False}
+    assert news["release"] == NOT_RENTED
     assert news["session"]["state"] == "released"
 
 
@@ -515,8 +569,9 @@ class TestWithAGpuThatAnEarlierProcessRented:
         return PretendGpu(rented_before=True, unconfirmed_releases=1)
 
     def test_nothing_is_rented_until_its_release_is_confirmed(
-        self, client: TestClient, runner: Runner
+        self, client: TestClient, runner: Runner, clock: JumpingClock
     ) -> None:
+        only_when_asked(runner, clock)
         runner.recover()
         until(lambda: get(client, "/api/session")["release"]["unconfirmed"])
         assert get(client, "/api/session")["session"] is None
@@ -526,10 +581,32 @@ class TestWithAGpuThatAnEarlierProcessRented:
         assert "not confirmed" in refused.json()["detail"]
 
         client.post("/api/release")
-        given_back = {"unconfirmed": False, "asking": False}
-        until(lambda: get(client, "/api/session")["release"] == given_back)
+        until(lambda: get(client, "/api/session")["release"] == NOT_RENTED)
         assert client.post("/api/session", json=BATCH).status_code == 201
         assert runner.wait(60)
+
+
+def test_once_the_limit_is_spent_the_news_say_that_the_gpu_should_have_stopped_itself(
+    client: TestClient, gpu: Gpu, runner: Runner, clock: JumpingClock
+) -> None:
+    assert isinstance(gpu, PretendGpu)
+    clock.hold = lambda: runner.should_have_stopped and not runner.releasing
+    gpu.play(Scenario(unconfirmed_releases=20))
+    client.post("/api/session", json=BATCH)
+    until(lambda: runner.should_have_stopped and not runner.releasing)
+
+    news = get(client, "/api/session")
+    assert news["release"] == NOT_RENTED | {
+        "unconfirmed": True,
+        "why": "The release of the GPU was not confirmed.",
+        "should_have_stopped": True,
+    }
+    assert news["session"]["cost"] == pytest.approx(BATCH["limit"])
+
+    clock.hold = lambda: False
+    client.post("/api/release")
+    assert runner.wait(60)
+    assert get(client, "/api/session")["release"] == NOT_RENTED
 
 
 def test_while_the_app_quits_nothing_begins(client: TestClient, runner: Runner) -> None:
@@ -566,3 +643,21 @@ class TestWithoutAGpu:
     def test_there_is_no_practice(self, client: TestClient) -> None:
         assert get(client, "/api/session")["practice"] is False
         assert client.get("/api/practice").status_code == 404
+
+    def test_a_gpu_that_an_earlier_start_left_cannot_be_released_and_the_page_can_say_why(
+        self, client: TestClient, runner: Runner, tmp_path: Path, clock: JumpingClock
+    ) -> None:
+        """The key was in `.env` when it was rented, and is not any more."""
+        (tmp_path / ".gpunit").mkdir()
+        (tmp_path / ".gpunit/pod").write_text("{}")
+        only_when_asked(runner, clock)
+        runner.recover()
+
+        for _ in range(2):  # and Release again says the same
+            until(lambda: not get(client, "/api/session")["release"]["asking"])
+            release = get(client, "/api/session")["release"]
+            assert release == NOT_RENTED | {
+                "unconfirmed": True,
+                "why": f"A GPU may still cost money, and is not released. {NO_KEY}",
+            }
+            client.post("/api/release")

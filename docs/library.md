@@ -178,7 +178,7 @@ the Mac app needs none of them.
 | `ending` | text? | how it ended: `done`, `stopped`, `limit`, `failed`, `quit` or `given up`. Empty while it makes tracks |
 | `why` | text? | what failed, as a sentence; also when only one track did and the session went on |
 | `released_at` | text? | when the release was confirmed |
-| `ended_at` | text? | when all was over: the GPU released, and each track that was copied measured |
+| `ended_at` | text? | when all was over: the GPU released, and each track that was copied measured, or left for the next start to measure |
 | `seen` | integer | 1: its summary was left |
 
 ### `session_tracks`
@@ -196,7 +196,7 @@ Each track of the batch, with all that was asked for: what was not made can be a
 | `tempo` | real | the tempo asked for |
 | `length` | real | the length asked for |
 | `seed` | integer | the model's seed |
-| `state` | text | `queued`, `making`, `copying`, `measuring`, `made`, `failed` or `not made`. Once it is `made` it is in `tracks`, until it is deleted there; it stays `made` then |
+| `state` | text | `queued`, `making`, `copying`, `measuring`, `made`, `failed` or `not made`. Once it is `made` it is in `tracks`, until it is deleted there; it stays `made` then. One that stays `measuring` after its session is over has its audio, and no row in `tracks`: measuring it went wrong, and each start of the server tries again |
 | `track` | text? | its `id` in `tracks` and the name of its file, known since its making began |
 
 ### `session_steps`

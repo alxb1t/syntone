@@ -1,4 +1,9 @@
-/** The numbers that are typed on Make. The server has the same bounds, in `src/syntone/server/make.py`. */
+/**
+ * The numbers that are typed on Make. The server has the same bounds, in `src/syntone/server/make.py`, and names the
+ * greatest amount and the greatest batch itself: `most` in its news.
+ */
+
+import { dollars } from '../session/words';
 
 /** What a field starts from and how its arrows go: dollars, or dollars an hour. */
 export const LEAST_AMOUNT = 0.05;
@@ -9,11 +14,19 @@ export const TEMPO = { least: 40, most: 180 }; // beats a minute
 export const MINUTES = { least: 1, most: 10 };
 export const MOST_TRACKS = 5; // of one prompt; the control `Count` ends there
 
-/** The dollars that were typed, in whole cents and never more; nothing when they are no amount to spend. */
-export function amount(typed: string): number | null {
+/**
+ * The dollars that were typed, in whole cents and never more; nothing when they are no amount to spend: less than the
+ * least, or more than `most`.
+ */
+export function amount(typed: string, most: number): number | null {
   const cents = Math.floor(Number(typed) * 100 + 1e-6);
-  return Number.isFinite(cents) && cents >= LEAST_AMOUNT * 100 ? cents / 100 : null;
+  const fits = cents >= LEAST_AMOUNT * 100 && cents <= Math.round(most * 100);
+  return fits ? cents / 100 : null;
 }
+
+/** Why what was typed is no amount: `at least $0.05`, `at most $5.00`. */
+export const bound = (typed: string, most: number) =>
+  Number(typed) > most ? `at most ${dollars(most)}` : `at least ${dollars(LEAST_AMOUNT)}`;
 
 export const tempo = (typed: string) => within(typed, TEMPO);
 export const minutes = (typed: string) => within(typed, MINUTES);
