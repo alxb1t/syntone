@@ -6,6 +6,7 @@ import { Place, Pulse, Transport, Verdicts, VolumeSlider } from '../player/Contr
 import { Away } from '../player/NoLibrary';
 import { usePlayed, usePlayer } from '../player/PlayerProvider';
 import { clockFace } from '../player/sitting';
+import { useKeptFocus } from '../shell/useKeptFocus';
 import styles from './Listen.module.css';
 import { NoTrack } from './NoTrack';
 import { Picker } from './Picker';
@@ -14,9 +15,10 @@ import { TrackName } from './TrackName';
 export function Listen() {
   const { library, track, fade, playing } = usePlayer();
   const [picking, setPicking] = useState(false);
+  const kept = useKeptFocus();
   const category = library?.categories.find(({ name }) => name === track?.category);
   return (
-    <main aria-label="Listen" data-surface="glass" className={styles.page}>
+    <main aria-label="Listen" data-surface="glass" className={styles.page} {...kept}>
       <Away />
       {library && (
         <Background

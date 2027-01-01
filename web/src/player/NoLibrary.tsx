@@ -19,7 +19,9 @@ export function Away() {
 export function NoTracksYet() {
   return (
     <>
-      <h1 className={styles.title}>No tracks yet</h1>
+      <h1 tabIndex={-1} className={styles.title}>
+        No tracks yet
+      </h1>
       <p className={styles.line}>
         Tracks are made in <Link to="/make">Make</Link>.
       </p>

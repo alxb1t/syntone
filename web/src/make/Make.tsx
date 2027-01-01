@@ -1,10 +1,10 @@
 import { useSession } from '../session/useSession';
+import { useKeptFocus } from '../shell/useKeptFocus';
 import { Choose } from './Choose';
 import styles from './Make.module.css';
 import { NotReleased } from './NotReleased';
 import { Running } from './Running';
 import { ToJudge } from './ToJudge';
-import { useKeptFocus } from './useKeptFocus';
 
 /** Choosing a batch, and the session that makes it, until its summary is left. */
 export function Make() {

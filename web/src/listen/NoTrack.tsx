@@ -15,7 +15,9 @@ export function NoTrack({ library }: { library: Library }) {
         <NoTracksYet />
       ) : (
         <>
-          <h1 className={styles.title}>{whyNothing(library)}</h1>
+          <h1 tabIndex={-1} className={styles.title}>
+            {whyNothing(library)}
+          </h1>
           <div className={styles.word}>Nearest with tracks</div>
           <div data-surface="solid" className={styles.offers}>
             {instead(library).map((selection, i) => (

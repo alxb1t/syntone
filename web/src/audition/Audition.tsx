@@ -1,7 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
-import { useKeptFocus } from '../make/useKeptFocus';
 import {
   Button,
   Chip,
@@ -16,6 +15,7 @@ import {
 import { Control } from '../parts/Control';
 import { usePlayer } from '../player/PlayerProvider';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay, tracks as countOf } from '../session/words';
+import { useKeptFocus } from '../shell/useKeptFocus';
 import styles from './Audition.module.css';
 import type { AuditionNews } from './api';
 import { type AuditionTrack, currentOf, heardOf, toNextNew, type Verdict } from './rule';
