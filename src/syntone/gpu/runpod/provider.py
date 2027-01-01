@@ -29,12 +29,12 @@ SHOWN = 300  # characters that the page shows of what RunPod said, or of an erro
 # tell why. They were not collected, so no list of them is complete: what is in neither of these two
 # is shown to who waits, and so is a lack of stock that comes again and again.
 #
-# A refusal with one of these words stays: waiting does not help. They are looked for first.
+# A refusal with one of these words stays: waiting does not help.
 TO_STAY = re.compile(
     r"\b(balance|fund|credit|payment|billing|spend|limits?\b|maximum|quota|image|invalid|permission)",
     re.IGNORECASE,
 )
-# One with these is for lack of stock.
+# One with these is for lack of stock. With words of both it can be either, and is shown, too.
 ABOUT_STOCK = re.compile(
     r"\binstances?\b.*\bavailable|capacity|\bstock\b|\bresources\b.*\bdifferent machine",
     re.IGNORECASE | re.DOTALL,
@@ -123,11 +123,13 @@ class RunPod(runpod.RunPod):
         answer, of a GPU that the prices did not call `free` a moment before."""
         refusals = []
         for gpu, said in self.unplaced.items():
-            is_free, stays = gpu in free, bool(TO_STAY.search(said))
-            if is_free or stays:
+            is_free = gpu in free
+            to_stay, about_stock = bool(TO_STAY.search(said)), bool(ABOUT_STOCK.search(said))
+            if is_free or to_stay:
                 which = f"{gpu}, which its prices call free" if is_free else gpu
                 why = f"RunPod refused the request for the {which}: {said}"
-                refusals.append(Refusal(why, stays, bool(ABOUT_STOCK.search(said))))
+                stays, about_stock = to_stay and not about_stock, about_stock and not to_stay
+                refusals.append(Refusal(why, stays, about_stock))
         return min(refusals, key=lambda one: (not one.stays, one.about_stock), default=None)
 
     def _words(self, refusal: str) -> str:

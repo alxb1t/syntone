@@ -251,8 +251,9 @@ by these rules, and hides no refusal of a GPU that the prices call free:
   request is refused.
 - **It is about stock**, when they speak of that, as in *There are no instances currently available*. Then Syntone waits. When
   that comes for a GPU that the prices call free 3 times in a row, Make shows RunPod's words.
-- **Nobody can tell**, when they are others. Syntone waits, and Make shows them from the first time on. When the prices say
-  that the GPU is taken, they count as *no stock*.
+- **Nobody can tell**, when they are others, or speak of both, as in *No instances are currently available at or below your
+  maximum price*. Syntone waits, and Make shows them from the first time on. When the prices say that the GPU is taken, words
+  that speak of neither count as *no stock*.
 
 Waiting costs nothing, and goes on until there is a GPU or you press *Give up*: read what Make shows under *The last try
 failed*. The words of the first two rules are `TO_STAY` and `ABOUT_STOCK` in `src/syntone/gpu/runpod/provider.py`; a word
