@@ -24,10 +24,11 @@ interface App {
   /**
    * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
    * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need; `a
-   * sample to judge` for one that changes what every track is. `500 tracks` and `5000
-   * tracks` have no audio.
+   * sample to judge` for one that changes what every track is. `500 tracks` and `5000 tracks`
+   * have no audio.
    */
-  music: 'empty' | 'sample' | 'a sample to change' | 'a sample to judge' | '500 tracks' | '5000 tracks';
+  music:
+    'empty' | 'sample' | 'a sample to change' | 'a sample to judge' | '500 tracks' | '5000 tracks';
   server: Server;
 }
 
