@@ -271,7 +271,7 @@ Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind
 
 The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `Release again` button (state not drawn).
 
-- **The browser's tab** reads `Syntone`, with the small drawing of the app's icon (`icon/icon-small.svg`).
+- **The browser's tab** reads the place and the app, `Listen – Syntone`, and so for `Library`, `Make` and `Audition`, with the small drawing of the app's icon (`icon/icon-small.svg`).
 - **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.
 - **Media keys** and macOS's Control Centre play, pause, skip and move within the track of the player that was started last, this one or the Mac app.
 
@@ -396,6 +396,8 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 - Every control is a real button, link or input with a name; icon buttons carry labels (`Like`, `Not for me`, `Previous`, `Play`, `Pause`, `Next`, `Volume`). Toggles expose pressed state.
 - Focus is always visible (2 px `accent`, 2 px offset). The picker grid, the Mac app's track list and the audition are fully keyboard driven.
 - The session pill is a live status region; failures are alerts.
+- **When a track or a place takes what had the focus with it**, the focus goes to what stands there now. On the web that is the heading: `Nothing in <selection>` or `No tracks yet` when the last track of a selection goes, the name of the track when an offer is pressed, and the heading of the place after Back. Library has one for that only, which is not seen; the page has the focus ring instead.
+- On the Mac the same words are read out as an accessibility announcement: `Nothing in <selection>` or `No tracks yet` when it takes the place of a track, and the name of the track when an offer is pressed.
 - More contrast, when the system asks for it, changes the tokens as section 3 says: edges of controls hold 3 : 1 then, also on the drawn background.
 - Reduce Motion stops the background drift and replaces fades with cuts.
 

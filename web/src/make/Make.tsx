@@ -14,6 +14,7 @@ export function Make() {
   const session = news?.session?.seen ? null : news?.session;
   return (
     <main aria-label="Make" className={styles.page} {...kept}>
+      <title>Make – Syntone</title>
       {lost && (
         <p role="alert" className={styles.lost}>
           Syntone does not answer. {news && 'This is what it said last.'}

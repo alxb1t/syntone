@@ -19,6 +19,7 @@ export function Listen() {
   const category = library?.categories.find(({ name }) => name === track?.category);
   return (
     <main aria-label="Listen" data-surface="glass" className={styles.page} {...kept}>
+      <title>Listen – Syntone</title>
       <Away />
       {library && (
         <Background

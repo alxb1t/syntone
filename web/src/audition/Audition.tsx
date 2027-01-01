@@ -44,6 +44,7 @@ export function Audition() {
   const { tracks } = audition;
   return (
     <main aria-label="Audition" className={styles.page} {...kept}>
+      <title>Audition – Syntone</title>
       <header className={styles.header}>
         <h1 tabIndex={-1}>Audition</h1>
         {tracks.length > 0 && (

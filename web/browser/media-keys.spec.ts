@@ -104,9 +104,9 @@ test('from the first Play on the media keys are the page’s, and show and do wh
   );
 });
 
-test('the tab has the name of the app and its icon', async ({ page }) => {
+test('the tab has the name of the place and the app, and its icon', async ({ page }) => {
   await page.goto('/library');
-  await expect(page).toHaveTitle('Syntone');
+  await expect(page).toHaveTitle('Library – Syntone');
   const icon = await page.locator('link[rel=icon]').getAttribute('href');
   const answer = await page.request.get(icon ?? '');
   expect(answer.ok()).toBe(true);

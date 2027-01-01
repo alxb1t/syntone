@@ -36,6 +36,20 @@ for (const place of PLACES) {
   });
 }
 
+test('each place has a title of its own, also after Back', async ({ page }) => {
+  await page.goto('/listen');
+  await expect(page).toHaveTitle('Listen – Syntone');
+  for (const place of ['Library', 'Make']) {
+    await page.getByRole('banner').getByRole('link', { name: place }).click();
+    await expect(page).toHaveTitle(`${place} – Syntone`);
+  }
+  await page.goBack();
+  await expect(page).toHaveTitle('Library – Syntone');
+
+  await page.goto('/make/audition');
+  await expect(page).toHaveTitle('Audition – Syntone');
+});
+
 /** By keyboard, for only then the focus is also shown where it is led to. */
 async function toFirstPreset(page: Page) {
   await page.getByRole('banner').getByRole('link', { name: 'Make' }).press('Enter');
