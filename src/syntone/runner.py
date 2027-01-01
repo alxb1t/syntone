@@ -489,7 +489,7 @@ class _Run:
         with open_library(self._folder) as library:
             for state in TrackState.QUEUED, TrackState.MAKING, TrackState.COPYING:
                 for track in _in_state(state, sessions):
-                    if track.track and library.audio(track.track).is_file():
+                    if track.track and self._is_there(library.audio(track.track)):
                         sessions.set_track(self.session.id, track.number, TrackState.MEASURING)
                     else:
                         sessions.set_not_made(self.session.id, track.number)
@@ -695,8 +695,9 @@ class _Run:
         """Its audio is there: measure it, and give it a name and a place in the library. Says
         whether that is settled. It is not when measuring went wrong though there is audio: a fault
         that can pass, as too little memory. Then the track stays as it is, to be measured another
-        time. It has failed only when its file is gone, or is no audio. Once it is settled, nothing
-        says any more that it is to be measured."""
+        time. It has failed only when its file is no audio, or is gone from a library that is there;
+        when that is gone, NoLibrary is raised. Once it is settled, nothing says any more that it is
+        to be measured."""
         assert track.track
         id, number = session.id, track.number
         model = self._rental[0].model if self._rental else session.model
@@ -721,7 +722,7 @@ class _Run:
                     raise
                 except Exception as wrong:
                     log.exception("measuring %s", track.track)
-                    if audio.is_file() and not isinstance(wrong, NotAudio):
+                    if self._is_there(audio) and not isinstance(wrong, NotAudio):
                         return False
                     # The first failure is kept: this one counts before what can still pass.
                     for one in session.tracks:
@@ -743,6 +744,14 @@ class _Run:
         except NoLibrary as gone:
             return trouble(self._folder, gone)
         return None
+
+    def _is_there(self, audio: Path) -> bool:
+        """Whether this file is in the library. Raises NoLibrary when nobody can say that, as the
+        library itself is gone: it may well be there once that is back."""
+        if audio.is_file():
+            return True
+        find_library(self._folder)
+        return False
 
     def _said_of(self, wrong: BaseException) -> str:
         return trouble(self._folder, wrong) or _sentence(wrong)

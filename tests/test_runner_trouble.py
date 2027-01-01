@@ -1702,6 +1702,84 @@ def test_a_track_that_cannot_be_measured_is_tried_at_each_start_while_its_audio_
     assert stored(folder).why == "Track 2 could not be measured."
 
 
+def goes_while_it_is_measured(
+    measured_at_once: SimpleNamespace, track: str, gone: Path, moved: Path
+) -> None:
+    """Once, as the audio of this track of a batch is about to be read."""
+    really = measured_at_once.measure
+
+    def measure(audio: Path, asked_tempo: float) -> object:
+        if audio.stem.endswith(f"-{track}"):
+            measured_at_once.measure = really
+            gone.rename(moved)
+        return really(audio, asked_tempo)
+
+    measured_at_once.measure = measure
+
+
+@pytest.mark.parametrize("part", ["", "library"], ids=["all", "tracks"])
+def test_a_track_whose_library_goes_while_it_is_measured_is_measured_once_it_is_back(
+    folder: Path, tmp_path: Path, measured_at_once: SimpleNamespace, part: str
+) -> None:
+    """Its audio is not to be seen, and it is whole."""
+    gone, moved = folder / part, tmp_path / "moved"
+    goes_while_it_is_measured(measured_at_once, "3", gone, moved)
+    runner = begin(folder, PretendGpu())
+
+    until(lambda: moved.exists() and runner.known(stored(folder if part else moved)).released_at)
+    assert not runner.wait(0.1)
+    moved.rename(gone)
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending, session.why) == ("released", "done", None)
+    assert states(session) == ["made"] * 3
+
+
+def test_a_track_whose_library_goes_while_its_audio_is_looked_for_counts_once_it_is_back(
+    folder: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It was copied, and the process ended before it had written that."""
+    crashed(folder)
+    third, moved = stored(folder).tracks[2].track, tmp_path / "moved"
+    really = Library.audio
+
+    def audio(self: Library, id: str) -> Path:
+        if id == third and not moved.exists():
+            monkeypatch.setattr(Library, "audio", really)
+            folder.rename(moved)
+        return really(self, id)
+
+    monkeypatch.setattr(Library, "audio", audio)
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    until(moved.exists)
+    assert not runner.wait(0.1)
+    moved.rename(folder)
+    assert runner.wait(60)
+
+    assert states(stored(folder)) == ["made"] * 3
+
+
+def test_a_track_of_an_earlier_session_whose_library_goes_while_it_is_measured_is_not_given_up(
+    folder: Path, tmp_path: Path, measured_at_once: SimpleNamespace
+) -> None:
+    """At one start the folder goes, and at the next it is back."""
+    really, moved = measured_at_once.measure, tmp_path / "moved"
+    measuring_fails(measured_at_once, MemoryError())
+    assert begin(folder, PretendGpu()).wait(60)
+    measured_at_once.measure = really
+    goes_while_it_is_measured(measured_at_once, "2", folder, moved)
+
+    for state in ("measuring", "made"):
+        runner = Runner(folder, PretendGpu(), JumpingClock())
+        runner.recover()
+        assert runner.wait(60)
+        if moved.exists():
+            moved.rename(folder)
+        assert states(stored(folder)) == ["made", state, "made"]
+
+
 def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_next_start(
     folder: Path, measured_at_once: SimpleNamespace
 ) -> None:
@@ -1717,6 +1795,9 @@ def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_
         sessions.set_ending(later.id, Ending.GIVEN_UP, None, 0)
         sessions.set_released(later.id, 0, NOON)
         sessions.set_over(later.id)
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("UPDATE sessions SET started_at = '2026-10-25T01:10:00Z' WHERE id = 1")
+        database.execute("UPDATE session_steps SET started = 315 WHERE track = 2 AND session = 1")
 
     runner = Runner(folder, PretendGpu(), JumpingClock())
     runner.recover()
@@ -1724,6 +1805,7 @@ def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_
 
     with open_library(folder) as library:
         assert library.track(second).model == "synthesised"
+        assert library.track(second).made_at == datetime(2026, 10, 25, 1, 15, 15, tzinfo=UTC)
     with open_sessions(folder) as sessions:
         assert sessions.not_measured() == []
     assert stored(folder).id == later.id
