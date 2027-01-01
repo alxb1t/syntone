@@ -170,12 +170,12 @@ function Current() {
           <Large
             key={verdict}
             keyCap={keyCap}
+            icon={<Icon size={20} />}
             isIdle={!track}
             onPress={() => {
               judging.judge(verdict);
             }}
           >
-            <Icon size={20} />
             {words}
           </Large>
         ))}
@@ -216,19 +216,20 @@ function Position({ track: { id, name, length } }: { track: AuditionTrack }) {
 
 interface LargeProps {
   keyCap: string;
+  icon?: ReactNode;
   /** It judges nothing. */
   isQuiet?: boolean;
   /** There is nothing that it could do. It keeps the focus: a disabled one would lose it. */
   isIdle: boolean;
   onPress: () => void;
-  children: ReactNode;
+  children: string;
 }
 
 /** A large button, with the key that does the same. */
-function Large({ keyCap, isQuiet = false, isIdle, onPress, children }: LargeProps) {
+function Large({ keyCap, icon, isQuiet = false, isIdle, onPress, children }: LargeProps) {
   return (
     <Control aria-disabled={isIdle} data-quiet={isQuiet} className={styles.large} onClick={onPress}>
-      {children} <KeyCap>{keyCap}</KeyCap>
+      {icon} <span>{children}</span> <KeyCap>{keyCap}</KeyCap>
     </Control>
   );
 }

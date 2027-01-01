@@ -7,6 +7,9 @@
  *   --fill-pressed                     when not the hover fill
  *   --edge-width                       0 for a control without an edge
  *
+ * What is idle but keeps the focus is `aria-disabled`, not `disabled`. Its parts are dimmed then, not the whole of it, so
+ * that the focus ring is not. Text in such a control needs an element of its own for that.
+ *
  * `data-show` holds a state for the sample page. The focus and its outline are in base.css.
  */
 
@@ -32,7 +35,25 @@
   }
 
   .control:is(:disabled, [aria-disabled='true']) {
-    opacity: 0.4;
+    opacity: var(--idle);
     pointer-events: none;
+  }
+
+  .control[aria-disabled='true']:focus-visible {
+    border-color: color-mix(
+      in srgb,
+      var(--edge, var(--control-edge)) calc(var(--idle) * 100%),
+      transparent
+    );
+    background: color-mix(
+      in srgb,
+      var(--fill, var(--control-clear)) calc(var(--idle) * 100%),
+      transparent
+    );
+    opacity: 1;
+
+    > * {
+      opacity: var(--idle);
+    }
   }
 }

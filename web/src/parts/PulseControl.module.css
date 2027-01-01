@@ -13,7 +13,7 @@
 
   /* The whole control fades, not each step. */
   .steps:has(> :disabled) {
-    opacity: 0.4;
+    opacity: var(--idle);
   }
 
   .step {

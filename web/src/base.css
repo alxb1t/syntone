@@ -11,6 +11,37 @@
   }
 }
 
+/* How a control on the drawn background lets it through, and how far is dimmed what cannot be pressed. */
+:root {
+  --glass-blur: blur(20px);
+  --idle: 0.4;
+  --empty: 0.62; /* a cell of the picker without a track */
+}
+
+/*
+ * More contrast: spec.md, section 3. Each token takes the value that another one has at rest. That is read on the root,
+ * and given from the body on: on one and the same element each would follow the next.
+ */
+@media (prefers-contrast: more) {
+  :root {
+    --glass-blur: none;
+    --idle: 0.6;
+    --empty: 1;
+    --rest-line-2: var(--line-2);
+    --rest-text-2: var(--text-2);
+    --rest-text-3: var(--text-3);
+  }
+
+  body {
+    --line: var(--rest-line-2);
+    --line-2: var(--rest-text-3);
+    --text-3: var(--rest-text-2);
+    --glass: var(--bg-2);
+    --glass-line: var(--rest-text-3);
+    --play-edge: var(--rest-text-3);
+  }
+}
+
 @layer base {
   body {
     margin: 0;

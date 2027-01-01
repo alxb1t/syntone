@@ -20,7 +20,7 @@
   }
 
   .field:disabled {
-    opacity: 0.4;
+    opacity: var(--idle);
     pointer-events: none;
   }
 }
