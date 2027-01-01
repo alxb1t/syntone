@@ -7,6 +7,8 @@ struct TrackName: View {
     let track: Track
     let pulse: PulseStrength
     let fade: Double
+    /// For the mood of this track.
+    let setPulse: (PulseStrength) -> Void
 
     @State private var names = Names()
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
@@ -15,7 +17,7 @@ struct TrackName: View {
         ZStack(alignment: .bottomLeading) {
             ForEach(names.shown) { name in
                 Fading(comes: name.comes, leaves: name.leaves) {
-                    NameAndChips(track: name.track, pulse: pulse)
+                    NameAndChips(track: name.track, pulse: pulse, setPulse: setPulse)
                 }
                 .accessibilityHidden(name.leaves != nil)
             }
@@ -92,6 +94,7 @@ private struct NameAndChips: View {
 
     let track: Track
     let pulse: PulseStrength
+    let setPulse: (PulseStrength) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -106,8 +109,7 @@ private struct NameAndChips: View {
             HStack(spacing: 6) {
                 Chip(text: track.category)
                 Chip(text: track.mood)
-                // How it is played, for nothing else says it: the keys 1 to 4 change it.
-                Chip(text: "Pulse \(pulse.rawValue.lowercased())").fixedSize()
+                PulseChip(pulse: pulse, mood: track.mood, set: setPulse)
             }
         }
     }
@@ -117,13 +119,62 @@ private struct Chip: View {
     let text: String
 
     var body: some View {
+        ChipLabel(text: text)
+            .foregroundStyle(Tokens.Colour.text2)
+            .background { Glass(shape: Capsule(style: .circular)) }
+            .overlay { Capsule(style: .circular).strokeBorder(Tokens.Colour.glassLine) }
+    }
+}
+
+private struct ChipLabel: View {
+    let text: String
+
+    var body: some View {
         Text(text)
             .style(.label)
-            .foregroundStyle(Tokens.Colour.text2)
             .lineLimit(1)
             .padding(.horizontal, 11)
             .frame(height: Tokens.Height.chip)
-            .background { Glass(shape: Capsule(style: .circular)) }
-            .overlay { Capsule(style: .circular).strokeBorder(Tokens.Colour.glassLine) }
+    }
+}
+
+/// How the track is played, for nothing else says it. The design has no other control for it, so this chip
+/// is one: a click takes the next strength, and after the strongest comes Off; VoiceOver steps up and down;
+/// the keys 1 to 4 set one. At rest it looks as the chips beside it.
+private struct PulseChip: View {
+    let pulse: PulseStrength
+    let mood: String
+    let set: (PulseStrength) -> Void
+
+    @Environment(\.isOutOfReach) private var isOutOfReach
+
+    var body: some View {
+        Control(
+            name: "Pulse", look: Look(radius: Tokens.Height.chip / 2), isPassedOverByTab: true
+        ) {
+            step(1, around: true)
+        } label: {
+            ChipLabel(text: "Pulse \(pulse.rawValue.lowercased())")
+        }
+        .fixedSize()
+        .accessibilityValue(pulse.rawValue)
+        .accessibilityAdjustableAction { direction in
+            guard !isOutOfReach else { return }
+            switch direction {
+            case .increment: step(1)
+            case .decrement: step(-1)
+            @unknown default: break
+            }
+        }
+        .help(
+            "For all \(mood) tracks. A click takes the next strength, and the keys 1 to 4 set one.")
+    }
+
+    /// Up or down, and not beyond the ends but where it is to go around.
+    private func step(_ by: Int, around: Bool = false) {
+        let all = PulseStrength.allCases
+        guard let at = all.firstIndex(of: pulse) else { return }
+        let next = around ? (at + by) % all.count : at + by
+        if all.indices.contains(next), next != at { set(all[next]) }
     }
 }

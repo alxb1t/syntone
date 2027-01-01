@@ -74,7 +74,7 @@ import Testing
         /// Whatever it does.
         func end() {
             try? orders.fileHandleForWriting.close()
-            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.send(SIGKILL)
             process.waitForItsEnd()
         }
     }
@@ -88,7 +88,7 @@ import Testing
     /// The test that tells it something then fails, and the others run on.
     @Test func oneThatHasEndedTooEarlyDoesNotEndTheTests() async throws {
         let app = try start()
-        kill(app.process.processIdentifier, SIGKILL)
+        app.process.send(SIGKILL)
         try await until { !app.process.isRunning }
         await #expect(throws: (any Error).self) { try await app.tell("how") }
     }
@@ -114,7 +114,7 @@ import Testing
         #expect(try await app.tell("like") == "open, saving")
         switch way {
         case .key: #expect(try await app.tell("cmd-q") == "quits")
-        case .signal: kill(app.process.processIdentifier, SIGTERM)
+        case .signal: app.process.send(SIGTERM)
         }
         try await app.becomes("open, saving, ending")
         for _ in 0..<20 { #expect(try await app.tell("how") == "open, saving, ending") }
@@ -133,7 +133,7 @@ import Testing
         #expect(try await app.tell("close") == "closed, saved")
         switch way {
         case .key: #expect(try await app.tell("cmd-q") == "quits")
-        case .signal: kill(app.process.processIdentifier, SIGTERM)
+        case .signal: app.process.send(SIGTERM)
         }
         try await app.hasEnded()
     }
@@ -204,7 +204,7 @@ import Testing
         #expect(try await app.tell("like") == "open, saving")
         try await app.tell("cmd-q")
         try await app.becomes("open, saving, ending")
-        kill(app.process.processIdentifier, SIGTERM)
+        app.process.send(SIGTERM)
         try await app.becomes("yes", asked: "asked")
 
         try await app.tell("click")
@@ -214,7 +214,7 @@ import Testing
         try await app.becomes("open, saved")
 
         // Asked later it ends.
-        kill(app.process.processIdentifier, SIGTERM)
+        app.process.send(SIGTERM)
         try await app.hasEnded()
     }
 }

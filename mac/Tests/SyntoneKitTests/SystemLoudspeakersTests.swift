@@ -5,9 +5,46 @@ import Testing
 
 @testable import SyntoneKit
 
+/// The loudspeakers of the Mac itself, which each device of a test plays on.
+private enum OfTheMac {
+    static let name = "BuiltInSpeakerDevice"
+
+    /// Whether this Mac has a device that is called so. macOS makes a device of a test also on one that is
+    /// not there, but then it has no way out, and nothing is ever played.
+    static func isThere(_ name: String = name) -> Bool {
+        var (name, found) = (name as CFString, AudioObjectID(kAudioObjectUnknown))
+        var asked = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        let result = withUnsafePointer(to: &name) {
+            AudioObjectGetPropertyData(
+                AudioObjectID(kAudioObjectSystemObject), &asked,
+                UInt32(MemoryLayout<CFString>.size), $0, &size, &found)
+        }
+        return result == noErr && found != kAudioObjectUnknown
+    }
+}
+
+/// By that the suite below knows a Mac without loudspeakers of its own.
+@Test func aDeviceThatNoMacHasIsNotThere() {
+    #expect(!OfTheMac.isThere("io.github.alxb1t.syntone.no-such-device"))
+}
+
 /// What the real audio system does, at volume 0. It plays to devices of these tests' own, which nobody
-/// else sees, and which play on the loudspeakers of the Mac. No setting of the Mac is touched.
-@MainActor @Suite(.serialized) struct SystemLoudspeakersTests {
+/// else sees, and which play on the loudspeakers of the Mac. No setting of the Mac is touched, and nothing
+/// is played to what the Mac has chosen for its sound, which may be the headphones of whoever sits there.
+///
+/// They play in real time and count what was missed, so `make check-mac` runs them after the others, alone.
+/// A Mac without loudspeakers of its own leaves them out, and says so.
+@MainActor
+@Suite(
+    .serialized,
+    .enabled(
+        if: OfTheMac.isThere(),
+        "This Mac has no loudspeakers of its own, which the devices of these tests play on")
+)
+struct SystemLoudspeakersTests {
     /// The real ones, but for the choice, which is the test's and not that of the Mac's settings.
     final class Chosen: Loudspeakers {
         var chosen: Loudspeaker? { didSet { onChange() } }
@@ -24,9 +61,10 @@ import Testing
         var onLost: @Sendable () -> Void {
             get { system.onLost }
             set {
-                system.onLost = { [self] in
+                // The system does not hold these in turn, or neither would ever go.
+                system.onLost = { [weak self] in
                     newValue()
-                    whenLost.withLock(\.self)()
+                    self?.whenLost.withLock(\.self)()
                 }
             }
         }
@@ -39,7 +77,7 @@ import Testing
         private(set) var id = AudioObjectID(kAudioObjectUnknown)
 
         init() throws {
-            let own = "BuiltInSpeakerDevice"
+            let own = OfTheMac.name
             let description: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "A test of syntone",
                 kAudioAggregateDeviceUIDKey: "io.github.alxb1t.syntone.test-\(UUID())",
@@ -65,10 +103,16 @@ import Testing
 
     init() throws {
         folder = try MusicFolder()
+        (loudspeakers, output) = Self.silentOutput()
+    }
+
+    /// At volume 0, and with no loudspeakers until a test chooses a device of its own.
+    private static func silentOutput() -> (Chosen, Output) {
         let engine = AVAudioEngine()
-        loudspeakers = Chosen(SystemLoudspeakers(engine: engine))
-        output = Output(engine: engine, loudspeakers: loudspeakers, time: .system)
+        let loudspeakers = Chosen(SystemLoudspeakers(engine: engine))
+        let output = Output(engine: engine, loudspeakers: loudspeakers, time: .system)
         output.volume = 0
+        return (loudspeakers, output)
     }
 
     private func play() async throws -> Voice {
@@ -156,13 +200,15 @@ import Testing
         try Noise(frames: 60 * 48_000, level: 0.1).write(to: file)
         weak var gone: Voice?
         do {
-            let output = Output()
-            output.volume = 0
+            let device = try Device()
+            let (loudspeakers, output) = Self.silentOutput()
+            loudspeakers.chosen = SystemLoudspeakers.loudspeaker(device.id)
             let voice = try await Voice.open(file)
             gone = voice
             output.start(voice)
             try output.play()
             try await until { voice.played > 1_000 }
+            #expect(output.loudspeaker?.id == device.id)
         }
         try await until { gone == nil }
     }

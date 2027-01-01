@@ -4,7 +4,7 @@ import Observation
 /// Joins the player with the media keys, the buttons of headphones and Control Centre. The app holds
 /// one for as long as it runs.
 @MainActor public final class ControlCentre {
-    /// What can be asked for there.
+    /// What can be pressed there. The place in the track is moved there too: `MediaCentre.onPlace`.
     enum Command: CaseIterable {
         case play, pause, toggle, next, previous
     }
@@ -18,12 +18,14 @@ import Observation
         let place: Double
     }
 
-    /// All that a change of can be seen there. `played` is not shown, but moves on with the sound.
+    /// All that a change of can be seen there. `played` is not shown, but moves on with the sound, and
+    /// `place` is here for a move within the track, by whomever.
     private struct State: Equatable, Sendable {
         let track: Track?
         let isPlaying: Bool
         let hasPrevious: Bool
         let played: Int
+        let place: Double
     }
 
     private let player: Player
@@ -42,11 +44,12 @@ import Observation
         (self.player, self.centre, self.time) = (player, centre, time)
         told = (nil, nil, time.now())
         centre.onCommand = { [weak self] in self?.obey($0) }
+        centre.onPlace = { [weak self] in self?.move(to: $0) }
         watching = Task { [weak self] in
             let states = Observations {
                 State(
                     track: player.track, isPlaying: player.isPlaying,
-                    hasPrevious: player.hasPrevious, played: player.played)
+                    hasPrevious: player.hasPrevious, played: player.played, place: player.place)
             }
             for await _ in states { self?.tell() }
         }
@@ -64,6 +67,14 @@ import Observation
         }
     }
 
+    /// The place is told again in any case, as if nothing was told before: the track may not be where the
+    /// bar was let go, for a place too near its end is held to it.
+    private func move(to place: Double) {
+        player.seek(to: place)
+        told.shown = nil
+        tell()
+    }
+
     /// Tells what has changed. The place is no change as long as it is where it was to be by now, to a
     /// second: the sound may have waited for the disk, or for other loudspeakers.
     private func tell() {
@@ -72,7 +83,7 @@ import Observation
         if !player.hasPrevious { allowed.remove(.previous) }
         if allowed != self.allowed {
             self.allowed = allowed
-            centre.allow(allowed)
+            centre.allow(allowed, place: player.track != nil)
         }
 
         let now = time.now()

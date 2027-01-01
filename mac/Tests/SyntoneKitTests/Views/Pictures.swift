@@ -33,14 +33,17 @@ final class Pictures: WindowSuite {
     private func openWindow(
         of tracks: [TestTrack] = Pictures.tracks, plays: Bool = true,
         selection: String = "category = 'Cinematic', mood = 'Calm'",
-        played: Duration = .seconds(5047), reducesMotion: Bool = false
+        played: Duration = .seconds(5047), reducesMotion: Bool = false,
+        increasesContrast: Bool = false
     ) async throws -> (Player, TestWindow) {
         folder.defaults.set(62.0, forKey: "volume")
         let player = try await open(
             tracks, selection: selection, pulse: .medium, played: played)
         if tracks.count > 1 { player.next() }
         if plays { player.play() }
-        return (player, await openWindow(for: player, reducesMotion: reducesMotion))
+        let window = await openWindow(
+            for: player, reducesMotion: reducesMotion, increasesContrast: increasesContrast)
+        return (player, window)
     }
 
     /// Once nothing moves any more.
@@ -109,9 +112,10 @@ final class Pictures: WindowSuite {
         try await take("picker", of: window)
     }
 
-    private func openNothing() async throws -> (Player, TestWindow) {
+    private func openNothing(increasesContrast: Bool = false) async throws -> (Player, TestWindow) {
         try await openWindow(
-            of: Self.library, plays: false, selection: "category = 'Classical', mood = 'Driving'")
+            of: Self.library, plays: false, selection: "category = 'Classical', mood = 'Driving'",
+            increasesContrast: increasesContrast)
     }
 
     @Test func nothingMatches() async throws {
@@ -169,7 +173,7 @@ final class Pictures: WindowSuite {
 
     @Test(
         arguments: [
-            "Cinematic · Calm, 4 tracks", "Show tracks", "Not for me", "Pause", "Next",
+            "Cinematic · Calm, 4 tracks", "Show tracks", "Pulse", "Not for me", "Pause", "Next",
             "Quit Syntone",
         ])
     func hover(name: String) async throws {
@@ -230,9 +234,9 @@ final class Pictures: WindowSuite {
 
     /// The tracks of the sketch, the newest first, of which the first plays. They are as long as real ones
     /// only in the library: no test has to write five minutes of sound.
-    private func openList(of tracks: [TestTrack]? = nil, plays: String? = nil) async throws
-        -> (Player, TestWindow)
-    {
+    private func openList(
+        of tracks: [TestTrack]? = nil, plays: String? = nil, increasesContrast: Bool = false
+    ) async throws -> (Player, TestWindow) {
         let sketch = [
             Self.track("Northern Cove", isLiked: true), Self.track("Slow Lantern"),
             Self.track("Paper Moons", isNew: true), Self.track("Long Corridor", isLiked: true),
@@ -250,7 +254,9 @@ final class Pictures: WindowSuite {
         let player = await start(played: .seconds(5047))
         if let plays { while player.track?.name != plays { player.next() } }
         player.play()
-        return (player, await openWindow(for: player, reducesMotion: true))
+        let window = await openWindow(
+            for: player, reducesMotion: true, increasesContrast: increasesContrast)
+        return (player, window)
     }
 
     @Test func trackList() async throws {
@@ -317,6 +323,40 @@ final class Pictures: WindowSuite {
         let window = await openWindow(for: player, reducesMotion: true)
         await window.press(.tracks)
         try await take("track-list-long-names", of: window)
+    }
+
+    // MARK: With Increase Contrast, which the window is told: no setting of the Mac is changed
+
+    @Test func playingWithMoreContrast() async throws {
+        let (_, window) = try await openWindow(increasesContrast: true)
+        try await take("contrast-playing", of: window)
+    }
+
+    @Test func pickerWithMoreContrast() async throws {
+        let (_, window) = try await openWindow(
+            of: Self.library, reducesMotion: true, increasesContrast: true)
+        try await window.click("Cinematic · Calm, 4 tracks")
+        try await take("contrast-picker", of: window)
+    }
+
+    /// The transport cannot be pressed there.
+    @Test func nothingMatchesWithMoreContrast() async throws {
+        let (_, window) = try await openNothing(increasesContrast: true)
+        try await take("contrast-nothing-matches", of: window)
+    }
+
+    @Test func trackListWithMoreContrast() async throws {
+        let (_, window) = try await openList(increasesContrast: true)
+        try await window.click("Show tracks")
+        try await take("contrast-track-list", of: window)
+    }
+
+    @Test func notSavedWithMoreContrast() async throws {
+        let (player, window) = try await openWindow(increasesContrast: true)
+        try folder.run("UPDATE meta SET schema_version = 5")
+        try await window.click("Like")
+        try await saved(player)
+        try await take("contrast-not-saved", of: window)
     }
 
     // MARK: What is rare

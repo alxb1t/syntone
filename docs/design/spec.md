@@ -95,6 +95,17 @@ Named once, used by both surfaces. In CSS they are custom properties on `:root`;
 
 State is never carried by hue alone: selected adds a fill and weight 600; session states differ by shape (hollow ring, filled dot, tick) and wording.
 
+**More contrast.** When the reader asks for it, by Increase Contrast in macOS or `prefers-contrast: more` in a browser, a token gives way to one that is named above and has more contrast. No colour is new, and it is one switch in the tokens of each app:
+
+| Token | With more contrast | Contrast then |
+|---|---|---|
+| `glass` | `bg-0`, solid, with no blur | text on it as on the ground |
+| `glass-line` | `text-3` | 6.5 on bg-0 |
+| `line` | `line-2` | 3.5 on bg-0, 3.3 on bg-1 |
+| `line-2` | `text-3` | 6.5 on bg-0, 6.1 on bg-1 |
+
+The edge of the play button becomes `text-3` too. What is disabled loses half as much: it keeps 70% of its opacity, not 40%, and the number of an empty picker cell 81%, not 62%.
+
 ### Type
 
 Family: SF Pro on the Mac (`.system`). In CSS: `-apple-system, "SF Pro Text", Inter, system-ui, sans-serif`. Mono (wordmark, cost figures, timings): `ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace`. All numbers use tabular figures.
@@ -133,7 +144,7 @@ One rule set for every control:
 
 | Component | Notes |
 |---|---|
-| Chip, quiet | 24 high, `r-pill`, `line` edge, `text-2`. Not interactive (category, mood, tempo) |
+| Chip, quiet | 24 high, `r-pill`, `line` edge, `text-2`. Not interactive (category, mood, tempo); the pulse chip of the Mac app is a control (5.1) |
 | Chip, filter | 28 high, `line-2` edge; on = selected |
 | Pulse control | four steps `Off · Low · Medium · High`, 32 high, one always on. `role=group`, each step `aria-pressed` |
 | Like | 44 circle, heart outline; on = filled heart in `accent` |
@@ -165,7 +176,7 @@ Top to bottom, 24 pt padding on each side:
 
 1. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
 2. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
-3. **Track**: name (`title`), and at the right of its last line a quiet `list.bullet` button of 28 that opens the track list (5.7); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood.
+3. **Track**: name (`title`), and at the right of its last line a quiet `list.bullet` button of 28 that opens the track list (5.7); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood. The pulse chip is the way without those keys. At rest it looks as the chips beside it, and it answers the mouse as every control does. A click takes the next strength, and after High comes Off; its tooltip names the mood (`For all Calm tracks`). For VoiceOver it is a button named `Pulse` with the strength as its value, which can be pressed and stepped up and down; when a key sets the strength, VoiceOver is told (`Pulse high`). Tab passes it over: the keys 1 to 4 are its way by the keyboard.
 4. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
 5. **Transport**: previous, play/pause, next, centred, 28 apart.
 6. **Volume**: icon + slider; at its right **Quit**, a quiet `power` icon of 28.
@@ -386,6 +397,7 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 - Focus is always visible (2 px `accent`, 2 px offset). The picker grid, the Mac app's track list and the audition are fully keyboard driven.
 - The session pill is a live status region; failures are alerts.
 - Reduce Motion stops the background drift and replaces fades with cuts.
+- More contrast, when it is asked for, gives edges that are seen and solid fills: section 3.
 
 ## 9. Not in it
 

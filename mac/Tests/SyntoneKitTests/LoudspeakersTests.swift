@@ -266,14 +266,13 @@ import Testing
         output.pause()
         output.onProgress = { calls += 1 }
 
-        // It would be 4 times a second, for good.
-        var before = -1
-        let clock = ContinuousClock()
-        let end = clock.now + .seconds(60)
+        // It would be 4 times a second, for good. The looks are counted and not the time, for another
+        // suite may hold the main thread meanwhile, and what was read until then is told only after it.
+        var (before, looks) = (-1, 0)
         while calls != before {
-            try #require(clock.now < end, "it reads on")
-            before = calls
-            try await clock.sleep(for: .milliseconds(600))
+            try #require(looks < 100, "it reads on")
+            (before, looks) = (calls, looks + 1)
+            try await Task.sleep(for: .milliseconds(600))
         }
         #expect(!recorder.isRunning)
 

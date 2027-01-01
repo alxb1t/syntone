@@ -76,7 +76,7 @@ final class Database {
 
     /// What `read` makes of each row. `values` are those of the parameters, by their names: `:track`.
     func rows<Value>(
-        _ sql: String, _ values: [String: Parameter] = [:], read: (Row) throws(Failure) -> Value
+        _ sql: String, _ values: [String: Parameter] = [:], read: (Row) -> Value
     ) throws(Failure) -> [Value] {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(connection, sql, -1, &statement, nil) == SQLITE_OK, let statement
@@ -95,7 +95,7 @@ final class Database {
         var rows: [Value] = []
         while true {
             switch sqlite3_step(statement) {
-            case SQLITE_ROW: rows.append(try read(Row(statement: statement)))
+            case SQLITE_ROW: rows.append(read(Row(statement: statement)))
             case SQLITE_DONE: return rows
             default: throw failure()
             }

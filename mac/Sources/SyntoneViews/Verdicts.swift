@@ -52,7 +52,7 @@ private struct NotForMe: View {
         var look = Look(radius: Tokens.Height.button / 2)
         if isAsking {
             look.colour(Tokens.Colour.danger, on: Tokens.Colour.danger.opacity(0.14))
-            look.edge = Tokens.Colour.danger
+            look.edge = Tokens.Tone(Tokens.Colour.danger)
         }
         // One and the same button in both steps, so that it keeps the focus.
         return Control(name: isAsking ? "Remove?" : "Not for me", look: look) {
