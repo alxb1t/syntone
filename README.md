@@ -79,9 +79,9 @@ it, not once it was asked for. [Tests](tests/test_runpod_crash.py) kill the serv
 after a release that failed.
 
 **The spend limit is a stop time.** [money.py](src/syntone/gpu/runpod/money.py) turns the limit and the hourly price into the
-time after which the GPU stops itself, without my Mac. The slowest start is taken off first, for RunPod is taken to bill from
-the moment it is asked. The same file says what this does not cover, and [docs/gpu.md](docs/gpu.md#not-known-yet) what
-nobody has seen yet. Renting, holding and releasing is the work of [gpunit](https://github.com/alxb1t/gpunit), a tool of mine
+time after which the GPU stops itself, without my Mac. A start of up to 12 minutes is taken off first, for RunPod is taken
+to bill from the moment it is asked. The same file says what this does not cover, and [docs/gpu.md](docs/gpu.md#not-known-yet)
+what nobody has seen yet. Renting, holding and releasing is the work of [gpunit](https://github.com/alxb1t/gpunit), a tool of mine
 with a repository of its own.
 
 **One pulse rule, twice.** The volume dips about 16 times a second and is full on every beat. The beats of a generated track
@@ -162,7 +162,7 @@ stops at the first that is red, and changes no file in git. To repair the format
 `npm --prefix web run format -- --write`. GitHub runs the same command on every push: that is the badge at the top.
 
 **The badge says nothing of the Mac app.** GitHub's check runs on Linux, and the Mac app needs macOS 27 and Xcode. Its format,
-build and tests are a command of their own, `make check-mac`, with about 500 tests. It is run on my Mac before a
+build and tests are a command of their own, `make check-mac`, with over 500 tests. It is run on my Mac before a
 merge that changes `mac/`. `make mac-hour` plays for an hour while the Mac is busy, and looks for holes in the sound:
 [mac/README.md](mac/README.md).
 

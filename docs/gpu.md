@@ -40,7 +40,7 @@ come to that.
 ## Prepare
 
 1. **An account at RunPod with a small balance.** Leave RunPod's automatic top-up off: the balance is then the most that a
-   fault can cost, also where [no limit bounds it](#not-known-yet). Read it in the console, under *Billing*, and write it
+   fault can cost, also where [the limit does not hold](#the-spend-limit). Read it in the console, under *Billing*, and write it
    down, to compare it afterwards.
 2. **The tools.** Syntone runs, as the [README](../README.md#try-it) says, and `ssh -V` answers. Syntone uses the `ssh`,
    `ssh-keygen` and `ssh-keyscan` of OpenSSH, which comes with macOS. On Linux you may have to install it.
@@ -110,13 +110,20 @@ Step by step, at $0.28 an hour, the disk included:
 
 ## The spend limit
 
-**The limit is what a rental costs when nobody releases it.** It becomes the time after which the GPU stops itself. The
-slowest start and the stop are taken off first, so that not even a rental where everything is slow passes the limit. It
-also means that a rental ends well before the limit is spent.
+**The limit is what a rental is to cost at most when nobody releases it.** It becomes the time after which the GPU stops
+itself. A slow start, of up to about 12 minutes, and the stop are taken off first. So a rental as a rule ends well before the
+limit is spent.
 
-**Two things may cost more than the limit**: a GPU whose image never comes to run, when
-[RunPod does not stop it either](#whether-runpod-keeps-its-own-stop-time), and [the disk of a GPU that has stopped
-itself](#what-a-stopped-gpu-costs), until it is deleted.
+**What the limit rests on:** one of these two has to work.
+
+- **Syntone releases the GPU** in time. For that your computer has to be awake, and RunPod has to answer it.
+- **The GPU stops itself** in time. It does not when our image runs later than about 12 minutes after the GPU was asked for,
+  or never, for its time counts only from then on; when the machine at RunPod starts anew, for then its time begins again;
+  or when RunPod does not carry out the stop that it asks for.
+
+When both fail, only [RunPod's own stop time](#whether-runpod-keeps-its-own-stop-time) is left, which nobody has seen work.
+Without it the rental costs more than the limit. [The disk of a GPU that has stopped itself](#what-a-stopped-gpu-costs) may
+also cost more, until the GPU is deleted. **A small balance, with the automatic top-up off, bounds all of it.**
 
 For the dearest GPU of $0.28 an hour:
 
@@ -318,7 +325,7 @@ that was missing there belongs to one of them.
 
 Two things that only a real rental shows; the [same plan](../.factory/iterations/09-test-together.md#the-two-trials) says
 how each is to be tried. Until they are seen, a small balance at RunPod with its automatic top-up off is the guard: the
-balance is the most that either can cost.
+balance is the most that any of it can cost.
 
 ### Whether RunPod keeps its own stop time
 
@@ -326,10 +333,16 @@ Each request for a GPU has the field `stopAt`: the time of day by which RunPod i
 Nobody has seen it stop one. It is a time of day that your computer counts. So while its clock is more than 2 minutes from
 RunPod's, Make rents nothing and says to set the clock right.
 
-`stopAt` is the only guard in one case: your computer is off or asleep before our image runs, and the image never comes to
-run, as when RunPod's pull of it hangs. The GPU's own stop time counts only once the image runs, and a computer that
-sleeps gives nothing back. **If RunPod does not stop the GPU then, it costs its hourly price** until your computer is
-awake and Syntone releases it, or until the balance is spent. No limit bounds that.
+`stopAt` is the only guard when your computer is off, asleep or without a network, and the GPU does not stop itself in time
+either:
+
+- **Our image runs late or never**, as when RunPod's pull of it hangs. The GPU's own stop time counts only once the image
+  runs, and the limit has room for about 12 minutes until then.
+- **The machine at RunPod starts anew.** The GPU's own stop time then counts from the start again.
+- **RunPod does not carry out the stop** that the GPU asks for. No rental [has shown that stop](#what-happens) yet.
+
+**If RunPod does not keep `stopAt` then, the GPU costs its hourly price** until it stops itself after all, until your
+computer is awake and Syntone releases it, or until the balance is spent. No limit bounds that.
 
 ### What a stopped GPU costs
 

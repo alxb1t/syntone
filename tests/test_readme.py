@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 from copies import PROJECT, project_files
+from syntone.gpu.runpod import money
 from syntone.settings import Settings
 
 README = (PROJECT / "README.md").read_text()
@@ -133,9 +134,12 @@ def test_the_node_it_asks_for_is_the_one_that_the_web_app_needs() -> None:
     assert {sign for sign, _ in older} == {"^"}
 
     from_on = [f"{version(first)[0]} from {first.removesuffix('.0')} on" for _, first in older]
-    assert f"Node {', '.join(from_on)}, or {version(newest)[0]} and later" in " ".join(
-        README.split()
-    )
+    newest = re.sub(r"(\.0)+$", "", newest)  # 26.3 stays: 26.0 is refused then
+    assert f"Node {', '.join(from_on)}, or {newest} and later" in " ".join(README.split())
+
+
+def test_the_start_that_the_spend_limit_leaves_room_for_is_the_one_of_the_code() -> None:
+    assert f"up to {money.STARTING // 60} minutes is taken off first" in " ".join(README.split())
 
 
 def test_the_folder_and_the_address_it_names_are_the_ones_of_a_plain_start() -> None:

@@ -126,6 +126,17 @@ def test_each_case_that_is_not_known_is_named_where_the_limit_is_said_to_hold() 
         assert f"](#{case.lower().replace(' ', '-')})" in limit, case
 
 
+@pytest.mark.parametrize("heading", ["The spend limit", "Whether RunPod keeps its own stop time"])
+def test_what_money_py_does_not_cover_is_named_wherever_the_page_speaks_of_it(heading: str) -> None:
+    (part,) = re.findall(rf"^##+ {heading}\n(.*?)^##", PAGE, re.M | re.S)
+    for case in (
+        f"about {money.STARTING // 60} minutes",
+        "starts anew",
+        "does not carry out the stop",
+    ):
+        assert case in in_a_line(part)
+
+
 def test_a_gpu_that_is_not_reached_is_given_back_after_the_time_of_the_page() -> None:
     assert f"not reached within {money.WAITING // 60} minutes" in PAGE
 
