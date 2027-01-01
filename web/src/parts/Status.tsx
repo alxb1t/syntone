@@ -8,8 +8,8 @@ interface StatusProps {
   id?: string;
   /** What is read out when it changes, or nothing. */
   children?: ReactNode;
-  /** `div` for more than one paragraph. */
-  as?: 'p' | 'div';
+  /** `div` for more than one paragraph, `span` within a link. */
+  as?: 'p' | 'div' | 'span';
   /** Only a screen reader gets it. */
   unseen?: boolean;
   className?: string;

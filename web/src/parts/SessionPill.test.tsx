@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test } from 'vitest';
 
@@ -44,17 +44,26 @@ test('a new state is announced, the running clock is not, and a failure is an al
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
+test('why nothing is known of the GPU is announced with it', () => {
+  const { rerender } = render(pill(<SessionPill state="running" detail="6:14" />));
+  rerender(pill(<SessionPill state="unknown" detail="Syntone does not answer" />));
+
+  const why = screen.getByText('Syntone does not answer');
+  expect(why.closest('[aria-live=off]')).toBeNull();
+  expect(screen.getByRole('status').contains(why)).toBe(true);
+});
+
 test('the pill keeps the focus when a release is not confirmed, and when it is after all', () => {
   const { rerender } = render(pill(<SessionPill state="unknown" detail="no answer yet" />));
-  const link = () => screen.getByRole('link');
-  link().focus();
+  const link = screen.getByRole('link');
+  link.focus();
+  // Another window is in front: the browser tells of it as if the focus had left the pill, which still has it.
+  fireEvent.blur(link);
 
   rerender(pill(<SessionPill state="unconfirmed" />));
-  expect(document.activeElement).toBe(link());
+  expect(screen.getByRole('link')).toBe(link); // one that is new would have to take the focus, and scroll to it
+  expect(document.activeElement).toBe(link);
   rerender(pill(<SessionPill state="unknown" detail="the session cannot be read" />));
-  expect(document.activeElement).toBe(link());
-
-  link().blur();
-  rerender(pill(<SessionPill state="unconfirmed" />));
-  expect(document.activeElement).toBe(document.body);
+  expect(screen.getByRole('link')).toBe(link);
+  expect(document.activeElement).toBe(link);
 });

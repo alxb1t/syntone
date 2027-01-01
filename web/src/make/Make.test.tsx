@@ -1140,6 +1140,26 @@ test('on a page that is opened while the library is in trouble, the page has the
   expect(document.activeElement).toBe(page);
 });
 
+test('Release again keeps the focus and its press when the library is back, and the session with it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said, asked } = fakeServer({
+    trouble: AWAY,
+    release: NOT_CONFIRMED,
+    session: { ...RUNNING, state: 'unconfirmed', ending: 'done' },
+  });
+  open();
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  again.focus();
+
+  said.trouble = null;
+  await pass(2000);
+  await screen.findByRole('list', { name: 'Session' });
+  expect(screen.getByRole('button', { name: 'Release again' })).toBe(again);
+  expect(document.activeElement).toBe(again);
+  await userEvent.keyboard('{Enter}');
+  expect(asked).toEqual(['POST /api/release']);
+});
+
 test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {
   const why = 'The GPU is not released: RunPod gave no answer.';
   const { said } = fakeServer({ release: { ...NOT_CONFIRMED, why } });

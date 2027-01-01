@@ -10,7 +10,6 @@ import { ToJudge } from './ToJudge';
 export function Make() {
   const { news, release, trouble } = useSession();
   const kept = useKeptFocus();
-  const notReleased = release?.unconfirmed && <NotReleased release={release} />;
   const session = news?.session?.seen ? null : news?.session;
   return (
     <main aria-label="Make" className={styles.page} {...kept}>
@@ -20,14 +19,13 @@ export function Make() {
           {trouble} {news && 'This is what it said last.'}
         </p>
       )}
+      {/* One place, whatever is below it: so its button keeps the focus, and what became of its press. */}
+      {release?.unconfirmed && <NotReleased release={release} />}
       {session ? (
         // By its id: what was pressed for one session is not pressed for the next.
-        <Running key={session.id} session={session}>
-          {notReleased}
-        </Running>
+        <Running key={session.id} session={session} />
       ) : (
         <>
-          {notReleased}
           {news && news.new_tracks > 0 && <ToJudge newTracks={news.new_tracks} />}
           {news && <Choose />}
         </>

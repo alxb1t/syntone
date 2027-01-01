@@ -125,9 +125,10 @@ test('on a page without the library, the focus stays with the pill, and what is 
   const release = { ...RUNNING.release };
   const main = page.getByRole('main', { name: 'Make' });
   const pill = page.getByRole('banner').getByRole('link', { name: /GPU unknown|Release/ });
+  let isGone = true;
   await answerMake(page);
   await page.route('/api/session', (route) =>
-    route.fulfill({ status: 503, json: { detail, release } }),
+    isGone ? route.fulfill({ status: 503, json: { detail, release } }) : route.fallback(),
   );
   await page.goto('/make');
   await expect(main.getByRole('alert')).toHaveText(detail);
@@ -147,4 +148,27 @@ test('on a page without the library, the focus stays with the pill, and what is 
   release.unconfirmed = false;
   await isSaidOnce(page, 'GPU unknown');
   await expect(main).toBeFocused();
+  // Tab goes on from a click beside all controls, also once the whole page has had the focus.
+  isGone = false;
+  await main.getByRole('heading', { name: 'New prompt' }).click();
+  await page.keyboard.press('Tab');
+  await expect(main.getByRole('textbox', { name: 'New prompt' })).toBeFocused();
+});
+
+test('a page that is scrolled down stays there when a release is not confirmed, though the pill was clicked', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 400 });
+  const { said } = await answerMake(page, { news: RUNNING });
+  await page.goto('/library');
+  const pill = page.getByRole('banner').getByRole('link', { name: /GPU running|Release/ });
+  await pill.click();
+  const last = page.getByRole('list', { name: 'Tracks' }).getByRole('listitem').last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(pill).not.toBeInViewport();
+
+  said.news = { ...RUNNING, release: { ...RUNNING.release, unconfirmed: true } };
+  await expect(pill).toHaveText(/Release not confirmed/);
+  await expect(pill).toBeFocused();
+  await expect(pill).not.toBeInViewport();
 });

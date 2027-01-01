@@ -269,7 +269,7 @@ Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind
 | running (starting to copying) | filled accent dot on `accent-wash` · `GPU running` · `6:14 · $0.02 of $0.25` |
 | released | tick, `ok` · `GPU released` · `$0.04 spent`. Stays until the audition is finished, then idle |
 
-The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `danger` notice with that title (state not drawn). It says, each as a paragraph:
+The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `danger` notice with that title (state not drawn), over the whole width, above the session or the presets. It says, each as a paragraph:
 
 - `The provider has not confirmed that the GPU is released. It may still be rented and cost money.`
 - the reason as the server gives it, when it is known, such as `The GPU is not released: RunPod gave no answer.`
@@ -408,7 +408,7 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 - All text meets WCAG AA (4.5 : 1) on its own surface; see the contrast column in section 3 and the readability bound in section 7.
 - Every control is a real button, link or input with a name; icon buttons carry labels (`Like`, `Not for me`, `Previous`, `Play`, `Pause`, `Next`, `Volume`). Toggles expose pressed state.
 - Focus is always visible (2 px `accent`, 2 px offset). The picker grid, the Mac app's track list and the audition are fully keyboard driven.
-- The session pill is a live status region; failures are alerts.
+- The session pill is a live status region; failures are alerts. Why the GPU is unknown is read out with it, the clock and the cost are not.
 - On the web each status is in the page before it has something to say, and takes no room while it has not: a screen reader often says nothing of one that comes with its words.
 - **When a track or a place takes what had the focus with it**, the focus goes to what stands there now. On Listen that is the heading: `Nothing in <selection>` or `No tracks yet` when the last track of a selection goes, and the name of the track when an offer is pressed. In Library, for whoever is at the keyboard, it is the row that takes the place of the one that went, and after the last track of all the link *Make*. After Back it is the heading of the place. While a place has no heading, as Make before the first news of the server, it is the whole place. Library has one for that only, which is not seen; the page has the focus ring instead.
 - On the Mac the same words are read out as an accessibility announcement: `Nothing in <selection>` or `No tracks yet` when it takes the place of a track, and the name of the track when an offer is pressed.

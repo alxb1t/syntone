@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 import { CrossIcon, Status, TickIcon, Unseen } from '../parts';
 import {
   getOffers,
@@ -24,14 +22,8 @@ import { Summary } from './Summary';
 import { Tracks } from './Tracks';
 import { useAnswer } from './useAnswer';
 
-interface RunningProps {
-  session: Session;
-  /** A notice that comes before all that is said of the session. */
-  children: ReactNode;
-}
-
 /** The session as the server last told it: its steps, its clock and cost, and its tracks. */
-export function Running({ session, children }: RunningProps) {
+export function Running({ session }: { session: Session }) {
   return (
     <>
       <Steps session={session} />
@@ -41,7 +33,6 @@ export function Running({ session, children }: RunningProps) {
           <Beside session={session} />
         </div>
         <Status>{session.state === 'running' && LID}</Status>
-        {children}
         {session.why_not_over !== null && <NotOver why={session.why_not_over} />}
         <NoStock session={session} />
         <Summary session={session} />
