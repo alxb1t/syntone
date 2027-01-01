@@ -6,7 +6,8 @@ import Observation
 @MainActor @Observable public final class Player {
     /// Whether the library was read. Until then there is nothing to say of it.
     public private(set) var isLoaded = false
-    /// Why the library cannot be used now. What was read of it before plays on, and nothing is saved.
+    /// Why the library cannot be used now: what was read of it before plays on, and nothing is saved. Or
+    /// why one track of it is left out, while the others play.
     public private(set) var refusal: LibraryRefusal?
     /// It counts the tracks of each selection.
     public private(set) var library = Library.empty
@@ -71,13 +72,18 @@ import Observation
     private let output: Output
     private let defaults: UserDefaults
     private let time: Time
-    private let open: (Track, Double) async throws -> Voice
+    private let open: (Track, Double, [Double]) async throws -> Voice
     private let order: Order
     /// What was read last, without the tracks that are not for me since. `library` is made of it.
     private var stored = Library.empty
     /// All tracks that may have a turn, by their `id`, as the library has them: also those that the
     /// other app took out of it, while they play here or can be gone back to.
     private var known: [String: Track] = [:]
+    /// Why the library could not be read at the last look.
+    private var unusable: LibraryRefusal?
+    /// The tracks that are left out because their beats are no list of numbers, by their `id`: the one
+    /// that was found first is the first.
+    private var badBeats: [String] = []
     /// The likes that were set here and may not be saved yet, by the `id` of the track. They go before
     /// what is read.
     private var likes: [String: Bool] = [:]
@@ -130,12 +136,12 @@ import Observation
     }
 
     /// `choose` gives one number of those, by chance. `open` reads the first seconds of a track, from a
-    /// place in it on, in seconds. So much was `played` in this sitting already.
+    /// place in it on, in seconds, and is given its beats. So much was `played` in this sitting already.
     package init(
         library: LibraryFile, output: Output, defaults: UserDefaults, time: Time,
         played: Duration = .zero,
         choose: @escaping (Range<Int>) -> Int = { .random(in: $0) },
-        open: ((Track, Double) async throws -> Voice)? = nil
+        open: ((Track, Double, [Double]) async throws -> Voice)? = nil
     ) {
         file = library
         self.output = output
@@ -144,7 +150,7 @@ import Observation
         self.open =
             open ?? {
                 try await Voice.open(
-                    library.audio(of: $0), at: $1, beats: $0.beats, loudness: $0.loudness)
+                    library.audio(of: $0), at: $1, beats: $2, loudness: $0.loudness)
             }
         order = Order(choose: choose)
         sitting = Sitting(played: played, last: time.now())
@@ -414,7 +420,8 @@ import Observation
         defer {
             isLooking = false
             looks += 1
-            if self.refusal != refusal { self.refusal = refusal }
+            unusable = refusal
+            showRefusal()
         }
         do {
             guard try await file.hasChanged() else { return }
@@ -436,8 +443,40 @@ import Observation
             for track in stored.tracks { known[track.id] = track }
             if isFirst { goBackToPlace() }
             showLibrary()
+            // The other app may have put them right, or taken the track away.
+            for id in badBeats {
+                if let track = stored.tracks.first(where: { $0.id == id }) {
+                    _ = await beats(of: track)
+                } else {
+                    badBeats.removeAll { $0 == id }
+                }
+            }
         } catch {
             refusal = error
+        }
+    }
+
+    /// The library goes before one track of it.
+    private func showRefusal() {
+        let refusal = unusable ?? badBeats.first.map { .badBeats(of: known[$0]?.name ?? $0) }
+        if self.refusal != refusal { self.refusal = refusal }
+    }
+
+    /// Reads the beats of a track, now that it is to play. Nil when they are no list of numbers: the track
+    /// is left out, and that is told until they are one. When the library cannot be used now, which `look`
+    /// tells, a track that is not left out already has none, and pulses evenly.
+    private func beats(of track: Track) async -> [Double]? {
+        do {
+            let beats = try await file.beats(of: track)
+            badBeats.removeAll { $0 == track.id }
+            showRefusal()
+            return beats
+        } catch .badBeats {
+            if !badBeats.contains(track.id) { badBeats.append(track.id) }
+            showRefusal()
+            return nil
+        } catch {
+            return badBeats.contains(track.id) ? nil : []
         }
     }
 
@@ -557,8 +596,10 @@ import Observation
         if let opening = openings[turn] { return opening }
         guard let track = known[turn.track] else { return .broken }
         openings[turn] = .underway
+        let place = start(of: turn)
         Task {
-            let voice = try? await open(track, start(of: turn))
+            var voice: Voice?
+            if let beats = await beats(of: track) { voice = try? await open(track, place, beats) }
             // Or it is not wanted any more.
             guard case .underway = openings[turn] else { return }
             openings[turn] = voice.map(Opening.ready) ?? .broken

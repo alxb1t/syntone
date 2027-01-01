@@ -49,7 +49,8 @@ final class MusicFolder {
             INSERT INTO tracks VALUES ('\(track.id)', '\(track.name)', '\(track.category)',
                 '\(track.mood)', NULL, '', 0, '', 120, 0,
                 strftime('%Y-%m-%dT%H:%M:%SZ', '2026-03-01', '-\(minutes) minutes'),
-                \(Double(track.sound.left.count) / 48_000), 48000, NULL, NULL, NULL, '[]', NULL);
+                \(Double(track.sound.left.count) / 48_000), 48000, NULL, NULL, NULL,
+                '\(track.beats)', NULL);
             INSERT INTO verdicts (track, liked, heard)
             VALUES ('\(track.id)', \(track.isLiked ? 1 : 0), \(track.isHeard ? 1 : 0))
             """)
@@ -155,6 +156,8 @@ struct TestTrack {
     /// Judged once. Until then, and without a like, it is NEW.
     var isHeard = false
     let sound: Noise
+    /// As the library has them: a JSON list of numbers, unless a test wants a fault there.
+    var beats = "[]"
     /// One that the server would not give it.
     var ownID: String?
 

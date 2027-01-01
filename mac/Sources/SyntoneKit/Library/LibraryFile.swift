@@ -75,6 +75,34 @@ public actor LibraryFile {
         }
     }
 
+    /// Every beat of this track, in seconds from the start of the audio. They are read when the track is
+    /// to play, and not with the list: a write of the other app costs no read of them, and beats that are
+    /// no list of numbers leave out this one track.
+    ///
+    /// On a connection of its own, and away from the caller: a save may wait for the other app, and the
+    /// music does not wait with it.
+    @concurrent nonisolated func beats(
+        of track: Track
+    ) async throws(LibraryRefusal) -> [Double] {
+        var found: String?
+        do {
+            if let database = try Database(at: file, patience: patience) {
+                found = try database.reading {
+                    try Self.checkVersion(of: database)
+                    let values: [String: Database.Parameter] = [":track": .text(track.id)]
+                    return try database.rows(Statement.beats, values) { $0.text(0) }.first
+                }
+            }
+        } catch {
+            throw Self.refusal(for: error, LibraryRefusal.unreadable)
+        }
+        guard let found else { throw .trackIsGone }
+        guard let beats = try? JSONDecoder().decode([Double].self, from: Data(found.utf8)) else {
+            throw .badBeats(of: track.name)
+        }
+        return beats
+    }
+
     /// Of each of these moods, or of none.
     func save(pulses: [String: PulseStrength]) throws(LibraryRefusal) {
         try writing { database in
@@ -153,33 +181,42 @@ public actor LibraryFile {
         }
     }
 
+    private nonisolated var file: URL { folder.appending(path: "syntone.db") }
+
     /// Nil when there is no file. The one that is there now: an open file goes on living when it is
     /// removed or another takes its place, and what is written to it then is lost.
     private func opened() throws -> Database? {
-        let file = folder.appending(path: "syntone.db")
         if let database, database.place == Database.Place(of: file) { return database }
         database = nil
         database = try Database(at: file, patience: patience)
         return database
     }
 
-    /// What went wrong, in the words of the library. `refusal` takes what the system says about it.
+    /// What `body` gives, or why it could not, as a refusal.
     private func refusing<Value>(
         _ refusal: (String) -> LibraryRefusal, _ body: () throws -> Value
     ) throws(LibraryRefusal) -> Value {
         do {
             return try body()
-        } catch let refusal as LibraryRefusal {
-            throw refusal
-        } catch let failure as Database.Failure {
-            if failure.code & 0xFF == SQLITE_IOERR {
+        } catch {
+            if let failure = error as? Database.Failure, failure.code & 0xFF == SQLITE_IOERR {
                 // Its disk was away, perhaps, and an open file does not come back with it. The next one
                 // to ask opens the file anew, and reads all: another connection counts by itself.
                 (database, seen) = (nil, nil)
             }
-            throw failure.code == SQLITE_NOTADB ? .notALibrary : refusal(failure.message)
-        } catch {
-            throw refusal(error.localizedDescription)
+            throw Self.refusal(for: error, refusal)
+        }
+    }
+
+    /// What went wrong, in the words of the library. `refusal` takes what the system says about it.
+    private static func refusal(
+        for error: any Error, _ refusal: (String) -> LibraryRefusal
+    ) -> LibraryRefusal {
+        switch error {
+        case let refusal as LibraryRefusal: refusal
+        case let failure as Database.Failure:
+            failure.code == SQLITE_NOTADB ? .notALibrary : refusal(failure.message)
+        default: refusal(error.localizedDescription)
         }
     }
 
@@ -210,19 +247,16 @@ public actor LibraryFile {
         try database.rows(
             """
             SELECT id, coalesce(own_name, name), category, mood, coalesce(liked, 0),
-                   coalesce(heard, 0), length, loudness, tempo, beats
+                   coalesce(heard, 0), length, loudness, tempo
             FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
             WHERE not_for_me_at IS NULL AND length IS NOT NULL
             ORDER BY made_at DESC, id DESC
             """
-        ) { row throws(Database.Failure) in
-            let id = row.text(0)
-            guard let beats = try? JSONDecoder().decode([Double].self, from: Data(row.text(9).utf8))
-            else { throw .init(code: SQLITE_MISMATCH, message: "the beats of \(id) are no list") }
-            return Track(
-                id: id, name: row.text(1), category: row.text(2), mood: row.text(3),
+        ) { row in
+            Track(
+                id: row.text(0), name: row.text(1), category: row.text(2), mood: row.text(3),
                 isLiked: row.integer(4) == 1, isHeard: row.integer(5) == 1, length: row.real(6),
-                loudness: row.realOrNil(7), tempo: row.realOrNil(8), beats: beats)
+                loudness: row.realOrNil(7), tempo: row.realOrNil(8))
         }
     }
 }

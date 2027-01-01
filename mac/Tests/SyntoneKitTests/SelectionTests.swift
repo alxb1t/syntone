@@ -20,7 +20,7 @@ import Testing
     ) -> Track {
         Track(
             id: id, name: id, category: category, mood: mood, isLiked: isLiked, length: 60,
-            loudness: nil, tempo: nil, beats: [])
+            loudness: nil, tempo: nil)
     }
 
     @Test(

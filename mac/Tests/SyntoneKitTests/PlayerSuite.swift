@@ -51,12 +51,15 @@ import Testing
             opened.count { $0.track == track && $0.voice() != nil }
         }
 
-        func open(_ track: Track, at place: Double, in folder: URL) async throws -> Voice {
+        func open(
+            _ track: Track, at place: Double, beats: [Double], in folder: URL
+        ) async throws -> Voice {
             asked.append(track.name)
             underway += 1
             defer { underway -= 1 }
             while held.contains(track.name) { try await Task.sleep(for: .milliseconds(2)) }
-            let voice = try await Voice.open(LibraryFile(in: folder).audio(of: track), at: place)
+            let voice = try await Voice.open(
+                LibraryFile(in: folder).audio(of: track), at: place, beats: beats)
             opened.append((track.name, { [weak voice] in voice }))
             return voice
         }
@@ -91,7 +94,9 @@ import Testing
                 onChoice()
                 return $0.lowerBound
             },
-            open: { [files, folder] in try await files.open($0, at: $1, in: folder.url) })
+            open: { [files, folder] in
+                try await files.open($0, at: $1, beats: $2, in: folder.url)
+            })
     }
 
     /// The tracks that can be played, by their names.

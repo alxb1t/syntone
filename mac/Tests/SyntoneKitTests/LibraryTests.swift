@@ -50,8 +50,9 @@ extension LibraryFile {
         #expect(named.length == 14)
         #expect(named.loudness == -20)
         #expect(named.tempo == 90)
-        #expect(named.beats.count == 20)
-        #expect(named.beats.prefix(3) == [0.52, 1.1867, 1.8533])
+        let beats = try await library.beats(of: named)
+        #expect(beats.count == 20)
+        #expect(beats.prefix(3) == [0.52, 1.1867, 1.8533])
 
         let liked = try #require(tracks.first { $0.id == "20260301-090100-electronic" })
         #expect(liked.name == "Faded Rainfall")
@@ -59,8 +60,50 @@ extension LibraryFile {
 
         let new = try #require(tracks.first { $0.id == "20260301-090600-cinematic" })
         #expect(!new.isLiked)  // nothing was said of it yet: it has no verdict
-        #expect(new.beats.isEmpty)
+        #expect(try await library.beats(of: new).isEmpty)
         #expect(new.tempo == nil)
+    }
+
+    /// A fault of a later server, or an edit by hand: the table only wants them to be there.
+    @Test(arguments: ["no list", "[0.5, NaN]", "[0.5, \"one\"]", "{\"beats\": [0.5]}", "0.5"])
+    func beatsThatAreNoListOfNumbersAreToldOfTheirTrackAndHideNoOther(beats: String) async throws {
+        try folder.addLibrary()
+        let bad = "20260301-090200-classical"
+        try folder.run("UPDATE tracks SET beats = '\(beats)' WHERE id = '\(bad)'")
+
+        let tracks = try await library.read().tracks
+
+        #expect(tracks.count == 6)
+        for track in tracks where track.id != bad { _ = try await library.beats(of: track) }
+        let named = try #require(tracks.first { $0.id == bad })
+        let refusal = await #expect(throws: LibraryRefusal.self) {
+            try await library.beats(of: named)
+        }
+        #expect(refusal == .badBeats(of: "Rain on the roof"))
+        #expect(try #require(refusal).message.contains("Rain on the roof"))
+    }
+
+    @Test func theBeatsOfALibraryThatCannotBeUsedAreNotRead() async throws {
+        try folder.addLibrary()
+        let track = try #require(try await library.read().tracks.first)
+
+        try folder.run("UPDATE meta SET schema_version = 5")
+        await #expect(throws: LibraryRefusal.otherVersion(5)) { try await library.beats(of: track) }
+
+        try folder.removeLibrary()
+        await #expect(throws: LibraryRefusal.trackIsGone) { try await library.beats(of: track) }
+        #expect(try folder.names() == [])
+
+        try Data("no database".utf8).write(to: folder.database)
+        await #expect(throws: LibraryRefusal.notALibrary) { try await library.beats(of: track) }
+    }
+
+    @Test func aTrackThatTheServerHasDeletedHasNoBeats() async throws {
+        try folder.addLibrary()
+        let track = try #require(try await library.read().tracks.first)
+        try folder.run("PRAGMA foreign_keys = ON; DELETE FROM tracks WHERE id = '\(track.id)'")
+
+        await #expect(throws: LibraryRefusal.trackIsGone) { try await library.beats(of: track) }
     }
 
     @Test func aTrackIsNewUntilItIsJudgedAndNeverWhileItIsLiked() async throws {
@@ -87,7 +130,7 @@ extension LibraryFile {
         for (length, words) in written {
             let track = Track(
                 id: "", name: "", category: "", mood: "", isLiked: false, length: length,
-                loudness: nil, tempo: nil, beats: [])
+                loudness: nil, tempo: nil)
             #expect(track.clock == words)
         }
     }
@@ -455,9 +498,9 @@ extension LibraryFile {
     @Test(arguments: [
         ("Like", Statement.like), ("Take the like back", Statement.takeLikeBack),
         ("Not for me", Statement.notForMe), ("The selection", Statement.selection),
-        ("The pulse of a mood", Statement.pulse),
+        ("The pulse of a mood", Statement.pulse), ("The beats of one track", Statement.beats),
     ])
-    func eachWriteIsTheOneOfTheLibrarysPage(title: String, statement: String) throws {
+    func eachStatementIsTheOneOfTheLibrarysPage(title: String, statement: String) throws {
         let page = try String(
             contentsOf: MusicFolder.repository.appending(path: "docs/library.md"), encoding: .utf8)
         let from = try #require(page.range(of: "\n\(title):\n\n```sql\n")).upperBound

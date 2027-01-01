@@ -249,7 +249,7 @@ import Testing
         let tracks = ["a", "b", "c"].map {
             Track(
                 id: $0, name: $0, category: "", mood: "", isLiked: false, length: 1, loudness: nil,
-                tempo: nil, beats: [])
+                tempo: nil)
         }
         var names = Names()
         names.show(tracks[0], fade: 1)

@@ -182,7 +182,8 @@ import Testing
         try folder.run("UPDATE moods SET pulse = 'High' WHERE name = 'Calm'")
         let player = await opened()
         #expect(player.pulse == .high)
-        let beats = try #require(player.track?.beats)
+        let beats = try await LibraryFile(in: folder.url).beats(of: try #require(player.track))
+        #expect(beats.count == 20)
 
         let gains = try await gains(player, frames: 90_000)
 

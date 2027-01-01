@@ -15,8 +15,6 @@ public struct Track: Identifiable, Equatable, Sendable {
     public let loudness: Double?
     /// In beats a minute. Nil when no beat was found.
     public let tempo: Double?
-    /// Every beat, in seconds from the start of the audio, rising.
-    public let beats: [Double]
 
     /// As the web app's Library marks it: nothing was said of it yet.
     public var isNew: Bool { !isHeard && !isLiked }
