@@ -14,19 +14,21 @@ README = (PROJECT / "README.md").read_text()
 PACKAGE = json.loads((PROJECT / "web/package.json").read_text())
 
 
+def without_blocks(page: str) -> str:
+    return re.sub(r"^ *```.*?^ *```", "", page, flags=re.M | re.S)
+
+
 def code(page: str) -> list[str]:
     """The code on a page of Markdown: its blocks, and the pieces within its lines."""
     blocks = re.findall(r"^ *```.*?\n(.*?)^ *```", page, re.M | re.S)
-    lines = re.sub(r"^ *```.*?^ *```", "", page, flags=re.M | re.S)
-    return blocks + re.findall(r"`([^`]+)`", lines)
+    return blocks + re.findall(r"`([^`]+)`", without_blocks(page))
 
 
 def anchors(page: str) -> set[str]:
     """What GitHub makes of its headings: small letters, without signs, a `-` for each space."""
-    text = re.sub(r"^ *```.*?^ *```", "", page, flags=re.M | re.S)
     return {
         re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
-        for heading in re.findall(r"^#+ (.+)$", text, re.M)
+        for heading in re.findall(r"^#+ (.+)$", without_blocks(page), re.M)
     }
 
 
@@ -49,7 +51,7 @@ def test_each_link_to_this_project_leads_somewhere(name: str) -> None:
     for link in links:
         path, _, anchor = link.partition("#")
         target = PROJECT / name if not path else (PROJECT / name).parent / path
-        there = Path(target).resolve().relative_to(PROJECT.resolve()).as_posix()
+        there = target.resolve().relative_to(PROJECT.resolve()).as_posix()
         assert there in places, link
         if anchor:
             assert anchor in anchors((PROJECT / there).read_text()), link
