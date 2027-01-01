@@ -19,7 +19,7 @@ class Helper:
 
     def __init__(self, folder: Path, task: dict[str, Any]) -> None:
         files = folder / ".gpunit"
-        files.mkdir(mode=0o700, parents=True, exist_ok=True)
+        files.mkdir(mode=0o700, exist_ok=True)
         # The key goes through the pipe: other programs can read arguments and environments.
         environment = {name: value for name, value in os.environ.items() if name != KEY_NAME}
         with (files / "log").open("a") as log:

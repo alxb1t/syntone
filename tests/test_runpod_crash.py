@@ -20,7 +20,7 @@ import pytest
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from other_process import OtherServer, helper_of, wait_until
-from syntone.gpu import GpuFailed, NotReleased
+from syntone.gpu import CannotRent, GpuFailed, NotReleased
 from syntone.gpu.runpod import IMAGE, KEEP_AWAKE, RunPodGpu
 from syntone.gpu.runpod.turn import Turn, at_work, may_be_rented
 from test_runpod_scenarios import BATCH, LONG, whole
@@ -387,6 +387,26 @@ def test_a_helper_that_cannot_write_its_log_goes_on_releasing(
             timeout=30,
         )
     assert not runpod.pods
+    assert not may_be_rented(folder)
+
+
+def test_a_gpu_is_released_also_when_the_music_folder_is_gone(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    rent(gpu)
+    moved = folder.with_name("moved")
+    folder.rename(moved)
+
+    gpu.release()
+
+    assert not runpod.pods
+    assert not folder.exists()
+    with pytest.raises(CannotRent, match="^The music folder cannot be used: No such file"):
+        rent(gpu)
+    assert not folder.exists()
+    assert len(runpod.created) == 1
+    moved.rename(folder)
+    gpu.release()  # which finds the files of the first one
     assert not may_be_rented(folder)
 
 
