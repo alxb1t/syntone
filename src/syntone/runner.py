@@ -37,7 +37,7 @@ from syntone.gpu import (
     Rental,
     Step,
 )
-from syntone.library import NewTrack, NoSuchTrack, open_library
+from syntone.library import NewTrack, NoSuchTrack, NotAudio, open_library
 from syntone.session import (
     Batch,
     Ending,
@@ -80,6 +80,10 @@ ID_TIME = "%Y%m%d-%H%M%S"  # what the id of a track begins with: when it was mad
 
 CRASHED = "Syntone ended without releasing the GPU. The cost is the most it can have been."
 NO_MORE = "No more tracks were made: they would be lost in the same way."
+NOT_MEASURED = (
+    "Track {number} is copied, but could not be measured yet. Syntone tries again at its next "
+    "start."
+)
 
 
 class Quitting(Exception):
@@ -445,6 +449,8 @@ class _Run:
     def _finish(self) -> None:
         """Bring the session to its end. While the release is not confirmed it has none: then only
         what is being measured is waited for, and the next start does the rest."""
+        if self._began is None:
+            self._try_to(self._measure_left)
         if not self.unconfirmed and self.session:
             self._until_done(self._sort_tracks)
         self._copied.put(None)
@@ -466,13 +472,23 @@ class _Run:
                         sessions.set_not_made(self.session.id, track.number)
 
     def _measure_rest(self, sessions: Sessions) -> None:
-        """Measure what is left, and end the session. When quitting, the next start does that."""
+        """Measure what is left, and end the session. When quitting, the next start does that. So
+        it does for a track that cannot be measured now: the session is over without it."""
         assert self.session
+        id = self.session.id
         for track in _in_state(TrackState.MEASURING, sessions):
             if self._quitting.is_set():
                 return
-            self._measure(sessions, track)
-        sessions.set_over(self.session.id)
+            if not self._measure(sessions, self.session, track):
+                sessions.add_failure(id, NOT_MEASURED.format(number=track.number))
+        sessions.set_over(id)
+
+    def _measure_left(self, sessions: Sessions) -> None:
+        """At a start: measure what sessions that are over have copied and could not measure."""
+        for session, track in sessions.not_measured():
+            if self._quitting.is_set():
+                return
+            self._measure(sessions, session, track)
 
     # The maker
 
@@ -635,35 +651,45 @@ class _Run:
 
     def _measure_all(self) -> None:
         while (track := self._copied.get()) and not self._quitting.is_set():
-            # What cannot be written now is found again at the end.
-            self._try_to(lambda sessions, track=track: self._measure(sessions, track))
+            # What cannot be written or measured now is found again at the end.
+            self._try_to(lambda sessions, track=track: self._measure_own(sessions, track))
 
-    def _measure(self, sessions: Sessions, track: SessionTrack) -> None:
-        """Its audio is there: measure it, and give it a name and a place in the library."""
-        assert self.session and track.track
-        id, number = self.session.id, track.number
-        model = self._rental[0].model if self._rental else self.session.model
+    def _measure_own(self, sessions: Sessions, track: SessionTrack) -> None:
+        assert self.session
+        self._measure(sessions, self.session, track)
+
+    def _measure(self, sessions: Sessions, session: Session, track: SessionTrack) -> bool:
+        """Its audio is there: measure it, and give it a name and a place in the library. Says
+        whether that is settled. It is not when measuring went wrong though there is audio: a fault
+        that can pass, as too little memory. Then the track stays as it is, to be measured another
+        time. It has failed only when its file is gone, or is no audio."""
+        assert track.track
+        id, number = session.id, track.number
+        model = self._rental[0].model if self._rental else session.model
         with open_library(self._folder) as library:
             try:
                 library.track(track.track)
             except NoSuchTrack:
                 # Or it is deleted since it came there: that has written here that it was made.
-                left = _in_state(TrackState.MEASURING, sessions)
-                if number not in [track.number for track in left]:
-                    return
+                if sessions.track_state(id, number) != TrackState.MEASURING:
+                    return True
+                audio = library.audio(track.track)
                 try:
                     from syntone.measure import measure  # its audio packages take time to load
 
-                    measured = measure(library.audio(track.track), track.asked.tempo)
+                    measured = measure(audio, track.asked.tempo)
                     library.add(_new_track(track, track.track, model or "unknown"), measured)
                 except sqlite3.OperationalError:  # the database is busy, or the disk is full
                     raise
-                except Exception:
+                except Exception as wrong:
                     log.exception("measuring %s", track.track)
+                    if audio.is_file() and not isinstance(wrong, NotAudio):
+                        return False
                     sessions.set_track(id, number, TrackState.FAILED)
                     sessions.add_failure(id, f"Track {number} could not be measured.")
-                    return
+                    return True
         sessions.set_track(id, number, TrackState.MADE)
+        return True
 
     # What the threads write into the database
 

@@ -164,10 +164,37 @@ class Sessions:
         finally:
             self._database.execute("COMMIT")
 
+    def not_measured(self) -> list[tuple[Session, SessionTrack]]:
+        """The tracks that are copied and not measured, of the sessions that are over all the same:
+        measuring them went wrong in a way that can pass. Each with its session."""
+        self._database.execute("BEGIN")
+        try:
+            rows = self._database.execute(
+                "SELECT * FROM sessions WHERE ended_at IS NOT NULL AND id IN "
+                "(SELECT session FROM session_tracks WHERE state = 'measuring') ORDER BY id"
+            ).fetchall()
+            sessions = [self._whole(row) for row in rows]
+        finally:
+            self._database.execute("COMMIT")
+        return [
+            (session, track)
+            for session in sessions
+            for track in session.tracks
+            if track.state == TrackState.MEASURING
+        ]
+
+    def track_state(self, id: int, number: int) -> TrackState:
+        (state,) = self._database.execute(
+            "SELECT state FROM session_tracks WHERE session = ? AND number = ?", (id, number)
+        ).fetchone()
+        return TrackState(state)
+
     def _newest(self) -> Session | None:
         row = self._database.execute("SELECT * FROM sessions ORDER BY id DESC LIMIT 1").fetchone()
-        if row is None:
-            return None
+        return None if row is None else self._whole(row)
+
+    def _whole(self, row: sqlite3.Row) -> Session:
+        """A session with its tracks and steps."""
         tracks, steps = (
             self._database.execute(
                 f"SELECT * FROM {table} WHERE session = ? ORDER BY number", (row["id"],)

@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import syntone.measure
-from syntone.library import Measurement, open_library
+from syntone.library import Measurement, NotAudio, open_library
 from syntone.measure import measure, measure_track
 from syntone.synth import synthesise, write_flac
 from tracks import LANTERN
@@ -144,6 +144,17 @@ def test_silence_has_no_beat_and_no_loudness(tmp_path: Path) -> None:
         beats=(),
         beat_fit=None,
     )
+
+
+def test_a_file_that_is_no_audio_is_told_from_one_that_cannot_be_read_now(tmp_path: Path) -> None:
+    """The first never will be measured. The second may be, another time: its disk is away."""
+    (tmp_path / "noise.flac").write_text("no audio")
+
+    with pytest.raises(NotAudio, match="noise.flac"):
+        measure(tmp_path / "noise.flac", 120)
+    with pytest.raises(Exception, match="away.flac") as wrong:
+        measure(tmp_path / "away.flac", 120)
+    assert not isinstance(wrong.value, NotAudio)
 
 
 def test_a_like_set_while_a_track_is_measured_is_still_there_afterwards(

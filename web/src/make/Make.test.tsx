@@ -473,6 +473,21 @@ test.each<[Partial<Session>, 'alert' | 'status', string[]]>([
     ].concat(['GPU', RELEASED, 'Audition 3 tracks', 'Make the missing 1']),
   ],
   [
+    // Its audio is there, and the next start measures it: it is not one to pay for again.
+    {
+      ending: 'done',
+      why: 'Track 2 is copied, but could not be measured yet.',
+      tracks: [track(1, { state: 'made' }), track(2, { state: 'measuring' })],
+    },
+    'alert',
+    ['Done', 'What failed', 'Track 2 is copied, but could not be measured yet.', 'Kept'].concat([
+      '1 track, copied to the library.',
+      'GPU',
+      RELEASED,
+      'Make more',
+    ]),
+  ],
+  [
     { ending: 'stopped' },
     'status',
     ['Stopped', 'Kept', kept('1 track'), 'GPU', RELEASED].concat([

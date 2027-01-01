@@ -1111,6 +1111,106 @@ def test_a_track_whose_file_is_lost_before_it_is_measured_has_failed(folder: Pat
     assert session.ended_at
 
 
+def measuring_fails(measured_at_once: SimpleNamespace, wrong: Exception) -> list[str]:
+    """From now on the second track of a batch is not measured: `wrong` is raised. Gives the ids of
+    the tracks that were tried, as they come."""
+    tried, really = [], measured_at_once.measure
+
+    def measure(audio: Path, asked_tempo: float) -> object:
+        tried.append(audio.stem)
+        if audio.stem.endswith("-2"):
+            raise wrong
+        return really(audio, asked_tempo)
+
+    measured_at_once.measure = measure
+    return tried
+
+
+NOT_MEASURED = (
+    "Track 2 is copied, but could not be measured yet. Syntone tries again at its next start."
+)
+
+
+def test_a_track_whose_measuring_went_wrong_is_measured_at_the_next_start(
+    folder: Path, measured_at_once: SimpleNamespace
+) -> None:
+    """The Mac was short of memory for a moment. The track is paid for, and its audio is whole."""
+    really = measured_at_once.measure
+    tried = measuring_fails(measured_at_once, MemoryError())
+    assert begin(folder, PretendGpu()).wait(60)
+
+    session = stored(folder)
+    second = session.tracks[1].track
+    assert second
+    assert (session.ending, states(session)) == ("done", ["made", "measuring", "made"])
+    assert (session.why, bool(session.ended_at)) == (NOT_MEASURED, True)
+    assert tried.count(second) == 2  # as it was copied, and once more at the end
+    assert (folder / "library" / f"{second}.flac").is_file()
+    with open_library(folder) as library:
+        assert second not in [track.id for track in library.tracks()]
+
+    measured_at_once.measure = really
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert (session.ending, states(session)) == ("done", ["made"] * 3)
+    with open_library(folder) as library:
+        assert library.track(second).model == "synthesised"
+        assert library.track(second).is_new
+
+
+def test_a_track_that_cannot_be_measured_is_tried_at_each_start_while_its_audio_is_there(
+    folder: Path, measured_at_once: SimpleNamespace
+) -> None:
+    tried = measuring_fails(measured_at_once, ValueError("a fault in what measures"))
+    assert begin(folder, PretendGpu()).wait(60)
+    second = stored(folder).tracks[1].track
+    assert second
+
+    for start in 1, 2:
+        runner = Runner(folder, PretendGpu(), JumpingClock())
+        runner.recover()
+        assert runner.wait(60)
+        assert states(stored(folder)) == ["made", "measuring", "made"]
+        assert tried.count(second) == 2 + start
+
+    (folder / "library" / f"{second}.flac").unlink()  # nothing is left to measure
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+    assert states(stored(folder)) == ["made", "failed", "made"]
+    assert stored(folder).why == NOT_MEASURED  # the first that went wrong
+
+
+def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_next_start(
+    folder: Path, measured_at_once: SimpleNamespace
+) -> None:
+    """Another session was made since, and nothing was started again in between."""
+    really = measured_at_once.measure
+    measuring_fails(measured_at_once, MemoryError())
+    assert begin(folder, PretendGpu()).wait(60)
+    second = stored(folder).tracks[1].track
+    assert second
+    measured_at_once.measure = really
+    with open_sessions(folder) as sessions:  # one that was given up, with no track of its own
+        later = sessions.begin(BATCH)
+        sessions.set_ending(later.id, Ending.GIVEN_UP, None, 0)
+        sessions.set_released(later.id, 0, NOON)
+        sessions.set_over(later.id)
+
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    with open_library(folder) as library:
+        assert library.track(second).model == "synthesised"
+    with open_sessions(folder) as sessions:
+        assert sessions.not_measured() == []
+    assert stored(folder).id == later.id
+
+
 def test_a_session_that_cannot_be_read_at_the_start_is_ended_later(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

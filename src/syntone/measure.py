@@ -20,7 +20,7 @@ import numpy as np
 import pyloudnorm
 import soundfile
 
-from syntone.library import Library, Measurement
+from syntone.library import Library, Measurement, NotAudio
 
 ANALYSIS_RATE = 22_050
 HOP = 128  # samples from one onset frame to the next, about 5.8 ms
@@ -30,6 +30,8 @@ OCTAVE_TOLERANCE = 0.08  # half or twice the tempo wins when it is this close to
 REACH = 0.02  # an attack is looked for this many seconds before and after a beat
 WINDOW = 0.004  # and is a jump in energy from one stretch of this many seconds to the next
 MIN_RISE = 4.0  # by this factor
+
+SYSTEM_ERROR = 2  # what libsndfile says when the file is not there, or its disk does not answer
 
 SOFT_ERROR = 0.03  # a beat without an attack is heard up to this many seconds off, as a rule 10 ms
 
@@ -48,8 +50,14 @@ def measure_track(library: Library, id: str) -> None:
 
 
 def measure(path: Path, asked_tempo: float) -> Measurement:
-    """Measure one audio file, of a track for which this many beats a minute were asked."""
-    audio, rate = soundfile.read(path, always_2d=True, dtype="float32")
+    """Measure one audio file, of a track for which this many beats a minute were asked. Raises
+    NotAudio for a file that is none; one that cannot be read now raises something else."""
+    try:
+        audio, rate = soundfile.read(path, always_2d=True, dtype="float32")
+    except soundfile.LibsndfileError as wrong:
+        if wrong.code == SYSTEM_ERROR:
+            raise
+        raise NotAudio(str(wrong)) from wrong
     loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
     with _librosa_alone():
         beats = _beats(audio.mean(axis=1), rate, asked_tempo)
