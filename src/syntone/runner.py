@@ -746,12 +746,12 @@ class _Run:
     # What is wrong with the library, in the words that the whole server has for it
 
     def _library_gone(self) -> str | None:
-        """That it is not there, or not all of it. None when it is. It waits for nobody: a GPU can
-        be rented meanwhile."""
+        """That it is not there, or not all of it, or that its disk does not say. None when it is.
+        It waits for nobody: a GPU can be rented meanwhile."""
         try:
             find_library(self._folder)
-        except NoLibrary as gone:
-            return trouble(self._folder, gone)
+        except (NoLibrary, OSError) as gone:
+            return self._said_of(gone)
         return None
 
     def _is_there(self, audio: Path) -> bool:

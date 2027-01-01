@@ -1,6 +1,7 @@
 """Whatever goes wrong, and whenever something is pressed: the GPU is released, the database says
 what the provider has confirmed, and the session comes to its end."""
 
+import errno
 import sqlite3
 import time
 from collections.abc import Callable, Iterator
@@ -709,6 +710,39 @@ def test_room_that_nobody_can_tell_of_does_not_keep_a_session_from_a_gpu(
     assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
 
 
+@pytest.mark.parametrize("error", [errno.EIO, errno.EACCES, errno.ESTALE])
+def test_a_disk_that_fails_once_while_it_waits_for_stock_is_one_more_try(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, error: int
+) -> None:
+    """As a network share does, or a disk that is slow to wake up. Why is told meanwhile."""
+    audio, really = folder / "library", Path.is_dir
+    told: list[str | None] = []
+
+    def look() -> None:
+        told.append(runner.why_none(stored(folder)))
+
+    def is_dir(self: Path) -> bool:
+        if self == audio and len(told) == 2 and current_thread().name == "maker" and not failed:
+            failed.append(True)
+            raise OSError(error, "It did not work", str(audio))
+        return really(self)
+
+    failed: list[bool] = []
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    gpu, clock = Counted(), JumpingClock(look)
+    gpu.play(Scenario(tries_without_stock=2))
+    runner = Runner(folder, gpu, clock)
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    assert failed
+    assert told[:2] == [None, None]
+    assert told[2] and told[2].startswith(f"{audio} cannot be used: It did not work.")
+    session = stored(folder)
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
+    assert (gpu.asked, session.tries) == (3, 3)
+
+
 def test_with_just_enough_room_for_the_batch_it_is_made(
     folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1288,6 +1322,35 @@ def test_a_track_that_cannot_be_copied_as_the_library_is_gone_is_the_last_that_i
         f"Track 2 was not copied. {away} No more tracks were made: they would be lost in the same "
         "way."
     )
+
+
+def test_a_copy_that_fails_as_the_disk_fails_says_so_of_its_track(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audio, really = folder / "library", Path.is_dir
+    fails: list[bool] = []
+
+    def is_dir(self: Path) -> bool:
+        if self == audio and fails and current_thread().name == "maker":
+            raise OSError(errno.EIO, "Input/output error", str(audio))
+        return really(self)
+
+    class Fails(PretendGpu):
+        def copy(self, id: str, to: Path) -> None:
+            fails.append(True)
+            raise NotWritten("It cannot be written.")
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    gpu = Fails()
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why == (
+        f"Track 1 was not copied. {audio} cannot be used: Input/output error. No more tracks were "
+        "made: they would be lost in the same way."
+    )
+    assert nothing_is_rented(gpu)
 
 
 @pytest.mark.parametrize("breaks", ["all", "tracks", "database"])
