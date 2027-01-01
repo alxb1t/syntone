@@ -23,8 +23,8 @@ from syntone.session import (
 type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 type Tempo = Annotated[float, Field(ge=40, le=180)]  # beats a minute
 
-# The greatest of a session, which the page reads with the news. A limit is what a rental costs
-# when nobody releases it, so a slip of the hand, `25` for `0.25`, is not to be one.
+# The most that a session can be asked for, which the page reads with the news. A limit is what a
+# rental costs when nobody releases it: a slip of the hand, `25` for `0.25`, rents nothing.
 MOST_DOLLARS = 5.00  # a spend limit; and a highest price, an hour
 MOST_TRACKS = 45  # in a batch: nine presets of five
 

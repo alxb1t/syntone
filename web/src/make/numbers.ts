@@ -20,8 +20,8 @@ export const MOST_TRACKS = 5; // of one prompt; the control `Count` ends there
  */
 export function amount(typed: string, most: number): number | null {
   const cents = Math.floor(Number(typed) * 100 + 1e-6);
-  const within = cents >= LEAST_AMOUNT * 100 && cents <= Math.round(most * 100);
-  return within ? cents / 100 : null;
+  const fits = cents >= LEAST_AMOUNT * 100 && cents <= Math.round(most * 100);
+  return fits ? cents / 100 : null;
 }
 
 /** Why what was typed is no amount: `at least $0.05`, `at most $5.00`. */
