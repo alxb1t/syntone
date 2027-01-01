@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { expect, type Page, test as base } from '@playwright/test';
 
 import { serve } from './app';
+import { said } from './audition';
 
 type Server = Parameters<Parameters<typeof serve>[1]>[0];
 
@@ -93,7 +94,7 @@ test('a page that is open while the key changes says what to do at the next pres
   await server.restart(() => rm(join(folder, '.web-key')));
   await addPreset(page, 'Rain');
 
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(said(page)).toContainText(
     "This browser does not have Syntone's key, or not any more. Open Syntone by the link in the terminal where it was started.",
   );
   await page.reload();

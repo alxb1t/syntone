@@ -302,7 +302,7 @@ test('a verdict is on screen at once, and the player hears of the press, and onc
 
   await ends[0]?.();
   expect(onPressed).toHaveBeenCalledOnce();
-  expect(onSaved).toHaveBeenCalledOnce();
+  expect(onSaved).toHaveBeenCalledExactlyOnceWith('a', true);
   expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'b']);
 
   judging.judge('kept');
@@ -314,7 +314,7 @@ test('a verdict is on screen at once, and the player hears of the press, and onc
 });
 
 test('saves of one track go one after another, those of two beside each other', async () => {
-  const { judging, server, sent, ends } = await open();
+  const { judging, server, sent, ends, onSaved } = await open();
   judging.judge('not for me');
   judging.judge('kept');
   judging.takeBack();
@@ -329,6 +329,12 @@ test('saves of one track go one after another, those of two beside each other', 
   expect(sent.slice(2)).toEqual([
     ['a', 'new', ['not for me']],
     ['b', 'new', ['kept']],
+  ]);
+  expect(onSaved.mock.calls).toEqual([
+    ['a', false],
+    ['b', false],
+    ['a', true],
+    ['b', true],
   ]);
   expect([...server.has.values()]).toEqual(['new', 'new', 'new']);
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
@@ -371,6 +377,52 @@ test('of the tracks that were not for me the music gets back the one whose verdi
   judging.takeBack();
   await ends[3]?.(false); // c is still not for me
   expect(sound.removed).toEqual(['b', 'c']);
+});
+
+test('the music gets a track back whose verdict was refused, also when that was taken back before the answer', async () => {
+  const { judging, server, ends, sound } = await open();
+  for (const id of ['a', 'b', 'c']) {
+    judging.goTo(id);
+    judging.judge('not for me');
+  }
+  judging.takeBack();
+  await ends[2]?.(false);
+  expect(sound.removed).toEqual(['a', 'b']);
+  await ends[3]?.();
+  expect(server.has.get('c')).toBe('new');
+  expect(sound.removed).toEqual(['a', 'b']);
+});
+
+test.each(['liked', 'kept'] as const)(
+  'a track whose verdict %s was refused was never out of the music, and is not put back into it',
+  async (verdict) => {
+    const { judging, ends, sound } = await open();
+    const putBack = vi.spyOn(sound, 'putBack');
+    judging.judge(verdict);
+    await ends[0]?.(false);
+    expect(shown(judging)).toContain('a new');
+    expect(putBack).not.toHaveBeenCalled();
+
+    judging.goTo('a');
+    judging.judge('not for me');
+    await ends[1]?.(false);
+    expect(putBack).toHaveBeenCalledExactlyOnceWith('a');
+  },
+);
+
+test('a verdict that is on its way when the page is left keeps its track out of the music until its answer', async () => {
+  const { judging, ends, sound } = await open();
+  judging.judge('not for me');
+  judging.judge('not for me');
+  judging.close();
+  await ends[1]?.(false);
+  expect(sound.removed).toEqual(['a']);
+  judging.open(); // and left again, before the server has said what there is
+  judging.close();
+  expect(sound.removed).toEqual(['a']);
+
+  await ends[0]?.(false);
+  expect(sound.removed).toEqual([]);
 });
 
 const DELETED = new Refused('Not Found', 404);

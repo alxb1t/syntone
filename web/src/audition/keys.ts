@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { isForThePage, isPressBySpace, useReached } from '../player/keys';
+import { isForThePage, isPressBySpace, keyOf, useReached } from '../player/keys';
 import type { Judging } from './judging';
 
 const ACTIONS: Partial<Record<string, (judging: Judging) => void>> = {
@@ -30,7 +30,7 @@ export function useAuditionKeys(judging: Judging, toggle: () => void) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const hasTrack = judging.getState().audition.current !== undefined;
-      const action = event.key === ' ' ? hasTrack && toggle : ACTIONS[event.key.toLowerCase()]; // with Caps Lock too
+      const action = event.key === ' ' ? hasTrack && toggle : ACTIONS[keyOf(event)];
       if (!action || !isForThePage(event) || isPressBySpace(event, reached)) return;
       event.preventDefault(); // the player leaves it alone then
       if (!event.repeat) action(judging);

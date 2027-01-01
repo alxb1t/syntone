@@ -13,7 +13,9 @@ import {
   TickIcon,
 } from '../parts';
 import { Control } from '../parts/Control';
+import { useIsAskedAfter } from '../player/Notice';
 import { usePlayer } from '../player/PlayerProvider';
+import { useSession } from '../session/useSession';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay, tracks as countOf } from '../session/words';
 import { useKeptFocus } from '../shell/useKeptFocus';
 import styles from './Audition.module.css';
@@ -138,7 +140,7 @@ const bpm = (tempo: number) => `${String(Math.round(tempo))} bpm`;
 /** The current track, and all that can be said of it. Its buttons stay when there is none, so that none loses the focus. */
 function Current() {
   const { judging, audition } = useAudition();
-  const { isAudition, isBroken } = usePlayer();
+  const { isAudition } = usePlayer();
   const { isPlaying, toggle } = useHearing();
   const navigate = useNavigate();
   const track = currentOf(audition);
@@ -196,9 +198,20 @@ function Current() {
         </Large>
       </div>
       {!isDone && <p>A verdict moves on to the next new track, which starts 45 seconds in.</p>}
-      {track && isAudition && isBroken && <p role="alert">{track.name} cannot be played.</p>}
+      {track && <WhyStopped track={track} />}
     </section>
   );
+}
+
+/** While its track cannot be played. The player's notice leaves that to this page. */
+function WhyStopped({ track: { name } }: { track: AuditionTrack }) {
+  const { unread } = useAudition();
+  const { isAudition, isBroken, isByServer } = usePlayer();
+  const isAsked = useIsAskedAfter(isBroken);
+  const { trouble } = useSession();
+  if (!isAudition || !isBroken || (isByServer && !isAsked)) return null;
+  if (!isByServer || !trouble) return <p role="alert">{name} cannot be played.</p>;
+  return unread ? null : <p role="alert">{trouble}</p>; // the page has said already why it could not be read
 }
 
 /** By itself, so that each second draws nothing else. */

@@ -1,0 +1,177 @@
+{
+  "categories": ["Electronic", "Classical", "Cinematic"],
+  "moods": ["Calm", "Steady", "Driving"],
+  "labels": [
+    { "selection": { "favourites": false, "category": null, "mood": null }, "label": "Everything" },
+    { "selection": { "favourites": false, "category": "Cinematic", "mood": null }, "label": "Cinematic" },
+    { "selection": { "favourites": false, "category": null, "mood": "Calm" }, "label": "Calm" },
+    { "selection": { "favourites": false, "category": "Cinematic", "mood": "Calm" }, "label": "Cinematic · Calm" },
+    { "selection": { "favourites": true, "category": null, "mood": null }, "label": "Favourites" }
+  ],
+  "counts": [
+    {
+      "name": "one track, which is not liked",
+      "tracks": [
+        { "category": "Cinematic", "mood": "Calm", "liked": false, "count": 1 }
+      ],
+      "selections": [
+        { "selection": { "favourites": false, "category": null, "mood": null }, "count": 1 },
+        { "selection": { "favourites": false, "category": "Cinematic", "mood": null }, "count": 1 },
+        { "selection": { "favourites": false, "category": "Classical", "mood": null }, "count": 0 },
+        { "selection": { "favourites": false, "category": null, "mood": "Calm" }, "count": 1 },
+        { "selection": { "favourites": false, "category": null, "mood": "Driving" }, "count": 0 },
+        { "selection": { "favourites": false, "category": "Cinematic", "mood": "Calm" }, "count": 1 },
+        { "selection": { "favourites": false, "category": "Cinematic", "mood": "Driving" }, "count": 0 },
+        { "selection": { "favourites": false, "category": "Classical", "mood": "Calm" }, "count": 0 },
+        { "selection": { "favourites": true, "category": null, "mood": null }, "count": 0 }
+      ]
+    },
+    {
+      "name": "several, of which some are liked",
+      "tracks": [
+        { "category": "Classical", "mood": "Calm", "liked": true, "count": 1 },
+        { "category": "Cinematic", "mood": "Calm", "liked": false, "count": 2 },
+        { "category": "Cinematic", "mood": "Driving", "liked": true, "count": 3 }
+      ],
+      "selections": [
+        { "selection": { "favourites": false, "category": null, "mood": null }, "count": 6 },
+        { "selection": { "favourites": false, "category": "Classical", "mood": null }, "count": 1 },
+        { "selection": { "favourites": false, "category": "Cinematic", "mood": null }, "count": 5 },
+        { "selection": { "favourites": false, "category": null, "mood": "Calm" }, "count": 3 },
+        { "selection": { "favourites": false, "category": "Cinematic", "mood": "Driving" }, "count": 3 },
+        { "selection": { "favourites": true, "category": null, "mood": null }, "count": 4 }
+      ]
+    }
+  ],
+  "instead": [
+    {
+      "name": "the nearest mood of the category, and then the category alone",
+      "tracks": [
+        { "category": "Classical", "mood": "Calm", "liked": false, "count": 5 },
+        { "category": "Classical", "mood": "Steady", "liked": false, "count": 4 }
+      ],
+      "selection": { "favourites": false, "category": "Classical", "mood": "Driving" },
+      "offers": [
+        { "favourites": false, "category": "Classical", "mood": "Steady" },
+        { "favourites": false, "category": "Classical", "mood": null }
+      ]
+    },
+    {
+      "name": "the farthest mood when it is the only one of the category",
+      "tracks": [
+        { "category": "Classical", "mood": "Calm", "liked": false, "count": 5 }
+      ],
+      "selection": { "favourites": false, "category": "Classical", "mood": "Driving" },
+      "offers": [
+        { "favourites": false, "category": "Classical", "mood": "Calm" },
+        { "favourites": false, "category": "Classical", "mood": null }
+      ]
+    },
+    {
+      "name": "another mood of the category goes before another category of the mood",
+      "tracks": [
+        { "category": "Classical", "mood": "Driving", "liked": false, "count": 1 },
+        { "category": "Electronic", "mood": "Calm", "liked": false, "count": 1 }
+      ],
+      "selection": { "favourites": false, "category": "Classical", "mood": "Calm" },
+      "offers": [
+        { "favourites": false, "category": "Classical", "mood": "Driving" },
+        { "favourites": false, "category": "Classical", "mood": null }
+      ]
+    },
+    {
+      "name": "the calmer one of two moods that are as near, however many tracks they have",
+      "tracks": [
+        { "category": "Classical", "mood": "Driving", "liked": false, "count": 9 },
+        { "category": "Classical", "mood": "Calm", "liked": false, "count": 1 }
+      ],
+      "selection": { "favourites": false, "category": "Classical", "mood": "Steady" },
+      "offers": [
+        { "favourites": false, "category": "Classical", "mood": "Calm" },
+        { "favourites": false, "category": "Classical", "mood": null }
+      ]
+    },
+    {
+      "name": "the mood alone when the category has no track at all",
+      "tracks": [
+        { "category": "Electronic", "mood": "Calm", "liked": false, "count": 1 },
+        { "category": "Electronic", "mood": "Driving", "liked": false, "count": 1 }
+      ],
+      "selection": { "favourites": false, "category": "Classical", "mood": "Calm" },
+      "offers": [
+        { "favourites": false, "category": null, "mood": "Calm" },
+        { "favourites": false, "category": null, "mood": null }
+      ]
+    },
+    {
+      "name": "only the wider one when neither the category nor the mood has a track",
+      "tracks": [
+        { "category": "Electronic", "mood": "Driving", "liked": false, "count": 1 }
+      ],
+      "selection": { "favourites": false, "category": "Classical", "mood": "Calm" },
+      "offers": [
+        { "favourites": false, "category": null, "mood": null }
+      ]
+    },
+    {
+      "name": "only the wider one for a category alone",
+      "tracks": [
+        { "category": "Electronic", "mood": "Driving", "liked": false, "count": 1 }
+      ],
+      "selection": { "favourites": false, "category": "Classical", "mood": null },
+      "offers": [
+        { "favourites": false, "category": null, "mood": null }
+      ]
+    },
+    {
+      "name": "the nearest mood for a mood alone",
+      "tracks": [
+        { "category": "Electronic", "mood": "Driving", "liked": false, "count": 1 },
+        { "category": "Classical", "mood": "Steady", "liked": false, "count": 1 }
+      ],
+      "selection": { "favourites": false, "category": null, "mood": "Calm" },
+      "offers": [
+        { "favourites": false, "category": null, "mood": "Steady" },
+        { "favourites": false, "category": null, "mood": null }
+      ]
+    },
+    {
+      "name": "Everything when no track is liked",
+      "tracks": [
+        { "category": "Electronic", "mood": "Driving", "liked": false, "count": 1 }
+      ],
+      "selection": { "favourites": true, "category": null, "mood": null },
+      "offers": [
+        { "favourites": false, "category": null, "mood": null }
+      ]
+    },
+    {
+      "name": "nothing in an empty library",
+      "tracks": [],
+      "selection": { "favourites": false, "category": null, "mood": null },
+      "offers": []
+    }
+  ],
+  "saved": [
+    {
+      "saved": { "favourites": false, "category": "Cinematic", "mood": "Calm" },
+      "left": { "favourites": false, "category": "Cinematic", "mood": "Calm" }
+    },
+    {
+      "saved": { "favourites": false, "category": "Polka", "mood": "Calm" },
+      "left": { "favourites": false, "category": null, "mood": "Calm" }
+    },
+    {
+      "saved": { "favourites": false, "category": "Cinematic", "mood": "Angry" },
+      "left": { "favourites": false, "category": "Cinematic", "mood": null }
+    },
+    {
+      "saved": { "favourites": false, "category": "Polka", "mood": null },
+      "left": { "favourites": false, "category": null, "mood": null }
+    },
+    {
+      "saved": { "favourites": true, "category": null, "mood": null },
+      "left": { "favourites": true, "category": null, "mood": null }
+    }
+  ]
+}

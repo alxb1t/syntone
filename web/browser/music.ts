@@ -171,7 +171,8 @@ export async function noChance(page: Page) {
   });
 }
 
-function wav({ level, later, length }: Tone): Buffer {
+/** The sound of a track, as its file would be. */
+export function wav({ level, later, length }: Tone): Buffer {
   const rate = 8000;
   const frames = Math.round(length * rate);
   const file = Buffer.alloc(44 + frames * 4);
@@ -409,6 +410,12 @@ export const control = (page: Page) =>
   page.getByRole('main', { name: 'Listen' }).locator('button[aria-expanded]');
 /** The player under Library and Make. */
 export const bar = (page: Page) => page.getByRole('contentinfo', { name: 'Player' });
+
+/** What went wrong with the music, on every place. It is always there, and empty while all is well. */
+export const notice = (page: Page) => page.locator('[data-told]').getByRole('alert');
+
+/** What takes the notice away. */
+export const ok = (page: Page) => page.getByRole('button', { name: 'OK', exact: true });
 
 /** Listen, with these tracks in this order. */
 export async function open(page: Page, tones: Tone[], selection?: Partial<Selection>) {

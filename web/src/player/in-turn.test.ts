@@ -9,6 +9,7 @@ afterEach(() => vi.restoreAllMocks());
 function open() {
   const sent: string[] = [];
   const ends: ((ok: boolean) => Promise<void>)[] = [];
+  const refused = vi.fn();
   const saves = new InTurn<string>(
     'The word',
     (value) =>
@@ -20,8 +21,9 @@ function open() {
           await new Promise(setImmediate);
         });
       }),
+    refused,
   );
-  return { saves, sent, ends };
+  return { saves, sent, ends, refused };
 }
 
 test('one save waits for the other, only the last of those that wait is sent', async () => {
@@ -37,14 +39,19 @@ test('one save waits for the other, only the last of those that wait is sent', a
   expect(sent).toEqual(['a', 'c', 'd']);
 });
 
-test('a save that fails holds back none after it', async () => {
-  const { saves, sent, ends } = open();
+test('a save that fails holds back none after it, and is told when it was the last', async () => {
+  const { saves, sent, ends, refused } = open();
   void saves.save('a');
   void saves.save('b');
   await ends[0]?.(false);
   expect(sent).toEqual(['a', 'b']);
+  expect(refused).not.toHaveBeenCalled();
+  expect(saves.isRefused).toBe(false);
   await ends[1]?.(false);
+  expect(refused).toHaveBeenCalledOnce();
+  expect(saves.isRefused).toBe(true);
   void saves.save('c');
+  expect(saves.isRefused).toBe(false);
   expect(sent).toEqual(['a', 'b', 'c']);
   expect(console.error).toHaveBeenCalledTimes(2);
 });

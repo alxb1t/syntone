@@ -110,10 +110,10 @@
   color: var(--text-3);
 }
 
-/* It stays in sight above the player's bar of 72, however many cards there are. What passes under it ends there. */
+/* It stays in sight above the player's bar, however many cards there are. What passes under it ends there. */
 .current {
   position: sticky;
-  bottom: calc(72px + var(--s-3));
+  bottom: calc(var(--player) + var(--s-3));
   box-shadow: 0 0 0 var(--s-3) var(--bg-0);
   box-sizing: border-box;
   display: flex;

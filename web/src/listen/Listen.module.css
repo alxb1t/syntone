@@ -33,14 +33,20 @@
   min-width: 0;
 }
 
+/* Nearer to both than they are to each other, so that they make little room for it. */
+.notice {
+  margin: -24px 0;
+}
+
 /* All but the picker steps back while it is open. A click there only closes it. */
+.notice,
 .clock,
 .track,
 .controls {
   transition: opacity var(--fade-state);
 }
 
-.picking :is(.clock, .track, .controls) {
+.picking :is(.notice, .clock, .track, .controls) {
   opacity: 0.45;
   pointer-events: none;
 }

@@ -1,5 +1,6 @@
 import { type KeyboardEvent, type RefObject, useLayoutEffect, useState } from 'react';
 
+import { isComposing } from '../player/keys';
 import type { Track } from '../player/library';
 import { useThePlayer } from '../player/PlayerProvider';
 import type { RowProps } from './Row';
@@ -60,12 +61,7 @@ export function useRename(
     cancel,
     save: () => void save(),
     onKeyDown: (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isComposing(event)) cancel();
+      if (event.key === 'Escape' && !isComposing(event.nativeEvent)) cancel();
     },
   };
 }
-
-/** The key is for the input method, which writes for example Japanese. */
-const isComposing = ({ nativeEvent }: KeyboardEvent) =>
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- in Safari the key that ends it has only this number
-  nativeEvent.isComposing || nativeEvent.keyCode === 229;

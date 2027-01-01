@@ -140,6 +140,9 @@ export class Refused extends Error {
   }
 }
 
+/** The server does not know what it was asked about, or not any more. */
+export const isNotThere = (wrong: unknown) => wrong instanceof Refused && wrong.status === 404;
+
 /** Why a question to the server came to nothing, as a sentence. */
 export const whyNot = (wrong: unknown) =>
   wrong instanceof Refused ? wrong.message : 'Syntone did not answer.';

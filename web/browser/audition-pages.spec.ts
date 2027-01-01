@@ -4,7 +4,7 @@ import type { AuditionNews } from '../src/audition/api';
 import type { AuditionTrack, Verdict } from '../src/audition/rule';
 import { track as newTrack } from '../src/audition/fakeTracks';
 import { test } from './app';
-import { answerAudition, panel } from './audition';
+import { answerAudition, panel, said } from './audition';
 import { useTestFonts } from './fonts';
 import { differences, openFrame } from './frames';
 import { answerMake, NEWS } from './makeServer';
@@ -166,15 +166,13 @@ test('without an answer of the server the page says so, and comes when there is 
   const away = (route: Route) => route.abort();
   await page.route(/\/api\/audition/, away);
   await page.keyboard.press('k'); // it is asked again then
-  await expect(page.getByRole('alert')).toHaveText(
-    'Syntone does not answer. This is what it said last.',
-  );
+  await expect(said(page)).toHaveText('Syntone does not answer. This is what it said last.');
   await page.reload();
-  await expect(page.getByRole('alert')).toHaveText('Syntone does not answer.');
+  await expect(said(page)).toHaveText('Syntone does not answer.');
   await expect(panel(page)).toHaveCount(0);
   await page.unroute(/\/api\/audition/, away);
   await expect(panel(page).getByRole('heading')).toHaveText('Ash and Amber');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
 });
 
 /** Make's page, or another, with a session that has just made all of its batch. */

@@ -3,14 +3,18 @@
 import { Link } from 'react-router';
 
 import { Status } from '../parts';
+import { useSession } from '../session/useSession';
 import styles from './NoLibrary.module.css';
 import { usePlayerPart } from './PlayerProvider';
 
-/** Only while the server does not answer, or not with the library. */
+/** Only while the server does not answer, or not with the library. What is wrong, as far as the news of the session tell. */
 export function Away() {
   const isAway = usePlayerPart(({ isAway }) => isAway);
+  const { trouble } = useSession();
   return (
-    <Status className={styles.away}>{isAway && 'The library cannot be read. Trying again.'}</Status>
+    <Status className={styles.away}>
+      {isAway && `${trouble ?? 'The library cannot be read.'} Trying again.`}
+    </Status>
   );
 }
 

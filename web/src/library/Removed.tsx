@@ -56,7 +56,7 @@ function Row({ track: { id, name, category, mood, removed_at } }: { track: Remov
         <div className={styles.named}>
           <span>{name}</span>
           {failed && (
-            <span role="alert" className={styles.notSaved}>
+            <span role="alert" className={styles.trouble}>
               {failed}
             </span>
           )}

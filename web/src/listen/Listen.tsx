@@ -4,6 +4,7 @@ import { Background } from '../background/Background';
 import { classes } from '../parts/classes';
 import { Place, Pulse, Transport, Verdicts, VolumeSlider } from '../player/Controls';
 import { Away } from '../player/NoLibrary';
+import { Notice } from '../player/Notice';
 import { usePlayed, usePlayer } from '../player/PlayerProvider';
 import { clockFace } from '../player/sitting';
 import { useKeptFocus } from '../shell/useKeptFocus';
@@ -34,6 +35,7 @@ export function Listen() {
           <div className={styles.columns}>
             <div className={styles.sitting}>
               <Picker library={library} open={picking} onOpen={setPicking} />
+              <Notice className={styles.notice} />
               <SessionClock />
             </div>
             <div className={styles.track}>

@@ -56,7 +56,7 @@ Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 
 | both | `Cinematic · Calm` |
 | favourites | `Favourites` |
 
-**Playback** is endless. Within a selection, shuffle without repeats until every track has played, then reshuffle. Tracks cross-fade over 4 s. Previous walks back through this sitting's history. The selection persists between launches and is shared by both surfaces.
+**Playback** is endless. Within a selection, shuffle without repeats until every track has played, then reshuffle. Tracks cross-fade over 4 s; after a press it takes 1 s. Previous walks back through this sitting's history. The selection persists between launches and is shared by both surfaces.
 
 **The pulse** follows the mood of the track that plays: Low for Calm, Medium for Steady, High for Driving. The pulse control and the keys 1 to 4 set it for that mood, so for all its tracks, on both surfaces, and it persists. Two tracks that cross-fade each keep their own.
 
@@ -64,7 +64,9 @@ Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 
 
 **Nearest selection** (used by "nothing matches"): keep the category and take the nearest mood in mood order that has tracks, the calmer one on a tie. If the category has none at all, offer the category-free mood. Always also offer the next wider selection (the category alone, or Everything).
 
-**Not for me** moves the track to state `not_for_me`. The file stays on disk and can be brought back from the web Library.
+**Not for me** moves the track to state `not_for_me`. The file stays on disk and can be brought back from the web Library. It acts at the press, before it is saved: the track is gone, and when it was the current one, it fades into the next in 1 s. If it cannot be saved, the track is in the library again, at its old place in the history: what plays now plays on, and Previous leads back to it. When there is no other by then, or none that can be played, it is the current one again and, if the music played at the press and nobody has pressed Pause since, plays again from its start, whatever else was pressed meanwhile. For that, others that could not be played are tried once more. A refusal starts no other track: when there is one that can be played, of another selection, come into the library since, or with its file there again, that one waits for Play, and the refused one is only gone back to. So it is in the web app too when the others could not be played because of the server. The notice (4.1) tells of it. When the library, read later, has the track as not for me all the same, since only the answer was lost or somebody else removed it, the track goes as if it had been saved, whatever was said of it since, and nothing is told any more. When by the time of the refusal the library has the track no more, it stays out, and nothing is told. Until the answer, no reading of the library brings the track back, and what is pressed of it in the list of those not for me waits for that answer. The verdict *not for me* of the audition is held to this in the music too: until its answer the music plays the track neither by chance nor by Previous, also once the page was left. After the answer the library counts, as it is read next: a track that was given another verdict elsewhere since is played as any other.
+
+The order of the tracks, the selection and the session clock are in `docs/player.md` in full, with the numbers that both apps are tested with.
 
 ## 3. Tokens
 
@@ -173,6 +175,24 @@ In both cases Esc, a click anywhere else, or another track in its place ends it,
 
 SF Symbols: `play.fill`, `pause.fill`, `backward.end.fill`, `forward.end.fill`, `heart`, `heart.fill`, `xmark.circle`, `speaker.wave.2`, `chevron.down`, `checkmark`. The web uses stroke equivalents of the same shapes.
 
+### 4.1 The notice
+
+No frame has it. What went wrong with the music, in both apps, is one text in one place, in full sentences, in this order and with a space between them:
+
+| | Sentence | When | Until |
+|---|---|---|---|
+| 1 | `None of these tracks can be played.` | the music stopped because no track could be played; 2 is left out then | the next Play, or a track that can be played is the current one, also while paused: another one, or the same after all. Without a track to play it is not said: 5.3, 5.4 |
+| 2 | `Glass grid cannot be played.` | as soon as a track is passed over, so before the next one plays; also when it was to be the next one and the current one plays on | `OK`, the track can be played after all (it was read and decoded, also as the next one), or it is no longer in the library |
+| 3 | `The last choice was not saved.` | the selection, or the pulse of a mood | `OK`, or a choice is saved that was made after this was told; one that was still on its way then does not count. The same selection chosen once more is saved once more |
+| 4 | `Glass grid was not saved.` | a like, *not for me*, or another change of that track | `OK`, something else is said of that track, its refused *not for me* was saved after all (section 2), or it is neither in the library nor in the list of those not for me any more |
+
+- **Several tracks** in 2 and 4: the first one is named. `Glass grid and another track cannot be played.` `Glass grid and 3 other tracks cannot be played.` So too `… were not saved.`
+- **Web**: when the server does not answer, or answers that its library is in trouble, no track is at fault and none is named. If the music stops by that, 1 reads what is wrong: `Syntone does not answer.`, or the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` It goes when the server answers again, and has its library. If the music stopped by the tracks alone, 1 stays as it is, whatever is wrong with the server. Only a track whose own audio is gone or cannot be decoded is named here: another failure of the server names none. So when a track is played from its row while nothing matches the selection, and the server fails, 1 is said although there is no track to play, until something else is pressed or the library changes.
+- **Mac**: after 2 it says why the library cannot be used any more, if that is so, but while it is missing or cannot be read no track is at fault, and 2 is left out; after 3 and 4 it says why that was not saved. The same reason is given once.
+- **Place**: on the Mac and on Listen between the selection control and the session clock; on Library and Make right above the player bar. During an audition the page itself says that its track cannot be played, or what is wrong with the server, and 1 is left out here.
+- **Look**: `glass` with a `glass-line` edge, `r-3`, 12 and 10 padding; the text in `body`, `text-1`; at its right the small word button `OK`, which takes away all of 2, 3 and 4. Without one of these there is no `OK`. In the web app, when `OK` had the focus, the first control of that part of the page gets it: the selection control on Listen, Previous in the player bar.
+- It is read aloud when it comes and when it changes.
+
 ## 5. The Mac app
 
 One panel, 400 × 600 pt with round corners of 20, that opens under the app's item in the menu bar. It is all there is of the app: no other window, no Dock icon. The app in front stays in front. Closed, the audio continues.
@@ -196,7 +216,7 @@ Opened again after it was quit, the app shows the last track, paused, and goes o
 |---|---|
 | playing | as above; background moving |
 | paused | play icon; clock in `text-2`; caption `paused`; background frozen, saturation 25%, brightness 70%; all over 1.2 s |
-| track change | name and chips cross-fade with the audio (4 s); background cross-fades |
+| track change | name and chips cross-fade with the audio, over 4 s or after a press 1 s; background cross-fades over 4 s in both cases |
 | liked | heart filled, `accent` |
 | not for me, armed | see components |
 
@@ -219,7 +239,7 @@ Frame: **Mac · Nothing matches**. Reached when a saved selection has become emp
 
 Frame: **Mac · Empty library**. `No tracks yet` and one line: `Tracks are made in the web app.` Selection control and transport disabled, clock `0:00:00`.
 
-**No library.** No frame has it. A folder without a library is not an empty one: no `syntone.db` is there, the file is empty, or the folder itself is gone. The app does not say `No tracks yet` then, but names the folder with its whole path: `There is no library in /Users/me/Music/syntone.` It looks for one all the same, and goes on when there is one. This counts above all when it has read a library before: its tracks are not lost, but the folder was moved or its disk is away. What plays then plays on to its end, with that sentence as the app's notice, and no other track follows; after it, the sentence is in the track's place. The Mac app does this from iteration 21 on; until then it shows the empty library.
+**No library.** No frame has it. A folder without a library is not an empty one: no `syntone.db` is there, the file is empty, or the folder itself is gone. The app does not say `No tracks yet` then, but names the folder with its whole path: `There is no library in /Users/me/Music/syntone.` It looks for one all the same, and goes on when there is one. This counts above all when it has read a library before: its tracks are not lost, but the folder was moved or its disk is away. What plays then plays on to its end, with that sentence as the app's notice (4.1), and no other track follows; after it, the sentence is in the track's place. The Mac app does this from iteration 21 on; until then it shows the empty library.
 
 ### 5.5 Menu-bar item
 
@@ -238,6 +258,8 @@ Template glyph: the three bars of the app icon, 13 wide and 16 high, as high as 
 | `Esc` | calls off what waits for an answer; else closes the panel |
 | `Cmd-W`, `Cmd-Q` | close the panel; quit |
 
+A letter or a digit counts as what the key types. Where it types no letter from A to Z and no digit, as `L` on a Cyrillic keyboard or `1` on a French one, it counts by its place: as what a US keyboard has there.
+
 ### 5.7 Track list
 
 No frame has it. A panel that lies over the dimmed player, as the picker does: 16 from the edges of the window, and as high as its rows need, at most the whole window. The list button beside the track's name opens it, and so does `T`.
@@ -246,7 +268,7 @@ No frame has it. A panel that lies over the dimmed player, as the picker does: 1
 - **Rows**, 40 high and 4 apart: the tracks of the current selection, the newest first, as Library in the web app has them. The list has no filter: for all tracks, Everything is chosen in the picker.
 - **A row**: a mark for the track that plays now (`play.fill`, and `pause.fill` while it is paused); the name (`body`, one line, cut at its end); the NEW tag if nothing was said of the track yet; the length (`5:00`, `body-s`, `text-2`); a filled heart in `accent` if it is liked. The row of the track that plays has its mark and its name in `accent`, weight 600.
 - A click on a row plays that track at once, from its start, also when the player was paused, and closes the list. After it the others follow as ever: by chance, each once before any repeats, beginning with the one that was the next before. Previous leads back to the track before it. The row of the track that plays already only goes on with that, where it is.
-- A track that cannot be played gives way to the one that was the next.
+- A track that cannot be played gives way to the one that was the next, and the notice names it: `Glass grid cannot be played.` (4.1).
 - With more rows than fit, it scrolls; no scroll bar is drawn. When it opens, the track that plays is in view, in the middle, and has the keyboard's place.
 - Keys while open: ↑ ↓ move, Tab moves too and goes from the last row to the first, Return chooses, Esc and `T` close. The other keys stay the player's, and the mark follows them.
 - A click beside it closes it and presses nothing else. The list and the picker are never open at once: `T` closes the picker.
@@ -277,7 +299,7 @@ The pill shows what the server last confirmed with the provider, polled every 2 
 
 Below them the button `Release again`, `secondary`; while the provider is asked it waits, and `Asking the provider.` is below it.
 
-While the server tells nothing, the pill reads `GPU unknown`, with a dotted ring. With it stands `Syntone does not answer` when a question got no answer, and `the session cannot be read` when the server answered that something is wrong. What that is stands on Make, in the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` After it comes `This is what it said last.` when older news are still shown. The audition says the same in its place. Both go on by themselves once the server answers again. A release that is not confirmed stays on the pill before all of this. The server tells it beside trouble with the library, too, so the pill and the notice with `Release again` are there also on a page that is opened only then.
+While the server tells nothing, the pill reads `GPU unknown`, with a dotted ring. With it stands `Syntone does not answer` when a question got no answer, and `the session cannot be read` when the server answered that something is wrong. What that is stands on Make, in the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` After it comes `This is what it said last.` when older news are still shown. The audition says the same in its place. Listen and Library say it while they have no library to show yet, with `Trying again.` after it. All go on by themselves once the server answers again. A release that is not confirmed stays on the pill before all of this. The server tells it beside trouble with the library, too, so the pill and the notice with `Release again` are there also on a page that is opened only then.
 
 - **The browser's tab** reads the place and the app, `Listen – Syntone`, and so for `Library`, `Make` and `Audition`, with the small drawing of the app's icon (`icon/icon-small.svg`).
 - **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.
@@ -297,9 +319,10 @@ Frame: **Web · Library**.
 
 - **Filters**: category chips (`Any category` + each), mood chips (`Any mood` + each), `Favourites` toggle; count of tracks shown at the right.
 - **Table**, one row per track: play button, name and under it the preset it came from (`from Lantern hours`; none for a prompt of its own), category, mood, tempo, length, made, liked (heart toggle), then `Rename` and Not for me. Row height 48. The playing row has a `bg-1` fill, its name in `accent` and a pause icon.
+- **A row whose track** could not be played, or whose last change could not be saved, says so beside the name, in `danger`: `Cannot be played`, `Not saved`. Each goes as in the notice (4.1).
 - **Rename** turns the name into a field in place; Return saves, Esc cancels.
 - **Not for me** here is the same two-step control.
-- **Not for me list**: a collapsed disclosure under the table (`Not for me  6`). Open, it lists name, category, mood, date removed, and `Bring back`.
+- **Not for me list**: a collapsed disclosure under the table (`Not for me  6`). Open, it lists name, category, mood, date removed, and `Bring back`. A track is in it at the press, before that is saved.
 
 ### 6.4 Make
 
@@ -349,7 +372,7 @@ limit_minutes = limit / (price_per_hour + beside_per_hour) × 60 − kept_second
 
 ### 6.5 Keys (web)
 
-Global, when focus is not in a text field: the same as the Mac (`space`, `→`, `←`, `L`, `1`–`4`).
+Global, when focus is not in a text field: the same as the Mac (`space`, `→`, `←`, `L`, `1`–`4`). Letters and digits count by their place as there (5.6), also in the audition.
 
 | Audition key | Action |
 |---|---|
@@ -376,7 +399,7 @@ Frame: **System · Background rule** (its tiles are drawn by this code). A slow,
 4. **Seven rings.** Circles centred on field 1's centre, diameters `(0.36 + 0.22 i) × m` for i = 0…6, 1 px stroke, `text-1` at 6%. Static.
 5. **Scrim.** `bg-0` at 40% over everything.
 6. **Motion.** Each field's centre oscillates ±6% of its own width on x and, independently, ±6% of its own height on y, ease-in-out, one way per period (a full cycle is two periods), starting at `phase × period`. Top speed stays under 3 pt/s in the Mac window. Motion is never tied to the beat or the pulse.
-7. **States.** Paused: motion frozen, saturation 25%, brightness 70%, 1.2 s. Track change: 4 s cross-fade. Picker open: scrim 68%. No track (nothing matches, empty library): rings only, centred at 50% / 38%. Reduce Motion: no drift.
+7. **States.** Paused: motion frozen, saturation 25%, brightness 70%, 1.2 s. Track change: 4 s cross-fade, however the next track came: also after a press, where the sound and the name take 1 s. Picker open: scrim 68%. No track (nothing matches, empty library): rings only, centred at 50% / 38%. Reduce Motion: no drift.
 8. **Hue per category.** Electronic 200, Classical 25, Cinematic 285; the next five categories take 150, 330, 240, 110, 0. No category hue may sit within 55…95, which belongs to the accent.
 
 **Readability.** The brightest pixel the rule can produce has luminance 0.089 before the scrim. After it, `text-1` holds 8.4 : 1, `text-2` 5.4 : 1 and `accent` 4.8 : 1 at worst, so those three are the only text colours allowed directly on the background (`text-3` would fall to 3.4). Controls sit on `glass`, which only raises contrast.

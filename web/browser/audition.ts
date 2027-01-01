@@ -12,6 +12,9 @@ export const card = (page: Page, name: string) =>
 /** The current track, with the buttons of its verdicts. */
 export const panel = (page: Page) => page.getByRole('region', { name: 'Now auditioning' });
 
+/** What the page tells of a failure. The player has its own words for that: `notice` in music.ts. */
+export const said = (page: Page) => page.getByRole('main').getByRole('alert');
+
 /** What the server has to judge, and beside it these tracks. */
 export async function toJudge(page: Page, shown: string[] = []): Promise<AuditionTrack[]> {
   const asked = new URLSearchParams(shown.map((id) => ['shown', id])).toString();

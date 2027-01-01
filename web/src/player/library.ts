@@ -1,6 +1,7 @@
 /** What the player gets from the server, and saves there: `src/syntone/server/player.py`. */
 
 import type { PulseStrength } from '../parts';
+import { isNotThere, Refused } from '../session/api';
 import type { Selection } from './selection';
 
 export interface Track {
@@ -53,14 +54,17 @@ export async function fetchLibrary(): Promise<Library> {
   return (await (await ask('player')).json()) as Library;
 }
 
+/** The track itself is why it cannot be played: what belongs to it is gone, or damaged. The server did its part. */
+export class TrackFault extends Error {}
+
 /** The file of a track, not decoded yet. */
 export async function fetchAudio(id: string, signal: AbortSignal): Promise<ArrayBuffer> {
-  return (await ask(`tracks/${id}/audio`, { signal })).arrayBuffer();
+  return (await askOfTrack(id, 'audio', signal)).arrayBuffer();
 }
 
 /** Every beat of a track, in seconds from its start. */
 export async function fetchBeats(id: string, signal: AbortSignal): Promise<number[]> {
-  return (await (await ask(`tracks/${id}/beats`, { signal })).json()) as number[];
+  return (await (await askOfTrack(id, 'beats', signal)).json()) as number[];
 }
 
 export const saveSelection = (selection: Selection) => save('player/selection', selection);
@@ -102,8 +106,17 @@ function send(address: string, value?: unknown, method = 'PUT'): Promise<Respons
   });
 }
 
+async function askOfTrack(id: string, what: string, signal: AbortSignal): Promise<Response> {
+  try {
+    return await ask(`tracks/${id}/${what}`, { signal });
+  } catch (error) {
+    if (isNotThere(error)) throw new TrackFault(`Its ${what} is not there`, { cause: error });
+    throw error;
+  }
+}
+
 async function ask(address: string, request?: RequestInit): Promise<Response> {
   const answer = await fetch(`/api/${address}`, request);
-  if (!answer.ok) throw new Error(`/api/${address}: ${String(answer.status)}`);
+  if (!answer.ok) throw new Refused(`/api/${address}: ${String(answer.status)}`, answer.status);
   return answer;
 }

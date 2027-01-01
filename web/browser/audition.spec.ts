@@ -6,8 +6,9 @@ import { expect, type Page } from '@playwright/test';
 
 import type { AuditionTrack, Verdict } from '../src/audition/rule';
 import { test } from './app';
-import { card, cards, judge, panel, toJudge } from './audition';
+import { card, cards, judge, panel, said, toJudge } from './audition';
 import { gainOf, peaksOf } from './gains';
+import { type Key, pressKeys } from './keyboard';
 import { bar, playOffline, rendered } from './music';
 
 test.use({ music: 'a sample to judge' });
@@ -95,6 +96,29 @@ test('six tracks are judged by key, and Z takes back every verdict in turn', asy
   for (const pressed of ['x', 'z', 'x', 'k', 'z']) await page.keyboard.press(pressed);
   await expect.poll(saved(page, tracks)).toEqual(['not for me', 'new', 'new', 'new', 'new', 'new']);
   await expect(current(page)).toContainText(second);
+});
+
+test('on a Cyrillic keyboard its keys count by their place', async ({ page }) => {
+  const [first = '', second = '', third = ''] = (await open(page)).map(({ name }) => name);
+  const judging: [Key, string, string][] = [
+    [['д', 'KeyL'], first, 'liked'],
+    [['л', 'KeyK'], second, 'kept'],
+    [['ч', 'KeyX'], third, 'not for me'],
+  ];
+  for (const [pressed, name, verdict] of judging) {
+    await expect(current(page)).toContainText(name);
+    await pressKeys(page, pressed);
+    await expect(card(page, name)).toContainText(verdict);
+  }
+  await pressKeys(page, ['я', 'KeyZ']);
+  await expect(card(page, third)).toContainText('NEW');
+  await expect(current(page)).toContainText(third);
+  await pressKeys(page, ['т', 'KeyN']);
+  await expect(current(page)).not.toContainText(third);
+  await expect(bar(page).getByRole('button', { name: 'Like' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
 });
 
 test('after leaving halfway and a restart, the tracks that were not judged are still new', async ({
@@ -296,7 +320,7 @@ test('Undo leaves a track as it is that was liked in the Mac app since, and says
   await expect(current(page)).toContainText('NEW');
   await page.keyboard.press('z');
 
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(said(page)).toHaveText(
     `${first.name} was liked since, so nothing was taken back. That Undo is used up.`,
   );
   await expect(current(page)).toContainText(first.name);
@@ -311,7 +335,7 @@ test('a verdict that cannot be saved is said, and its card is new again', async 
   const [first = ''] = (await open(page)).map(({ name }) => name);
   await page.route('/api/tracks/*/verdict', (route) => route.fulfill({ status: 500 }));
   await page.keyboard.press('l');
-  await expect(page.getByRole('alert')).toHaveText(
+  await expect(said(page)).toHaveText(
     `The verdict on ${first} was not saved. Syntone answered with the error 500.`,
   );
   await expect(card(page, first)).toContainText('NEW');
@@ -320,7 +344,7 @@ test('a verdict that cannot be saved is said, and its card is new again', async 
   await card(page, first).click();
   await page.keyboard.press('l');
   await expect(card(page, first)).toContainText('liked');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(said(page)).toHaveCount(0);
 });
 
 test('a track that starts inside its audio pulses on its beats from the first moment', async ({

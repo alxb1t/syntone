@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect } from '@playwright/test';
 
 import { serve, test } from './app';
+import { said } from './audition';
 import { useTestFonts } from './fonts';
 import { answerMake } from './makeServer';
 import { RUNNING } from './sessions';
@@ -77,11 +78,11 @@ for (const width of [1024, 1360]) {
       route.fulfill({ status: 503, json: { detail } }),
     );
     await stop.click();
-    await expect(page.getByRole('alert')).toHaveText(detail);
+    await expect(said(page)).toHaveText(detail);
     expect(await at()).toBe(before);
 
     await page.route('/api/session', (route) => route.fulfill({ status: 503, json: { detail } }));
-    await expect(page.getByRole('alert')).toHaveCount(2);
+    await expect(said(page)).toHaveCount(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
