@@ -17,6 +17,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from batches import BATCH
+from broken import damage
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, only_when_asked, states, stored, until
 from syntone import database as database_module
@@ -1287,6 +1288,75 @@ def test_a_track_that_cannot_be_copied_as_the_library_is_gone_is_the_last_that_i
         f"Track 2 was not copied. {away} No more tracks were made: they would be lost in the same "
         "way."
     )
+
+
+@pytest.mark.parametrize("breaks", ["all", "tracks", "database"])
+def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_library(
+    folder: Path, tmp_path: Path, breaks: str
+) -> None:
+    """To a page, also one that is opened only then. Nobody asks for the release but this one."""
+    moved, clock = tmp_path / "moved", JumpingClock()
+    gone = {"all": folder, "tracks": folder / "library", "database": folder / "syntone.db"}[breaks]
+
+    class Breaks(Refusing):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            if not moved.exists():
+                gone.rename(moved)
+                runner.stop(1)
+
+    gpu = Breaks(clock)
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    runner.start(BATCH)
+    until(lambda: runner.unconfirmed and not runner.releasing)
+
+    not_confirmed = {"unconfirmed": True, "asking": False, "why": gpu.says}
+    answer = client.get("/api/session")
+    assert answer.status_code == 503
+    assert f"{gone} is not there" in answer.json()["detail"]
+    assert answer.json()["release"] == not_confirmed | {"should_have_stopped": False}
+
+    gpu.refuses, tries = 0, len(gpu.tried)
+    assert client.post("/api/release").status_code == 503
+    until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
+    assert len(gpu.tried) == tries + 1
+    assert nothing_is_rented(gpu)
+    assert client.get("/api/session").json()["release"]["why"] is None
+    assert client.get("/api/session").status_code == 503
+
+    moved.rename(gone)
+    assert runner.wait(60)
+    assert client.get("/api/session").json()["session"]["state"] == "released"
+
+
+def test_a_release_that_is_not_confirmed_is_told_beside_a_damaged_library(
+    folder: Path, tmp_path: Path
+) -> None:
+    clock = JumpingClock()
+    gpu = Refusing(clock)
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
+    (tmp_path / "dist/assets").mkdir(parents=True)
+    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    runner.start(BATCH)
+    until(lambda: runner.unconfirmed and not runner.releasing)
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    damage(folder)
+
+    answer = client.get("/api/session")
+
+    assert (answer.status_code, answer.json()["release"]["unconfirmed"]) == (503, True)
+    assert "is damaged. Put back a copy" in answer.json()["detail"]
+    gpu.refuses = 0
+    client.post("/api/release")
+    until(lambda: nothing_is_rented(gpu))
+    until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
+    runner.quit()  # its end is never written
+    assert runner.wait(60)
 
 
 def test_no_gpu_is_rented_for_a_library_that_is_gone(folder: Path) -> None:

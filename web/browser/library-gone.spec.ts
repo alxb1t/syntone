@@ -83,3 +83,36 @@ for (const width of [1024, 1360]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }
+
+test('a release that is not confirmed is told and asked for again without the library, and after a reload', async ({
+  page,
+}) => {
+  const detail = 'The music folder /music is not there. Connect its disk, or put the folder back.';
+  const release = {
+    unconfirmed: true,
+    asking: false,
+    why: 'The GPU is not released: RunPod gave no answer.',
+    should_have_stopped: false,
+  };
+  const broken = { status: 503, json: { detail, release } };
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await answerMake(page, { news: RUNNING });
+  await page.goto('/make');
+  await expect(page.getByRole('button', { name: 'Stop now' })).toBeVisible();
+  const pill = page.getByRole('banner').getByRole('link', { name: 'Release not confirmed' });
+  const notice = page.getByRole('region', { name: 'Release not confirmed' });
+
+  await page.route('/api/session', (route) => route.fulfill(broken));
+  await expect(pill).toBeVisible();
+  await expect(notice).toContainText(release.why);
+  await expect(page.getByText(`${detail} This is what it said last.`)).toBeVisible();
+
+  await page.route('/api/release', (route) => route.fulfill(broken));
+  await page.reload();
+  await expect(pill).toBeVisible();
+  const asked = page.waitForRequest('/api/release');
+  await notice.getByRole('button', { name: 'Release again' }).click();
+  expect((await asked).method()).toBe('POST');
+  await expect(notice.getByRole('alert').filter({ hasText: detail })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
+});

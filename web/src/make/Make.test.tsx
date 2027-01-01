@@ -947,6 +947,42 @@ test('a release that ran into trouble with the library says which, until that is
   expect(screen.queryByText(AWAY)).toBeNull();
 });
 
+test('a release that is not confirmed is said, and can be asked for, while the library is in trouble', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said, asked } = fakeServer({ session: RUNNING });
+  open();
+  await screen.findByRole('list', { name: 'Session' });
+  const why = 'The GPU is not released: RunPod gave no answer.';
+
+  said.trouble = AWAY;
+  said.release = { ...NOT_CONFIRMED, why };
+  await pass(3000);
+
+  expect(screen.getByText(`${AWAY} This is what it said last.`)).toBeDefined();
+  const notice = within(screen.getByRole('region', { name: 'Release not confirmed' }));
+  expect(notice.getByText(why)).toBeDefined();
+  expect(await stateOf('Release not confirmed')).toBeDefined();
+  fireEvent.click(notice.getByRole('button', { name: 'Release again' }));
+  await pass(0);
+  expect(asked).toEqual(['POST /api/release']);
+
+  said.release = { ...NOT_CONFIRMED, unconfirmed: false };
+  await pass(3000);
+  expect(screen.queryByRole('region', { name: 'Release not confirmed' })).toBeNull();
+  expect(await stateOf('GPU unknown the session cannot be read')).toBeDefined();
+});
+
+test('a page that is opened while the library is in trouble says that a release is not confirmed', async () => {
+  const { asked } = fakeServer({ trouble: AWAY, release: NOT_CONFIRMED });
+  open();
+
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  expect(screen.getByText(AWAY)).toBeDefined();
+  expect(await stateOf('Release not confirmed')).toBeDefined();
+  await userEvent.click(again);
+  expect(asked).toEqual(['POST /api/release']);
+});
+
 test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {
   const why = 'The GPU is not released: RunPod gave no answer.';
   const { said } = fakeServer({ release: { ...NOT_CONFIRMED, why } });

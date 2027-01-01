@@ -8,9 +8,9 @@ import { useKeptFocus } from './useKeptFocus';
 
 /** Choosing a batch, and the session that makes it, until its summary is left. */
 export function Make() {
-  const { news, trouble } = useSession();
+  const { news, release, trouble } = useSession();
   const kept = useKeptFocus();
-  const notReleased = news?.release.unconfirmed && <NotReleased release={news.release} />;
+  const notReleased = release?.unconfirmed && <NotReleased release={release} />;
   const session = news?.session?.seen ? null : news?.session;
   return (
     <main aria-label="Make" className={styles.page} {...kept}>

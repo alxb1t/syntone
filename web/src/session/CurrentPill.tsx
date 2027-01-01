@@ -8,11 +8,11 @@ import { clock, COST_NOT_KNOWN, dollars } from './words';
  * not come has no room here: Make says it, where the pill leads to.
  */
 export function CurrentPill() {
-  const { news, trouble } = useSession();
+  const { news, release, trouble } = useSession();
   const practice = news?.practice;
   const session = news?.session;
 
-  if (news?.release.unconfirmed) return <SessionPill state="unconfirmed" practice={practice} />;
+  if (release?.unconfirmed) return <SessionPill state="unconfirmed" practice={practice} />;
   if (trouble !== null) {
     const detail = trouble === NO_ANSWER ? 'Syntone does not answer' : 'the session cannot be read';
     return <SessionPill state="unknown" detail={detail} practice={practice} />;

@@ -1,10 +1,12 @@
 import { createContext, use } from 'react';
 
-import type { News } from './api';
+import type { News, Release } from './api';
 
 interface SessionNews {
   /** What the server last said; nothing until its first answer. */
   news: News | null;
+  /** What it last said of the GPU: with the news, or without them while its library is in trouble. */
+  release: Release | null;
   /** Why the last question came to nothing, as a sentence: what is wrong with the library, or that Syntone was quit,
    * perhaps. Null while the news come. */
   trouble: string | null;
@@ -16,6 +18,7 @@ interface SessionNews {
 
 export const SessionContext = createContext<SessionNews>({
   news: null,
+  release: null,
   trouble: null,
   tell: () => undefined,
   read: () => Promise.resolve(),

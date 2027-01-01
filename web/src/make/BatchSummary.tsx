@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import { Button } from '../parts';
-import { getOffers, type News, type Offers } from '../session/api';
+import { getOffers, type Offers, type Release } from '../session/api';
 import { useMost, useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
@@ -31,7 +31,7 @@ const nextOffers = ({ why_none }: Offers) => (why_none === null ? 60 : SOON);
 
 /** What the batch will take and cost, up to which limit, and the way to the confirmation. */
 export function BatchSummary({ parts }: { parts: Part[] }) {
-  const { news } = useSession();
+  const { release } = useSession();
   const most = useMost();
   const { choice, change } = useChoice();
   const asked = useAnswer(getOffers, nextOffers);
@@ -48,7 +48,7 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
   const limit = amount(choice.limit, most.amount);
 
   // Only for what can be changed here: the confirmation, where the highest price is, looks at the dearer GPUs.
-  const noGpu = whyNotNow(news) ?? whyNoGpu(asked);
+  const noGpu = whyNotNow(release) ?? whyNoGpu(asked);
   const wrong = noGpu ?? wrongIn(parts, most.tracks);
   const dear = offer && dearest(offer, upTo(offers, highestPrice));
   // It is told above the button, with the way out of it, and not under it as the others.
@@ -162,9 +162,9 @@ function limitMeans(limit: number | null, gpu: Cost | undefined): string {
 }
 
 /** Why nothing is rented before an earlier GPU is known to be released. */
-function whyNotNow(news: News | null): string | null {
-  if (news?.release.unconfirmed) return 'The GPU before is not confirmed as released.';
-  if (news?.release.asking) return 'Asking the provider whether the GPU before is released.';
+function whyNotNow(release: Release | null): string | null {
+  if (release?.unconfirmed) return 'The GPU before is not confirmed as released.';
+  if (release?.asking) return 'Asking the provider whether the GPU before is released.';
   return null;
 }
 

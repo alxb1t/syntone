@@ -83,10 +83,11 @@ def client(tmp_path: Path, folder: Path, gpu: PretendGpu) -> TestClient:
 
 
 def refused(client: TestClient, method: str = "GET", address: str = "/api/session") -> str:
-    """The sentence that the answer has, and nothing else."""
+    """The sentence that the answer has. Beside it is only what is known of a GPU."""
     answer = client.request(method, address, json=REQUESTS[method, address])
     assert answer.status_code == 503, answer.text
-    assert list(answer.json()) == ["detail"]
+    assert list(answer.json()) == ["detail", "release"]
+    assert not answer.json()["release"]["unconfirmed"]
     return answer.json()["detail"]
 
 

@@ -82,7 +82,7 @@ interface Said extends News, Offers {
   gone: boolean;
   /** What it answers with an error. */
   broken: string | null;
-  /** What is wrong with its library: it does what it was asked, and then can read nothing. */
+  /** What is wrong with its library: it does what it was asked, and then can read nothing. Of the GPU it still knows. */
   trouble: string | null;
   /** Why it refuses to save or remove a preset, or to leave a summary. */
   refusal: string | null;
@@ -150,7 +150,8 @@ export function fakeServer(changes: Partial<Said> = {}) {
     if (options?.method) sent.set(question, body);
     if (said.trouble !== null) {
       answer?.(body);
-      return Promise.resolve(Response.json({ detail: said.trouble }, { status: 503 }));
+      const { trouble: detail, release } = said;
+      return Promise.resolve(Response.json({ detail, release }, { status: 503 }));
     }
     if (said.refusal !== null && /presets|seen/.test(question) && options?.method) {
       return Promise.resolve(Response.json({ detail: said.refusal }, { status: 409 }));
