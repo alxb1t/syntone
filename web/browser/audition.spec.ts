@@ -8,6 +8,7 @@ import type { AuditionTrack, Verdict } from '../src/audition/rule';
 import { test } from './app';
 import { card, cards, judge, panel, said, toJudge } from './audition';
 import { gainOf, peaksOf } from './gains';
+import { type Key, pressKeys } from './keyboard';
 import { bar, playOffline, rendered } from './music';
 
 test.use({ music: 'a sample to judge' });
@@ -95,6 +96,29 @@ test('six tracks are judged by key, and Z takes back every verdict in turn', asy
   for (const pressed of ['x', 'z', 'x', 'k', 'z']) await page.keyboard.press(pressed);
   await expect.poll(saved(page, tracks)).toEqual(['not for me', 'new', 'new', 'new', 'new', 'new']);
   await expect(current(page)).toContainText(second);
+});
+
+test('on a Cyrillic keyboard its keys count by their place', async ({ page }) => {
+  const [first = '', second = '', third = ''] = (await open(page)).map(({ name }) => name);
+  const judging: [Key, string, string][] = [
+    [['д', 'KeyL'], first, 'liked'],
+    [['л', 'KeyK'], second, 'kept'],
+    [['ч', 'KeyX'], third, 'not for me'],
+  ];
+  for (const [pressed, name, verdict] of judging) {
+    await expect(current(page)).toContainText(name);
+    await pressKeys(page, pressed);
+    await expect(card(page, name)).toContainText(verdict);
+  }
+  await pressKeys(page, ['я', 'KeyZ']);
+  await expect(card(page, third)).toContainText('NEW');
+  await expect(current(page)).toContainText(third);
+  await pressKeys(page, ['т', 'KeyN']);
+  await expect(current(page)).not.toContainText(third);
+  await expect(bar(page).getByRole('button', { name: 'Like' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
 });
 
 test('after leaving halfway and a restart, the tracks that were not judged are still new', async ({

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { test } from './app';
+import { type Key, pressKeys } from './keyboard';
 import { answerMake } from './makeServer';
 import { bar, BOTH, give, LEFT, noChance, open, press, RIGHT, track } from './music';
 
@@ -51,6 +52,49 @@ test('a key with a modifier, and one that is held down, is no press', async ({ p
   await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('on a Cyrillic and a French keyboard a key counts by its place, on Dvorak by what it types', async ({
+  page,
+}) => {
+  await open(page, [LEFT, RIGHT]);
+  await pressKeys(page, ['д', 'KeyL']);
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+  await pressKeys(page, ['Д', 'KeyL']); // with Caps Lock
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+  const french: [Key, string][] = [
+    [['é', 'Digit2'], 'Low'],
+    [['"', 'Digit3'], 'Medium'],
+    [["'", 'Digit4'], 'High'],
+    [['&', 'Digit1'], 'Off'],
+  ];
+  for (const [key, strength] of french) {
+    await pressKeys(page, key);
+    await expect(button(page, strength)).toHaveAttribute('aria-pressed', 'true');
+  }
+  await pressKeys(page, ['n', 'KeyL'], ['l', 'KeyP']); // only the second is an L
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a key that the input method takes, and one with AltGr, is no press', async ({ page }) => {
+  await open(page, [LEFT, RIGHT]);
+  await pressKeys(page, ['Process', 'KeyL'], ['Dead', 'Digit2']);
+  await page.evaluate(() => {
+    const key = { code: 'KeyL', bubbles: true };
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { ...key, key: 'l', isComposing: true }),
+    );
+    // With AltGr a Polish L is another letter, and no other modifier is told.
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { ...key, key: 'ł', modifierAltGraph: true }),
+    );
+  });
+  await page.keyboard.press('ArrowRight');
+  await expect(track(page)).toHaveText('right');
+  await page.keyboard.press('ArrowLeft');
+  await expect(track(page)).toHaveText('left');
+  await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(button(page, 'Off')).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('in a text field the keys are letters', async ({ page }) => {
   await open(page, [LEFT, RIGHT]);
   await page.getByRole('main').evaluate((main) => {
@@ -59,11 +103,13 @@ test('in a text field the keys are letters', async ({ page }) => {
   for (const field of await page.getByRole('textbox').all()) {
     await field.pressSequentially('l 1');
     await field.press('ArrowRight');
-    await expect(field).toHaveValue('l 1');
+    await pressKeys(page, ['д', 'KeyL'], ['é', 'Digit2']);
+    await expect(field).toHaveValue('l 1дé');
   }
   await paused(page);
   await expect(track(page)).toHaveText('left');
   await expect(like(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(button(page, 'Off')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('on the volume the arrows are its own, and the other keys the player’s', async ({ page }) => {

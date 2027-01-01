@@ -12,14 +12,30 @@ const PRESSED_BY_SPACE = 'button, select, summary, input:not([type="range"])';
 /** The arrows move these. */
 const MOVED_BY_ARROWS = 'input';
 
-/** With one of these a key is the browser's or the system's. */
-export const hasModifier = ({
-  ctrlKey,
-  metaKey,
-  altKey,
-  shiftKey,
-}: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>) =>
-  ctrlKey || metaKey || altKey || shiftKey;
+/**
+ * What a key counts as: a Latin letter, in lower case also with Caps Lock, or a digit, where it types one. Where it types
+ * another character, as on a Cyrillic keyboard, it is what a US keyboard has in its place, and so it is with the digits
+ * that want Shift on a French one. A key with a name, such as `ArrowLeft`, is that one.
+ */
+export function keyOf({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): string {
+  if (/^[a-z\d]/i.test(key)) return key.length === 1 ? key.toLowerCase() : key;
+  return /^(?:Key|Digit|Numpad)([A-Z\d])$/.exec(code)?.[1]?.toLowerCase() ?? key;
+}
+
+/** With one of these a key is the browser's or the system's, or types another character. Caps Lock is none. */
+export const hasModifier = (
+  event: Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'getModifierState'>,
+) =>
+  event.ctrlKey ||
+  event.metaKey ||
+  event.altKey ||
+  event.shiftKey ||
+  event.getModifierState('AltGraph'); // none of the others tells of AltGr
+
+/** The key is for the input method, which writes for example Japanese. */
+export const isComposing = (event: KeyboardEvent) =>
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- in Safari the key that ends it has only this number
+  event.isComposing || event.keyCode === 229;
 
 const isOn = ({ target }: Event, selector: string) =>
   target instanceof Element && target.matches(selector);
@@ -28,6 +44,7 @@ const isOn = ({ target }: Event, selector: string) =>
 export const isForThePage = (event: KeyboardEvent) =>
   !event.defaultPrevented &&
   !hasModifier(event) &&
+  !isComposing(event) &&
   !document.querySelector('dialog[open]') &&
   !isOn(event, TYPED_IN);
 
@@ -86,7 +103,8 @@ export function useKeys() {
 function actionOf(event: KeyboardEvent, player: Player): (() => void) | undefined {
   const { library, track, playing } = player.getState();
   if (!library) return undefined;
-  switch (event.key) {
+  const key = keyOf(event);
+  switch (key) {
     case ' ':
       return playing ? player.pause : player.play;
     case 'ArrowRight':
@@ -94,12 +112,11 @@ function actionOf(event: KeyboardEvent, player: Player): (() => void) | undefine
     case 'ArrowLeft':
       return isOn(event, MOVED_BY_ARROWS) ? undefined : player.previous;
     case 'l':
-    case 'L': // with Caps Lock
       return () => {
         if (track) player.setLiked(track.id, !track.liked);
       };
     default: {
-      const strength = PULSE_STRENGTHS[Number(event.key) - 1];
+      const strength = PULSE_STRENGTHS[Number(key) - 1];
       return (
         strength &&
         (() => {
