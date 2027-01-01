@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 
 import { ChevronIcon } from '../parts';
 import { Control } from '../parts/Control';
-import unseen from '../parts/unseen.module.css';
 import type { Library as Known, Track } from '../player/library';
 import { Away, NoTracksYet } from '../player/NoLibrary';
 import { usePlayerPart } from '../player/PlayerProvider';
@@ -29,7 +28,7 @@ export function Library() {
           <NoTracksYet />
         </div>
       ) : (
-        <h1 tabIndex={-1} className={unseen.unseen}>
+        <h1 tabIndex={-1} className={styles.title}>
           Library
         </h1>
       )}

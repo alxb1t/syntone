@@ -69,8 +69,10 @@ for (const [place, heading] of [
     await page.goBack();
     await expectPlace(page, place);
     await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeFocused();
-    const ringed = page.getByRole(place === 'Library' ? 'main' : 'heading', { name: heading });
-    await expect(ringed).toHaveCSS('outline', '2px solid rgb(240, 167, 60)');
+    await expect(page.getByRole('heading', { name: heading })).toHaveCSS(
+      'outline',
+      '2px solid rgb(240, 167, 60)',
+    );
   });
 }
 
