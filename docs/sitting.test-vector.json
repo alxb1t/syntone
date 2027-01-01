@@ -1,0 +1,65 @@
+{
+  "cases": [
+    {
+      "name": "what was played is added up",
+      "start": { "played": 100, "last": 43200 },
+      "steps": [
+        { "now": 43200.25, "sound": 0.25, "isOver": false, "played": 100.25, "last": 43200.25 },
+        { "now": 43200.5, "sound": 0.25, "isOver": false, "played": 100.5, "last": 43200.5 }
+      ]
+    },
+    {
+      "name": "it stands while nothing sounds, and many looks at it are no sound",
+      "start": { "played": 100, "last": 43200 },
+      "steps": [
+        { "now": 43800, "sound": 0, "isOver": false, "played": 100, "last": 43200 },
+        { "now": 44400, "sound": 0, "isOver": false, "played": 100, "last": 43200 },
+        { "now": 44999.999, "sound": 0, "isOver": false, "played": 100, "last": 43200 },
+        { "now": 45000, "sound": 0, "isOver": true, "played": 0, "last": 45000 }
+      ]
+    },
+    {
+      "name": "sound that began within the 30 minutes goes on with the sitting",
+      "start": { "played": 100, "last": 43200 },
+      "steps": [
+        { "now": 45000, "sound": 0.25, "isOver": false, "played": 100.25, "last": 45000 }
+      ]
+    },
+    {
+      "name": "sound that began after the 30 minutes is the first of another one",
+      "start": { "played": 100, "last": 43200 },
+      "steps": [
+        { "now": 45000.25, "sound": 0.25, "isOver": true, "played": 0.25, "last": 45000.25 },
+        { "now": 45000.5, "sound": 0.25, "isOver": false, "played": 0.5, "last": 45000.5 }
+      ]
+    },
+    {
+      "name": "another one begins hours later",
+      "start": { "played": 100, "last": 43200 },
+      "steps": [
+        { "now": 72000, "sound": 0.25, "isOver": true, "played": 0.25, "last": 72000 }
+      ]
+    },
+    {
+      "name": "it sounded all the time and was not asked for an hour",
+      "start": { "played": 100, "last": 43200 },
+      "steps": [
+        { "now": 46800, "sound": 3600, "isOver": false, "played": 3700, "last": 46800 }
+      ]
+    },
+    {
+      "name": "a clock of the computer that was set back ends no sitting",
+      "start": { "played": 100, "last": 43200 },
+      "steps": [
+        { "now": 39600, "sound": 1, "isOver": false, "played": 101, "last": 39600 }
+      ]
+    }
+  ],
+  "faces": [
+    { "seconds": 0, "face": "0:00:00" },
+    { "seconds": 59.99, "face": "0:00:59" },
+    { "seconds": 3600, "face": "1:00:00" },
+    { "seconds": 5047, "face": "1:24:07" },
+    { "seconds": 36000, "face": "10:00:00" }
+  ]
+}
