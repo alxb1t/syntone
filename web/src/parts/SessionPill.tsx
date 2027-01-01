@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router';
 
 import { classes } from './classes';
@@ -30,8 +31,25 @@ type SessionPillProps = {
 export function SessionPill({ state, detail, practice = false }: SessionPillProps) {
   const { sign, words } = STATES[state];
   const said = detail ?? (state === 'unconfirmed' ? undefined : 'nothing rented');
+  const isAlert = state === 'unconfirmed';
+  const link = useRef<HTMLAnchorElement>(null);
+  const hasFocus = useRef(false);
+  // It is another element as an alert, and the one before took the focus with it.
+  useLayoutEffect(() => {
+    if (hasFocus.current) link.current?.focus();
+  }, [isAlert]);
   const pill = (
-    <Link to="/make" className={classes(control.control, styles.pill, styles[state])}>
+    <Link
+      ref={link}
+      to="/make"
+      className={classes(control.control, styles.pill, styles[state])}
+      onFocus={() => {
+        hasFocus.current = true;
+      }}
+      onBlur={() => {
+        hasFocus.current = false; // React does not tell of it when the element goes
+      }}
+    >
       {practice && <span className={styles.practice}>PRACTICE</span>}{' '}
       <span aria-hidden="true" className={styles.sign}>
         {sign}
@@ -45,7 +63,6 @@ export function SessionPill({ state, detail, practice = false }: SessionPillProp
       )}
     </Link>
   );
-  const isAlert = state === 'unconfirmed';
   return (
     <>
       <Status as="div">{isAlert ? null : pill}</Status>

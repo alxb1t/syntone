@@ -1,28 +1,11 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import type { News, Offers, Session } from '../src/session/api';
 import { test } from './app';
 import { answerMake, chooseAsDrawn, NEWS } from './makeServer';
 import { gate, give, LEFT } from './music';
 import { NO_STOCK, RUNNING } from './sessions';
-
-/**
- * A screen reader reads what a status says when its text changes, and often nothing of a status that is new: so each is
- * in the page before it has something to say.
- */
-
-/** Marks each status in which nothing is said yet. */
-const markEmpty = (page: Page) =>
-  page.getByRole('status').evaluateAll((all) => {
-    for (const one of all) if (!one.textContent) one.setAttribute('data-was', 'empty');
-  });
-
-/** One that was there before says it now, and no other. Of what is behind a dialog, a screen reader knows nothing. */
-async function isSaidOnce(place: Page | Locator, words: string) {
-  const says = place.getByRole('status').filter({ hasText: words });
-  await expect(says).toHaveCount(1);
-  await expect(says).toHaveAttribute('data-was', 'empty');
-}
+import { isSaidOnce, markEmpty } from './statuses';
 
 const offer = (gpu: string, price: number, in_stock: boolean): Offers['offers'][number] => ({
   gpu,

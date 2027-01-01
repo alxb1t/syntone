@@ -43,3 +43,18 @@ test('a new state is announced, the running clock is not, and a failure is an al
   expect(status.textContent).toContain('GPU released');
   expect(screen.queryByRole('alert')).toBeNull();
 });
+
+test('the pill keeps the focus when a release is not confirmed, and when it is after all', () => {
+  const { rerender } = render(pill(<SessionPill state="unknown" detail="no answer yet" />));
+  const link = () => screen.getByRole('link');
+  link().focus();
+
+  rerender(pill(<SessionPill state="unconfirmed" />));
+  expect(document.activeElement).toBe(link());
+  rerender(pill(<SessionPill state="unknown" detail="the session cannot be read" />));
+  expect(document.activeElement).toBe(link());
+
+  link().blur();
+  rerender(pill(<SessionPill state="unconfirmed" />));
+  expect(document.activeElement).toBe(document.body);
+});

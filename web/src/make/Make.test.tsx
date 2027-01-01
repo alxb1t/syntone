@@ -1114,6 +1114,32 @@ test('a page that is opened while the library is in trouble says that a release 
   expect(asked).toEqual(['POST /api/release']);
 });
 
+test('on a page that is opened while the library is in trouble, the page has the focus once Release again is gone', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said } = fakeServer({ trouble: AWAY, release: NOT_CONFIRMED });
+  open();
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  again.focus();
+  await userEvent.keyboard('{Enter}');
+  said.release = { ...NOT_CONFIRMED, asking: true };
+  await pass(2000);
+  expect(await screen.findByText('Asking the provider.')).toBeDefined();
+  expect(document.activeElement).toBe(again);
+
+  said.release = { ...NOT_CONFIRMED, unconfirmed: false };
+  await pass(2000);
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'Release again' })).toBeNull();
+  });
+  const page = screen.getByRole('main', { name: 'Make' });
+  expect(document.activeElement).toBe(page); // it has no heading until the news come
+
+  said.trouble = null;
+  await pass(2000);
+  await screen.findByRole('heading', { name: 'Presets' });
+  expect(document.activeElement).toBe(page);
+});
+
 test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {
   const why = 'The GPU is not released: RunPod gave no answer.';
   const { said } = fakeServer({ release: { ...NOT_CONFIRMED, why } });

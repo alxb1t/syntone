@@ -1,10 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router';
 
-/**
- * When what had the focus went with the page that was left, the heading of the next one gets it, or that whole place
- * while it has no heading.
- */
+import { focusPlace } from './focusPlace';
+
+/** When what had the focus went with the page that was left, the next one gets it: `focusPlace`. */
 export function usePlaceFocus() {
   const location = useLocation();
   const last = useRef<EventTarget>(null);
@@ -20,11 +19,7 @@ export function usePlaceFocus() {
   useEffect(() => {
     const isGone = last.current instanceof Element && !last.current.isConnected;
     if (isGone && document.activeElement === document.body) {
-      const place = document.querySelector('main');
-      const heading = place?.querySelector('h1');
-      // Only now. Else each click beside a control would lead the focus there.
-      if (!heading) place?.setAttribute('tabindex', '-1');
-      (heading ?? place)?.focus();
+      focusPlace(document.querySelector('main'));
     }
   }, [location]);
 }
