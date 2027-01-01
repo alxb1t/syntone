@@ -40,6 +40,7 @@ export function Running({ session, children }: RunningProps) {
           <Figures session={session} />
           {!noStock && <Beside session={session} />}
         </div>
+        {session.state === 'running' && <p>{LID}</p>}
         {children}
         {session.why_not_over !== null && <NotOver why={session.why_not_over} />}
         {noStock && <NoStock session={session} />}
@@ -49,6 +50,14 @@ export function Running({ session, children }: RunningProps) {
     </>
   );
 }
+
+/**
+ * What only the operator can do for the limit. No rule of Syntone keeps a computer awake whose lid is closed, and
+ * asleep it releases nothing: the GPU then stops itself, once all of the limit is spent.
+ */
+const LID =
+  'Keep the lid open until the GPU is released. ' +
+  'While this computer sleeps, the GPU runs on until the limit is spent.';
 
 function Steps({ session }: { session: Session }) {
   return (

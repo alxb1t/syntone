@@ -21,7 +21,8 @@ export function NotReleased({ release }: { release: News['release'] }) {
         <p>
           {release.stopped_trying
             ? 'By now the GPU should have stopped itself, as its limit is spent. Syntone does not try again by itself: press Release again.'
-            : 'Syntone tries again by itself, after longer and longer pauses. Release again tries now.'}
+            : 'Syntone tries again by itself, after longer and longer pauses. Release again tries now. ' +
+              'Keep the lid open: while this computer sleeps, nothing is tried.'}
         </p>
       </div>
       <div className={styles.buttons}>

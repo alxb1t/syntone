@@ -180,6 +180,32 @@ const offer = (gpu: string, price: number, in_stock: boolean) => ({
   kept: 0,
 });
 
+const LID =
+  'Keep the lid open until the GPU is released. ' +
+  'While this computer sleeps, the GPU runs on until the limit is spent.';
+
+test.each<[string, Session]>([
+  ['makes tracks', RUNNING],
+  ['is stopped, and its GPU not released yet', { ...RUNNING, ending: 'stopped' }],
+])('a session that %s says that the lid stays open', async (_, session) => {
+  fakeServer({ session });
+  open();
+
+  await screen.findByRole('list', { name: 'Tracks' });
+  expect(screen.getByText(LID)).toBeDefined();
+});
+
+test.each<[string, Session]>([
+  ['waits for a GPU', session({ tries: 3 })],
+  ['has released its GPU', { ...RUNNING, state: 'released', ending: 'done' }],
+])('a session that %s says nothing of the lid', async (_, session) => {
+  fakeServer({ session });
+  open();
+
+  await screen.findByRole('list', { name: 'Tracks' });
+  expect(screen.queryByText(/the lid/)).toBeNull();
+});
+
 test('while no GPU is free it says for which it waits and since when, and can be given up', async () => {
   const { asked } = fakeServer({
     offers: [offer('NVIDIA RTX A4500', 0.25, false), offer('NVIDIA RTX A5000', 0.27, false)],
@@ -863,8 +889,10 @@ test('a release that is not confirmed is said on every page, and asked for again
   expect(notice.getByRole('alert').textContent).toBe(
     'Release not confirmed' +
       'The provider has not confirmed that the GPU is released. It may still be rented and cost money.' +
-      'Syntone tries again by itself, after longer and longer pauses. Release again tries now.',
+      'Syntone tries again by itself, after longer and longer pauses. Release again tries now. ' +
+      'Keep the lid open: while this computer sleeps, nothing is tried.',
   );
+  expect(screen.queryByText(LID)).toBeNull(); // the notice says it, of what is tried now
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
   said.release = { ...NOT_CONFIRMED, asking: true };
   await userEvent.click(notice.getByRole('button', { name: 'Release again' }));
@@ -892,6 +920,7 @@ test('why a release is not confirmed is said, and when Syntone has stopped tryin
   expect(await notice.findByText(stopped, {}, { timeout: 4000 })).toBeDefined();
   expect(notice.getByRole('alert').textContent).toContain(why);
   expect(notice.queryByText(/Syntone tries again by itself/)).toBeNull();
+  expect(notice.queryByText(/the lid/)).toBeNull();
 });
 
 test('nothing is rented while the release of an earlier GPU is not confirmed', async () => {
