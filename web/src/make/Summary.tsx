@@ -23,10 +23,8 @@ export function Summary({ session }: { session: Session }) {
   const missing = all.length - made;
   const wrong = session.ending === 'failed' || why !== null;
   const waiting = all.filter(({ is_new }) => is_new).length;
-  const [isShown, setShown] = useState(false);
-  const [isOver, setOver] = useState(false);
-  if (session.over && !isOver) {
-    setOver(true);
+  const [isShown, setShown] = useState<boolean>(); // not known before the session is over
+  if (session.over && isShown === undefined) {
     // As it is when the page comes to it: a verdict that is taken back later on takes it from nobody.
     setShown(missing > 0 || wrong || waiting === 0);
   }
@@ -74,7 +72,7 @@ export function Summary({ session }: { session: Session }) {
   }, []);
   const isBegun = useRef(false);
   useEffect(() => {
-    if (!isOver || isShown || isBegun.current) return;
+    if (isShown !== false || isBegun.current) return;
     isBegun.current = true;
     // In the place of this page: Back leads to the one before it.
     press(() => toAudition({ replace: true }));

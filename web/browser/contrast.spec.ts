@@ -1,9 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import type { AuditionTrack } from '../src/audition/rule';
+import { track } from '../src/audition/fakeTracks';
 import { test } from './app';
 import { answerAudition, panel } from './audition';
-import { coloursAt, differences } from './frames';
+import { coloursAt, differences, placeOf } from './frames';
 import { answerMake } from './makeServer';
 import { settle } from './motion';
 import { control, gate, LEFT, open, RIGHT } from './music';
@@ -20,35 +20,24 @@ function contrast(one: number[] = [], other: number[] = []) {
   return (bright + 0.05) / (dark + 0.05);
 }
 
-const boxOf = async (part: Locator) => {
-  const box = await part.boundingBox();
-  if (!box) throw new Error('it is not on the page');
-  return box;
-};
-
-/** What the picture of the page has in the middle of the left edge of this part, against what is left of the part. */
-async function edgeOf(page: Page, part: Locator) {
-  const { x, y, height } = await boxOf(part);
-  const [edge, ground] = await coloursAt(
+/** The contrast of two colours in the picture of the page, each so far left of the middle of this part's left edge. */
+async function besideOf(page: Page, part: Locator, ...away: [one: number, other: number]) {
+  const { x, y, height } = await placeOf('it', part);
+  const [one, other] = await coloursAt(
     page,
-    [x, x - 2].map((x) => ({ x: Math.round(x), y: Math.floor(y + height / 2) })),
+    away.map((away) => ({ x: Math.round(x - away), y: Math.floor(y + height / 2) })),
   );
-  return contrast(edge, ground);
+  return contrast(one, other);
 }
 
-/** The same of its focus ring, which is 2 wide, 2 away from it. */
-async function ringOf(page: Page, part: Locator) {
-  const { x, y, height } = await boxOf(part);
-  const [ring, ground] = await coloursAt(
-    page,
-    [x - 3, x - 7].map((x) => ({ x: Math.round(x), y: Math.floor(y + height / 2) })),
-  );
-  return contrast(ring, ground);
-}
+/** Of the edge of this part, against what is left of the part. */
+const edgeOf = (page: Page, part: Locator) => besideOf(page, part, 0, 2);
+/** Of its focus ring, which is 2 wide, 2 away from it. */
+const ringOf = (page: Page, part: Locator) => besideOf(page, part, 3, 7);
 
 /** The strongest contrast inside this part, which is that of its text, against its upper left corner. */
 async function textOf(page: Page, part: Locator) {
-  const { x, y, width, height } = await boxOf(part);
+  const { x, y, width, height } = await placeOf('it', part);
   const spots = [{ x: Math.ceil(x) + 4, y: Math.ceil(y) + 4 }];
   for (let down = 4; down < height - 4; down++) {
     for (let along = 4; along < width - 4; along++) {
@@ -110,25 +99,14 @@ test.describe('with a wish for more contrast', () => {
 });
 
 /** Three new tracks, in the place of the server's. */
-const NEW = ['one', 'two', 'three'].map((name): AuditionTrack => ({
-  id: name,
-  name,
-  category: 'Electronic',
-  mood: 'Calm',
-  tempo: 72,
-  length: 300,
-  loudness: null,
-  preset: null,
-  edited: false,
-  verdict: 'new',
-}));
+const NEW = ['one', 'two', 'three'].map((name) => track(name));
 
 /** Its ring is as strong as any, and beside that nothing tells it from one without the focus. */
 async function isDimmedButForItsRing(page: Page, button: Locator) {
   await expect(button).toBeFocused();
   await expect(button).toHaveAttribute('aria-disabled', 'true');
   expect(await ringOf(page, button)).toBeGreaterThan(3);
-  const { x, y, width, height } = await boxOf(button);
+  const { x, y, width, height } = await placeOf('it', button);
   // All of it but its corners, over which the round ones of the ring go.
   const places = [
     { name: 'from edge to edge', x, y: y + 12, width, height: height - 24 },

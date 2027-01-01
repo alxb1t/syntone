@@ -11,11 +11,12 @@
   }
 }
 
-/* How a control on the drawn background lets it through, and how far is dimmed what cannot be pressed. */
+/* How glass lets the drawn background through, how far is dimmed what cannot be pressed, and the edge of play. */
 :root {
   --glass-blur: blur(20px);
   --idle: 0.4;
   --empty: 0.62; /* a cell of the picker without a track */
+  --play-edge: rgb(242 236 228 / 0.24);
 }
 
 /*

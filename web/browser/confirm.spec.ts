@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Page, type Request } from '@playwright/test';
 
 import { test } from './app';
 import { answerMake, chooseAsDrawn, drawnPreset, EDITED } from './makeServer';
@@ -182,6 +182,17 @@ test('a price that changes after Pay up to is said once, with what it was then',
   await isSaid(page);
 });
 
+/** Holds the renting back, once it was asked for, until it is let go. */
+async function holdRent(page: Page) {
+  const { free, letGo } = gate();
+  const isRent = (request: Request) => request.method() === 'POST';
+  await page.route('/api/session', async (route) => {
+    if (isRent(route.request())) await free;
+    await route.fallback();
+  });
+  return { asked: page.waitForRequest(isRent), letGo };
+}
+
 for (const [name, button] of [
   ['Rent now', rent],
   ['Back', back],
@@ -190,12 +201,7 @@ for (const [name, button] of [
     page,
   }) => {
     const { said: news, started } = await review(page);
-    const { free, letGo } = gate();
-    await page.route('/api/session', async (route) => {
-      if (route.request().method() === 'POST') await free;
-      await route.fallback();
-    });
-    const asked = page.waitForRequest((request) => request.method() === 'POST');
+    const { asked, letGo } = await holdRent(page);
     await rent(page).focus();
     await page.keyboard.press('Enter');
     await asked;
@@ -219,11 +225,7 @@ for (const [name, button] of [
 test('a price that rises while it rents takes the focus from no button', async ({ page }) => {
   await page.clock.install();
   const server = await review(page);
-  const { free, letGo } = gate();
-  await page.route('/api/session', async (route) => {
-    if (route.request().method() === 'POST') await free;
-    await route.fallback();
-  });
+  const { letGo } = await holdRent(page);
   await rent(page).focus();
   await page.keyboard.press('Enter');
   await isSaid(page, 'Renting.');

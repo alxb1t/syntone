@@ -141,6 +141,7 @@ test('pressed by a screen reader, the button gets the focus, and the question wa
 });
 
 test('the same question, asked by another button, is read out again', async ({ page }) => {
+  await noChance(page);
   await give(page, [LEFT, RIGHT]);
   await page.goto('/library');
   await expect(bar(page)).toContainText('left');

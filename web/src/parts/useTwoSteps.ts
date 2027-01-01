@@ -34,30 +34,23 @@ export function useTwoSteps<T extends string | number>(
   useQuestion(armed ? question : null);
   useEffect(() => {
     if (!armed) return;
-    const at = button.current;
     const disarm = () => {
       setFirst(null);
     };
     const click = (event: MouseEvent) => {
-      if (!at?.contains(event.target as Node)) disarm();
+      if (!button.current?.contains(event.target as Node)) disarm();
     };
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape') disarm();
-    };
-    const blur = () => {
-      // When it is the window that loses the focus, the button still has it, and gets it again with the window.
-      if (byKey && document.activeElement !== at) disarm();
     };
     const timer = byKey ? undefined : setTimeout(disarm, BY_MOUSE_MS);
     // On the way down: a click that its target stops counts too.
     window.addEventListener('click', click, true);
     window.addEventListener('keydown', key, true);
-    at?.addEventListener('blur', blur);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('click', click, true);
       window.removeEventListener('keydown', key, true);
-      at?.removeEventListener('blur', blur);
     };
   }, [armed, byKey]);
 
@@ -73,6 +66,10 @@ export function useTwoSteps<T extends string | number>(
         if (byKey) button.current?.focus();
         setFirst(armed ? null : { subject, byKey });
         if (armed) onSecond(subject);
+      },
+      onBlur: () => {
+        // When it is the window that loses the focus, the button still has it, and gets it again with the window.
+        if (byKey && document.activeElement !== button.current) setFirst(null);
       },
       // Enter held down presses again and again: that is still the first step.
       onKeyDown: (event: React.KeyboardEvent) => {
