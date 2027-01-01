@@ -5,6 +5,7 @@ docs/library.md says what each table and column means, for whoever reads it with
 
 import hashlib
 import json
+import logging
 import sqlite3
 from dataclasses import asdict, astuple, dataclass, fields
 from datetime import UTC, datetime
@@ -14,6 +15,8 @@ from typing import Any, Self
 
 from syntone.database import NoLibrary, make_database, open_database, writing
 from syntone.names import name_for
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -329,8 +332,10 @@ class Library:
 
     def delete(self, id: str) -> None:
         """Delete a track for good, with its audio and all that is known of it. Raises
-        StillInLibrary when it is not marked as not for me, and OSError when its audio cannot be
-        removed: then all of it stays.
+        StillInLibrary when it is not marked as not for me.
+
+        The audio goes once the rest is gone for certain, so that no delete leaves a track without
+        its audio. What cannot be removed then is a file that no track names, and the log says so.
 
         A session keeps what it was asked to make, and that this was made, which it may not have
         been told yet. An id cannot lead out of `library/`: the table lets none in with a dot or a
@@ -343,7 +348,11 @@ class Library:
             self._database.execute(
                 "UPDATE session_tracks SET state = 'made' WHERE track = ?", (id,)
             )
-            self.audio(id).unlink(missing_ok=True)
+        audio = self.audio(id)
+        try:
+            audio.unlink(missing_ok=True)
+        except OSError as wrong:
+            log.warning("a track is deleted, but its audio %s stays: %s", audio, wrong.strerror)
 
     def presets(self) -> list[Preset]:
         rows = self._database.execute(

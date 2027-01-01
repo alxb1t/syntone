@@ -36,8 +36,7 @@ When there is no file, the library is empty.
 - **On each connection:** `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 5000`.
 - **The write-ahead log** is on, and the file keeps that by itself: `syntone.db-wal` and `syntone.db-shm` beside it belong
   to it. Nobody who reads or writes waits for a reader; a write waits for another write, up to the 5 seconds. So a write
-  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question. The
-  one exception is the server's: it removes the audio of a track inside the transaction that deletes the track.
+  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question.
 - **What the other app wrote** shows in the next read. `PRAGMA data_version` changes when another connection wrote.
   Both apps look every 2 seconds whether there is something to read, so it shows in the other one within 5.
 
@@ -89,8 +88,9 @@ What was asked for and what was measured in the audio, also for the tracks of th
 are the measured ones. Of the others only `category` and `mood` change: the web app's Library can put them right, and
 measuring a track again leaves them alone.
 
-A track that is *not for me* can be deleted in the web app's Library, for good: its row here, its row in `verdicts` and its
-audio go together. No other track is ever deleted. One of the prototype's comes back when its folder is imported again.
+A track that is *not for me* can be deleted in the web app's Library, for good: its row here and its row in `verdicts` go
+together, and then its audio. When the server ends between the two, or cannot remove the audio, that is a file that no row
+names, and the log has its path in the second case. No other track is ever deleted. One of the prototype's comes back when its folder is imported again.
 Of files in `library/rejected/`, where the prototype's folder was this one, none is removed.
 
 | column | type | holds |

@@ -583,20 +583,41 @@ def test_a_track_whose_audio_is_gone_already_can_be_deleted(
     assert library.tracks() == []
 
 
-def test_a_track_whose_audio_cannot_be_removed_stays_as_it_was(
-    library: Library, removed: Path
+def test_when_a_delete_is_not_committed_the_track_and_its_audio_stay(
+    library: Library, removed: Path, tmp_path: Path
 ) -> None:
     before = library.track(LANTERN.id)
+    with closing(sqlite3.connect(tmp_path / "syntone.db", autocommit=True)) as database:
+        # Only COMMIT looks whether this reference still holds, and fails.
+        database.execute(
+            "CREATE TABLE late (track REFERENCES tracks (id) DEFERRABLE INITIALLY DEFERRED)"
+        )
+        database.execute("INSERT INTO late VALUES (?)", (LANTERN.id,))
+
+        with pytest.raises(sqlite3.IntegrityError):
+            library.delete(LANTERN.id)
+
+        assert library.track(LANTERN.id) == before
+        assert removed.read_bytes() == b"fLaC and so on"
+        database.execute("DROP TABLE late")
+    library.delete(LANTERN.id)  # and nothing is left half done
+    assert library.tracks() == []
+    assert not removed.exists()
+
+
+def test_a_track_whose_audio_cannot_be_removed_is_deleted_and_the_log_names_the_file(
+    library: Library, removed: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     removed.unlink()
     removed.mkdir()  # root, as in a cloud session, may remove every file, but no folder this way
 
-    with pytest.raises(OSError, match=LANTERN.id):
-        library.delete(LANTERN.id)
+    library.delete(LANTERN.id)
 
-    assert library.track(LANTERN.id) == before
-    removed.rmdir()
-    library.delete(LANTERN.id)  # and nothing is left half done
     assert library.tracks() == []
+    (line,) = caplog.records
+    assert str(removed) in line.getMessage()
+    assert "\n" not in line.getMessage()
+    assert not line.exc_info
 
 
 def test_of_audio_that_is_a_link_only_the_link_is_deleted(

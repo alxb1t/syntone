@@ -236,11 +236,11 @@ def writing(database: sqlite3.Connection) -> Generator[None]:
     database.execute("BEGIN IMMEDIATE")
     try:
         yield
+        database.execute("COMMIT")
     except BaseException:
         if database.in_transaction:  # SQLite ends it by itself on some errors, like a full disk
             database.execute("ROLLBACK")
         raise
-    database.execute("COMMIT")
 
 
 def _upgrade(database: sqlite3.Connection, path: Path, upgrades: Sequence[str]) -> None:

@@ -225,14 +225,17 @@ def test_a_full_disk_is_said(
     assert said == f"The disk of the music folder {folder} is full. Make room on it."
 
 
-def test_audio_that_cannot_be_removed_is_said(client: TestClient, folder: Path) -> None:
+def test_audio_that_cannot_be_removed_does_not_keep_a_track_from_being_deleted(
+    client: TestClient, folder: Path
+) -> None:
     with make_library(folder) as library:
         library.set_not_for_me(LANTERN.id, NOON)
         audio = library.audio(LANTERN.id)
     audio.unlink()
     audio.mkdir()
 
-    assert refused(client, "DELETE", TRACK).startswith(f"{audio} cannot be used: ")
+    assert client.delete(TRACK).status_code == 204
+    assert client.get("/api/player").json()["not_for_me"] == []
 
 
 @pytest.mark.parametrize(
