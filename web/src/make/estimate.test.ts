@@ -52,7 +52,9 @@ test('the time of the making is said for each track while they are equally long'
   ).toBe('about 12 min');
 });
 
-test('a limit of $0.25 is reached after 79 minutes at $0.19 an hour', () => {
+test('a limit of $0.25 at $0.19 an hour is reached after 63 minutes on a real GPU, and after 79 on the pretend one', () => {
+  // The example of the spec, 6.4: tests/test_runpod_money.py holds its numbers to the server's.
+  expect(limitMinutes(0.25, { price: 0.19, beside: 0.0045, kept: 833 })).toBe(63);
   expect(limitMinutes(0.25, costs(0.19))).toBe(79);
 });
 

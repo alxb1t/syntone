@@ -290,10 +290,13 @@ Estimate:
 minutes  = 6 + Σ count × (length_seconds / 210 + length_seconds / 1800)
            // 6 min set-up; 85 s to make a 5-minute track and 10 s to copy it, as the first real rental took
 cost     = minutes / 60 × price_per_hour, rounded up to the cent
-limit_minutes = limit / price_per_hour × 60
+limit_minutes = limit / (price_per_hour + beside_per_hour) × 60 − kept_seconds / 60
+           // beside: what is billed beside the price, as the GPU's disk. kept: the time that the limit pays for
+           // in case the start and the stop are slow. The server names both with each GPU:
+           // $0.0045 and 833 s on a real one, nothing on the pretend one
 ```
 
-6 five-minute tracks at $0.19/h: 16 min, $0.0493, shown as `$0.05`. A $0.25 limit is reached after 79 min.
+6 five-minute tracks at $0.19/h: 16 min, $0.0493, shown as `$0.05`. A $0.25 limit is reached after 63 min on a real GPU and after 79 min on the pretend one, which the frames show.
 
 **Confirmation.** Frame: **Web · Make · Confirmation**. A dialog over the dimmed page: `Rent a GPU and make 6 tracks`; the estimate and the limit side by side in `figure` (`$0.05` about, in about 16 min; `$0.25` limit, cannot be passed); GPU, price, and when it is released. Buttons: `Back`, and the primary `Rent now, about $0.05, limit $0.25`. When no GPU up to the highest price is free and a dearer one is, a notice says so, `No GPU up to this price is free now. The L4 is, at $0.69 an hour.`, and `Pay up to $0.69 an hour` raises the highest price; when the batch needs a higher limit there, it raises that too and says so (`…, with a limit of $0.35`). Focus starts on `Back`; Esc is Back; Return does not rent unless the primary button has focus. Nothing is rented anywhere else in the app, but for one button: `Rent the L4 now`, of a session that waits for a GPU (No stock, below).
 

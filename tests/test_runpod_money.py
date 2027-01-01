@@ -21,6 +21,7 @@ from gpunit import lifecycle, log, runpod
 from gpunit.spec import Spec
 from gpunit.state import State
 
+from copies import PROJECT
 from fake_runpod import FakeRunPod
 from syntone.gpu import CannotRent
 from syntone.gpu.runpod import RunPodGpu, money
@@ -162,6 +163,23 @@ def test_a_limit_that_works_gives_the_time_for_a_track_of_5_minutes() -> None:
         except CannotRent:
             continue
         assert stop_time - RELEASE_TAKES >= ONE_TRACK, (limit, price)
+
+
+def test_the_spec_counts_the_minutes_of_a_limit_as_the_code_does() -> None:
+    """`docs/design/spec.md`, 6.4. The page counts as the spec: `limitMinutes` in
+    web/src/make/estimate.ts, whose test has the same example."""
+    spec = " ".join((PROJECT / "docs/design/spec.md").read_text().split())
+    ((beside, kept),) = re.findall(r"\$(\S+) and (\d+) s on a real one", spec)
+    ((price, limit, real, pretend),) = re.findall(
+        r"tracks at \$(\S+)/h: .*? A \$(\S+) limit is reached after (\d+) min on a real GPU "
+        r"and after (\d+) min on the pretend one",
+        spec,
+    )
+
+    assert float(beside) == round(money.DISK_PRICE, 4)
+    assert int(kept) == money.STARTING + money.STOPPING
+    assert int(real) == round(money.stop_time(float(limit), float(price)) / 60)
+    assert int(pretend) == round(float(limit) / float(price) * 60)
 
 
 @pytest.mark.parametrize(
