@@ -11,7 +11,7 @@ from batches import BATCH, GLASS
 from clocks import JumpingClock
 from fake_runpod import KEY, FakeRunPod
 from on_the_clock import OnTheClock
-from session_scenarios import NewGpu, SessionScenarios, stored, until
+from session_scenarios import NewGpu, SessionScenarios, states, stored, until
 from syntone import runner as runner_module
 from syntone.gpu import Gpu
 from syntone.gpu.runpod import IMAGE, RunPodGpu
@@ -115,3 +115,33 @@ def test_with_the_music_folder_gone_a_release_that_runpod_refuses_is_not_taken_f
     assert not runner.unconfirmed
     assert not runpod.pods
     assert stored(folder).state == "released"
+
+
+@pytest.mark.usefixtures("measured_at_once")
+@pytest.mark.parametrize("part", ["", "library"], ids=["all", "tracks"])
+def test_with_the_library_gone_the_gpu_is_released_at_the_first_track_that_is_not_copied(
+    runpod: FakeRunPod, folder: Path, monkeypatch: pytest.MonkeyPatch, part: str
+) -> None:
+    monkeypatch.setattr(runner_module, "NEXT_WRITE", 0.01)
+    make_library(folder).close()
+    gone, moved = folder / part, folder.with_name(f"{folder.name} moved")
+
+    def look() -> None:
+        if not moved.exists() and stored(folder).steps[-1].name == StepName.COPYING:
+            gone.rename(moved)
+
+    clock = JumpingClock(look)
+    runner = Runner(folder, OnTheClock(runpod, folder, clock), clock)
+    runner.start(BATCH)
+    until(lambda: moved.exists() and runner.known(stored(folder if part else moved)).released_at)
+
+    assert not runpod.pods
+    assert not runner.unconfirmed
+    assert not gone.exists()
+    moved.rename(gone)
+    assert runner.wait(60)
+    session = stored(folder)
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why and " is not there. " in session.why
+    assert [step.track for step in session.steps if step.name == StepName.MAKING] == [1]
+    assert states(session) == ["failed", "not made", "not made"]

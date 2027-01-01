@@ -143,11 +143,22 @@ def open_library(folder: Path) -> "Library":
     """The library that is in the music folder. Raises NoLibrary when there is none, or not all of
     it: nothing is made in its place."""
     database = open_database(folder / "syntone.db")
-    audio = folder / "library"
-    if not audio.is_dir():
+    try:
+        find_library(folder)
+    except NoLibrary:
         database.close()
-        raise NoLibrary(f"{audio} is not there")
+        raise
     return Library(folder, database)
+
+
+def find_library(folder: Path) -> None:
+    """Raises NoLibrary when it is not in the music folder, or not all of it. It opens nothing, so
+    it waits for no other program."""
+    database, audio = folder / "syntone.db", folder / "library"
+    if not database.exists():
+        raise NoLibrary(f"{database} is not there")
+    if not audio.is_dir():
+        raise NoLibrary(f"{audio} is not there")
 
 
 def make_library(folder: Path) -> "Library":

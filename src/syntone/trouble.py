@@ -15,7 +15,7 @@ FULL = (errno.ENOSPC, errno.EDQUOT)
 ALLOW = "Allow Syntone to read and write it and the folder around it."
 
 
-def trouble(folder: Path, wrong: Exception) -> str | None:
+def trouble(folder: Path, wrong: BaseException) -> str | None:
     """What is wrong with the library in this music folder, and what helps. None when it is not the
     library that is in trouble, but Syntone itself has a fault."""
     match wrong:

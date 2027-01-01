@@ -628,21 +628,26 @@ def test_the_room_is_that_of_the_disk_that_the_tracks_go_to(
     assert stored(folder).ending == ("done" if asked else "failed")
 
 
-def test_while_there_is_no_folder_for_the_tracks_no_gpu_is_asked_for(folder: Path) -> None:
+@pytest.mark.parametrize("part", ["", "library", "syntone.db"], ids=["all", "tracks", "database"])
+def test_while_the_library_is_gone_no_gpu_is_asked_for(
+    folder: Path, tmp_path: Path, part: str
+) -> None:
     """It is taken away while the session waits for a GPU, and is back later. Nothing is made in its
     place."""
-    audio, moved = folder / "library", folder / "moved"
+    gone, moved = folder / part, tmp_path / "moved"
     gpu = Counted()
     gpu.play(Scenario(tries_without_stock=1))
+    sessions: list[Session] = []
     told: list[str | None] = []
 
     def look() -> None:
-        told.append(runner.why_none(stored(folder)))
-        if len(told) == 1:
-            audio.rename(moved)
-        if len(told) == 3:
-            assert not audio.exists()
-            moved.rename(audio)
+        if not told:
+            sessions.append(stored(folder))
+            gone.rename(moved)
+        elif len(told) == 2:
+            assert not gone.exists()
+            moved.rename(gone)
+        told.append(runner.why_none(sessions[0]))
 
     clock = JumpingClock(look)
     runner = Runner(folder, gpu, clock)
@@ -652,7 +657,8 @@ def test_while_there_is_no_folder_for_the_tracks_no_gpu_is_asked_for(folder: Pat
     assert gpu.asked == 2
     assert told[0] is None
     for away in told[1:3]:
-        assert away and "library" in away and "No GPU is rented until it is back." in away
+        assert away and away.startswith(f"{gone} is not there." if part else "The music folder")
+        assert away.endswith("No GPU is rented until it is back.")
     assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
 
 
@@ -681,8 +687,8 @@ def test_while_the_disk_that_the_tracks_go_to_is_away_no_gpu_is_asked_for(
 
     assert gpu.asked == 2
     away = (
-        "The disk that the tracks go to is not there: library/ in the music folder is a link to "
-        "it. No GPU is rented until it is back."
+        f"{folder / 'library'} is a link to {disk}, which is not there. Connect its disk, or put "
+        "it back. No GPU is rented until it is back."
     )
     assert told[:3] == [None, away, away]
     assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
@@ -1082,7 +1088,9 @@ def test_a_database_that_stays_busy_ends_the_session_after_a_while(
     session = stored(folder)
     assert len(tries) > 1
     assert (session.state, session.ending) == ("released", "failed")
-    assert session.why == "Something went wrong in Syntone: database is locked."
+    assert session.why == (
+        f"Another program keeps {folder / 'syntone.db'} locked. Try again, or quit that program."
+    )
     assert nothing_is_rented(gpu)
 
 
@@ -1239,6 +1247,46 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
     assert (session.state, bool(session.ended_at)) == ("released", True)
     assert states(session)[0] == "made"
     assert set(states(session)[1:]) <= {"failed", "not made"}
+
+
+@pytest.mark.parametrize("part", ["", "library"], ids=["all", "tracks"])
+def test_a_track_that_cannot_be_copied_as_the_library_is_gone_is_the_last_that_is_made(
+    folder: Path, tmp_path: Path, part: str
+) -> None:
+    """Each further one would be paid for and lost. The GPU is released while the library is still
+    away, and the session says what was wrong."""
+    gone, moved = folder / part, tmp_path / "moved"
+    made: list[str] = []
+
+    class Loses(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            made.append(order.id[-1])
+            if made == ["1", "2"]:
+                gone.rename(moved)
+
+    gpu = Loses()
+    runner = begin(folder, gpu)
+    until(lambda: moved.exists() and runner.known(stored(folder if part else moved)).released_at)
+
+    assert nothing_is_rented(gpu)
+    assert not gone.exists()
+    moved.rename(gone)
+    assert runner.wait(60)
+    session = stored(folder)
+    assert made == ["1", "2"]
+    assert (session.state, session.ending) == ("released", "failed")
+    assert states(session) == ["made", "failed", "not made"]
+    away = (
+        f"{gone} is not there. Put back the one that was there before the next start of Syntone, "
+        "which makes a new one."
+        if part
+        else f"The music folder {folder} is not there. Connect its disk, or put the folder back."
+    )
+    assert session.why == (
+        f"Track 2 was not copied. {away} No more tracks were made: they would be lost in the same "
+        "way."
+    )
 
 
 def test_no_gpu_is_rented_for_a_library_that_is_gone(folder: Path) -> None:

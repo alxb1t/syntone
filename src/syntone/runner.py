@@ -10,10 +10,11 @@ A release that is not confirmed is tried again without anybody asking, after pau
 until it is confirmed or Syntone ends. That goes on once the limit is spent, too: the GPU should
 have stopped itself by then, which nobody has seen, and a stopped one is still to be deleted.
 
-A track that the disk of this computer does not take ends the session, as the next one would be
-paid for and lost in the same way; and no GPU is asked for while the disk has too little room for
-the batch. A database that is busy ends nothing: the maker writes again for a while. Nor does a
-track that cannot be measured now: it stays as it is, and the next start measures it.
+A track that the disk of this computer does not take, or for which there is no library any more,
+ends the session, as the next one would be paid for and lost in the same way; and no GPU is asked
+for while the library is gone, or its disk has too little room for the batch. A database that is
+busy ends nothing: the maker writes again for a while. Nor does a track that cannot be measured now:
+it stays as it is, and the next start measures it.
 """
 
 import logging
@@ -30,6 +31,7 @@ from shutil import disk_usage
 from threading import Event, Lock, Thread
 
 from syntone.clock import Clock
+from syntone.database import NoLibrary
 from syntone.gpu import (
     CannotRent,
     Gpu,
@@ -42,7 +44,7 @@ from syntone.gpu import (
     Rental,
     Step,
 )
-from syntone.library import NewTrack, NoSuchTrack, NotAudio, open_library
+from syntone.library import NewTrack, NoSuchTrack, NotAudio, find_library, open_library
 from syntone.session import (
     Batch,
     Ending,
@@ -55,6 +57,7 @@ from syntone.session import (
     TrackState,
     open_sessions,
 )
+from syntone.trouble import trouble
 
 log = logging.getLogger(__name__)
 
@@ -90,14 +93,6 @@ NO_MORE = "No more tracks were made: they would be lost in the same way."
 NOT_OVER = (
     "The GPU is released, but the end of the session cannot be written: {why}. Syntone tries again "
     "by itself."
-)
-NO_DISK = (
-    "The disk that the tracks go to is not there: library/ in the music folder is a link to it. "
-    "No GPU is rented until it is back."
-)
-NO_AUDIO = (
-    "The folder that the tracks go to is not there: library/ in the music folder. No GPU is rented "
-    "until it is back."
 )
 NOT_MEASURED = (
     "Track {number} is copied, but could not be measured yet. Syntone tries again at its next "
@@ -540,7 +535,7 @@ class _Run:
             self._end(Ending.FAILED, str(wrong))
         except BaseException as wrong:
             log.exception("making")
-            self._end(Ending.FAILED, _sentence(wrong))
+            self._end(Ending.FAILED, self._said_of(wrong))
 
     def _rent(self, sessions: Sessions) -> bool:
         """Try until there is a GPU. Says whether there is one, or the session has ended first.
@@ -558,15 +553,15 @@ class _Run:
             except (CannotRent, sqlite3.OperationalError) as wrong:
                 if not waited:
                     raise
-                self._tell(str(wrong) if isinstance(wrong, CannotRent) else _sentence(wrong))
+                self._tell(str(wrong) if isinstance(wrong, CannotRent) else self._said_of(wrong))
                 self._try_to(lambda sessions: sessions.add_try(id))
             waited = True
             self._clock.wait(NEXT_TRY, until=self._ended)
         return False
 
     def _try_to_rent(self, sessions: Sessions) -> bool:
-        """Says whether there is a GPU, or none is free. None is asked for while the disk has too
-        little room for the batch."""
+        """Says whether there is a GPU, or none is free. None is asked for while the library is
+        gone, or the disk has too little room for the batch."""
         session = self.session
         assert session
         self._look_for_room(session)
@@ -589,16 +584,15 @@ class _Run:
         self.why_none = why_none
 
     def _look_for_room(self, session: Session) -> None:
-        """Raises CannotRent when the disk that `library/` is on does not take the whole batch: what
-        it does not take would be made, paid for and lost. It can be another one than that of the
-        music folder, by a link."""
+        """Raises CannotRent when the library is gone, or the disk that `library/` is on does not
+        take the whole batch: what it does not take would be made, paid for and lost. It can be
+        another one than that of the music folder, by a link."""
+        if gone := self._library_gone():
+            raise CannotRent(f"{gone} No GPU is rented until it is back.")
         count = len(session.tracks)
         needs = sum(track.asked.length for track in session.tracks) * BYTES_A_SECOND
-        library = self._folder / "library"
         try:
-            free = disk_usage(library).free
-        except FileNotFoundError:
-            raise CannotRent(NO_DISK if library.is_symlink() else NO_AUDIO) from None
+            free = disk_usage(self._folder / "library").free
         except OSError:  # nobody can say: a copy that fails ends the session
             return
         if free < needs:
@@ -627,7 +621,7 @@ class _Run:
             pass
         except Exception as wrong:
             log.exception("renting")
-            self._end(Ending.FAILED, _sentence(wrong))
+            self._end(Ending.FAILED, self._said_of(wrong))
 
     def _make_track(
         self, sessions: Sessions, track: SessionTrack, audio: Callable[[str], Path]
@@ -658,7 +652,8 @@ class _Run:
             except GpuFailed:
                 self._gpu.copy(id, audio(id))
         except NotWritten as wrong:  # the next track would be paid for and lost too
-            raise GpuFailed(f"Track {number} was not copied. {wrong} {NO_MORE}") from wrong
+            why = self._library_gone() or wrong
+            raise GpuFailed(f"Track {number} was not copied. {why} {NO_MORE}") from wrong
         except GpuFailed as wrong:  # the rental goes on
             self._write(sessions.set_track, session, number, TrackState.FAILED)
             self._write(sessions.add_failure, session, f"Track {number} was not copied. {wrong}")
@@ -737,6 +732,20 @@ class _Run:
         sessions.take_back(id, NOT_MEASURED.format(number=number))
         sessions.set_track(id, number, TrackState.MADE)
         return True
+
+    # What is wrong with the library, in the words that the whole server has for it
+
+    def _library_gone(self) -> str | None:
+        """That it is not there, or not all of it. None when it is. It waits for nobody: a GPU can
+        be rented meanwhile."""
+        try:
+            find_library(self._folder)
+        except NoLibrary as gone:
+            return trouble(self._folder, gone)
+        return None
+
+    def _said_of(self, wrong: BaseException) -> str:
+        return trouble(self._folder, wrong) or _sentence(wrong)
 
     # What the threads write into the database
 
