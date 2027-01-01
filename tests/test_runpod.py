@@ -75,6 +75,13 @@ def asked_for_prices(runpod: FakeRunPod) -> int:
     return len(calls) // len(GPUS)
 
 
+@pytest.fixture
+def kept_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The few seconds for which prices are kept are never over, however slow this machine is."""
+    monkeypatch.setattr("syntone.gpu.runpod.prices.KEPT", 3600)
+
+
+@pytest.mark.usefixtures("kept_long")
 def test_the_prices_are_kept_for_a_few_seconds_and_then_asked_for_anew(
     runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -88,6 +95,7 @@ def test_the_prices_are_kept_for_a_few_seconds_and_then_asked_for_anew(
     assert asked_for_prices(runpod) == 2
 
 
+@pytest.mark.usefixtures("kept_long")
 def test_reads_of_the_prices_at_the_same_time_ask_runpod_once(
     runpod: FakeRunPod, gpu: RunPodGpu
 ) -> None:
@@ -98,6 +106,7 @@ def test_reads_of_the_prices_at_the_same_time_ask_runpod_once(
     assert asked_for_prices(runpod) == 1
 
 
+@pytest.mark.usefixtures("kept_long")
 def test_that_there_are_no_prices_is_kept_as_well(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
     runpod.faults.clock_behind = 3600
     for _ in range(3):
@@ -107,6 +116,7 @@ def test_that_there_are_no_prices_is_kept_as_well(runpod: FakeRunPod, gpu: RunPo
     assert asked_for_prices(runpod) == 1
 
 
+@pytest.mark.usefixtures("kept_long")
 def test_what_rents_goes_by_the_prices_of_now_and_not_by_those_that_are_kept(
     runpod: FakeRunPod, gpu: RunPodGpu
 ) -> None:
