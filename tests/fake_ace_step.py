@@ -21,7 +21,8 @@ def note(what: str, **how: Any) -> None:
 
 
 def hf(arguments: list[str]) -> None:
-    note("hf", arguments=arguments, offline=os.environ.get("HF_HUB_OFFLINE"))
+    has_secret = "SYNTONE_SECRET" in os.environ
+    note("hf", arguments=arguments, offline=os.environ.get("HF_HUB_OFFLINE"), secret=has_secret)
     if FAULT == "no network":
         sys.exit("some progress\nhuggingface.co is not reached")
     to = Path(arguments[arguments.index("--local-dir") + 1])

@@ -16,7 +16,7 @@ from copies import PROJECT
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from syntone.gpu import CannotRent
-from syntone.gpu.runpod import IMAGE, IN_VAIN, RunPodGpu, helper, money, prices
+from syntone.gpu.runpod import IMAGE, IN_VAIN, RunPodGpu, helper, money, prices, remote
 from syntone.gpu.runpod.turn import may_be_rented
 from syntone.runner import (
     BUSY_FOR,
@@ -258,6 +258,13 @@ def test_the_room_that_a_batch_needs_on_the_disk_is_that_of_the_page() -> None:
 def test_the_greatest_limit_and_the_greatest_batch_are_those_of_the_page() -> None:
     greatest = f"no limit above ${MOST_DOLLARS:.2f} and no batch of more than {MOST_TRACKS} tracks"
     assert greatest in in_a_line(PAGE)
+
+
+def test_what_make_says_of_a_gpu_without_the_right_secret_is_on_the_page() -> None:
+    words = " ".join(PAGE.split())
+
+    assert f"Make says *{remote.REFUSED.partition(':')[0]}*" in words
+    assert f"has ended: {remote.SECRET} is not set*" in words
 
 
 def test_the_trial_of_runpods_own_stop_time_has_the_times_of_the_code() -> None:

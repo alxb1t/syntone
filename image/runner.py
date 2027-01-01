@@ -10,10 +10,19 @@ on the GPU's own loopback:
 
 What is broken or failed has a "why", in words. Every answer comes at once, so a tunnel that breaks
 loses nothing: the question is asked again.
+
+Whatever reaches the other end of that tunnel, on the operator's computer, reaches it too: another
+program, or a page in the browser that has a name of its own point there. So each request is to have
+the secret of this rental in the header `Syntone-Secret`, and to come by a name of that computer
+itself. Any other is refused with the status 403, and nothing is done for it. The secret is in the
+environment variable `SYNTONE_SECRET`; without one this ends at once.
 """
 
 import hashlib
+import hmac
 import json
+import os
+import re
 import shutil
 import sys
 import traceback
@@ -27,6 +36,9 @@ from typing import Any
 from urllib.parse import unquote
 
 PORT = 8000
+SECRET, HEADER = "SYNTONE_SECRET", "Syntone-Secret"
+# The port is that of the tunnel's other end, which nobody here knows.
+OWN_NAME = re.compile(r"(127\.0\.0\.1|localhost)(:[0-9]+)?", re.IGNORECASE)
 
 Order = dict[str, Any]  # prompt, tempo (beats a minute), length (seconds) and seed
 Make = Callable[[Order, Path], None]  # writes the track: FLAC, 48 kHz, 24 bit, stereo
@@ -93,15 +105,37 @@ def _said(wrong: Exception) -> str:
 
 def serve(load: Callable[[], Make], folder: Path, port: int = PORT) -> None:
     """Answer at once, load, and make what is ordered, in `folder`. Port 0 is any free one."""
+    # Taken out, so that no program that is started from here has it.
+    secret = os.environ.pop(SECRET, "")
+    if not secret:  # Syntone sees this end in the GPU's log, and gives the GPU back
+        sys.exit(f"{SECRET} is not set: this runner would answer anyone")
     runner = _Runner(folder)
-    server = ThreadingHTTPServer(("127.0.0.1", port), _handler(runner))
+    server = ThreadingHTTPServer(("127.0.0.1", port), _handler(runner, secret))
     Thread(target=server.serve_forever, daemon=True).start()
     print(f"the runner is on port {server.server_port}", flush=True)
     runner.run(load)
 
 
-def _handler(runner: _Runner) -> type[BaseHTTPRequestHandler]:
+def _handler(runner: _Runner, secret: str) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
+        def parse_request(self) -> bool:
+            """Python calls it before it looks for what serves the method. So no request of a
+            stranger gets further, whatever its method and its address."""
+            if not super().parse_request():
+                return False
+            if why := self._why_not():
+                self._say(403, "refused", why)
+                return False
+            return True
+
+        def _why_not(self) -> str:
+            if not OWN_NAME.fullmatch(self.headers.get("Host", "")):
+                return "it is not asked for by its own name"
+            given = self.headers.get(HEADER, "")
+            if not hmac.compare_digest(given.encode(), secret.encode()):
+                return "the secret of this rental is not with it"
+            return ""
+
         def do_GET(self) -> None:
             match self.path.split("/")[1:]:
                 case [""]:

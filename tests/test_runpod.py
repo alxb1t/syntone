@@ -1,5 +1,6 @@
 """The real GPU, against a RunPod that is only faked. gpunit between them is the real one."""
 
+import json
 import os
 import signal
 import socket
@@ -18,6 +19,7 @@ from other_process import helper_of, wait_until
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Rental, Step
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.gpu.runpod.__main__ import _free_port
+from syntone.gpu.runpod.prices import GPUS
 from syntone.gpu.runpod.remote import Remote
 from syntone.gpu.runpod.turn import may_be_rented
 
@@ -48,8 +50,9 @@ def later(monkeypatch: pytest.MonkeyPatch) -> Later:
 
 
 def test_the_offers_are_the_gpus_cheap_ones_first_with_their_price_and_stock_now(
-    runpod: FakeRunPod, gpu: RunPodGpu
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.prices.KEPT", 0)
     runpod.cards[A5000].in_stock = False
     assert [(offer.gpu, offer.price, offer.in_stock) for offer in gpu.offers()] == [
         (A4500, 0.25, True),
@@ -63,6 +66,64 @@ def test_the_offers_are_the_gpus_cheap_ones_first_with_their_price_and_stock_now
     runpod.cards[A4500] = Card(0.31, 20, in_stock=False)
     first = gpu.offers()[0]
     assert (first.gpu, first.price, first.in_stock) == (A4500, 0.31, False)
+
+
+def asked_for_prices(runpod: FakeRunPod) -> int:
+    """How often: each time RunPod is asked for every GPU by itself."""
+    calls = [call for call in runpod.heard if "/catalog/gpus/" in call]
+    assert len(calls) % len(GPUS) == 0
+    return len(calls) // len(GPUS)
+
+
+@pytest.fixture
+def kept_long(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The few seconds for which prices are kept are never over, however slow this machine is."""
+    monkeypatch.setattr("syntone.gpu.runpod.prices.KEPT", 3600)
+
+
+@pytest.mark.usefixtures("kept_long")
+def test_the_prices_are_kept_for_a_few_seconds_and_then_asked_for_anew(
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = gpu.offers()
+    runpod.cards[A4500].price = 0.31
+    assert gpu.offers() == first
+    assert asked_for_prices(runpod) == 1
+
+    monkeypatch.setattr("syntone.gpu.runpod.prices.KEPT", 0)  # so they are over
+    assert gpu.offers()[0].price == 0.31
+    assert asked_for_prices(runpod) == 2
+
+
+@pytest.mark.usefixtures("kept_long")
+def test_reads_of_the_prices_at_the_same_time_ask_runpod_once(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    with ThreadPoolExecutor(8) as threads:
+        answers = [each.result() for each in [threads.submit(gpu.offers) for _ in range(20)]]
+
+    assert all(answer == answers[0] for answer in answers)
+    assert asked_for_prices(runpod) == 1
+
+
+@pytest.mark.usefixtures("kept_long")
+def test_that_there_are_no_prices_is_kept_as_well(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
+    runpod.faults.clock_behind = 3600
+    for _ in range(3):
+        with pytest.raises(CannotRent, match="60 minutes ahead"):
+            gpu.offers()
+
+    assert asked_for_prices(runpod) == 1
+
+
+@pytest.mark.usefixtures("kept_long")
+def test_what_rents_goes_by_the_prices_of_now_and_not_by_those_that_are_kept(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    gpu.offers()
+    runpod.cards[A4500].price = 0.31
+
+    assert gpu.rent(0.30, LIMIT, lambda *_: None).gpu == A5000
 
 
 def test_a_gpu_that_runpod_has_no_more_is_not_offered(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
@@ -326,6 +387,117 @@ def test_the_gpu_runs_the_pinned_image_where_the_driver_is_new_enough_for_it(
     assert asked["gpu"]["minCudaVersion"] == "12.8"
 
 
+def test_each_rental_has_a_secret_of_its_own_and_the_gpu_answers_only_who_has_it(
+    runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path
+) -> None:
+    for id in ("first", "second"):
+        rent(gpu)
+        pod = runpod.created[-1]
+        with pytest.raises(GpuFailed, match="refuses what Syntone asks"):
+            Remote(pod.port, "a guess").model()
+        assert Remote(pod.port, pod.secret).model() == {"state": "ready"}
+        gpu.make(replace(ORDER, id=id))
+        gpu.copy(id, tmp_path / id)
+        gpu.release()
+
+    first, second = (pod.secret for pod in runpod.created)
+    assert first != second
+    assert min(len(first), len(second)) >= 43  # 32 bytes of chance
+
+
+def test_a_gpu_with_the_image_from_before_the_secret_makes_tracks_still(
+    runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path
+) -> None:
+    runpod.faults.asks_for_no_secret = True
+    rent(gpu)
+    assert Remote(runpod.created[0].port, "a guess").model() == {"state": "ready"}
+
+    gpu.make(ORDER)
+    gpu.copy(ORDER.id, tmp_path / "track.flac")
+    gpu.release()
+
+    assert (tmp_path / "track.flac").exists()
+
+
+def test_a_gpu_that_has_another_secret_is_given_up_at_once_and_can_be_released(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    runpod.faults.secret = "another"
+    started = time.monotonic()
+    with pytest.raises(GpuFailed) as refused:
+        rent(gpu)
+
+    assert str(refused.value) == (
+        "The GPU refuses what Syntone asks of it: the secret of this rental is not the one that "
+        "it has."
+    )
+    assert time.monotonic() < started + 30  # and not after the quarter of an hour that a start has
+    gpu.release()
+    assert len(runpod.created) == 1
+    assert not runpod.pods
+
+
+def test_a_gpu_that_got_no_secret_ends_by_itself_and_is_given_back(
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.LOOKING", 0.2)
+    runpod.faults.secret = ""
+    with pytest.raises(GpuFailed, match="the program on it has ended: SYNTONE_SECRET is not set"):
+        rent(gpu)
+    assert not runpod.pods  # before anybody has asked for the release
+
+
+def test_a_gpu_that_refuses_the_secret_in_the_middle_makes_no_track_and_gives_none(
+    runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rent(gpu)
+    gpu.make(ORDER)
+    monkeypatch.setattr("syntone.gpu.runpod.remote.HEADER", "Another-Header")
+
+    with pytest.raises(GpuFailed, match="refuses what Syntone asks"):
+        gpu.make(replace(ORDER, id="next"))
+    with pytest.raises(GpuFailed, match="refuses what Syntone asks"):
+        gpu.copy(ORDER.id, tmp_path / "track.flac")
+
+    assert not list(tmp_path.iterdir())
+    gpu.release()
+    assert not runpod.pods
+
+
+def test_what_runpod_says_shows_no_secret_also_when_it_says_it_back(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    asked: list[str] = []
+
+    def says_it_back() -> None:
+        _, _, body = runpod.heard[-1].split(" ", 2)
+        asked.append(json.loads(body)["env"]["SYNTONE_SECRET"])
+        runpod.faults.refuses = f"Invalid env: SYNTONE_SECRET={asked[-1]}, key {KEY}"
+
+    runpod.at_a_create = says_it_back
+    with pytest.raises(CannotRent, match="Invalid env: SYNTONE_SECRET=…, key …"):
+        rent(gpu)
+
+    log = (folder / ".gpunit/log").read_text()
+    assert "Invalid env: SYNTONE_SECRET=…, key …" in log
+    assert not [one for one in (*asked, KEY) if one in log]
+
+
+def test_the_log_of_the_gpu_shows_no_secret_also_when_a_program_there_prints_it(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.LOOKING", 0.2)
+    runpod.faults.program_ends = "no model, with SYNTONE_SECRET=$SYNTONE_SECRET set"
+    with pytest.raises(GpuFailed, match="ended: no model, with SYNTONE_SECRET=… set"):
+        rent(gpu)
+
+    (pod,) = runpod.created
+    assert pod.secret in pod.log()
+    log = (folder / ".gpunit/log").read_text()
+    assert "on the GPU: no model, with SYNTONE_SECRET=… set" in log
+    assert pod.secret not in log
+
+
 def test_a_track_that_was_damaged_on_its_way_is_not_kept(
     runpod: FakeRunPod, gpu: RunPodGpu, tmp_path: Path
 ) -> None:
@@ -455,7 +627,9 @@ def test_a_gpu_whose_model_still_loads_after_15_minutes_is_given_up(
         renting = threads.submit(gpu.rent, 0.30, LIMIT, a_quarter_of_an_hour)
         try:
             failed = renting.exception(30)
-            assert Remote(runpod.created[0].port).model() == {"state": "loading"}
+            assert Remote(runpod.created[0].port, runpod.created[0].secret).model() == {
+                "state": "loading"
+            }
         finally:
             gpu.release()  # which ends a `rent` that waits on
 

@@ -8,15 +8,17 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { expect, type Page, test as base } from '@playwright/test';
 
-import { PROJECT } from './app';
+import { comeBy, PROJECT } from './app';
 import { bar, blocksOf, record } from './music';
 
 /** What `tests/rented_app.py` says: `Report` there. */
 interface Report {
   address: string;
+  link: string;
   runpod: string;
   heard: string[];
   rented: { gpu: string; stops_after: number; deleted: boolean }[];
+  strangers: number[];
   outside: string[];
 }
 
@@ -28,6 +30,7 @@ interface Change {
 
 interface Rented {
   address: string;
+  link: string;
   /** Its music folder. */
   music: string;
   /** Has the fake RunPod do this from now on. Gives all that it has heard and rented. */
@@ -62,12 +65,12 @@ const test = base.extend<{ rented: Rented }>({
       return report();
     };
     try {
-      const { address } = await report();
+      const { address, link } = await report();
       const tell = (change: Change = {}) => {
         script.stdin.write(`${JSON.stringify(change)}\n`);
         return report();
       };
-      await use({ address, music: join(folder, 'music'), tell, quit });
+      await use({ address, link, music: join(folder, 'music'), tell, quit });
     } finally {
       script.stdin.end();
       await ended; // no process and no pod is left then
@@ -76,6 +79,10 @@ const test = base.extend<{ rented: Rented }>({
   },
   baseURL: async ({ rented }, use) => {
     await use(rented.address);
+  },
+  context: async ({ context, rented }, use) => {
+    await comeBy(context, rented);
+    await use(context);
   },
 });
 
@@ -123,8 +130,10 @@ test('from the presets to the last verdict with the code for the real GPU: only 
   await soon(batch).toContainText(`GPU${A4500}Price$0.21 an hour`);
   expect(await wasPractice()).toBe(false);
   await rented.tell({ cards: { [A4500]: { in_stock: false }, [A5000]: { price: 0.23 } } });
-  await page.reload();
-  await soon(batch).toContainText(`GPU${A5000}Price$0.23 an hour`);
+  await expect(async () => {
+    await page.reload(); // the server keeps the prices for some seconds
+    await expect(batch).toContainText(`GPU${A5000}Price$0.23 an hour`);
+  }).toPass({ timeout: 60_000 });
   await expect(pill(page, /GPU idle/)).toBeVisible();
 
   await page.getByRole('checkbox', { name: 'Glass grid' }).check();
@@ -144,8 +153,11 @@ test('from the presets to the last verdict with the code for the real GPU: only 
   const steps = page.getByRole('list', { name: 'Session' }).getByRole('listitem');
   await soon(steps.and(page.locator('[aria-current="step"]'))).toContainText('starting');
   await soon(pill(page, /GPU running/)).toBeVisible();
-  const [gpu, ...others] = (await rented.tell({ holds: 'copying' })).rented;
+  const running = await rented.tell({ holds: 'copying' });
+  const [gpu, ...others] = running.rented;
   expect(others).toEqual([]);
+  // The program on it asks for the secret of this rental: so all that follows was asked for with it.
+  expect(running.strangers).toEqual([403]);
   expect(gpu).toMatchObject({ gpu: A5000, deleted: false });
   expect(Math.round((gpu?.stops_after ?? 0) / 60)).toBe(Number(minutes)); // the limit, as RunPod gets it
   await soon(steps).toHaveText([

@@ -433,6 +433,33 @@ test('when the server does not take the stop, that is said and it can be pressed
   expect(screen.queryByText('Syntone did not answer. Press it again.')).toBeNull();
 });
 
+const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, should_have_stopped: false };
+
+test.each([
+  ['Stop now', { session: RUNNING }],
+  ['Give up', { session: session({ tries: 1 }) }],
+  ['Release again', { release: NOT_CONFIRMED }],
+])(
+  'a browser without the key is told at %s where the key is, for no press can help',
+  async (name, says) => {
+    const withoutKey = 'This browser does not have the key. Open Syntone by the link.';
+    const { said } = fakeServer({ ...says, withoutKey });
+    open();
+    const button = await screen.findByRole('button', { name });
+
+    await userEvent.click(button);
+
+    expect(await screen.findByText(withoutKey)).toBeDefined();
+    expect(screen.queryByText(/did not answer/)).toBeNull();
+    // The link was opened in another tab of this browser.
+    said.withoutKey = null;
+    await userEvent.click(button);
+    await waitFor(() => {
+      expect(screen.queryByText(withoutKey)).toBeNull();
+    });
+  },
+);
+
 test('a stop that ran into trouble with the library says which, until the session is seen to end', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { said, asked } = fakeServer({ session: RUNNING });
@@ -896,8 +923,6 @@ test('when the summary cannot be left, it says why and stays', async () => {
   expect(await screen.findByRole('checkbox', { name: 'Glass grid' })).toBeDefined();
 });
 
-const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, should_have_stopped: false };
-
 test('a release that is not confirmed is said on every page, and asked for again on Make', async () => {
   const { said, asked } = fakeServer({
     release: NOT_CONFIRMED,
@@ -981,6 +1006,23 @@ test('a page that is opened while the library is in trouble says that a release 
   expect(await stateOf('Release not confirmed')).toBeDefined();
   await userEvent.click(again);
   expect(asked).toEqual(['POST /api/release']);
+});
+
+test('where the key is stays said at Release again when the library is whole again, for that is not what helps', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const withoutKey = 'This browser does not have the key. Open Syntone by the link.';
+  const { said } = fakeServer({ trouble: AWAY, release: NOT_CONFIRMED, withoutKey });
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Release again' }));
+  await pass(0);
+  expect(screen.getByText(withoutKey)).toBeDefined();
+  expect(screen.getByText(AWAY)).toBeDefined();
+
+  said.trouble = null;
+  await pass(2000);
+
+  expect(screen.queryByText(AWAY)).toBeNull();
+  expect(screen.getByText(withoutKey)).toBeDefined();
 });
 
 test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {

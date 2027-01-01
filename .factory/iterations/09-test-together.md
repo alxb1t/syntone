@@ -27,8 +27,8 @@ The four rentals together cost about $0.24, and by their limits at most $0.70. T
 rental, with a limit of $0.15.
 
 Before each: say the price, wait for the yes. After each: [is it gone?](../../docs/gpu.md#is-it-gone) Then compare the
-cost in Make with the [bill](../../docs/gpu.md#the-bill). Start with `make start`, and keep a second terminal open on the
-log:
+cost in Make with the [bill](../../docs/gpu.md#the-bill). Start with `make start`, open the app by the link that it says when
+this browser has not had it yet, and keep a second terminal open on the log:
 
 ```sh
 tail -F ~/Music/syntone/.gpunit/log

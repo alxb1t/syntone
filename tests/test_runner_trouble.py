@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient
 from batches import BATCH
 from broken import damage
 from clocks import JumpingClock
+from servers import HERE, browser
 from session_scenarios import nothing_is_rented, only_when_asked, states, stored, until
 from syntone import database as database_module
 from syntone import runner as runner_module
@@ -38,6 +39,7 @@ from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
 from syntone.library import Library, NewTrack, NotAudio, make_library, open_library
 from syntone.runner import BYTES_A_SECOND, NotGivenBack, Quitting, Runner
 from syntone.server import create_app
+from syntone.server.guard import NO_KEY
 from syntone.session import (
     Ending,
     Session,
@@ -1340,18 +1342,22 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
             if order.id.endswith("-2"):
                 folder.rename(moved)
                 if ends == "by Stop now":
-                    answer = client.post("/api/session/1/stop")
-                    assert (answer.status_code, said in answer.json()["detail"]) == (503, True)
+                    for who in (stranger, client):  # the runner would catch what fails here
+                        stops.append(who.post("/api/session/1/stop"))
                 if ends == "by a quit":
                     runner.quit()
 
-    gpu = Loses()
+    gpu, stops = Loses(), []
     runner = Runner(folder, gpu, JumpingClock())
-    app = create_app(built, runner)
-    client = TestClient(app, base_url="http://127.0.0.1:8787")
+    client = browser(create_app(built, runner))
+    stranger = TestClient(client.app, base_url=HERE)
     runner.start(BATCH)
 
     until(lambda: moved.exists() and runner.known(stored(moved)).state == "released")
+    if ends == "by Stop now":
+        unknown, pressed = stops
+        assert unknown.status_code == 403
+        assert (pressed.status_code, said in pressed.json()["detail"]) == (503, True)
     assert nothing_is_rented(gpu)
     refused = client.post("/api/session", json={"limit": 1, "highest_price": 1, "tracks": [ASKED]})
     assert refused.status_code == (409 if ends == "by a quit" else 503)
@@ -1369,6 +1375,7 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
     assert runner.wait(60)
 
     session = stored(folder)
+    assert (session.ending == "stopped") == (ends == "by Stop now")
     assert (session.state, bool(session.ended_at)) == ("released", True)
     assert states(session)[0] == "made"
     assert set(states(session)[1:]) <= {"failed", "not made"}
@@ -1522,7 +1529,7 @@ def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_li
     runner = Runner(folder, gpu, clock)
     only_when_asked(runner, clock)
     (tmp_path / "dist/assets").mkdir(parents=True)
-    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    client = browser(create_app(tmp_path / "dist", runner))
     runner.start(BATCH)
     until(lambda: runner.unconfirmed and not runner.releasing)
 
@@ -1533,6 +1540,9 @@ def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_li
     assert answer.json()["release"] == not_confirmed | {"should_have_stopped": False}
 
     gpu.refuses, tries = 0, len(gpu.tried)
+    without_key = TestClient(client.app, base_url=HERE).post("/api/release")
+    assert (without_key.status_code, without_key.json()) == (403, {"detail": NO_KEY})
+    assert (runner.releasing, len(gpu.tried)) == (False, tries)
     assert client.post("/api/release").status_code == 503
     until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
     assert len(gpu.tried) == tries + 1
@@ -1568,7 +1578,7 @@ def test_what_an_earlier_process_could_not_confirm_is_told_also_once_the_library
     gpu, moved = Held(), tmp_path / "moved"
     runner = Runner(folder, gpu, JumpingClock())
     (tmp_path / "dist/assets").mkdir(parents=True)
-    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    client = browser(create_app(tmp_path / "dist", runner))
     runner.recover()
     assert gpu.releasing.wait(20)
     there = client.get("/api/session")
@@ -1599,7 +1609,7 @@ def test_of_a_release_nothing_is_said_until_the_session_before_could_be_read(
     gpu = Refusing(clock, refuses=0)
     runner = Runner(folder, gpu, clock)
     (tmp_path / "dist/assets").mkdir(parents=True)
-    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    client = browser(create_app(tmp_path / "dist", runner))
     folder.rename(moved)
     runner.recover()
     until(lambda: gpu.tried and not runner.releasing)
@@ -1622,7 +1632,7 @@ def test_a_release_that_is_not_confirmed_is_told_beside_a_damaged_library(
     runner = Runner(folder, gpu, clock)
     only_when_asked(runner, clock)
     (tmp_path / "dist/assets").mkdir(parents=True)
-    client = TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    client = browser(create_app(tmp_path / "dist", runner))
     runner.start(BATCH)
     until(lambda: runner.unconfirmed and not runner.releasing)
     with closing(open_database(folder / "syntone.db")) as database:

@@ -12,6 +12,12 @@ from urllib.parse import quote
 from syntone.gpu import GpuFailed, Order
 
 PORT = 8000  # where it listens on the GPU
+# The runner answers only who has the secret of this rental. It gets it in this variable of its
+# environment, and is sent it with each question.
+SECRET, HEADER = "SYNTONE_SECRET", "Syntone-Secret"
+REFUSED = (
+    "The GPU refuses what Syntone asks of it: the secret of this rental is not the one that it has."
+)
 PATIENCE = 20.0  # seconds without a sign of life after which a question is given up
 
 
@@ -20,10 +26,12 @@ class Unreachable(Exception):
 
 
 class Remote:
-    """`port` is the tunnel's end on this machine."""
+    """`port` is the tunnel's end on this machine. Each question ends with GpuFailed when the runner
+    does not take the secret, for it never will. One from before there was a secret ignores it."""
 
-    def __init__(self, port: int) -> None:
+    def __init__(self, port: int, secret: str) -> None:
         self._port = port
+        self._secret = secret
 
     def model(self) -> dict[str, Any]:
         return self._state("GET", "/")
@@ -56,8 +64,11 @@ class Remote:
         """What breaks while it is asked for or read is Unreachable."""
         connection = HTTPConnection("127.0.0.1", self._port, timeout=PATIENCE)
         try:
-            connection.request(method, path, body)
-            yield connection.getresponse()
+            connection.request(method, path, body, {HEADER: self._secret})
+            answer = connection.getresponse()
+            if answer.status == 403:
+                raise GpuFailed(REFUSED)
+            yield answer
         except (OSError, HTTPException, ValueError) as wrong:  # ValueError: half of the JSON
             raise Unreachable from wrong
         finally:

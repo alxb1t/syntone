@@ -48,7 +48,7 @@ def make(app: App, *tracks: dict) -> None:
 def until_the_second_track_is_made(app: App, scenario: str = "The spend limit") -> None:
     """The first is made in a moment. The second is never done, or in the scenario `Quit mid-batch`
     would take a while."""
-    httpx2.put(f"{app.address}/api/practice", json={"chosen": scenario})
+    app.browser.put("/api/practice", json={"chosen": scenario})
     make(app, SHORT, ASKED | {"count": 2})
     until(lambda: app.session()["steps"][-1] | {"started": 0} == MAKING_THE_SECOND)
 

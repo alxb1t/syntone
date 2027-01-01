@@ -5,6 +5,7 @@ day that this computer counts, so nothing is offered while the two clocks are no
 """
 
 import json
+import math
 import time
 import urllib.error
 import urllib.request
@@ -12,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as TooLate
 from email.utils import parsedate_to_datetime
 from http.client import HTTPException, HTTPMessage
+from threading import Lock
 from typing import Any
 from urllib.parse import quote
 
@@ -32,6 +34,7 @@ GPUS = (
 
 LONGEST = 9.0  # seconds that all answers together may take
 OFF = 2 * 60  # seconds that the clock of this computer may be ahead of RunPod's, or behind
+KEPT = 4.0  # seconds for which a page gets what RunPod said last; it asks again after 5
 SHOWN = 500  # characters of an answer that is not understood, for the log
 
 
@@ -52,6 +55,29 @@ def offers(key: str, api: str) -> list[Offer]:
     if offers := [offer for offer, _ in found if offer]:
         return offers
     raise CannotRent("RunPod offers none of the GPUs that Syntone can use.")
+
+
+class KeptOffers:
+    """What a page reads, which can be often and from several tabs: RunPod is asked at most once in
+    KEPT seconds. What rents asks `offers` itself, for money goes by that."""
+
+    def __init__(self) -> None:
+        self._lock = Lock()  # held while RunPod is asked: who comes meanwhile gets the same answer
+        self._asked = -math.inf
+        self._answer: list[Offer] | CannotRent = []
+
+    def offers(self, key: str, api: str) -> list[Offer]:
+        """As `offers` above, but for how old they can be."""
+        with self._lock:
+            if time.monotonic() >= self._asked + KEPT:
+                try:
+                    self._answer = offers(key, api)
+                except CannotRent as none:
+                    self._answer = none
+                self._asked = time.monotonic()
+            if isinstance(self._answer, CannotRent):
+                raise CannotRent(str(self._answer)) from self._answer
+            return self._answer
 
 
 def _same_time(ahead: list[float]) -> None:

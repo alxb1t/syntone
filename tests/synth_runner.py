@@ -1,8 +1,10 @@
 """The image's runner, with the synthesiser in the place of the model: `synth_runner.py <folder>
 <why the model does not load, or nothing> <its last words when it ends at once, or nothing>
-<seconds until it answers> <"never" when the model loads for ever, or nothing>`. It says first on
-which port it will be."""
+<seconds until it answers> <"never" when the model loads for ever, or nothing> <"nothing" when it
+is the runner from before there was a secret, which answers anyone, or nothing>`. A `$NAME` in its
+last words is from its environment. It says first on which port it will be."""
 
+import os
 import socket
 import sys
 import time
@@ -33,9 +35,14 @@ def load() -> runner.Make:
     return make
 
 
-last_words, late = sys.argv[3], float(sys.argv[4])
+if sys.argv[6]:
+    with_door = runner._handler
+    vars(runner)["_handler"] = lambda *asked: type(
+        "Handler", (with_door(*asked),), {"_why_not": lambda _: ""}
+    )
+last_words, late = os.path.expandvars(sys.argv[3]), float(sys.argv[4])
 port = 0
-if last_words or late:
+if last_words or late or not os.environ.get(runner.SECRET):  # without one it ends, too
     with socket.socket() as held:  # so that no other program is given this port meanwhile
         held.bind(("127.0.0.1", 0))
         port = held.getsockname()[1]

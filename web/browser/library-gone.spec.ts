@@ -26,7 +26,8 @@ test('the music folder is taken away while the app runs: the page says so, and g
   const settings = { SYNTONE_PRACTICE: '1' };
   await serve(
     join(place, 'music'),
-    async ({ url }) => {
+    async ({ url, link }) => {
+      await page.goto(link);
       await page.goto(`${url}/make`);
       await useTestFonts(page);
       await expect(pill).toContainText('GPU idle');

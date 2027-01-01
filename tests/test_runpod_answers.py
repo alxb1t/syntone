@@ -225,8 +225,12 @@ def test_a_file_about_the_rental_that_can_be_read_is_not_taken_for_a_broken_one(
 
 @pytest.mark.parametrize("without", [{"price": 0}, {"price": -1}, {"priced": False}])
 def test_a_gpu_without_a_price_is_not_offered_and_the_others_stay(
-    runpod: FakeRunPod, gpu: RunPodGpu, without: dict[str, float]
+    runpod: FakeRunPod,
+    gpu: RunPodGpu,
+    without: dict[str, float],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.prices.KEPT", 0)
     first, second, *others = runpod.cards
     runpod.cards[first] = replace(runpod.cards[first], **without)
     assert [offer.gpu for offer in gpu.offers()] == [second, *others]
