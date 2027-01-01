@@ -26,6 +26,27 @@ import Testing
         #expect(player.place == 26)
     }
 
+    @Test func soughtAfterAPauseItGoesOnThereAndNothingOfThePlaceBeforeIsHeard() async throws {
+        let player = try await open([stairs, right])
+        player.play()
+        try await ready(player)
+        #expect(isLevel(try record(25 * second), 0.3, 0))
+        player.pause()
+        _ = try record(soft)
+
+        // It is quieter there than where it was, so whatever is left of that would be heard.
+        player.seek(to: 5)
+
+        #expect(!player.isPlaying)
+        #expect(player.place == 5)
+        player.play()
+        try await ready(player)
+        let heard = try record(5_000)
+        #expect(isLevel(heard, 0.1, 0))
+        #expect(heard.left.allSatisfy { $0 < 0.101 })
+        #expect(heard.largestStep < click)
+    }
+
     @Test func whileItPlaysTheSoundGoesOverToThatPlaceInAFifthOfASecond() async throws {
         let player = try await open([stairs, right])
         player.play()
