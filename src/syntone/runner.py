@@ -89,6 +89,10 @@ NOT_OVER = (
     "The GPU is released, but the end of the session cannot be written: {why}. Syntone tries again "
     "by itself."
 )
+NO_DISK = (
+    "The disk that the tracks go to is not there: library/ in the music folder is a link to it. "
+    "No GPU is rented until it is back."
+)
 NOT_MEASURED = (
     "Track {number} is copied, but could not be measured yet. Syntone tries again at its next "
     "start."
@@ -571,12 +575,19 @@ class _Run:
         self.why_none = why_none
 
     def _look_for_room(self, session: Session) -> None:
-        """Raises CannotRent when the disk of the music folder does not take the whole batch: what
-        it does not take would be made, paid for and lost."""
+        """Raises CannotRent when the disk that `library/` is on does not take the whole batch: what
+        it does not take would be made, paid for and lost. It can be another one than that of the
+        music folder, by a link."""
         count = len(session.tracks)
         needs = sum(track.asked.length for track in session.tracks) * BYTES_A_SECOND
+        library = self._folder / "library"
         try:
-            free = disk_usage(self._folder).free
+            try:
+                free = disk_usage(library).free
+            except FileNotFoundError:
+                if library.is_symlink():
+                    raise CannotRent(NO_DISK) from None
+                free = disk_usage(self._folder).free  # it is made there with the first track
         except OSError:  # nobody can say: a copy that fails ends the session
             return
         if free < needs:

@@ -557,12 +557,18 @@ class Counted(PretendGpu):
         return super().rent(highest_price, limit, report)
 
 
-def room(monkeypatch: pytest.MonkeyPatch, folder: Path, free: Callable[[], float]) -> None:
-    """From now on the disk of the music folder has so many bytes free. No disk is filled."""
+def room(
+    monkeypatch: pytest.MonkeyPatch,
+    folder: Path,
+    free: Callable[[], float],
+    elsewhere: float = 1e12,
+) -> None:
+    """From now on the disk that `library/` is on has so many bytes free, and every other one has
+    `elsewhere`. No disk is filled."""
 
     def disk_usage(path: Path) -> SimpleNamespace:
-        assert path == folder
-        return SimpleNamespace(free=free())
+        tracks = path.resolve(strict=True) == (folder / "library").resolve()
+        return SimpleNamespace(free=free() if tracks else elsewhere)
 
     monkeypatch.setattr(runner_module, "disk_usage", disk_usage)
 
@@ -584,6 +590,99 @@ def test_with_too_little_room_for_the_batch_no_gpu_is_asked_for(
     )
     assert states(session) == ["not made"] * 3
     assert (session.cost(), session.maybe_rented) == (0, False)
+
+
+@pytest.mark.parametrize(
+    ("there", "here", "asked"), [(8e6, 1e12, 0), (1e12, 8e6, 1)], ids=["full there", "full here"]
+)
+def test_the_room_is_that_of_the_disk_that_the_tracks_go_to(
+    folder: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    there: float,
+    here: float,
+    asked: int,
+) -> None:
+    """`library/` is a link to another disk."""
+    (folder / "library").rmdir()
+    (folder / "library").symlink_to(tmp_path_factory.mktemp("another disk"))
+    room(monkeypatch, folder, lambda: there, elsewhere=here)
+    gpu = Counted()
+    assert begin(folder, gpu).wait(60)
+
+    assert gpu.asked == asked
+    assert stored(folder).ending == ("done" if asked else "failed")
+
+
+def test_the_room_is_that_of_the_music_folder_when_there_is_no_folder_for_the_tracks(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It is made with the first one of them."""
+    room(monkeypatch, folder, lambda: 1e12, elsewhere=8e6)
+    gpu = Counted(in_stock=False)
+    told: list[str | None] = []
+
+    def take_it_away() -> None:
+        told.append(runner.why_none(stored(folder)))
+        if (folder / "library").is_dir():
+            (folder / "library").rmdir()
+        else:
+            runner.stop(1)
+
+    clock = JumpingClock(take_it_away)
+    runner = Runner(folder, gpu, clock)
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    assert gpu.asked == 1
+    assert told[0] is None
+    assert told[1] and "8 MB are free" in told[1]
+
+
+def test_while_the_disk_that_the_tracks_go_to_is_away_no_gpu_is_asked_for(
+    folder: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """It is taken out while the session waits for a GPU, and is back later."""
+    (folder / "library").rmdir()
+    disk = tmp_path_factory.mktemp("another disk")
+    (folder / "library").symlink_to(disk)
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+    told: list[str | None] = []
+
+    def look() -> None:
+        told.append(runner.why_none(stored(folder)))
+        if len(told) == 1:
+            disk.rmdir()
+        if len(told) == 3:
+            disk.mkdir()
+
+    clock = JumpingClock(look)
+    runner = Runner(folder, gpu, clock)
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    assert gpu.asked == 2
+    away = (
+        "The disk that the tracks go to is not there: library/ in the music folder is a link to "
+        "it. No GPU is rented until it is back."
+    )
+    assert told[:3] == [None, away, away]
+    assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
+
+
+def test_room_that_nobody_can_tell_of_does_not_keep_a_session_from_a_gpu(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A disk that is full all the same ends it at the first copy."""
+
+    def disk_usage(path: Path) -> SimpleNamespace:
+        raise PermissionError(1, "Operation not permitted")
+
+    monkeypatch.setattr(runner_module, "disk_usage", disk_usage)
+    assert begin(folder, PretendGpu()).wait(60)
+
+    assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
 
 
 def test_with_just_enough_room_for_the_batch_it_is_made(
