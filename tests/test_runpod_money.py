@@ -181,6 +181,37 @@ def test_what_runpod_is_asked_for_keeps_the_limit(
     assert cost(price, asked["disk"], ends - last + STOPPING) <= limit
 
 
+@pytest.mark.parametrize(
+    ("ahead", "says"),
+    [(3600, "60 minutes ahead of RunPod's"), (-900, "15 minutes behind RunPod's")],
+)
+def test_with_a_clock_that_is_not_runpods_nothing_is_rented_and_it_says_to_set_it_right(
+    runpod: FakeRunPod, gpu: RunPodGpu, ahead: float, says: str
+) -> None:
+    """The time of day at which RunPod is to stop the GPU goes by the clock of this computer."""
+    runpod.faults.clock_behind = ahead
+
+    with pytest.raises(CannotRent, match=says):
+        gpu.offers()
+    with pytest.raises(CannotRent, match=says):
+        gpu.rent(0.30, 0.25, lambda *_: None)
+
+    assert not runpod.created
+    assert not any(call.startswith("POST") for call in runpod.heard)
+    runpod.faults.clock_behind = 0
+    gpu.rent(0.30, 0.25, lambda *_: None)
+
+
+@pytest.mark.parametrize("ahead", [-60, 60])
+def test_a_clock_that_is_a_minute_off_runpods_is_good_enough(
+    runpod: FakeRunPod, gpu: RunPodGpu, ahead: float
+) -> None:
+    runpod.faults.clock_behind = ahead
+    assert gpu.offers()
+    gpu.rent(0.30, 0.25, lambda *_: None)
+    assert len(runpod.created) == 1
+
+
 def test_a_limit_that_is_too_low_rents_nothing(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
     with pytest.raises(CannotRent, match=r"the lowest limit that works is \$0\.10"):
         gpu.rent(0.30, 0.05, lambda *_: None)

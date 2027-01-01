@@ -15,9 +15,9 @@ from copies import PROJECT
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from syntone.gpu import CannotRent
-from syntone.gpu.runpod import IMAGE, RunPodGpu, money
+from syntone.gpu.runpod import IMAGE, RunPodGpu, money, prices
 from syntone.gpu.runpod.turn import may_be_rented
-from syntone.runner import RELEASE_TAKES
+from syntone.runner import LONGEST_PAUSE, NEXT_RELEASE, RELEASE_TAKES
 from syntone.settings import Settings, read_env_file
 
 PAGE = (PROJECT / "docs/gpu.md").read_text()
@@ -123,6 +123,18 @@ def test_its_way_to_see_what_is_rented_works(
     assert run(asks, project) == "[]"
     runpod.leave_behind(folder, IMAGE)
     assert run(asks, project) == "[('pod-2', 'RUNNING')]"
+
+
+def test_a_release_is_tried_again_after_the_pauses_of_the_page() -> None:
+    first, longest = NEXT_RELEASE, LONGEST_PAUSE // 60
+    in_a_line = " ".join(PAGE.split())
+    tries = f"after {first} seconds, then {2 * first}, and so on up to every {longest} minutes"
+    assert tries in in_a_line
+    assert f"That try comes within {longest} minutes" in in_a_line
+
+
+def test_the_clock_may_be_as_far_from_runpods_as_the_page_says() -> None:
+    assert f"more than {prices.OFF // 60} minutes from RunPod's" in " ".join(PAGE.split())
 
 
 def test_its_way_to_the_bill_works(runpod: FakeRunPod, gpu: RunPodGpu, project: Path) -> None:

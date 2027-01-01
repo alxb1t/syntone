@@ -83,6 +83,7 @@ class Faults:
     unanswered: bool = False  # the call that creates a pod gets no answer, and yet makes one
     unreachable: bool = False  # no pod has an address
     slow_reads: float = 0  # seconds that the answer to every other question takes
+    clock_behind: float = 0  # seconds that its clock is behind the one of this computer
     cut: str = ""  # an answer to a call that has this in it ends in the middle of a chunk
 
 
@@ -119,7 +120,7 @@ class FakeRunPod:
             "NVIDIA RTX PRO 4500 Blackwell": Card(0.79, 32),
             "NVIDIA GeForce RTX 4090": Card(0.89, 24),
         }
-        self._server = Server(("127.0.0.1", 0), _handler(self._answer, self._cuts))
+        self._server = Server(("127.0.0.1", 0), _handler(self._answer, self._cuts, self._time))
         self._server.daemon_threads = True
         self.url = f"http://127.0.0.1:{self._server.server_port}/v2"
 
@@ -148,6 +149,10 @@ class FakeRunPod:
         for pod in self.created:
             pod.process.kill()
             pod.process.communicate()
+
+    def _time(self) -> float:
+        """What its own clock says."""
+        return time.time() - self.faults.clock_behind
 
     def _cuts(self, call: str) -> bool:
         return bool(self.faults.cut) and self.faults.cut in call
@@ -322,9 +327,15 @@ def _problem(status: int, title: str, detail: str) -> Answer:
 
 
 def _handler(
-    answer: Callable[[str, str, str, dict[str, Any]], Answer], cuts: Callable[[str], bool]
+    answer: Callable[[str, str, str, dict[str, Any]], Answer],
+    cuts: Callable[[str], bool],
+    now: Callable[[], float],
 ) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
+        def date_time_string(self, timestamp: float | None = None) -> str:
+            """The `Date` of each answer."""
+            return super().date_time_string(now() if timestamp is None else timestamp)
+
         def _any(self) -> None:
             sent = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             key = self.headers.get("Authorization", "").removeprefix("Bearer ")

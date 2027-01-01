@@ -10,7 +10,8 @@ its stop time only once the image runs, in gpunit's `boot.py`.
   holds, whatever happens later: the GPU stops itself.
 - When this computer is gone or asleep during the pull, nobody gives the GPU back, and a pull may
   take longer than STARTING. For that, RunPod itself is asked to stop the GPU by the end of the stop
-  time (`stopAt`), by its own clock and the time of this computer.
+  time (`stopAt`), by its own clock and the time of this computer. Nothing is rented while the two
+  clocks are more than two minutes apart: `prices.py` compares them.
 - Not covered: a RunPod that does not carry out the stops it is asked for, and a machine at RunPod
   that starts anew, where the stop time counts from the start again; `stopAt` still ends that one.
 """

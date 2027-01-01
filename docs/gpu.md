@@ -115,11 +115,14 @@ more after the release. A closed lid still puts it to sleep.
 
 1. Take the limit of $0.15: that is what makes this test short. With $0.25 the GPU would run on for 39 minutes.
 2. Once the first track is being made, switch the Mac's Wi-Fi off, and write down the time.
-3. After a minute or two Make says that the session has failed, and that the release is not confirmed. That is right: nobody
-   could tell RunPod.
+3. After a minute or two Make says that the session has failed, and that the release is not confirmed, with the reason:
+   RunPod gave no answer. That is right: nobody could tell RunPod. Syntone tries again by itself, and Make says so. Leave
+   the Wi-Fi off: this rental is to show that the GPU stops without the Mac.
 4. On the phone the GPU still runs. It has to stop by itself within 18 minutes, and 32 minutes after it was asked for at the
    very latest. A stopped GPU costs nothing more, but stays in the list.
-5. Switch the Wi-Fi on, and press *Release again*. Now it leaves the list, too.
+5. Switch the Wi-Fi on. Syntone's next try deletes the GPU, and it leaves the list, too. That try comes within 5 minutes,
+   and at once with *Release again*. When Make says that Syntone does not try again by itself, the limit is spent on
+   Syntone's clock: then only the button tries.
 
 If it has not stopped after those 32 minutes, delete it on the phone, and go on with nothing until that is understood.
 
@@ -140,9 +143,13 @@ Syntone's own word is not enough. Ask RunPod, in one of two ways:
 
 In this order, until the list is empty:
 
-1. **Release again**, the button in Make. When Syntone does not run, `make start`: it asks for the release before anything
-   else. The key has to be in `.env` for that; the switch may be off. Syntone asks RunPod only when the music folder says that
-   something may be rented. If it does not, start a session with one track: Syntone looks for pods with our name before it
+1. **Read the reason, and wait or press Release again.** Make says why the last try failed: no key, a key that RunPod does
+   not accept, no answer, or the number that RunPod answered. Syntone tries again by itself after 5 seconds, then 10, and so
+   on up to every 5 minutes, until the limit is spent: the GPU has stopped itself by then. *Release again*, the button in
+   Make, makes the next try come at once, and after that time it is the only way. When Syntone does not run, `make start`:
+   it asks for the release before anything else. The key has to be in `.env` for that; the switch may be off. Syntone asks
+   RunPod when the music folder says that something may be rented: gpunit's files there, or the session before, when it had
+   a GPU that nobody released. If neither does, start a session with one track: Syntone looks for pods with our name before it
    rents. When there is one, the session fails, and Make says that a GPU is still rented that the music folder does not know;
    nothing new is rented, all of these pods are deleted, and what they have cost is only in the bill. That would also take the GPU of a second Syntone with another music folder: never let
    two of them rent at the same time.
@@ -202,7 +209,8 @@ The key is in none of them.
 
 - **A GPU that has to end by itself**: *Stop now*, quitting, and a Mac that is gone. The four rentals above are for that.
 - **RunPod's own stop time.** Each request for a GPU has the field `stopAt`, for the case that the Mac is gone before the GPU
-  runs. RunPod accepts it; whether it stops the GPU then was not seen.
+  runs. RunPod accepts it; whether it stops the GPU then was not seen. It is a time of day that the Mac counts. So while the
+  Mac's clock is more than 2 minutes from RunPod's, Make rents nothing and says to set the clock right.
 - **The three dearer GPUs.** They have the memory, and a driver as new as the image needs is asked for with each.
 - **A start of more than 10 minutes.** gpunit gives such a GPU back, and Make says that the GPU failed. `WAITING` in
   `src/syntone/gpu/runpod/money.py` is the number; with a higher one every limit gives a little less time.
