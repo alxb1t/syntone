@@ -94,7 +94,7 @@ interface Said extends News, Offers {
 export function fakeServer(changes: Partial<Said> = {}) {
   const said: Said = {
     practice: false,
-    release: { unconfirmed: false, asking: false },
+    release: { unconfirmed: false, asking: false, why: null, stopped_trying: false },
     session: null,
     new_tracks: 0,
     revision: '',

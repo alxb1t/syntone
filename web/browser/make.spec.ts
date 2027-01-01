@@ -308,12 +308,21 @@ test('a release that fails is said on every page until Release again works', asy
   page,
   folder,
 }) => {
-  await rent(page, folder, 'A release fails once');
+  // With this limit Syntone has stopped trying by itself before the release is confirmed: the pretend GPU has
+  // stopped itself by then. So it stays as it is until the button is pressed often enough.
+  await rent(page, folder, 'A release fails', { limit: '0.05' });
   await page.getByRole('link', { name: 'Listen' }).click();
   await pill(page, /Release not confirmed/).click();
-  await page.getByRole('button', { name: 'Release again' }).click();
+  const notice = page.getByRole('region', { name: 'Release not confirmed' });
+  await expect(notice).toContainText('The release of the GPU was not confirmed.');
+  await expect(notice).toContainText('Syntone does not try again by itself', SESSION);
+  const again = notice.getByRole('button', { name: 'Release again' });
+  await expect(async () => {
+    // It cannot be pressed while the provider is asked, and it is gone once the release is confirmed.
+    await again.click({ timeout: 500 }).catch(() => undefined);
+    await expect(pill(page, /GPU released/)).toBeVisible({ timeout: 1000 });
+  }).toPass(SESSION);
 
-  await expect(pill(page, /GPU released/)).toBeVisible();
   await expect(auditioned(page)).toContainText('1 track made in', SESSION);
   await judgeAll(page);
 });

@@ -135,7 +135,7 @@ def test_a_release_that_runpod_does_not_confirm_is_said_with_the_reason_and_trie
     runpod.faults.unconfirmed_releases = 1_000_000
     app.post("/api/session", **BATCH)
     until(lambda: release()["why"])
-    why = "The GPU is not released: RunPod answered 500. It may still cost money."
+    why = "The GPU is not released: RunPod answered 500."
     assert release() | {"asking": False} == {
         "unconfirmed": True,
         "asking": False,

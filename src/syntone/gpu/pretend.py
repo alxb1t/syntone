@@ -102,10 +102,12 @@ SCENARIOS = (
         takes=UNHURRIED,
     ),
     Scenario(
-        name="A release fails once",
-        says="At the end the release is not confirmed. Press Release again.",
+        name="A release fails",
+        says="At the end the release is not confirmed, 8 times. Syntone tries again by itself, "
+        "after longer and longer pauses, until the limit is spent: with $0.05 that comes first. "
+        "Release again makes the next try come at once.",
         takes=PRACTICE,
-        unconfirmed_releases=1,
+        unconfirmed_releases=8,
     ),
 )
 

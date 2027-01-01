@@ -109,7 +109,7 @@ class TestTheScenariosOfPractice:
             "Stop now",
             "The spend limit",
             "Quit mid-batch",
-            "A release fails once",
+            "A release fails",
         ]
         assert all(scenario.says for scenario in SCENARIOS)
 

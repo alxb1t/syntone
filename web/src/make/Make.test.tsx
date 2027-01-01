@@ -814,19 +814,24 @@ test('when the summary cannot be left, it says why and stays', async () => {
   expect(await screen.findByRole('checkbox', { name: 'Glass grid' })).toBeDefined();
 });
 
+const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, stopped_trying: false };
+
 test('a release that is not confirmed is said on every page, and asked for again on Make', async () => {
   const { said, asked } = fakeServer({
-    release: { unconfirmed: true, asking: false },
+    release: NOT_CONFIRMED,
     session: { ...RUNNING, state: 'unconfirmed', ending: 'done' },
   });
   open('/library');
   await userEvent.click(await stateOf('Release not confirmed'));
 
   const notice = within(screen.getByRole('region', { name: 'Release not confirmed' }));
-  expect(notice.getByRole('alert').textContent).toContain('Release not confirmed');
-  expect(notice.getByText(/It may still be rented and cost money\./)).toBeDefined();
+  expect(notice.getByRole('alert').textContent).toBe(
+    'Release not confirmed' +
+      'The provider has not confirmed that the GPU is released. It may still be rented and cost money.' +
+      'Syntone tries again by itself, after longer and longer pauses. Release again tries now.',
+  );
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
-  said.release = { unconfirmed: true, asking: true };
+  said.release = { ...NOT_CONFIRMED, asking: true };
   await userEvent.click(notice.getByRole('button', { name: 'Release again' }));
 
   expect(asked).toEqual(['POST /api/release']);
@@ -836,8 +841,26 @@ test('a release that is not confirmed is said on every page, and asked for again
   expect(notice.getByText('Asking the provider.')).toBeDefined();
 });
 
+test('why a release is not confirmed is said, and when Syntone has stopped trying by itself', async () => {
+  const why = 'The GPU is not released: RunPod gave no answer.';
+  const { said } = fakeServer({ release: { ...NOT_CONFIRMED, why } });
+  open();
+
+  const notice = within(await screen.findByRole('region', { name: 'Release not confirmed' }));
+  expect(notice.getByRole('alert').textContent).toContain(`cost money.${why}Syntone tries again`);
+
+  said.release = { ...NOT_CONFIRMED, why, stopped_trying: true };
+
+  const stopped =
+    'By now the GPU should have stopped itself, as its limit is spent. ' +
+    'Syntone does not try again by itself: press Release again.';
+  expect(await notice.findByText(stopped, {}, { timeout: 4000 })).toBeDefined();
+  expect(notice.getByRole('alert').textContent).toContain(why);
+  expect(notice.queryByText(/Syntone tries again by itself/)).toBeNull();
+});
+
 test('nothing is rented while the release of an earlier GPU is not confirmed', async () => {
-  fakeServer({ release: { unconfirmed: true, asking: false } });
+  fakeServer({ release: NOT_CONFIRMED });
   open();
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Glass grid' }));
 
@@ -872,7 +895,7 @@ test('before the first answer the pill does not say what the GPU does', async ()
 
 test('a release that was not confirmed stays in sight when Syntone does not answer', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  const { said } = fakeServer({ release: { unconfirmed: true, asking: false } });
+  const { said } = fakeServer({ release: NOT_CONFIRMED });
   open();
   await stateOf('Release not confirmed');
 

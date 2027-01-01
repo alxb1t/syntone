@@ -91,6 +91,10 @@ export interface News {
     unconfirmed: boolean;
     /** The provider is being asked now. */
     asking: boolean;
+    /** Why it was not confirmed the last time, as a sentence, when that is known. */
+    why: string | null;
+    /** Syntone does not try again by itself any more: the GPU has stopped itself by now. Only the button tries. */
+    stopped_trying: boolean;
   };
   /** The newest one, unless it was given up before anything was rented. */
   session: Session | null;
@@ -172,7 +176,7 @@ export const startSession = async (batch: Batch) =>
 export const stopSession = async ({ id }: Session) =>
   (await ask(`/api/session/${String(id)}/stop`, 'POST')) as News;
 
-/** Ask the provider once more for a release that it has not confirmed. */
+/** Ask the provider now for a release that it has not confirmed, and not only when Syntone tries again by itself. */
 export const releaseAgain = async () => (await ask('/api/release', 'POST')) as News;
 
 export const choosePractice = async (chosen: string) =>

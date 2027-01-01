@@ -247,7 +247,13 @@ Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind
 | running (starting to copying) | filled accent dot on `accent-wash` · `GPU running` · `6:14 · $0.02 of $0.25` |
 | released | tick, `ok` · `GPU released` · `$0.04 spent`. Stays until the audition is finished, then idle |
 
-The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `Release again` button (state not drawn).
+The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `danger` notice with that title (state not drawn). It says, each as a paragraph:
+
+- `The provider has not confirmed that the GPU is released. It may still be rented and cost money.`
+- the reason as the server gives it, when it is known, such as `The GPU is not released: RunPod gave no answer.`
+- `Syntone tries again by itself, after longer and longer pauses. Release again tries now.` Once the limit is spent, in its place: `By now the GPU should have stopped itself, as its limit is spent. Syntone does not try again by itself: press Release again.`
+
+Below them the button `Release again`, `secondary`; while the provider is asked it waits, and `Asking the provider.` is below it.
 
 - **The browser's tab** reads `Syntone`, with the small drawing of the app's icon (`icon/icon-small.svg`).
 - **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.

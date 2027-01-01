@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 const NEWS: News = {
   practice: false,
-  release: { unconfirmed: false, asking: false },
+  release: { unconfirmed: false, asking: false, why: null, stopped_trying: false },
   session: null,
   new_tracks: 0,
   revision: '',
@@ -79,7 +79,7 @@ test('a session that runs says so, whatever is new', () => {
 });
 
 test('a release that is not confirmed goes before all of that', () => {
-  const release = { unconfirmed: true, asking: false };
+  const release = { ...NEWS.release, unconfirmed: true };
   const judged = released({ tracks: MADE, seen: true });
   expect(said({ ...NEWS, release, session: judged })).toBe('Release not confirmed');
 });

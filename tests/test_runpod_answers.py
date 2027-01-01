@@ -53,7 +53,7 @@ def test_a_release_whose_answers_are_cut_is_not_confirmed(
     rent(gpu)
     runpod.faults.cut = cut
     runpod.faults.unconfirmed_releases = 1 if cut == "DELETE" else 0
-    with pytest.raises(NotReleased, match="RunPod gave no answer. It may still cost money."):
+    with pytest.raises(NotReleased, match="The GPU is not released: RunPod gave no answer."):
         gpu.release()
     assert may_be_rented(folder)
 
@@ -70,7 +70,9 @@ def test_a_release_with_a_key_that_runpod_does_not_accept_says_so(
     changed = RunPodGpu("rpa_ANOTHER0KEY", folder, api=runpod.url)
 
     for _ in range(2):  # the helper stays, and is asked again
-        with pytest.raises(NotReleased, match="RunPod does not accept the key. It may still cost"):
+        with pytest.raises(
+            NotReleased, match="The GPU is not released: RunPod does not accept the key."
+        ):
             changed.release()
     assert runpod.pods
 
