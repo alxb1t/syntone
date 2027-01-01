@@ -171,7 +171,8 @@ export async function noChance(page: Page) {
   });
 }
 
-function wav({ level, later, length }: Tone): Buffer {
+/** The sound of a track, as its file would be. */
+export function wav({ level, later, length }: Tone): Buffer {
   const rate = 8000;
   const frames = Math.round(length * rate);
   const file = Buffer.alloc(44 + frames * 4);

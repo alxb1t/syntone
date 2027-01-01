@@ -677,6 +677,44 @@ for (const when of ['during', 'after']) {
   });
 }
 
+for (const [how, isHeard] of [
+  ['left', false],
+  ['ended by a verdict', true],
+] as const) {
+  test(`refused while the audition is paused, the music ${isHeard ? 'goes on' : 'is silent'} when that is ${how}`, async ({
+    page,
+  }) => {
+    await openAt(page, '/listen', { music: [MUSIC], judge: [ONE], selection: { mood: 'Calm' } });
+    const { free, letGo } = gate();
+    await page.route('/api/tracks/*/not-for-me', async (route) => {
+      await free;
+      await route.fulfill({ status: 500 });
+    });
+    await press(page, 'Play');
+    await hears(page, 0.5, 0);
+    await press(page, 'Not for me');
+    await press(page, 'Remove?');
+    await expect.poll(stateOf(page)).toBe('suspended');
+    await toAudition(page);
+    await page.keyboard.press('Space');
+    await hears(page, 0, 0.5);
+    await page.keyboard.press('Space');
+    await expect.poll(stateOf(page)).toBe('suspended');
+    letGo();
+    await expect(notice(page)).toHaveText('music was not saved.');
+    if (isHeard) {
+      await page.keyboard.press('k');
+      await hears(page, 0.5, 0);
+    } else {
+      await link(page, 'Listen');
+      await expect(onListen(page)).toHaveText('music');
+      await page.waitForTimeout(300); // longer than it takes to go on
+      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+      await expect.poll(stateOf(page)).toBe('suspended');
+    }
+  });
+}
+
 test('a track that is liked in the audition is among the favourites that play after it', async ({
   page,
 }) => {

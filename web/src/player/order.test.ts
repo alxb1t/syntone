@@ -37,6 +37,7 @@ test.each(vector.cases as { name: string; steps: Step[] }[])('$name', ({ steps }
     const { track = '', tracks = [], cannot = [], next = null } = step;
     chance = [...(step.chance ?? [])];
     const { hasPrevious } = order;
+    if (!order.current && order.tracks.length > 0) expect(step.do, at).toBe('forward');
     switch (step.do) {
       case 'tracks':
         order.tracks = tracks;

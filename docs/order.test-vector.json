@@ -692,14 +692,15 @@
       "name": "one that had come by going back, and is current again, still gives way to the one before it",
       "steps": [
         { "do": "tracks", "tracks": ["a"], "current": null, "hasPrevious": false },
-        { "do": "put", "track": "x", "current": "x1", "hasPrevious": false },
-        { "do": "forward", "chance": [[0, 1]], "current": "a1", "hasPrevious": true },
+        { "do": "forward", "chance": [[0, 1]], "current": "a1", "hasPrevious": false },
+        { "do": "put", "track": "x", "current": "x1", "hasPrevious": true },
         { "do": "forward", "chance": [[0, 1]], "current": "a2", "hasPrevious": true },
-        { "do": "back", "current": "a1", "hasPrevious": true },
+        { "do": "forward", "chance": [[0, 1]], "current": "a3", "hasPrevious": true },
+        { "do": "back", "current": "a2", "hasPrevious": true },
         { "do": "remove", "track": "a", "current": null, "hasPrevious": true },
-        { "do": "putBack", "track": "a", "current": "a1", "hasPrevious": true },
-        { "do": "tracks", "tracks": ["a"], "current": "a1", "hasPrevious": true },
-        { "do": "passOver", "cannot": ["a"], "current": "x1", "hasPrevious": false }
+        { "do": "putBack", "track": "a", "current": "a2", "hasPrevious": true },
+        { "do": "tracks", "tracks": ["a"], "current": "a2", "hasPrevious": true },
+        { "do": "passOver", "cannot": ["a"], "current": "x1", "hasPrevious": true }
       ]
     },
     {
@@ -767,6 +768,61 @@
         { "do": "back", "current": "a2", "hasPrevious": true },
         { "do": "back", "current": "c1", "hasPrevious": true },
         { "do": "back", "current": "b1", "hasPrevious": false }
+      ]
+    },
+    {
+      "name": "so it does when it is not among them any more by then, and is removed once more",
+      "steps": [
+        { "do": "tracks", "tracks": ["c", "b", "a"], "current": null, "hasPrevious": false },
+        { "do": "forward", "chance": [[2, 3]], "current": "a1", "hasPrevious": false },
+        { "do": "forward", "chance": [[1, 2]], "current": "b1", "hasPrevious": true },
+        { "do": "remove", "track": "a", "current": "b1", "hasPrevious": false },
+        { "do": "tracks", "tracks": ["c", "b", "a"], "current": "b1", "hasPrevious": false },
+        { "do": "tracks", "tracks": ["c", "b"], "current": "b1", "hasPrevious": false },
+        { "do": "remove", "track": "a", "current": "b1", "hasPrevious": false },
+        { "do": "putBack", "track": "a", "current": "b1", "hasPrevious": false },
+        { "do": "tracks", "tracks": ["c", "b"], "current": "b1", "hasPrevious": false }
+      ]
+    },
+    {
+      "name": "and when it is among them still, and has not played since",
+      "steps": [
+        { "do": "tracks", "tracks": ["c", "b", "a"], "current": null, "hasPrevious": false },
+        { "do": "forward", "chance": [[2, 3]], "current": "a1", "hasPrevious": false },
+        { "do": "forward", "chance": [[1, 2]], "current": "b1", "hasPrevious": true },
+        { "do": "remove", "track": "a", "current": "b1", "hasPrevious": false },
+        { "do": "tracks", "tracks": ["c", "b", "a"], "current": "b1", "hasPrevious": false },
+        { "do": "remove", "track": "a", "current": "b1", "hasPrevious": false },
+        { "do": "putBack", "track": "a", "current": "b1", "hasPrevious": false },
+        { "do": "tracks", "tracks": ["c", "b", "a"], "current": "b1", "hasPrevious": false }
+      ]
+    },
+    {
+      "name": "gone back to and come forward to again, one that cannot be played gives way to the one ahead",
+      "steps": [
+        { "do": "tracks", "tracks": ["d", "c", "b", "a"], "current": null, "hasPrevious": false },
+        { "do": "forward", "chance": [[3, 4]], "current": "a1", "hasPrevious": false },
+        { "do": "forward", "chance": [[2, 3]], "current": "b1", "hasPrevious": true },
+        { "do": "forward", "chance": [[1, 2]], "current": "c1", "hasPrevious": true },
+        { "do": "forward", "chance": [[0, 1]], "current": "d1", "hasPrevious": true },
+        { "do": "back", "current": "c1", "hasPrevious": true },
+        { "do": "back", "current": "b1", "hasPrevious": true },
+        { "do": "forward", "current": "c1", "hasPrevious": true },
+        { "do": "passOver", "cannot": ["c"], "current": "d1", "hasPrevious": true },
+        { "do": "back", "current": "b1", "hasPrevious": true }
+      ]
+    },
+    {
+      "name": "one that is put in after going back, and cannot be played, gives way to the one ahead too",
+      "steps": [
+        { "do": "tracks", "tracks": ["c", "b", "a"], "current": null, "hasPrevious": false },
+        { "do": "forward", "chance": [[2, 3]], "current": "a1", "hasPrevious": false },
+        { "do": "forward", "chance": [[1, 2]], "current": "b1", "hasPrevious": true },
+        { "do": "forward", "chance": [[0, 1]], "current": "c1", "hasPrevious": true },
+        { "do": "back", "current": "b1", "hasPrevious": true },
+        { "do": "put", "track": "x", "current": "x1", "hasPrevious": true },
+        { "do": "passOver", "cannot": ["x"], "current": "c1", "hasPrevious": true },
+        { "do": "back", "current": "b1", "hasPrevious": true }
       ]
     }
   ]

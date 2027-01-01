@@ -21,6 +21,8 @@ interface Removal {
   cameBack: boolean;
   /** Which round it was. */
   round: number;
+  /** The track was among the tracks again since. The next removal is another one then. */
+  isOver: boolean;
 }
 
 /**
@@ -60,6 +62,7 @@ export class Order {
    */
   set tracks(tracks: readonly string[]) {
     this.from = tracks;
+    for (const [id, removal] of this.removals) removal.isOver ||= tracks.includes(id);
     // One that was chosen to play again, since all had played, has to wait when there are others now that have not.
     const hasOthers = tracks.some((id) => !this.round.has(id));
     const isEarly = (turn: Turn) => turn === this.chosen && hasOthers && this.round.has(turn.id);
@@ -142,8 +145,8 @@ export class Order {
     const { cameBack, rounds: round } = this;
     const current = this.current?.id === id ? this.current : undefined;
     const turns = this.turns.filter((turn) => turn.id === id && !this.hidden.has(turn));
-    if (this.removals.has(id) && turns.length === 0 && !this.from.includes(id)) return;
-    this.removals.set(id, { turns, current, cameBack, round });
+    if (this.removals.get(id)?.isOver === false && turns.length === 0) return;
+    this.removals.set(id, { turns, current, cameBack, round, isOver: false });
     if (current) this.cameBack = false;
     // One that was chosen and has not played leaves nothing behind.
     if (this.chosen?.id === id) this.turns = this.turns.filter((turn) => turn !== this.chosen);

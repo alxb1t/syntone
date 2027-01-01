@@ -18,6 +18,7 @@ import {
   ok,
   open,
   press,
+  record,
   RIGHT,
   stateOf,
   type Tone,
@@ -193,6 +194,30 @@ test('a failure of the server names no track, also when it answers', async ({ pa
   await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   await expect(notice(page)).toBeEmpty();
 });
+
+for (const [status, text] of [
+  [500, 'None of these tracks can be played.'],
+  [404, 'left cannot be played.'],
+] as const) {
+  test(`a row that is played while nothing matches the selection, and fails with ${String(status)}, is told`, async ({
+    page,
+  }) => {
+    await noChance(page);
+    await record(page);
+    await give(page, [LEFT, RIGHT], { favourites: true });
+    await page.goto('/listen');
+    await expect(track(page)).toHaveText('Nothing in Favourites');
+    const mend = await spoil(page, LEFT, status);
+    await goTo(page, 'Library');
+    await press(page, 'Play left');
+    await expect(notice(page)).toHaveText(text);
+    await expect.poll(stateOf(page)).toBe('suspended');
+    mend();
+    await press(page, 'Play left');
+    await hears(page, 0.5, 0);
+    await expect(notice(page)).toBeEmpty();
+  });
+}
 
 test('while the server is away no track is named, and when the music stops by that, the server is', async ({
   page,

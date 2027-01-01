@@ -4,6 +4,7 @@ import type { Selection } from '../src/player/selection';
 import { test } from './app';
 import { goTo, names, removed } from './libraryPage';
 import {
+  audioOf,
   bar,
   blocksOf,
   BOTH,
@@ -22,6 +23,7 @@ import {
   stateOf,
   type Tone,
   track,
+  wav,
 } from './music';
 
 /** What the server does not take is told where it was pressed: docs/design/spec.md, sections 2 and 4.1. */
@@ -47,9 +49,19 @@ async function remove(page: Page) {
   await press(page, 'Remove?');
 }
 
-/** Opens with these, plays the first, and has a refusal of *not for me* ready, that comes at `letGo`. */
-async function playing(page: Page, tones: Tone[], selection?: Partial<Selection>) {
+/**
+ * Opens with these, plays the first, and has a refusal of *not for me* ready, that comes at `letGo`. The audio of those
+ * that are `gone` is not there.
+ */
+async function playing(
+  page: Page,
+  tones: Tone[],
+  { selection, gone = [] }: { selection?: Partial<Selection>; gone?: Tone[] } = {},
+) {
   await open(page, tones, selection);
+  for (const tone of gone) {
+    await page.route(audioOf(tone), (route) => route.fulfill({ status: 404 }));
+  }
   const { free, letGo } = gate();
   await refuse(page, '/api/tracks/left/not-for-me', free);
   await press(page, 'Play');
@@ -185,7 +197,9 @@ test('it stays silent when it was paused before, or the media keys have paused i
 test('a refusal starts no other track: one of a selection that was chosen meanwhile', async ({
   page,
 }) => {
-  const letGo = await playing(page, [LEFT, { ...RIGHT, mood: 'Steady' }], { mood: 'Calm' });
+  const letGo = await playing(page, [LEFT, { ...RIGHT, mood: 'Steady' }], {
+    selection: { mood: 'Calm' },
+  });
   await remove(page);
   await expect.poll(stateOf(page)).toBe('suspended');
   await control(page).click();
@@ -267,6 +281,75 @@ test('when none of the others can be played, the one that was refused plays agai
   await expect(track(page)).toHaveText('left');
   await hears(page, 0.5, 0);
   await expect(notice(page)).toHaveText('right cannot be played. left was not saved.');
+});
+
+const NONE = 'None of these tracks can be played.';
+
+for (const [what, pressed] of [
+  ['Next', (page: Page) => press(page, 'Next')],
+  [
+    'another place in the track',
+    (page: Page) =>
+      page
+        .getByRole('slider', { name: /^Position in/ })
+        .first()
+        .press('ArrowRight'),
+  ],
+  ['Not for me of one that cannot be played', remove],
+] as const) {
+  test(`so it does when this was pressed since the music had stopped: ${what}`, async ({
+    page,
+  }) => {
+    const gone = [RIGHT, BOTH, { ...BOTH, name: 'last' }];
+    const letGo = await playing(page, [LEFT, ...gone], { gone });
+    await remove(page);
+    await expect(notice(page)).toHaveText(NONE);
+    await expect.poll(stateOf(page)).toBe('suspended');
+    const tried = page.waitForRequest('/api/tracks/*/audio');
+    await pressed(page);
+    await tried;
+    await expect(notice(page)).toHaveText(NONE);
+    letGo();
+    await hears(page, 0.5, 0);
+    await expect(track(page)).toHaveText('left');
+    await expect(notice(page)).toContainText('left was not saved.');
+  });
+}
+
+test('nor is it forgotten for one that came meanwhile and is gone again', async ({ page }) => {
+  const letGo = await playing(page, [LEFT, { ...RIGHT, removed_at: '2026-12-25T12:00:00Z' }]);
+  await remove(page);
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await goTo(page, 'Library');
+  await press(page, 'Not for me 2');
+  await press(page, 'Bring back right');
+  await expect(bar(page)).toContainText('right');
+  await press(page, 'Not for me right');
+  await press(page, 'Remove? right');
+  await expect(bar(page)).not.toContainText('right');
+  letGo();
+  await expect(bar(page)).toContainText('left');
+  await hears(page, 0.5, 0);
+});
+
+test('one that could not be played and can be by the time of the refusal waits for Play', async ({
+  page,
+}) => {
+  const letGo = await playing(page, [LEFT, RIGHT], { gone: [RIGHT] });
+  await expect(notice(page)).toHaveText('right cannot be played.');
+  await remove(page);
+  await expect(notice(page)).toHaveText(NONE);
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await page.unroute(audioOf(RIGHT));
+  await page.route(audioOf(RIGHT), (route) => route.fulfill({ body: wav(RIGHT) }));
+  letGo();
+  await expect(notice(page)).toHaveText('left was not saved.'); // the other one was tried, and can be played
+  await expect(track(page)).toHaveText('right');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
+  expect(await stateOf(page)()).toBe('suspended');
+  await press(page, 'Previous');
+  await expect(track(page)).toHaveText('left');
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
 });
 
 test('in Library the track is in the list at the press, and brought back from there before the answer', async ({

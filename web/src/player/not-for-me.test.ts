@@ -458,3 +458,98 @@ test('so it is when the audition has said twice that it is removed: at its end, 
   player.putBack('a');
   expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
 });
+
+test('nor does a read of the library meanwhile change that, and the track does not play before', async () => {
+  const player = await server.loaded();
+  player.next();
+  player.endAudition(['b'], true);
+  void player.readAgain();
+  await server.answer('/api/player'); // it has b still
+  for (let time = 0; time < 2; time++) {
+    player.next();
+    expect(player.getState().track?.id).toBe('a');
+  }
+  player.endAudition(['b'], false);
+  player.putBack('b');
+  const played = [player.getState().track?.id];
+  while (player.getState().hasPrevious) {
+    player.previous();
+    played.push(player.getState().track?.id);
+  }
+  expect(played).toEqual(['a', 'a', 'a', 'b', 'a']);
+});
+
+test('the only one is not current again before, by a read, and then it is in its old turn', async () => {
+  server.has({ tracks: [track('a')] });
+  const player = await server.loaded();
+  player.endAudition(['a'], true);
+  void player.readAgain();
+  await server.answer('/api/player');
+  expect(player.getState().track).toBeUndefined();
+  player.endAudition(['a'], false);
+  player.putBack('a');
+  expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
+});
+
+test.each(['the verdict', 'the press'])(
+  'refused both as a verdict and in Library, after a read: %s first',
+  async (first) => {
+    const player = await server.loaded();
+    player.next();
+    player.endAudition(['b'], false);
+    void player.readAgain();
+    await server.answer('/api/player');
+    void player.notForMe('b');
+    const isBack = () => {
+      player.previous();
+      const { track } = player.getState();
+      player.next();
+      return track?.id === 'b';
+    };
+    if (first === 'the verdict') player.putBack('b');
+    else await server.answer('/api/tracks/b/not-for-me', 500);
+    expect(isBack()).toBe(false); // the other one is on its way still
+    if (first === 'the verdict') await server.answer('/api/tracks/b/not-for-me', 500);
+    else player.putBack('b');
+    expect(isBack()).toBe(true);
+  },
+);
+
+/** It comes within so many tracks. */
+function playsSoon(player: Player, id: string) {
+  for (let time = 0; time < 4; time++) {
+    player.next();
+    if (player.getState().track?.id === id) return true;
+  }
+  return false;
+}
+
+test('a verdict that was taken back keeps nothing out of the music', async () => {
+  const player = await server.loaded();
+  player.endAudition(['b'], true);
+  expect(playsSoon(player, 'b')).toBe(false);
+  player.endAudition([], false);
+  expect(playsSoon(player, 'b')).toBe(true);
+});
+
+test.each([true, false])(
+  'nor does one that was saved, once the track is brought back (in another app: %s)',
+  async (isElsewhere) => {
+    const player = await server.loaded();
+    player.endAudition(['b'], true);
+    if (isElsewhere) {
+      server.has({ tracks: [track('a')], not_for_me: [{ ...NEW, id: 'b', name: 'B' }, OLD] });
+      void player.readAgain();
+      await server.answer('/api/player');
+      server.has({ tracks: [track('a'), track('b')], not_for_me: [OLD] });
+      void player.readAgain();
+    } else {
+      void player.notForMe('b'); // in Library, before the verdict was saved
+      await server.answer('/api/tracks/b/not-for-me');
+      void player.bringBack('b');
+      await server.answer('/api/tracks/b/not-for-me');
+    }
+    await server.answer('/api/player');
+    expect(playsSoon(player, 'b')).toBe(true);
+  },
+);
