@@ -110,7 +110,8 @@ it. Only one whose file is damaged has failed, and *Make the missing* makes it a
 ## The four rentals
 
 Before each: say the price, wait for the yes. After each: [is it gone?](#is-it-gone) Then compare the cost in Make with the
-[bill](#the-bill). Start with `make start`, and keep a second terminal open on the log:
+[bill](#the-bill). Start with `make start`, open the app by the link that it says when this browser has not had it yet, and
+keep a second terminal open on the log:
 
 ```sh
 tail -F ~/Music/syntone/.gpunit/log
@@ -231,7 +232,8 @@ The balance in the console is the other way to see it.
 | the terminal of `make start` | Syntone itself |
 | `~/.local/state/gpunit/ledger.jsonl` | gpunit: a line for each GPU that was ever rented |
 
-The key is in none of them.
+The RunPod key is in none of them. The terminal has the link that lets a browser rent: leave out the line `Open Syntone:` when
+you show it to somebody.
 
 ## Not tried yet
 

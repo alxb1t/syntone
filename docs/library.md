@@ -6,7 +6,8 @@ Mac app needs to know of it. `tests/test_library_page.py` keeps its tables and i
 ```
 ~/Music/syntone/
 ├── library/       only music: <id>.flac, 48 kHz, 24 bit, stereo
-└── syntone.db     everything else: SQLite, schema version **4**
+├── syntone.db     everything else: SQLite, schema version **4**
+└── .web-key       the server's: the key that lets a browser write. Only its owner can read it
 ```
 
 The tracks are the rows of `tracks`, not the files in the folder: a file that no row names, such as one left there by the

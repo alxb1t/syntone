@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { test as base } from '@playwright/test';
+import { type APIRequestContext, expect, test as base } from '@playwright/test';
 
 export const PROJECT = join(import.meta.dirname, '../..');
 const run = promisify(execFile);
@@ -22,6 +22,8 @@ interface App {
 
 interface Server {
   url: string;
+  /** To the same place, as the terminal says it: with the key that a browser needs to see the app and to write. */
+  link: string;
   /** Stops it and starts it again, on the same music folder and at the same address. `between` is while it is away. */
   restart: (between?: () => Promise<void>) => Promise<void>;
 }
@@ -30,6 +32,9 @@ interface Server {
  * `test` with the real app behind it: the built web app on its own server, on a free port and a new
  * music folder. The tests of one worker share it, and what they save there. `page.goto('/make')` is an
  * address of the app.
+ *
+ * The browser has come by the link of that server, so `page`, `context` and `request` may write. One that goes to another
+ * server, which a test has started with `serve`, goes to its `link` first.
  */
 export const test = base.extend<object, App>({
   music: ['empty', { option: true, scope: 'worker' }],
@@ -51,11 +56,24 @@ export const test = base.extend<object, App>({
   },
   // A page asks the server by itself, every two seconds. Such a question may be on its way through a test's own
   // answer (`alter` in music.ts) when the test is over and the page closes: that is no fault of the test.
-  context: async ({ context }, use) => {
+  context: async ({ context, server }, use) => {
+    await comeBy(context, server);
     await use(context);
     await Promise.all(context.pages().map((page) => page.unrouteAll({ behavior: 'ignoreErrors' })));
   },
+  request: async ({ request, server }, use) => {
+    await comeBy({ request }, server);
+    await use(request);
+  },
 });
+
+/** Has the browser keep the key, for all its pages and its own requests. */
+export async function comeBy(
+  { request }: { request: APIRequestContext },
+  { link }: Pick<Server, 'link'>,
+) {
+  await expect(await request.get(link)).toBeOK();
+}
 
 /** The app on a server of its own, with this music folder, for as long as `use` takes. */
 export async function serve(
@@ -71,14 +89,15 @@ export async function serve(
       await ended;
     };
     try {
-      return { url: await address(process), stop };
+      return { link: await linkOf(process), stop };
     } catch (error) {
       await stop();
       throw error;
     }
   };
   let running = await start('0');
-  const { url } = running;
+  const { link } = running;
+  const url = new URL(link).origin;
   const restart: Server['restart'] = async (between) => {
     await running.stop();
     try {
@@ -88,7 +107,7 @@ export async function serve(
     }
   };
   try {
-    await use({ url, restart });
+    await use({ url, link, restart });
   } finally {
     await running.stop();
   }
@@ -108,14 +127,14 @@ const spawnServer = (settings: Record<string, string>) =>
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-/** Where the server says it is, once it is there. */
-function address(server: ChildProcess): Promise<string> {
+/** The link that the server says, once it is there. */
+function linkOf(server: ChildProcess): Promise<string> {
   return new Promise((resolve, reject) => {
     let said = '';
     const listen = (chunk: Buffer) => {
       said += chunk.toString();
-      const found = /http:\/\/127\.0\.0\.1:\d+/.exec(said);
-      if (found) resolve(found[0]);
+      const [, link] = /Open Syntone: (\S+)\n/.exec(said) ?? [];
+      if (link) resolve(link);
     };
     server.stdout?.on('data', listen);
     server.stderr?.on('data', listen);

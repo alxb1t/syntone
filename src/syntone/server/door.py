@@ -3,6 +3,10 @@
 Any program on this computer can ask the server for the page, so nothing that comes with the page
 tells the operator's browser from another program. The key does: the terminal where Syntone was
 started says it in a link, and the browser that opens the link has it as a cookie from then on.
+
+Who can read the music folder has the key as well, and could delete its tracks without it. And a
+browser sends its cookies to every port: also to another server on this computer that is opened in
+it at 127.0.0.1.
 """
 
 import os

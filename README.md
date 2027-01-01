@@ -20,8 +20,14 @@ make start
 ```
 
 It builds the web app, makes the music folder `~/Music/syntone` with its database when there is none, and serves the app
-at <http://127.0.0.1:8787>, to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port:
+to this machine only. `SYNTONE_FOLDER` is another music folder, `SYNTONE_PORT` another port than 8787:
 `SYNTONE_FOLDER=/tmp/syntone make start`.
+
+The first time, open the app by the link in the terminal, on the line `Open Syntone: http://127.0.0.1:8787/?key=…`. The key
+in it is what lets a browser rent a GPU or delete a track; a program that cannot read your files has no way to it. The
+browser keeps it, so from then on <http://127.0.0.1:8787> is enough, also after a restart. Another browser, and the app of
+`make practice`, need their own link once. Show the link to nobody. The key is in the file `.web-key` of the music folder:
+without that file the next start makes a new key, and the old link and the browsers that had it are let in no more.
 
 Ctrl-C stops it. When a GPU is rented it is released first, which can take a few minutes if the provider does not answer; a
 second Ctrl-C does not wait for that. Each start asks for the release of an earlier GPU before anything else. One Syntone

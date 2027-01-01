@@ -184,8 +184,8 @@ def test_without_the_cookie_every_address_of_the_app_says_where_the_link_is(
     assert answer.headers["content-type"].startswith("text/html")
     assert answer.headers["cache-control"] == "no-store"
     assert PAGE not in answer.text
-    assert "the terminal where Syntone was started" in answer.text
-    assert "Open Syntone:" in answer.text  # as the line begins there
+    assert "in the terminal where Syntone" in answer.text
+    assert "Open Syntone:" in answer.text  # as the line there begins
     assert "<script" not in answer.text
     assert "set-cookie" not in answer.headers
 

@@ -14,6 +14,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it |
 | `src/syntone/gpu/runpod/` | the real GPU, rented through gpunit; `money.py` keeps the spend limit, `image.txt` pins the image |
 | `image/` | what a rented GPU runs; GitHub builds it, `make pin` pins it |
+| `src/syntone/server/door.py` | the key of the web app: its file in the music folder, its link and its cookie. `guard.py` beside it refuses what has none |
 | `docs/gpu.md` | for the operator: renting a real GPU, what it costs, and when it does not go away |
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
 | `docs/pulse.md` | the pulse rule, for both apps, and beside it the numbers that test it |
@@ -58,6 +59,9 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:
   the operator sits at that Mac. The operator's own copy may be running: a trial has a bundle identifier and a
   `SYNTONE_FOLDER` of its own, and stops only what it started, by its number.
+- **Only who has the key of the web app can write** to the server: its cookie comes by the link on the line `Open Syntone: …`
+  that each start says. A script opens that link first and keeps the cookie, as `come_by` in `tests/servers.py` does. In a test,
+  `browser(app)` there and `test` of `web/browser/app.ts` have it already. There is no switch that turns it off.
 - **Test first.** A test fails for the right reason before the code that makes it pass.
 - **`make check` holds on a Mac and on Linux**, and GitHub's Linux has the last word: only there is a menu's list, with
   its keys, the browser's own (`openLists` in `web/browser/libraryPage.ts`), the dialog of Make compared to the last
