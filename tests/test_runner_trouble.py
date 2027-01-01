@@ -1252,6 +1252,26 @@ def test_no_gpu_is_rented_for_a_library_that_is_gone(folder: Path) -> None:
     assert not folder.exists()
 
 
+@pytest.mark.parametrize("part", ["library", "syntone.db"])
+def test_no_session_is_begun_while_a_part_of_the_library_is_gone(
+    folder: Path, tmp_path: Path, part: str
+) -> None:
+    """Each press of Make says so, and once it is back a session begins as if nothing was."""
+    gpu = Counted()
+    runner = Runner(folder, gpu, JumpingClock())
+    (folder / part).rename(tmp_path / "moved")
+
+    for _ in range(2):
+        with pytest.raises(NoLibrary, match=f"{part} is not there"):
+            runner.start(BATCH)
+
+    assert runner.wait(0)
+    (tmp_path / "moved").rename(folder / part)
+    assert runner.start(BATCH).id == 1
+    assert runner.wait(60)
+    assert (gpu.asked, stored(folder).ending) == (1, "done")
+
+
 # The next start
 
 

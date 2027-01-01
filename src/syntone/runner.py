@@ -142,7 +142,8 @@ class Runner:
 
     def start(self, batch: Batch) -> Session:
         """Begin a session, which then runs by itself. Raises SessionRunning while one does,
-        NotGivenBack and Quitting."""
+        NotGivenBack and Quitting; and as `open_library` does, when there is no whole library for
+        its tracks: then none is begun."""
         with self._lock:
             if self._quitting:
                 raise Quitting
@@ -153,6 +154,7 @@ class Runner:
                     raise NotGivenBack("The GPU before is still being released. Try again soon.")
                 if not self._run.looked:  # it would take this session for the earlier one
                     raise NotGivenBack("The session before could not be read yet. Try again soon.")
+            open_library(self.folder).close()
             began = self._clock.now()
             with open_sessions(self.folder) as sessions:
                 session = sessions.begin(batch)
