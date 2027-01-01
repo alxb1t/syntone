@@ -239,7 +239,7 @@ def test_the_key_is_in_no_answer_of_the_server_not_in_the_database_and_in_no_out
     answers: list[str] = []
 
     def ask(method: str, address: str, body: object = None) -> Any:
-        answer = httpx2.request(method, app.address + address, json=body)
+        answer = app.browser.request(method, address, json=body)
         answers.append(f"{answer.headers} {answer.text}")
         return answer.json() if answer.text.startswith("{") else None
 

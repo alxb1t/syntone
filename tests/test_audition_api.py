@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from batches import BATCH
 from batches import LANTERN as LANTERN_HOURS
 from clocks import JumpingClock
+from servers import browser
 from syntone.database import open_database
 from syntone.gpu.pretend import SCENARIOS, PretendGpu
 from syntone.library import Library, Verdict, open_library
@@ -44,7 +45,7 @@ def runner(library: Library, gpu: PretendGpu, tmp_path: Path) -> Runner:
 @pytest.fixture
 def client(runner: Runner, tmp_path: Path) -> TestClient:
     (tmp_path / "dist/assets").mkdir(parents=True)
-    return TestClient(create_app(tmp_path / "dist", runner), base_url="http://127.0.0.1:8787")
+    return browser(create_app(tmp_path / "dist", runner))
 
 
 def audition(client: TestClient, *shown: str) -> Any:

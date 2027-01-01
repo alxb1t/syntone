@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clocks import JumpingClock
+from servers import browser
 from session_scenarios import only_when_asked, until
 from syntone import runner as runner_module
 from syntone.gpu import CannotRent, Gpu, NoStock, NotRented, Rental, Step
@@ -63,7 +64,7 @@ def client(tmp_path: Path, runner: Runner, gpu: Gpu) -> TestClient:
     practice = gpu if isinstance(gpu, PretendGpu) else None
     built = tmp_path / "dist"
     (built / "assets").mkdir(parents=True)
-    return TestClient(create_app(built, runner, practice), base_url="http://127.0.0.1:8787")
+    return browser(create_app(built, runner, practice))
 
 
 def get(client: TestClient, address: str) -> Any:
@@ -278,7 +279,7 @@ def test_after_a_restart_the_session_and_the_new_tracks_are_told_as_before(
     assert restarted.wait(60)
     app = create_app(tmp_path / "dist", restarted, PretendGpu())
 
-    after = get(TestClient(app, base_url="http://127.0.0.1:8787"), "/api/session")
+    after = get(browser(app), "/api/session")
     assert after == before
     assert (after["new_tracks"], after["session"]["seen"]) == (2, True)
 

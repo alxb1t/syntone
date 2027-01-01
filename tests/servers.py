@@ -1,4 +1,5 @@
-"""The app as a process of its own, for tests that start it."""
+"""The app, in this process or as one of its own, and a client that came by its link. That one may
+write, as the operator's browser may."""
 
 import os
 import re
@@ -6,14 +7,21 @@ import subprocess
 import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from copies import clean_environment
 from fake_runpod import KEY
 from session_scenarios import until
+from syntone.server.door import link
+
+HERE = "http://127.0.0.1:8787"
 
 # The server without a built web app. What a test changes in it comes in the place of `{}`.
 SERVER = """
@@ -34,12 +42,32 @@ choose.RunPodGpu = partial(choose.RunPodGpu, api={!r})
 RENTING = {"SYNTONE_RENT": "1", "RUNPOD_API_KEY": KEY}
 
 
+def browser(app: FastAPI, **more: Any) -> TestClient:
+    """It has opened the link of this app. A bare `TestClient` can read, and is refused a write."""
+    client = TestClient(app, base_url=HERE, **more)
+    assert client.get(link(app, HERE), follow_redirects=False).cookies
+    return client
+
+
+def come_by(link: str) -> httpx2.Client:
+    """The same for an app that is a process of its own: the link that it has said."""
+    client = httpx2.Client(base_url=address_in(link))
+    assert client.get(link).cookies
+    return client
+
+
+def address_in(link: str) -> str:
+    return link.partition("/?")[0]
+
+
 class App:
     """A running server."""
 
     def __init__(self, process: subprocess.Popen[str]) -> None:
         self.process = process
-        self.address, self.said = until_it_serves(process)
+        self.link, self.said = until_it_serves(process)
+        self.browser = come_by(self.link)  # it may write
+        self.address = address_in(self.link)
 
     def session(self) -> dict:
         return httpx2.get(f"{self.address}/api/session").json()["session"]
@@ -49,7 +77,7 @@ class App:
         return httpx2.get(f"{self.address}/api/session").json()["release"]
 
     def post(self, address: str, **asked: object) -> None:
-        assert httpx2.post(self.address + address, json=asked).is_success
+        assert self.browser.post(address, json=asked).is_success
 
     def signal(self, number: int) -> None:
         """As a terminal sends it: to the process and to all of its group."""
@@ -100,14 +128,18 @@ def apps(place: Path, built: Path | None = None) -> Generator[Callable[..., App]
 
 
 def until_it_serves(process: subprocess.Popen[str]) -> tuple[str, str]:
-    """Wait until the app is there and a session can begin. Gives its address, and all that it said
-    until then."""
+    """Wait until the app is there and a session can begin. Gives the link that it says, and all
+    that it said until then."""
     said = ""
     assert process.stdout
     for line in process.stdout:
         said += line
-        if found := re.search(r"Uvicorn running on (http://[\w.]+:\d+)", line):
+        if found := re.fullmatch(r"Open Syntone: (\S+)\n", line):
             # Each start asks for a release first, and refuses a session until that is over.
-            until(lambda: not httpx2.get(f"{found[1]}/api/session").json()["release"]["asking"])
+            until(partial(_asks_for_no_release, address_in(found[1])))
             return found[1], said
     pytest.fail(f"it ended without saying where it is:\n{said}")
+
+
+def _asks_for_no_release(address: str) -> bool:
+    return not httpx2.get(f"{address}/api/session").json()["release"]["asking"]

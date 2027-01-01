@@ -16,7 +16,7 @@ import httpx2
 import pytest
 
 from copies import clean_environment
-from servers import until_it_serves
+from servers import address_in, come_by, until_it_serves
 from session_scenarios import until
 from syntone.database import UPGRADES
 from syntone.library import open_library
@@ -72,7 +72,12 @@ def start(copy: Path) -> Iterator[Start]:
 
 
 def address(run: subprocess.Popen[str]) -> str:
-    return until_it_serves(run)[0]
+    return address_in(until_it_serves(run)[0])
+
+
+def opened(run: subprocess.Popen[str]) -> httpx2.Client:
+    """A browser that came by the link."""
+    return come_by(until_it_serves(run)[0])
 
 
 def test_one_command_builds_the_app_makes_the_library_and_serves_both(
@@ -80,15 +85,15 @@ def test_one_command_builds_the_app_makes_the_library_and_serves_both(
 ) -> None:
     folder = tmp_path / "music/syntone"
 
-    app = address(start(folder))
+    app = opened(start(folder))
 
-    page = httpx2.get(f"{app}/library")
+    page = app.get("/library")
     assert page.status_code == 200
     script = re.search(r'src="(/assets/[^"]+\.js)"', page.text)
     assert script, page.text
-    assert "Places" in httpx2.get(app + script[1]).text
+    assert "Places" in app.get(script[1]).text
 
-    assert sorted(entry.name for entry in folder.iterdir()) == ["library", "syntone.db"]
+    assert sorted(entry.name for entry in folder.iterdir()) == [".web-key", "library", "syntone.db"]
     assert list((folder / "library").iterdir()) == []
     with closing(sqlite3.connect(folder / "syntone.db")) as database:
         assert database.execute("SELECT * FROM meta").fetchall() == [(len(UPGRADES),)]
@@ -128,8 +133,8 @@ def test_practice_makes_tracks_in_a_library_of_its_own_and_never_rents_or_opens_
     folder = tmp_path / "music"
     # Its packages are new, so that numba compiles librosa's functions: sooner when not optimised.
     settings = {"SYNTONE_PRACTICE_SPEED": "1200", "NUMBA_OPT": "0"}
-    app = address(start(folder, command="practice", in_file=RENTING, **settings))
-    preset = httpx2.get(f"{app}/api/presets").json()[0]
+    app = opened(start(folder, command="practice", in_file=RENTING, **settings))
+    preset = app.get("/api/presets").json()[0]
     track = {name: value for name, value in preset.items() if name != "name"}
     batch = {
         # The greatest: a quick clock comes to a small one while the audio packages load.
@@ -138,10 +143,10 @@ def test_practice_makes_tracks_in_a_library_of_its_own_and_never_rents_or_opens_
         "tracks": [track | {"preset": preset["name"], "length": 10, "count": 1}],
     }
 
-    assert httpx2.post(f"{app}/api/session", json=batch).status_code == 201
+    assert app.post("/api/session", json=batch).status_code == 201
 
-    until(lambda: httpx2.get(f"{app}/api/session").json()["session"]["over"], 60)
-    session = httpx2.get(f"{app}/api/session").json()["session"]
+    until(lambda: app.get("/api/session").json()["session"]["over"], 60)
+    session = app.get("/api/session").json()["session"]
     assert (session["ending"], session["tracks"][0]["state"]) == ("done", "made")
     assert session["gpu"] == "Pretend GPU"
     assert not folder.exists()
@@ -152,12 +157,12 @@ def test_practice_makes_tracks_in_a_library_of_its_own_and_never_rents_or_opens_
 def test_ctrl_c_ends_it_with_the_gpu_released(start: Start, tmp_path: Path) -> None:
     """A terminal sends it to make, to uv and to the app, all at once."""
     run = start(tmp_path / "music", command="practice", SYNTONE_PRACTICE_SPEED="100")
-    app = address(run)
-    preset = httpx2.get(f"{app}/api/presets").json()[0]
+    app = opened(run)
+    preset = app.get("/api/presets").json()[0]
     asked = {name: value for name, value in preset.items() if name != "name"}
     batch = {"limit": 5, "highest_price": 0.3, "tracks": [asked | {"preset": None, "count": 1}]}
-    assert httpx2.post(f"{app}/api/session", json=batch).status_code == 201
-    until(lambda: httpx2.get(f"{app}/api/session").json()["session"]["state"] == "running")
+    assert app.post("/api/session", json=batch).status_code == 201
+    until(lambda: app.get("/api/session").json()["session"]["state"] == "running")
 
     os.killpg(run.pid, signal.SIGINT)
 

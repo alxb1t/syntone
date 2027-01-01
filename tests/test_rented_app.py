@@ -14,6 +14,7 @@ import pytest
 
 from other_process import helper_of
 from rented_app import TESTS, alone, outside
+from servers import come_by
 from session_scenarios import stored, until
 from syntone.gpu.runpod.prices import GPUS
 from test_real_app import BATCH, TRACK
@@ -66,9 +67,9 @@ def processes(folder: Path) -> list[str]:
 def test_however_it_ends_in_the_middle_of_a_batch_no_process_and_no_pod_is_left(
     script: Script, tmp_path: Path, end: Callable[[Script], None]
 ) -> None:
-    address = said(script)["address"]
+    app = come_by(said(script)["link"])
     tracks = [TRACK | {"prompt": "takes a minute"}]
-    assert httpx2.post(f"{address}/api/session", json=BATCH | {"tracks": tracks}).is_success
+    assert app.post("/api/session", json=BATCH | {"tracks": tracks}).is_success
     until(lambda: stored(tmp_path / "music").steps[-1].name == "making", 60)
     (rented,) = said(script, "{}")["rented"]
     assert rented == {"gpu": GPUS[0], "stops_after": rented["stops_after"], "deleted": False}

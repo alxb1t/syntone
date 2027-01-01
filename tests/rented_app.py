@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from fake_runpod import KEY, FakeRunPod
-from servers import FAKED, RENTING, apps
+from servers import FAKED, RENTING, App, apps
 from syntone.gpu.runpod import RunPodGpu
 
 TESTS = Path(__file__).parent
@@ -42,6 +42,7 @@ class Rented:
 @dataclass
 class Report:
     address: str  # of the app
+    link: str  # that it says, for a browser that is to write
     runpod: str  # the address that the app has for RunPod
     heard: list[str]  # each call that came there
     rented: list[Rented]
@@ -70,7 +71,7 @@ def _serve(folder: Path) -> None:
     with FakeRunPod(folder / "fake") as runpod:
         os.environ |= runpod.environment | alone(folder)
 
-        def report(address: str) -> None:
+        def report(app: App) -> None:
             rented = [
                 Rented(
                     gpu=pod.asked["gpu"]["id"],
@@ -79,24 +80,24 @@ def _serve(folder: Path) -> None:
                 )
                 for pod in runpod.created
             ]
-            said = Report(address, runpod.url, runpod.heard, rented, outside(folder))
+            said = Report(app.address, app.link, runpod.url, runpod.heard, rented, outside(folder))
             with suppress(BrokenPipeError):  # nobody listens any more
                 print(json.dumps(asdict(said)), flush=True)
 
         with apps(folder, BUILT) as start:
             app = start(FAKED.format(runpod.url), RENTING)
             try:
-                report(app.address)
+                report(app)
                 for line in sys.stdin:
                     _change(runpod, **json.loads(line))
-                    report(app.address)
+                    report(app)
             finally:
                 app.signal(signal.SIGTERM)
                 with suppress(subprocess.TimeoutExpired):
                     app.ended(60)
                 # As a rule nothing is rented any more. After a crash the helper still releases it.
                 RunPodGpu(KEY, folder / "music", api=runpod.url).release()
-                report(app.address)
+                report(app)
 
 
 def _change(

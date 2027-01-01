@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from servers import HERE, browser
 from syntone.clock import Clock
 from syntone.database import open_database
 from syntone.gpu.pretend import PretendGpu
@@ -16,8 +17,6 @@ from syntone.library import Library, Pulse, Selection, open_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from tracks import LANTERN, MEASURED, NOON, another
-
-HERE = "http://127.0.0.1:8787"
 
 
 @pytest.fixture
@@ -31,7 +30,7 @@ def client(library: Library, tmp_path: Path) -> TestClient:
     """The server on the folder of `library`."""
     (tmp_path / "dist/assets").mkdir(parents=True)
     runner = Runner(tmp_path / "music", PretendGpu(), Clock())
-    return TestClient(create_app(tmp_path / "dist", runner), base_url=HERE)
+    return browser(create_app(tmp_path / "dist", runner))
 
 
 def test_the_player_gets_all_it_needs_to_choose_from_at_once(

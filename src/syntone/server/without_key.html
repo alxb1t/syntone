@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Syntone</title>
+    <style>
+      /* As in docs/design/tokens/tokens.css: this page reads no other file. */
+      :root {
+        --bg-0: #14110F;
+        --text-1: #F2ECE4;
+        --text-2: #C9BFB4;
+        --font: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif;
+        --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+        --t-title: 600 22px/28px var(--font);
+        --s-4: 16px;
+        --s-5: 24px;
+      }
+      body {
+        display: grid;
+        place-content: center;
+        box-sizing: border-box;
+        min-height: 100vh;
+        margin: 0;
+        padding: var(--s-5);
+        background: var(--bg-0);
+        color: var(--text-2);
+        font: 400 15px/22px var(--font);
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 480px;
+      }
+      .wordmark {
+        margin: 0 0 var(--s-5);
+        color: var(--text-1);
+        font: 500 14px var(--mono);
+      }
+      h1 {
+        margin: 0 0 var(--s-4);
+        color: var(--text-1);
+        font: var(--t-title);
+        letter-spacing: -0.01em;
+      }
+      p {
+        margin: 0;
+      }
+      code {
+        color: var(--text-1);
+        font: 500 14px/22px var(--mono);
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="wordmark">syntone</p>
+      <h1>This browser does not have the key</h1>
+      <p>
+        It is in a link in the terminal where Syntone was started, on the line that begins with
+        <code>Open Syntone:</code>. Open that link once in this browser. Then it has the key, and
+        every address of Syntone works here.
+      </p>
+    </main>
+  </body>
+</html>
