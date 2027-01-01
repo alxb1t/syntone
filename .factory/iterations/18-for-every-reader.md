@@ -3,7 +3,8 @@
 **The keyboard and a screen reader reach nearly everything in the web app. In some places the focus was lost, a question was never
 read out, or a state was only drawn. Now those are repaired.**
 
-- **Where:** a cloud session, at the same time as 14 and 16, and as 20 on the MacBook. **Needs on `main`:** 13. **After it:** 19.
+- **Where:** a cloud session, from the start, at the same time as 13 or 14, 15, 16 and 19, and as 20 on the MacBook. **Needs on `main`:** nothing that is not there.
+  **After it:** 22, in the same session's line.
 
 ## What is made
 

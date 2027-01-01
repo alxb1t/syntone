@@ -3,8 +3,8 @@
 **With some dozens of tracks nothing is felt. With thousands, each like would read and draw everything again. Now the work of the
 web app and the server grows with what changed, not with the size of the library.**
 
-- **Where:** a cloud session, after 16 in the same session's line, at the same time as 15, 18 or 19, and 20 on the MacBook.
-  **Needs on `main`:** 16.
+- **Where:** a cloud session, after 16 in the same session's line, at the same time as 14, 15, 18 or 22, 19, and 20 or 21 on the
+  MacBook. **Needs on `main`:** 16.
 
 ## What is made
 

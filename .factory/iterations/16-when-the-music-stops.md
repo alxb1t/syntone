@@ -3,8 +3,9 @@
 **The web app stopped without a word, passed a broken track over in silence, and did some things at another moment than the Mac
 app. Now it says what happened, its keys work on any keyboard, and the rules that both apps have are written down as numbers.**
 
-- **Where:** a cloud session, at the same time as 14 and 18, and as 20 on the MacBook. **Needs on `main`:** 13. **After it:** 17,
-  and 21 on the MacBook, which builds the Mac's half to what this one writes down.
+- **Where:** a cloud session, from the start, at the same time as 13 or 14, 15, 18 and 19, and as 20 on the MacBook. **Needs on `main`:** nothing that is not there.
+  **After it:** 17 in the same session's line, and 21 on the MacBook, which builds the Mac's half to what this one writes down:
+  so the first phase writes that down, and is pushed before the rest.
 
 ## What is made
 

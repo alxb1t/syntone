@@ -3,8 +3,8 @@
 **When the library is missing, damaged or of another version, the server said the wrong thing or ended in a traceback. Now it
 says what is wrong in one plain sentence, and two small holes in what it writes are closed.**
 
-- **Where:** a cloud session, after 14 in the same session's line, at the same time as 16 or 17, 18 or 19, and 20 on the MacBook.
-  **Needs on `main`:** 14.
+- **Where:** a cloud session, from the start, at the same time as 13 or 14, 16, 18 and 19, and as 20 on the MacBook. **Needs on `main`:** nothing that is not there.
+  It meets 13 in `src/syntone/runner.py` and 14 in `src/syntone/server/`: the one that merges later joins.
 
 ## What is made
 

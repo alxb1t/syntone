@@ -3,8 +3,8 @@
 **The spend limit holds, but a session that ends badly can still spend all of it for nothing, and does not always say why. Now a
 release is tried again by itself, a full disk ends the session, and what went wrong is told.**
 
-- **Where:** the MacBook, in `src/syntone/`, `web/src/make/` and `tests/`. **Needs on `main`:** 12. **Interrupts:** 9, whose last
-  four rentals come after it.
+- **Where:** begun on the MacBook, ended in a cloud session, at the same time as 15, 16, 18 and 19, and as 20 on the MacBook.
+  **Needs on `main`:** nothing that is not there. **After it:** 14, in the same session's line. **Interrupts:** 9, whose last four rentals come after it.
 
 ## What is made
 
