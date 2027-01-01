@@ -1449,6 +1449,33 @@ def test_a_track_that_failed_is_named_before_one_that_is_still_to_be_measured(
     assert stored(folder).why == "Track 3 could not be measured."
 
 
+def test_a_track_that_fails_for_good_at_a_later_start_is_named_as_long_as_the_session_is_kept(
+    folder: Path, measured_at_once: SimpleNamespace
+) -> None:
+    """Until then another one was named, that is still to be measured."""
+    really = measured_at_once.measure
+    wrong: dict[str, Exception] = {"1": MemoryError(), "2": MemoryError()}
+
+    def measure(audio: Path, asked_tempo: float) -> object:
+        if audio.stem[-1] in wrong:
+            raise wrong[audio.stem[-1]]
+        return really(audio, asked_tempo)
+
+    def start() -> tuple[list[str], str | None]:
+        runner = Runner(folder, PretendGpu(), JumpingClock())
+        runner.recover()
+        assert runner.wait(60)
+        return states(stored(folder)), stored(folder).why
+
+    measured_at_once.measure = measure
+    assert begin(folder, PretendGpu()).wait(60)
+    assert stored(folder).why == NOT_MEASURED.replace("2", "1", 1)
+    wrong["2"] = NotAudio("it is none")
+    assert start() == (["measuring", "failed", "made"], "Track 2 could not be measured.")
+    del wrong["1"]
+    assert start() == (["made", "failed", "made"], "Track 2 could not be measured.")
+
+
 def test_what_else_failed_in_a_session_stays_when_its_last_track_is_measured(
     folder: Path, measured_at_once: SimpleNamespace
 ) -> None:

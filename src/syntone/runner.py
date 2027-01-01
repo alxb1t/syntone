@@ -699,7 +699,6 @@ class _Run:
         says any more that it is to be measured."""
         assert track.track
         id, number = session.id, track.number
-        not_yet = NOT_MEASURED.format(number=number)
         model = self._rental[0].model if self._rental else session.model
         with open_library(self._folder) as library:
             try:
@@ -720,11 +719,13 @@ class _Run:
                     log.exception("measuring %s", track.track)
                     if audio.is_file() and not isinstance(wrong, NotAudio):
                         return False
-                    sessions.take_back(id, not_yet)
+                    # The first failure is kept: this one counts before what can still pass.
+                    for one in session.tracks:
+                        sessions.take_back(id, NOT_MEASURED.format(number=one.number))
                     sessions.set_track(id, number, TrackState.FAILED)
                     sessions.add_failure(id, f"Track {number} could not be measured.")
                     return True
-        sessions.take_back(id, not_yet)
+        sessions.take_back(id, NOT_MEASURED.format(number=number))
         sessions.set_track(id, number, TrackState.MADE)
         return True
 
