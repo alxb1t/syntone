@@ -127,6 +127,11 @@ export class Refused extends Error {
 export const whyNot = (wrong: unknown) =>
   wrong instanceof Refused ? wrong.message : 'Syntone did not answer.';
 
+export const NO_ANSWER = 'Syntone does not answer.';
+
+/** The same of a question that is asked again and again, for as long as it comes to nothing. */
+export const whyUnread = (wrong: unknown) => (wrong instanceof Refused ? wrong.message : NO_ANSWER);
+
 /** Asks, or with a method writes. Gives what the server says to it, if it says anything. */
 export async function ask(
   address: string,

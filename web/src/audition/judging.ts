@@ -1,6 +1,6 @@
 import type { Guest } from '../player/guest';
 import { soon } from '../player/soon';
-import { Refused, whyNot } from '../session/api';
+import { Refused, whyNot, whyUnread } from '../session/api';
 import type { AuditionNews } from './api';
 import {
   type Audition,
@@ -30,8 +30,8 @@ export interface JudgingState {
   session: AuditionNews['session'];
   /** The server has answered since the page was opened. */
   isThere: boolean;
-  /** It did not answer the last question. It is asked again. */
-  isAway: boolean;
+  /** Why the last question to the server came to nothing, as a sentence. It is asked again. */
+  unread: string | undefined;
   /** Which verdict could not be saved, as a sentence. */
   trouble: string | undefined;
 }
@@ -61,7 +61,7 @@ interface Save {
   before?: readonly AuditionTrack[];
 }
 
-/** From a question that the server did not answer to the next one, in milliseconds. */
+/** From a question that came to nothing to the next one, in milliseconds. */
 const RETRY = 2000;
 
 /**
@@ -74,7 +74,7 @@ export class Judging {
     from: 0,
     session: null,
     isThere: false,
-    isAway: false,
+    unread: undefined,
     trouble: undefined,
   };
   private readonly listeners = new Set<() => void>();
@@ -134,7 +134,7 @@ export class Judging {
     this.changes++;
     this.troubled = undefined;
     const audition = { ...NOTHING_YET, given: this.state.audition.given };
-    this.change({ audition, isThere: false, isAway: false, trouble: undefined });
+    this.change({ audition, isThere: false, unread: undefined, trouble: undefined });
     this.order.begin();
   };
 
@@ -250,7 +250,7 @@ export class Judging {
       } catch (error) {
         if (changes !== this.changes) continue;
         console.error('The audition cannot be read', error);
-        this.change({ isAway: true });
+        this.change({ unread: whyUnread(error) });
         await soon(RETRY);
       }
     }
@@ -264,7 +264,7 @@ export class Judging {
       audition: withTracks(this.state.audition, shown),
       session,
       isThere: true,
-      isAway: false,
+      unread: undefined,
     }));
   }
 

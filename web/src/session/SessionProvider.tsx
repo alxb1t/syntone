@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getNews, type News } from './api';
+import { getNews, type News, whyUnread } from './api';
 import { SessionContext } from './useSession';
 
 const EVERY = 2000; // milliseconds
@@ -8,14 +8,14 @@ const EVERY = 2000; // milliseconds
 /** Reads the session from the server every 2 seconds, for the pill on every page and for Make. */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [news, setNews] = useState<News | null>(null);
-  const [lost, setLost] = useState(false);
+  const [trouble, setTrouble] = useState<string | null>(null);
   const questions = useRef(0);
   const newest = useRef(0); // the question whose answer is shown
 
   const tell = useCallback((news: News) => {
     newest.current = ++questions.current;
     setNews(news);
-    setLost(false);
+    setTrouble(null);
   }, []);
 
   const read = useCallback(() => {
@@ -26,11 +26,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (question < newest.current) return;
         newest.current = question;
         setNews(news);
-        setLost(false);
+        setTrouble(null);
       },
-      () => {
+      (wrong: unknown) => {
         // What it last confirmed stays.
-        if (question >= newest.current) setLost(true);
+        if (question >= newest.current) setTrouble(whyUnread(wrong));
       },
     );
   }, []);
@@ -43,6 +43,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [read]);
 
-  const value = useMemo(() => ({ news, lost, tell, read }), [news, lost, tell, read]);
+  const value = useMemo(() => ({ news, trouble, tell, read }), [news, trouble, tell, read]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }

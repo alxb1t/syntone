@@ -249,6 +249,8 @@ Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind
 
 The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `Release again` button (state not drawn).
 
+While the server tells nothing, the pill reads `GPU unknown`, with a dotted ring. With it stands `Syntone does not answer` when a question got no answer, and `the session cannot be read` when the server answered that something is wrong. What that is stands on Make, in the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` After it comes `This is what it said last.` when older news are still shown. The audition says the same in its place. Both go on by themselves once the server answers again. A release that is not confirmed stays on the pill before all of this.
+
 - **The browser's tab** reads `Syntone`, with the small drawing of the app's icon (`icon/icon-small.svg`).
 - **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.
 - **Media keys** and macOS's Control Centre play, pause, skip and move within the track of the player that was started last, this one or the Mac app.

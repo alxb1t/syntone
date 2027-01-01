@@ -19,7 +19,7 @@ const NEWS: News = {
 const nothing = () => undefined;
 
 function said(news: News) {
-  const value = { news, lost: false, tell: nothing, read: () => Promise.resolve() };
+  const value = { news, trouble: null, tell: nothing, read: () => Promise.resolve() };
   render(
     <MemoryRouter>
       <SessionContext value={value}>

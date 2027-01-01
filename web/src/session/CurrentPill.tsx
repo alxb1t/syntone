@@ -1,19 +1,23 @@
 import { SessionPill } from '../parts';
-import type { Session } from './api';
+import { NO_ANSWER, type Session } from './api';
 import { useSession } from './useSession';
 import { clock, COST_NOT_KNOWN, dollars } from './words';
 
-/** The session pill, as the server last confirmed. When it does not answer, what it said of a GPU may be long over. */
+/**
+ * The session pill, as the server last confirmed. While no news come, what it said of a GPU may be long over. Why they do
+ * not come has no room here: Make says it, where the pill leads to.
+ */
 export function CurrentPill() {
-  const { news, lost } = useSession();
+  const { news, trouble } = useSession();
   const practice = news?.practice;
   const session = news?.session;
 
   if (news?.release.unconfirmed) return <SessionPill state="unconfirmed" practice={practice} />;
-  if (!news || lost) {
-    const detail = lost ? 'Syntone does not answer' : 'no answer yet';
+  if (trouble !== null) {
+    const detail = trouble === NO_ANSWER ? 'Syntone does not answer' : 'the session cannot be read';
     return <SessionPill state="unknown" detail={detail} practice={practice} />;
   }
+  if (!news) return <SessionPill state="unknown" detail="no answer yet" />;
   // When none was rented, there is none to be released.
   if (
     !session ||

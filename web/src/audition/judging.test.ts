@@ -24,7 +24,7 @@ async function open() {
     ['b', 'new'],
     ['c', 'new'],
   ]);
-  const server = { has, isAway: false, asked: [] as string[][] };
+  const server = { has, wrong: undefined as Error | undefined, asked: [] as string[][] };
   const sent: [string, Verdict][] = [];
   const ends: ((ok?: boolean, wrong?: Error) => Promise<void>)[] = [];
   const onPressed = vi.fn();
@@ -34,7 +34,7 @@ async function open() {
     {
       read: (shown) => {
         server.asked.push(shown);
-        if (server.isAway) return Promise.reject(new Error('no server'));
+        if (server.wrong) return Promise.reject(server.wrong);
         const tracks = [...has].map(([id, verdict]) => track(id, verdict));
         return Promise.resolve({
           tracks: tracks.filter(({ id, verdict }) => verdict === 'new' || shown.includes(id)),
@@ -550,18 +550,22 @@ test('when the browser leaves the app, what waits is sent at once: the last verd
   expect(judging.getState().trouble).toBeUndefined();
 });
 
-test('while the server is away the page says so, and it is asked again', async () => {
+const GONE = 'The music folder /music is not there.';
+test.each([
+  ['is away', new Error('no server'), 'Syntone does not answer.'],
+  ['cannot read its library', new Refused(GONE, 503), GONE],
+])('while the server %s the page says so, and it is asked again', async (_, wrong, why) => {
   const { judging, server } = await open();
-  server.isAway = true;
+  server.wrong = wrong;
   judging.readAgain();
   await pass();
-  expect(judging.getState().isAway).toBe(true);
+  expect(judging.getState().unread).toBe(why);
   expect(shown(judging)).toEqual(['a new', 'b new', 'c new', 'a']);
 
-  server.isAway = false;
+  server.wrong = undefined;
   server.has.set('a', 'kept');
   await pass(5000);
-  expect(judging.getState().isAway).toBe(false);
+  expect(judging.getState().unread).toBeUndefined();
   expect(shown(judging)).toEqual(['a kept', 'b new', 'c new', 'a']);
 });
 
@@ -576,7 +580,7 @@ test('an answer that comes once the page was left is not taken', async () => {
 
 test('a page that was left asks no more', async () => {
   const { judging, server } = await open();
-  server.isAway = true;
+  server.wrong = new Error('no server');
   judging.readAgain();
   await pass();
   judging.close();

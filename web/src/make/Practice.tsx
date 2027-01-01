@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
 
-import { choosePractice, getPractice, type Practice as Plays } from '../session/api';
+import { choosePractice, getPractice, type Practice as Plays, whyNot } from '../session/api';
 import styles from './Make.module.css';
 
 /** In practice mode only: what the pretend GPU will play in the next session. */
 export function Practice() {
   const [plays, setPlays] = useState<Plays | null>(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const take = (answer: Promise<Plays>, before: Plays | null = null) => {
     answer.then(
       (plays) => {
         setPlays(plays);
-        setFailed(false);
+        setFailed(null);
       },
-      () => {
+      (wrong: unknown) => {
         setPlays(before);
-        setFailed(true);
+        setFailed(whyNot(wrong));
       },
     );
   };
@@ -42,7 +42,7 @@ export function Practice() {
         </label>
       ))}
       <p aria-live="polite">{plays?.scenarios.find(({ name }) => name === plays.chosen)?.says}</p>
-      {failed && <p role="alert">Syntone did not answer.</p>}
+      {failed && <p role="alert">{failed}</p>}
     </fieldset>
   );
 }
