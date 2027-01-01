@@ -235,7 +235,7 @@ test('one that another app has removed meanwhile, and that still plays here, is 
   await server.answer('/api/player');
   expect(player.getState().track?.id).toBe('a');
   void player.notForMe('a');
-  await server.answer('/api/tracks/a/not-for-me');
+  await server.answer(A);
   expect(removed(player)).toEqual([NEW, OLD]);
   expect(player.getState().track?.id).toBe('b');
 });
@@ -248,7 +248,7 @@ test('a change that was on its way when its track was removed shows in the list'
     expect(server.waiting()).toContain('/api/tracks/a/name');
   });
   void player.notForMe('a');
-  await server.answer('/api/tracks/a/not-for-me');
+  await server.answer(A);
   expect(removed(player)?.[0]).toMatchObject({ name: 'A', category: 'Classical' });
   await server.answer('/api/tracks/a/name', 200, 'Rain');
   await renamed;
@@ -291,10 +291,10 @@ test('a track that is brought back says nothing of what was not saved before', a
   const player = await server.loaded();
   player.setCategory('a', 'Classical');
   void player.notForMe('a');
-  await server.answer('/api/tracks/a/not-for-me');
+  await server.answer(A);
   await server.answer('/api/tracks/a/category', 500);
   void player.bringBack('a');
-  await server.answer('/api/tracks/a/not-for-me');
+  await server.answer(A);
   await server.answer('/api/player');
   expect(ids(player)).toContain('a');
   expect(notSaved(player)).toEqual([]);

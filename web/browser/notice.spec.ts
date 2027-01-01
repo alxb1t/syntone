@@ -15,6 +15,7 @@ import {
   levelOf,
   noChance,
   notice,
+  ok,
   open,
   press,
   RIGHT,
@@ -27,7 +28,6 @@ import {
 
 test.use({ music: 'sample' });
 
-const ok = (page: Page) => page.getByRole('button', { name: 'OK', exact: true });
 const isPaused = async (page: Page) => {
   await expect.poll(stateOf(page)).toBe('suspended');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();

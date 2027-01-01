@@ -1,4 +1,5 @@
 import type { PulseStrength } from '../parts';
+import { isNotThere } from '../session/api';
 import { ByTrack } from './by-track';
 import {
   fetchAudio,
@@ -18,11 +19,11 @@ import {
   type Track,
   TrackFault,
 } from './library';
-import { Refused } from '../session/api';
 import type { Guest, Playable, Turns } from './guest';
 import { keep, kept } from './kept';
 import { InTurn } from './in-turn';
 import { gainFor } from './loudness';
+import { OneByOne } from './one-by-one';
 import { Order, type Turn } from './order';
 import { Output } from './output';
 import { DEPTHS } from './pulse';
@@ -115,16 +116,16 @@ export class Player {
   /** All of the library. What is shown of it is without the tracks that are `leaving`. */
   private whole: Library | undefined;
   /**
-   * Those that are not for me since a press that is being saved. They are in the list already, with what that has of
-   * them on the server as far as is known: nothing, unless another page or app was first.
+   * Those that are not for me since a press that is being saved. They are in the list already. With each, whether the
+   * list on the server has it, as far as is known: only when another page or app was first.
    */
-  private readonly leaving = new Map<string, RemovedTrack | undefined>();
+  private readonly leaving = new Map<string, boolean>();
   /** Those of which that was refused, and nothing else was said since. The server may have taken it all the same. */
   private readonly refused = new Set<string>();
   /** Those that are being brought back. */
   private readonly returning = new Set<string>();
-  /** What was pressed last about whether each track is in the library. The next one waits for it, as for the renames. */
-  private readonly moves = new Map<string, Promise<unknown>>();
+  /** What was pressed about whether each track is in the library. */
+  private readonly moves = new OneByOne();
   /** The order of the music. */
   private readonly music = new Order();
   /** An audition's, while there is one. */
@@ -164,8 +165,7 @@ export class Player {
     category: this.saver('category', saveCategory),
     mood: this.saver('mood', saveMood),
   };
-  /** The last rename of each track. The next one waits for it, so that they cannot overtake each other. */
-  private readonly renamed = new Map<string, Promise<unknown>>();
+  private readonly renames = new OneByOne();
   private readonly selections = new InTurn<Selection>(
     'The selection',
     async (selection) => {
@@ -428,8 +428,7 @@ export class Player {
    */
   readonly rename = (id: string, name: string): Promise<boolean> => {
     this.markNotSaved(id, false);
-    const before = this.renamed.get(id) ?? Promise.resolve();
-    const renamed = before.then(async () => {
+    return this.renames.do(id, async () => {
       try {
         const now = await saveName(id, name);
         this.saved();
@@ -441,8 +440,6 @@ export class Player {
         return false;
       }
     });
-    this.renamed.set(id, renamed);
-    return renamed;
   };
 
   /** Whoever was told has seen it, or says something else of the track now. */
@@ -470,8 +467,8 @@ export class Player {
     if (!track || !whole || this.leaving.has(id)) return;
     if (this.leaving.size === 0) this.isWanting = false; // whatever it was for, none of that time comes back
     this.markNotSaved(id, false);
-    const listed = whole.not_for_me.find((other) => other.id === id);
-    this.leaving.set(id, listed);
+    const isListed = whole.not_for_me.some((other) => other.id === id);
+    this.leaving.set(id, isListed);
     const { name, category, mood } = track;
     // Until the library is read again the time is the one of this page.
     const removed = { id, name, category, mood, removed_at: new Date().toISOString() };
@@ -481,7 +478,7 @@ export class Player {
         this.music.remove(id);
       },
     );
-    await this.afterOthers(id, async () => {
+    await this.moves.do(id, async () => {
       try {
         await saveNotForMe(id);
         this.leaving.delete(id);
@@ -490,7 +487,7 @@ export class Player {
         this.savedVerdict();
       } catch (error) {
         console.error('The track was not removed', error);
-        this.notRemoved(id, error instanceof Refused && error.status === 404);
+        this.notRemoved(id, isNotThere(error));
       }
     });
   };
@@ -502,7 +499,7 @@ export class Player {
   readonly bringBack = async (id: string): Promise<boolean> => {
     this.markNotSaved(id, false);
     this.returning.add(id);
-    const isBack = await this.afterOthers(
+    const isBack = await this.moves.do(
       id,
       async () =>
         (await this.isDone(saveBroughtBack(id), 'The track was not brought back')) &&
@@ -517,7 +514,7 @@ export class Player {
    * has changed then.
    */
   readonly deleteTrack = (id: string): Promise<boolean> =>
-    this.afterOthers(id, async () => {
+    this.moves.do(id, async () => {
       if (!(await this.isDone(saveDeleted(id), 'The track was not deleted'))) return false;
       this.takeOut(id);
       return true;
@@ -546,20 +543,9 @@ export class Player {
     this.tell();
   };
 
-  /** After what was pressed before about this track, so that the two cannot overtake each other on their way. */
-  private afterOthers<T>(id: string, move: () => Promise<T>): Promise<T> {
-    const before = this.moves.get(id);
-    const moved = before ? before.then(move) : move();
-    this.moves.set(id, moved);
-    void moved.then(() => {
-      if (this.moves.get(id) === moved) this.moves.delete(id);
-    });
-    return moved;
-  }
-
   /** The server did not save that this track is not for me, and may not know it any more. */
   private notRemoved(id: string, isUnknown: boolean) {
-    const isListed = !!this.leaving.get(id);
+    const isListed = this.leaving.get(id);
     this.leaving.delete(id);
     if (isUnknown) this.takeOut(id);
     if (isUnknown || isListed) return; // it is out, as was wanted
@@ -631,11 +617,12 @@ export class Player {
       ...withUnsaved(track),
       liked: this.own.liked.unsaved(track.id) ?? track.liked,
     }));
-    const listed = new Map(saved.not_for_me.map((track) => [track.id, withUnsaved(track)]));
-    for (const id of this.leaving.keys()) this.leaving.set(id, listed.get(id));
-    const isLeaving = ({ id }: RemovedTrack) =>
-      this.leaving.has(id) && !listed.has(id) && tracks.some((track) => track.id === id);
-    const not_for_me = [...before.not_for_me.filter(isLeaving), ...listed.values()];
+    const listed = new Set(saved.not_for_me.map(({ id }) => id));
+    for (const id of this.leaving.keys()) this.leaving.set(id, listed.has(id));
+    /** It is in the list here alone, since the press. */
+    const isAhead = ({ id }: RemovedTrack) =>
+      this.leaving.get(id) === false && tracks.some((track) => track.id === id);
+    const not_for_me = [...before.not_for_me.filter(isAhead), ...saved.not_for_me.map(withUnsaved)];
     const pulses = Object.fromEntries(
       Object.entries(saved.pulses).map(([mood, pulse]) => [
         mood,
@@ -690,8 +677,8 @@ export class Player {
   private mark(what: 'cannotPlay' | 'notSaved', id: string, isSo: boolean) {
     const marked = this.state[what];
     if (marked.has(id) === isSo) return;
-    const others = [...marked].filter((other) => other !== id);
-    this.change({ [what]: new Set(isSo ? [...others, id] : others) });
+    const now = isSo ? [...marked, id] : [...marked].filter((other) => other !== id);
+    this.change({ [what]: new Set(now) });
   }
 
   private showChanged(id: string, changes: Partial<Track>) {
@@ -723,11 +710,11 @@ export class Player {
 
   private changeLibrary(changes: (library: Library) => Partial<Library>) {
     if (!this.whole) return;
-    const library = (this.whole = { ...this.whole, ...changes(this.whole) });
+    this.whole = { ...this.whole, ...changes(this.whole) };
+    const library = { ...this.whole };
     const { leaving } = this;
-    const isShown = ({ id }: Track) => !leaving.has(id);
-    const tracks = leaving.size > 0 ? library.tracks.filter(isShown) : library.tracks;
-    this.change({ library: { ...library, tracks } });
+    if (leaving.size > 0) library.tracks = library.tracks.filter(({ id }) => !leaving.has(id));
+    this.change({ library });
   }
 
   /**

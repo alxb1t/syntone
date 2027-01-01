@@ -1,7 +1,7 @@
 /** What the player gets from the server, and saves there: `src/syntone/server/player.py`. */
 
 import type { PulseStrength } from '../parts';
-import { Refused } from '../session/api';
+import { isNotThere, Refused } from '../session/api';
 import type { Selection } from './selection';
 
 export interface Track {
@@ -107,17 +107,16 @@ function send(address: string, value?: unknown, method = 'PUT'): Promise<Respons
 }
 
 async function askOfTrack(id: string, what: string, signal: AbortSignal): Promise<Response> {
-  const address = `tracks/${id}/${what}`;
-  const answer = await fetch(`/api/${address}`, { signal });
-  if (answer.status === 404) throw new TrackFault(`/api/${address} is not there`);
-  return checked(answer, address);
+  try {
+    return await ask(`tracks/${id}/${what}`, { signal });
+  } catch (error) {
+    if (isNotThere(error)) throw new TrackFault(`Its ${what} is not there`, { cause: error });
+    throw error;
+  }
 }
 
 async function ask(address: string, request?: RequestInit): Promise<Response> {
-  return checked(await fetch(`/api/${address}`, request), address);
-}
-
-function checked(answer: Response, address: string): Response {
+  const answer = await fetch(`/api/${address}`, request);
   if (!answer.ok) throw new Refused(`/api/${address}: ${String(answer.status)}`, answer.status);
   return answer;
 }

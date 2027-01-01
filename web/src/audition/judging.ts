@@ -1,6 +1,6 @@
 import type { Guest } from '../player/guest';
 import { soon } from '../player/soon';
-import { Refused, whyNot } from '../session/api';
+import { isNotThere, whyNot } from '../session/api';
 import type { AuditionNews } from './api';
 import {
   type Audition,
@@ -311,7 +311,7 @@ export class Judging {
   }
 
   private refused({ track, before }: Save, wrong: unknown) {
-    if (wrong instanceof Refused && wrong.status === 404) {
+    if (isNotThere(wrong)) {
       this.deleted(track);
       return;
     }

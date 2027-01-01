@@ -14,6 +14,7 @@ import {
   LEFT,
   longestSilence,
   notice,
+  ok,
   open,
   press,
   RIGHT,
@@ -26,7 +27,6 @@ import {
 
 test.use({ music: 'sample' });
 
-const ok = (page: Page) => page.getByRole('button', { name: 'OK', exact: true });
 const like = (page: Page) => page.getByRole('button', { name: 'Like', exact: true });
 const everything = (page: Page, tracks: string) =>
   expect(control(page)).toHaveText(`Everything ${tracks}`);

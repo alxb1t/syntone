@@ -413,6 +413,9 @@ export const bar = (page: Page) => page.getByRole('contentinfo', { name: 'Player
 /** What went wrong with the music, on every place. It is always there, and empty while all is well. */
 export const notice = (page: Page) => page.locator('[data-told]').getByRole('alert');
 
+/** What takes the notice away. */
+export const ok = (page: Page) => page.getByRole('button', { name: 'OK', exact: true });
+
 /** Listen, with these tracks in this order. */
 export async function open(page: Page, tones: Tone[], selection?: Partial<Selection>) {
   await noChance(page);
