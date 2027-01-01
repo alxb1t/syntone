@@ -9,10 +9,11 @@ interface TwoStepsProps {
   onSecond: () => void;
 }
 
-/** Takes a card away: the first press arms it, the second within 4 seconds does it. */
+/** Takes a card away: the first press arms it, the second does it. */
 export function TwoSteps({ word, subject, onSecond }: TwoStepsProps) {
-  const { armed, button } = useTwoSteps(subject, onSecond);
-  const says = armed ? `${word}?` : word;
+  const question = `${word}?`;
+  const { armed, button } = useTwoSteps(subject, `${question} ${subject}`, onSecond);
+  const says = armed ? question : word;
   return (
     <Button
       kind="small"
