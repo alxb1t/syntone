@@ -34,8 +34,9 @@ TRACK = {
     "length": 10,
     "count": 2,
 }
-NEWS = {"practice", "release", "session", "new_tracks", "revision"}
+NEWS = {"practice", "most", "release", "session", "new_tracks", "revision"}
 NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "stopped_trying": False}
+ONE = TRACK | {"count": 1}
 BATCH = {"limit": 0.25, "highest_price": 0.3, "tracks": [TRACK]}
 
 
@@ -152,6 +153,7 @@ def test_before_the_first_session_there_is_none(client: TestClient) -> None:
     assert news.pop("revision")
     assert news == {
         "practice": True,
+        "most": {"amount": 5.0, "tracks": 45},
         "release": NOT_RENTED,
         "session": None,
         "new_tracks": 0,
@@ -319,7 +321,10 @@ def test_the_summary_of_a_session_that_runs_cannot_be_left(
         {"tracks": []},
         {"limit": 0.04},
         {"highest_price": 0.04},
+        {"limit": 5.01},  # as `25` for `0.25`: what a sleeping computer then spends
+        {"highest_price": 5.01},
         {"tracks": [TRACK | {"count": 6}]},
+        pytest.param({"tracks": [TRACK | {"count": 5}] * 9 + [ONE]}, id="46 tracks"),
         {"tracks": [TRACK | {"tempo": 39}]},
         {"tracks": [TRACK | {"tempo": 181}]},
         {"tracks": [TRACK | {"length": 601}]},
@@ -333,6 +338,21 @@ def test_a_batch_that_cannot_be_made_is_refused_and_nothing_begins(
 ) -> None:
     assert client.post("/api/session", json=BATCH | wrong).status_code == 422
     assert get(client, "/api/session")["session"] is None
+
+
+def test_the_greatest_limit_and_the_greatest_batch_that_the_news_name_are_taken(
+    client: TestClient, runner: Runner
+) -> None:
+    most = get(client, "/api/session")["most"]
+    fives = [TRACK | {"count": 5}] * (most["tracks"] // 5)
+    greatest = {"limit": most["amount"], "highest_price": most["amount"], "tracks": fives}
+
+    begun = client.post("/api/session", json=greatest)
+
+    assert begun.status_code == 201, begun.text
+    assert len(begun.json()["session"]["tracks"]) == most["tracks"] == 45
+    client.post("/api/session/1/stop")
+    assert runner.wait(60)
 
 
 def test_a_session_is_stopped(client: TestClient, clock: JumpingClock, runner: Runner) -> None:

@@ -1,10 +1,10 @@
 """What the page Make asks: the presets, what a GPU costs now, and the session."""
 
 import sqlite3
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from syntone.gpu import CannotRent
 from syntone.library import Library, NoSuchTrack, Preset, PresetExists, open_library
@@ -22,8 +22,14 @@ from syntone.session import (
 
 type Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 type Tempo = Annotated[float, Field(ge=40, le=180)]  # beats a minute
-# The page has the same bounds, in web/src/make/numbers.ts.
-type Dollars = Annotated[float, Field(ge=0.05, allow_inf_nan=False)]
+
+# The greatest of a session, which the page reads with the news. A limit is what a rental costs
+# when nobody releases it, so a slip of the hand, `25` for `0.25`, is not to be one.
+MOST_DOLLARS = 5.00  # a spend limit; and a highest price, an hour
+MOST_TRACKS = 45  # in a batch: nine presets of five
+
+# The page has the same least value, in web/src/make/numbers.ts.
+type Dollars = Annotated[float, Field(ge=0.05, le=MOST_DOLLARS, allow_inf_nan=False)]
 
 # Seconds. With nothing rented it is over in a moment as a rule, and the page can go on at once.
 GIVING_UP = 1
@@ -56,6 +62,12 @@ class AskedBatch(BaseModel):
     limit: Dollars
     highest_price: Dollars  # an hour
     tracks: Annotated[list[AskedTracks], Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _has_no_more_tracks(self) -> Self:
+        if sum(asked.count for asked in self.tracks) > MOST_TRACKS:
+            raise ValueError(f"A batch has at most {MOST_TRACKS} tracks.")
+        return self
 
     def batch(self) -> Batch:
         return Batch(
@@ -114,8 +126,9 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
     def news() -> dict[str, Any]:
         """The newest session, unless it was given up; whether an earlier GPU, of any session, may
         still be rented, why its release is not confirmed, and whether Syntone has stopped trying
-        that by itself; how many tracks are new; and the revision of the library, by which a page
-        knows that it has changed. The page reads it every 2 seconds."""
+        that by itself; how many tracks are new; the revision of the library, by which a page
+        knows that it has changed; and the most that a session can be asked for. The page reads it
+        every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
         shown = runner.known(newest) if newest and _has_something_to_say(newest) else None
@@ -125,6 +138,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             revision = library.revision()
         return {
             "practice": practice,
+            "most": {"amount": MOST_DOLLARS, "tracks": MOST_TRACKS},
             "release": {
                 "unconfirmed": runner.unconfirmed
                 or bool(shown and shown.state == State.UNCONFIRMED),
