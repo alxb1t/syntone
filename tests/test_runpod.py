@@ -18,6 +18,7 @@ from other_process import helper_of, wait_until
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Rental, Step
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.gpu.runpod.__main__ import _free_port
+from syntone.gpu.runpod.prices import GPUS
 from syntone.gpu.runpod.remote import Remote
 from syntone.gpu.runpod.turn import may_be_rented
 
@@ -48,8 +49,9 @@ def later(monkeypatch: pytest.MonkeyPatch) -> Later:
 
 
 def test_the_offers_are_the_gpus_cheap_ones_first_with_their_price_and_stock_now(
-    runpod: FakeRunPod, gpu: RunPodGpu
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr("syntone.gpu.runpod.prices.KEPT", 0)
     runpod.cards[A5000].in_stock = False
     assert [(offer.gpu, offer.price, offer.in_stock) for offer in gpu.offers()] == [
         (A4500, 0.25, True),
@@ -63,6 +65,54 @@ def test_the_offers_are_the_gpus_cheap_ones_first_with_their_price_and_stock_now
     runpod.cards[A4500] = Card(0.31, 20, in_stock=False)
     first = gpu.offers()[0]
     assert (first.gpu, first.price, first.in_stock) == (A4500, 0.31, False)
+
+
+def asked_for_prices(runpod: FakeRunPod) -> int:
+    """How often: each time RunPod is asked for every GPU by itself."""
+    calls = [call for call in runpod.heard if "/catalog/gpus/" in call]
+    assert len(calls) % len(GPUS) == 0
+    return len(calls) // len(GPUS)
+
+
+def test_the_prices_are_kept_for_a_few_seconds_and_then_asked_for_anew(
+    runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = gpu.offers()
+    runpod.cards[A4500].price = 0.31
+    assert gpu.offers() == first
+    assert asked_for_prices(runpod) == 1
+
+    monkeypatch.setattr("syntone.gpu.runpod.prices.KEPT", 0)  # so they are over
+    assert gpu.offers()[0].price == 0.31
+    assert asked_for_prices(runpod) == 2
+
+
+def test_reads_of_the_prices_at_the_same_time_ask_runpod_once(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    with ThreadPoolExecutor(8) as threads:
+        answers = [each.result() for each in [threads.submit(gpu.offers) for _ in range(20)]]
+
+    assert all(answer == answers[0] for answer in answers)
+    assert asked_for_prices(runpod) == 1
+
+
+def test_that_there_are_no_prices_is_kept_as_well(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
+    runpod.faults.clock_behind = 3600
+    for _ in range(3):
+        with pytest.raises(CannotRent, match="60 minutes ahead"):
+            gpu.offers()
+
+    assert asked_for_prices(runpod) == 1
+
+
+def test_what_rents_goes_by_the_prices_of_now_and_not_by_those_that_are_kept(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    gpu.offers()
+    runpod.cards[A4500].price = 0.31
+
+    assert gpu.rent(0.30, LIMIT, lambda *_: None).gpu == A5000
 
 
 def test_a_gpu_that_runpod_has_no_more_is_not_offered(runpod: FakeRunPod, gpu: RunPodGpu) -> None:

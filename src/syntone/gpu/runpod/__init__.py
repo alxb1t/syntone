@@ -100,6 +100,7 @@ class RunPodGpu:
         self._half = folder / ".gpunit/copying"  # the track that is being copied
         self._api = api
         self._clock = clock
+        self._kept = prices.KeptOffers()
         self._lock = Lock()  # held for a moment only, so that a release never waits for it
         self._session: _Session | None = None
         self._half_is_old = True  # an earlier process may have been killed while it copied
@@ -108,11 +109,14 @@ class RunPodGpu:
         self._unconfirmed = False  # a release was needed, whatever the music folder says by now
 
     def offers(self) -> list[Offer]:
+        self._check_that_it_may_rent()
+        return self._kept.offers(self._key, self._api)
+
+    def _check_that_it_may_rent(self) -> None:
         if not self._may_rent:
             raise CannotRent(SWITCHED_OFF)
         if not self._key:
             raise CannotRent(NO_KEY)
-        return prices.offers(self._key, self._api)
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
@@ -212,7 +216,9 @@ class RunPodGpu:
         self, session: _Session, highest_price: float, limit: float, answer_by: float, end: float
     ) -> Rental:
         """Rent a GPU. Ends with NoStock, CannotRent or NotReleased only when it has rented none."""
-        offers = [offer for offer in self.offers() if offer.price <= highest_price]
+        self._check_that_it_may_rent()
+        now = prices.offers(self._key, self._api)
+        offers = [offer for offer in now if offer.price <= highest_price]
         cards = {offer.gpu: offer.price for offer in offers}
         no_stock = f"No GPU up to ${highest_price:.2f} an hour is free."
         if not cards:
