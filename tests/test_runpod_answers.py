@@ -183,11 +183,11 @@ def test_nobody_knows_when_a_pod_that_this_folder_does_not_know_stops_itself(
 ) -> None:
     """So a helper that is left alone with it does not give it up early."""
     (folder / ".gpunit").mkdir()
-    Turn(folder).stops = time.time() - 1  # of a rental from before
+    Turn(folder).stops_in(-1)  # of a rental from before
     runpod.leave_behind(tmp_path, IMAGE)
     with pytest.raises(NotReleased):
         rent(gpu)
-    assert Turn(folder).stops > time.time() + 3600
+    assert Turn(folder).left > 3600
 
 
 @pytest.mark.parametrize("pod", ["", '{"id": "po', "[]", '{"id": "pod-1"}'])

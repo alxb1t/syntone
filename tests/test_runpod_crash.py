@@ -198,28 +198,94 @@ def test_a_server_killed_after_a_release_that_failed_is_not_needed_either(
     assert runpod.deletes == 3
 
 
-def test_the_helper_gives_up_once_the_gpu_has_stopped_itself_and_the_next_release_goes_on(
-    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
-) -> None:
-    runpod.leave_behind(folder, IMAGE)
-    Turn(folder).stops = time.time() - 1
-    runpod.faults.unconfirmed_releases = 1000
+def left_alone(runpod: FakeRunPod, folder: Path, *, set_forward: float = 0) -> None:
+    """A helper for what the music folder says is rented, and no server: it is told the end of its
+    stdin at once, as by a server that is killed. Back once the helper has ended. `set_forward`:
+    by so many seconds its time of day is not the one at which the GPU was rented."""
     known = {"folder": str(folder), "key": KEY, "api": runpod.url, "image": IMAGE}
     timings = {"settling": 30, "pause": 0.1, "keep_awake": False}
-    subprocess.run(  # it says the end of its stdin at once, as a server that is killed does
-        [sys.executable, "-m", "syntone.gpu.runpod"],
+    subprocess.run(
+        [sys.executable, Path(__file__).with_name("helper_set.py"), str(set_forward)],
         input=json.dumps(known | timings) + "\n",
         capture_output=True,
         text=True,
         timeout=30,
         check=True,
     )
+
+
+@pytest.mark.parametrize("set_forward", [0, -2 * 3600])
+def test_the_helper_gives_up_once_the_gpu_has_stopped_itself_and_the_next_release_goes_on(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, set_forward: float
+) -> None:
+    runpod.leave_behind(folder, IMAGE)
+    Turn(folder).stops_in(-1)
+    runpod.faults.unconfirmed_releases = 1000
+
+    left_alone(runpod, folder, set_forward=set_forward)
+
+    assert runpod.deletes == 1
     assert runpod.pods
     assert may_be_rented(folder)
-
     runpod.faults.unconfirmed_releases = 0
     gpu.release()
     assert not runpod.pods
+
+
+def test_a_time_of_day_that_is_set_forward_does_not_make_the_helper_give_up_early(
+    runpod: FakeRunPod, folder: Path
+) -> None:
+    """The GPU runs for an hour still. Until it stops is counted on the clock that goes on while the
+    computer sleeps, and that nobody sets."""
+    runpod.leave_behind(folder, IMAGE)
+    Turn(folder).stops_in(3600)
+    runpod.faults.unconfirmed_releases = 3
+
+    left_alone(runpod, folder, set_forward=2 * 3600)
+
+    assert runpod.deletes == 4
+    assert not runpod.pods
+    assert not may_be_rented(folder)
+
+
+def test_after_a_new_start_of_the_computer_the_time_of_day_says_when_the_gpu_stops(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The clock that nobody sets begins anew then."""
+    (folder / ".gpunit").mkdir()
+    Turn(folder).stops_in(3600)
+    assert Turn(folder).left == pytest.approx(3600, abs=60)
+    right = time.time
+
+    monkeypatch.setattr(time, "clock_gettime", lambda _: 5.0)
+    assert Turn(folder).left == pytest.approx(3600, abs=60)
+    monkeypatch.setattr(time, "time", lambda: right() + 3601)
+    assert Turn(folder).left < 0
+
+
+def test_a_stop_time_counts_on_the_clock_that_nobody_sets_from_the_moment_it_is_noted(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also in the same second, whatever is rounded: else a helper that is quick goes by the time
+    of day."""
+    (folder / ".gpunit").mkdir()
+    right = time.time
+    monkeypatch.setattr(time, "clock_gettime", lambda _: 1000.7)
+    Turn(folder).stops_in(-1)
+
+    monkeypatch.setattr(time, "time", lambda: right() - 2 * 3600)
+
+    assert Turn(folder).left < 0
+
+
+def test_a_stop_time_that_an_older_syntone_wrote_down_is_still_read(folder: Path) -> None:
+    """It is a time of day alone."""
+    (folder / ".gpunit").mkdir()
+    (folder / ".gpunit/turn").write_text(f"{time.time() + 600:20.0f}\n")
+    assert Turn(folder).left == pytest.approx(600, abs=60)
+
+    (folder / ".gpunit/turn").write_text(f"{time.time() - 1:20.0f}\n")
+    assert Turn(folder).left < 0
 
 
 def test_a_helper_left_alone_with_a_gpu_that_may_be_lost_does_not_go_on_for_ever(

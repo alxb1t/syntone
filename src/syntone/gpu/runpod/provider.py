@@ -74,7 +74,7 @@ class RunPod(runpod.RunPod):
             # `settle` counts from it: the last moment at which this call can still be under way.
             self._mark(time.time() + LONGEST)
             self._stop_at = log.utc(money.STARTING + ceiling_s)
-            self._turn.stops = time.time() + money.STARTING + ceiling_s + money.STOPPING
+            self._turn.stops_in(money.STARTING + ceiling_s + money.STOPPING)
             self.rented = super().create(spec, gpu, pubkey, ceiling_s, nonce=nonce)
         except Unplaceable as refusal:
             self.may_be_rented = False
@@ -158,7 +158,7 @@ class RunPod(runpod.RunPod):
                 self.found_another = True  # so this helper releases it; the rest is for a later one
                 self._remember()
                 # Nobody knows when it stops. A full disk ends the call here: it rents nothing now.
-                self._turn.stops = time.time() + DAY
+                self._turn.stops_in(DAY)
         return found
 
     def _call(self, method: str, path: str, body: object = None) -> runpod._Answer:

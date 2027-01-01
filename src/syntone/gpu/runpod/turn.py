@@ -9,6 +9,8 @@ from pathlib import Path
 from gpunit import log
 from gpunit.state import Record, State
 
+from syntone.clock import ALWAYS
+
 ASKING = 0.05  # seconds from one try to the next
 DAY = 24 * 3600
 
@@ -70,15 +72,27 @@ class Turn:
     def give(self) -> None:
         fcntl.flock(self._file, fcntl.LOCK_UN)
 
-    @property
-    def stops(self) -> float:
-        """The time by which the GPU that was rented last has stopped itself. When that is not
-        known, it is a day from now."""
-        try:
-            return float(os.pread(self._file, 100, 0))
-        except ValueError:
-            return time.time() + DAY
+    def stops_in(self, seconds: float) -> None:
+        """Note that the GPU that is rented now has stopped itself after so many seconds."""
+        now = time.clock_gettime(ALWAYS)
+        # The last is when it was noted, rounded down: a clock that shows less has begun anew.
+        noted = f"{time.time() + seconds:20.0f} {now + seconds:20.0f} {math.floor(now):20d}\n"
+        os.pwrite(self._file, noted.encode(), 0)  # as long as the one before
 
-    @stops.setter
-    def stops(self, at: float) -> None:
-        os.pwrite(self._file, f"{at:20.0f}\n".encode(), 0)  # as long as the one before
+    @property
+    def left(self) -> float:
+        """The seconds until the GPU that was rented last has stopped itself: none, or fewer, once
+        it has. When that is not known, it is a day.
+
+        They are counted on the clock that goes on while this computer sleeps, which nobody sets:
+        a time of day that is set forward in the middle of a rental ends no try to release. That
+        clock begins anew when the computer starts. Then, and for what an older Syntone has noted,
+        the time of day counts."""
+        try:
+            of_day, *on_the_clock = map(float, os.pread(self._file, 100, 0).split())
+        except ValueError:
+            return DAY
+        now = time.clock_gettime(ALWAYS)
+        if len(on_the_clock) == 2 and now >= on_the_clock[1]:
+            return on_the_clock[0] - now
+        return of_day - time.time()

@@ -51,6 +51,7 @@ from gpunit.library import SIGNALS
 from gpunit.spec import Port, Spec
 from gpunit.state import State
 
+from syntone.clock import ALWAYS
 from syntone.gpu.runpod import money, remote
 from syntone.gpu.runpod.provider import RunPod
 from syntone.gpu.runpod.turn import Files, Turn, may_be_rented
@@ -225,7 +226,7 @@ class _Work:
         is gone, again and again until RunPod confirms it or the GPU has stopped itself for sure.
         Between two tries another helper can have the turn, one of a new server."""
         wait = pause if tried else 0
-        lost_stops = time.time() + self.lost
+        lost_stops = time.clock_gettime(ALWAYS) + self.lost  # on the clock that nobody sets
         while True:
             self.turn.give()
             alone = not server.asks()
@@ -237,7 +238,8 @@ class _Work:
             known = may_be_rented(self.state.dir.parent) or self.provider.found_another
             if not (known or self.lost):
                 return
-            last = alone and time.time() > (self.turn.stops if known else lost_stops)
+            left = self.turn.left if known else lost_stops - time.clock_gettime(ALWAYS)
+            last = alone and left < 0
             why_not = self._release()
             if why_not is None:
                 return
