@@ -87,8 +87,9 @@ import Observation
     /// The likes that were set here and may not be saved yet, by the `id` of the track. They go before
     /// what is read.
     private var likes: [String: Bool] = [:]
-    /// The strengths that were set here and are not saved yet, by the mood. They go before what is read,
-    /// and one that could not be saved is tried again with the next.
+    /// The strengths that were set here and are not saved yet, by the mood. They go before what is read.
+    /// One that could not be saved is not kept: the other app may set another, which a later save would
+    /// write over.
     private var strengths: [String: PulseStrength] = [:]
     /// Those that are not for me since a moment ago, which may not be saved yet either.
     private var leaving: Set<String> = []
@@ -164,6 +165,7 @@ import Observation
         volume = Self.volume(in: defaults) ?? 100
         output.volume = volume
         pulses.onSaved = { [weak self] in self?.haveSaved($0) }
+        pulses.onNotSaved = { [weak self] in self?.haveNotSaved($0) }
         output.onProgress = { [weak self] in self?.progress() }
         output.onGone = { [weak self] in self?.pause() }
         ending = Task { [weak self] in
@@ -281,7 +283,8 @@ import Observation
     /// Whoever was told has seen it.
     public func forgetNotSaved(of id: String) { tracksNotSaved.removeAll { $0.id == id } }
 
-    /// For every track of the mood that the current one has. It is heard at once.
+    /// For every track of the mood that the current one has. It is heard at once, and is again as the
+    /// library has it when it could not be saved.
     public func setPulse(_ pulse: PulseStrength) {
         guard let track else { return }
         strengths[track.mood] = pulse
@@ -393,6 +396,14 @@ import Observation
             stored.pulses[mood] = pulse
             if strengths[mood] == pulse { strengths[mood] = nil }
         }
+    }
+
+    /// As a like that could not be saved, and as the web app does it: the moods are again as the library
+    /// has them, but for those that were set anew since. Only these are in the save that waits.
+    private func haveNotSaved(_ refused: [String: PulseStrength]) {
+        for (mood, pulse) in refused where strengths[mood] == pulse { strengths[mood] = nil }
+        showLibrary()
+        if !strengths.isEmpty { pulses.save(strengths) }
     }
 
     private func tell(_ why: LibraryRefusal, of id: String) {

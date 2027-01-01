@@ -35,7 +35,7 @@ import Testing
         await window.press(TestWindow.Key.steps[2])
         try await until { window.has("The last choice was not saved. \(newer)") }
         #expect(!window.has("OK"))  // it goes by itself
-        #expect(player.pulse == .medium)
+        #expect(player.pulse == .off)  // again as the library has it
 
         try folder.run("UPDATE meta SET schema_version = 4")
         await window.press(TestWindow.Key.steps[3])

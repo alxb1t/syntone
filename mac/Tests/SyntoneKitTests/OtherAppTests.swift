@@ -102,6 +102,81 @@ import Testing
         #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Calm'") == "High")
     }
 
+    /// Kept here, it went before what was read, and the next save wrote it over the newer one.
+    @Test func aStrengthThatCouldNotBeSavedIsNotWrittenLaterOverTheOneOfTheOtherApp() async throws {
+        let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady")])
+        try folder.run(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON moods BEGIN SELECT raise(ABORT, 'no'); END")
+        player.setPulse(.high)
+        try await saved(player)
+        #expect(player.notSaved == .unwritable("no"))
+
+        try folder.run("DROP TRIGGER refuse; UPDATE moods SET pulse = 'Low' WHERE name = 'Calm'")
+        try await look(player)
+        #expect(player.pulse == .low)
+
+        player.next()
+        #expect(player.track?.mood == "Steady")
+        player.setPulse(.medium)
+        try await saved(player)
+
+        #expect(player.notSaved == nil)
+        #expect(player.library.pulses["Calm"] == .low)
+        #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Calm'") == "Low")
+        #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Steady'") == "Medium")
+    }
+
+    /// Of two quick presses the first is refused, and the second is on screen all the time.
+    @Test func aStrengthThatWasSetAgainBeforeTheFirstWasRefusedStaysAndIsSaved() async throws {
+        let player = try await open([left, right])
+        try folder.run(
+            """
+            CREATE TRIGGER refuse BEFORE UPDATE ON moods WHEN new.pulse = 'High'
+            BEGIN SELECT raise(ABORT, 'no'); END
+            """)
+        var shown: [PulseStrength] = []
+        let tell = player.pulses.onNotSaved
+        player.pulses.onNotSaved = {
+            tell($0)
+            shown.append(player.pulse)
+        }
+        let server = try folder.beginWriting("UPDATE player SET mood = NULL")
+
+        player.setPulse(.high)
+        await settle()
+        player.setPulse(.low)
+        try server.commit()
+        try await saved(player)
+
+        #expect(shown == [.low])
+        #expect(player.pulse == .low)
+        #expect(player.notSaved == nil)
+        #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Calm'") == "Low")
+    }
+
+    /// The strength of another mood, set meanwhile, is saved without the one that was refused.
+    @Test func aStrengthThatWasRefusedIsNotSentAgainWithTheOneOfAnotherMood() async throws {
+        let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady")])
+        try folder.run(
+            """
+            CREATE TRIGGER refuse BEFORE UPDATE ON moods WHEN new.pulse = 'High'
+            BEGIN SELECT raise(ABORT, 'no'); END
+            """)
+        let server = try folder.beginWriting("UPDATE player SET mood = NULL")
+
+        player.setPulse(.high)
+        await settle()
+        player.next()
+        player.setPulse(.low)
+        try server.commit()
+        try await saved(player)
+
+        #expect(player.library.pulses == ["Calm": .off, "Steady": .low, "Driving": .off])
+        let inOrder = "SELECT group_concat(pulse) FROM (SELECT pulse FROM moods ORDER BY position)"
+        #expect(try folder.value(inOrder) == "Off,Low,Off")
+        #expect(player.notSaved == nil)
+    }
+
     @Test func newTracksPlayInThisRoundAndDisturbNeitherTheSoundNorTheNextTrack() async throws {
         let player = try await open([Self.tone("left", 0.5, 0, seconds: 6), right])
         player.play()

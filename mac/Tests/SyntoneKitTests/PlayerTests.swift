@@ -230,8 +230,9 @@ import Testing
         #expect(player.notSaved == .otherVersion(5))
         #expect(try saved() == "Off")
         #expect(player.isPlaying)
-        #expect(player.pulse == .high)
-        #expect(try recorder.record(10_000).left.contains { $0 != 0 })
+        #expect(player.pulse == .off)  // again as the library has it, and so it is heard
+        let heard = try recorder.record(10_000).left
+        #expect(heard.gains(over: noise.left[10_000...]).allSatisfy { $0 == 1 })
 
         try folder.run("UPDATE meta SET schema_version = 4")
         player.setPulse(.low)
