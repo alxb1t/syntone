@@ -1,0 +1,81 @@
+"""The README, which a stranger reads first, says what is there."""
+
+import json
+import re
+import tomllib
+from pathlib import Path, PurePosixPath
+
+import pytest
+
+from copies import PROJECT, project_files
+from syntone.settings import Settings
+
+README = (PROJECT / "README.md").read_text()
+PACKAGE = json.loads((PROJECT / "web/package.json").read_text())
+
+
+def code(page: str) -> list[str]:
+    """The code on a page of Markdown: its blocks, and the pieces within its lines."""
+    blocks = re.findall(r"^ *```.*?\n(.*?)^ *```", page, re.M | re.S)
+    lines = re.sub(r"^ *```.*?^ *```", "", page, flags=re.M | re.S)
+    return blocks + re.findall(r"`([^`]+)`", lines)
+
+
+def anchors(page: str) -> set[str]:
+    """What GitHub makes of its headings: small letters, without signs, a `-` for each space."""
+    text = re.sub(r"^ *```.*?^ *```", "", page, flags=re.M | re.S)
+    return {
+        re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+        for heading in re.findall(r"^#+ (.+)$", text, re.M)
+    }
+
+
+@pytest.mark.parametrize("name", ["README.md", ".factory/README.md"])
+def test_each_link_to_this_project_leads_somewhere(name: str) -> None:
+    files = set(project_files())  # by these names, for a Mac finds a file in any case
+    places = files | {str(folder) for file in files for folder in PurePosixPath(file).parents}
+    page = (PROJECT / name).read_text()
+    links = [link for link in re.findall(r"\]\(([^)]+)\)", page) if "://" not in link]
+    assert links
+
+    for link in links:
+        path, _, anchor = link.partition("#")
+        target = PROJECT / name if not path else (PROJECT / name).parent / path
+        there = Path(target).resolve().relative_to(PROJECT.resolve()).as_posix()
+        assert there in places, link
+        if anchor:
+            assert anchor in anchors((PROJECT / there).read_text()), link
+
+
+def test_each_make_command_it_names_is_there() -> None:
+    targets = re.findall(r"^([\w-]+):(?!=)", (PROJECT / "Makefile").read_text(), re.M)
+    named = {name for piece in code(README) for name in re.findall(r"\bmake ([\w-]+)", piece)}
+
+    assert {"practice", "start", "check"} <= named
+    assert named <= set(targets)
+
+
+def test_the_first_that_it_starts_is_practice() -> None:
+    assert re.findall(r"^make \S+", "\n".join(code(README)), re.M)[0] == "make practice"
+
+
+def test_the_node_it_asks_for_is_the_one_that_the_web_app_needs() -> None:
+    assert f"Node {PACKAGE['engines']['node'].removeprefix('>=')} or later" in README
+
+
+def test_the_folder_and_the_address_it_names_are_the_ones_of_a_plain_start() -> None:
+    plain, practice = Settings.read({}), Settings.read({"SYNTONE_PRACTICE": "1"})
+
+    assert f"http://127.0.0.1:{plain.port}" in README
+    for folder in plain.folder, practice.folder:
+        assert f"`~/{folder.relative_to(Path.home())}`" in README
+    assert f"{practice.practice_speed} times as fast" in README
+
+
+def test_the_licence_is_mit_wherever_it_is_named() -> None:
+    lock = json.loads((PROJECT / "web/package-lock.json").read_text())
+    project = tomllib.loads((PROJECT / "pyproject.toml").read_text())["project"]
+
+    assert (PROJECT / "LICENSE").read_text().startswith("MIT License\n")
+    assert "[MIT](LICENSE)" in README
+    assert project["license"] == PACKAGE["license"] == lock["packages"][""]["license"] == "MIT"
