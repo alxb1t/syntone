@@ -472,6 +472,43 @@ test('when only the answer to its verdict was lost, the next read tells, and it 
   expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
 });
 
+test('so it is not while an Undo waits: that one’s answer decides whether it is gone back to', async () => {
+  const player = await server.loaded();
+  player.next();
+  player.verdictGiven('b');
+  player.endAudition(['b'], false);
+  player.verdictGiven('b'); // the Undo
+  player.putBack('b');
+  const B = { ...NEW, id: 'b', name: 'B' };
+  server.has({ tracks: [track('a')], not_for_me: [B, OLD] });
+  player.verdictAnswered('b', false);
+  await server.answer('/api/player');
+  expect(removed(player)).toEqual([B, OLD]);
+
+  server.has({ tracks: [track('a'), track('b')], not_for_me: [OLD] });
+  player.verdictAnswered('b', true);
+  await server.answer('/api/player');
+  expect(ids(player)).toEqual(['a', 'b']);
+  player.previous();
+  expect(player.getState()).toMatchObject({ track: { id: 'b' }, hasPrevious: true });
+});
+
+test('and when that Undo is not saved either, the read after it tells', async () => {
+  const player = await server.loaded();
+  player.next();
+  player.verdictGiven('b');
+  player.endAudition(['b'], false);
+  player.verdictGiven('b'); // the Undo
+  player.putBack('b');
+  server.has({ tracks: [track('a')], not_for_me: [{ ...NEW, id: 'b', name: 'B' }, OLD] });
+  player.verdictAnswered('b', false);
+  await server.answer('/api/player');
+  player.verdictAnswered('b', true);
+  await server.answer('/api/player');
+  player.previous();
+  expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
+});
+
 test('nor does a read of the library meanwhile change that, and the track does not play before', async () => {
   const player = await server.loaded();
   player.next();

@@ -393,6 +393,23 @@ test('the music gets a track back whose verdict was refused, also when that was 
   expect(sound.removed).toEqual(['a', 'b']);
 });
 
+test.each(['liked', 'kept'] as const)(
+  'a track whose verdict %s was refused was never out of the music, and is not put back into it',
+  async (verdict) => {
+    const { judging, ends, sound } = await open();
+    const putBack = vi.spyOn(sound, 'putBack');
+    judging.judge(verdict);
+    await ends[0]?.(false);
+    expect(shown(judging)).toContain('a new');
+    expect(putBack).not.toHaveBeenCalled();
+
+    judging.goTo('a');
+    judging.judge('not for me');
+    await ends[1]?.(false);
+    expect(putBack).toHaveBeenCalledExactlyOnceWith('a');
+  },
+);
+
 test('a verdict that is on its way when the page is left keeps its track out of the music until its answer', async () => {
   const { judging, ends, sound } = await open();
   judging.judge('not for me');

@@ -371,7 +371,7 @@ export class Judging {
       if (isGone) this.deleted(id, judged);
       else {
         if (isLast) this.refused(id, judged, answer.wrong);
-        if (this.verdictOf(id) !== 'not for me') this.sound.putBack(id);
+        if (wanted === 'not for me' && this.verdictOf(id) !== wanted) this.sound.putBack(id);
       }
     }
     this.onSaved(id, isLast);

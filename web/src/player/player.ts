@@ -704,8 +704,10 @@ export class Player {
     this.showLibrary(
       () => ({ ...saved, tracks, not_for_me, pulses, selection: before.selection }),
       () => {
-        // The server has taken it after all, and only its answer was lost.
-        for (const id of [...this.refused].filter((id) => listed.has(id))) {
+        // The server has taken it after all, and only its answer was lost. An Undo may still wait: then its answer decides.
+        for (const id of [...this.refused].filter(
+          (id) => listed.has(id) && !this.judging.has(id),
+        )) {
           this.markNotSaved(id, false);
           this.refused.delete(id);
           this.music.remove(id);
