@@ -31,7 +31,10 @@ REACH = 0.02  # an attack is looked for this many seconds before and after a bea
 WINDOW = 0.004  # and is a jump in energy from one stretch of this many seconds to the next
 MIN_RISE = 4.0  # by this factor
 
-SYSTEM_ERROR = 2  # what libsndfile says when the file is not there, or its disk does not answer
+# What libsndfile says of a file that is no audio: a format that it does not know, a file that is
+# malformed, an encoding that it does not know. Every other code can come from a disk that fails for
+# a moment, in whatever read.
+NO_AUDIO = (1, 3, 4)
 
 SOFT_ERROR = 0.03  # a beat without an attack is heard up to this many seconds off, as a rule 10 ms
 
@@ -55,9 +58,9 @@ def measure(path: Path, asked_tempo: float) -> Measurement:
     try:
         audio, rate = soundfile.read(path, always_2d=True, dtype="float32")
     except soundfile.LibsndfileError as wrong:
-        if wrong.code == SYSTEM_ERROR:
-            raise
-        raise NotAudio(str(wrong)) from wrong
+        if wrong.code in NO_AUDIO:
+            raise NotAudio(str(wrong)) from wrong
+        raise
     try:
         loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
     except ValueError as wrong:  # it is too short for a loudness

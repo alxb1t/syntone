@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import soundfile
 
 import syntone.measure
 from syntone.library import Measurement, NotAudio, open_library
@@ -158,6 +159,25 @@ def test_a_file_that_is_no_audio_is_told_from_one_that_cannot_be_read_now(tmp_pa
     with pytest.raises(Exception, match="away.flac") as wrong:
         measure(tmp_path / "away.flac", 120)
     assert not isinstance(wrong.value, NotAudio)
+
+
+@pytest.mark.parametrize(
+    ("code", "is_audio"), [(1, False), (3, False), (4, False), (2, True), (39, True), (158, True)]
+)
+def test_only_what_speaks_of_the_file_says_that_it_is_no_audio(
+    kicks: Path, monkeypatch: pytest.MonkeyPatch, code: int, is_audio: bool
+) -> None:
+    """A disk that fails at one read of a whole file gives other codes than that of the system,
+    such as 39, `Internal psf_fseek() failed`. Then the file is to be measured another time."""
+
+    def fails(*asked: object, **more: object) -> None:
+        raise soundfile.LibsndfileError(code)
+
+    with monkeypatch.context() as broken:
+        broken.setattr(soundfile, "read", fails)
+        with pytest.raises((NotAudio, soundfile.LibsndfileError)) as wrong:
+            measure(kicks, 100)
+    assert isinstance(wrong.value, NotAudio) != is_audio
 
 
 def test_a_like_set_while_a_track_is_measured_is_still_there_afterwards(
