@@ -168,6 +168,33 @@ import Testing
         #expect(files.asked.filter { $0 == "right" }.count == 1)
     }
 
+    /// The library could not be read when the track was to play, and can be again.
+    @Test func aTrackThatWasOpenedWithoutItsBeatsPulsesOnThemFromASeekOn() async throws {
+        let beats = Array(stride(from: 0.21, to: 60, by: 0.47))
+        var pulsing = left
+        pulsing.beats = "\(beats)"
+        let player = try await open([pulsing, right], pulse: .high)
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.play()
+        try await ready(player)
+        let depth = PulseStrength.high.depth
+        let before = try record(second).left
+        var even = Pulse(beats: [])
+        let evenly = (soft..<second).map { even.gain(at: Double($0) / Sound.rate, depth: depth) }
+        #expect(zip(before[soft...], evenly).allSatisfy { abs(Double($0) - 0.5 * $1) < 1e-5 })
+        try folder.run("UPDATE meta SET schema_version = 4")
+
+        player.seek(to: 30)
+        try await ready(player)
+
+        let heard = try record(2 * second).left
+        var pulse = Pulse(beats: beats)
+        let gains = (Player.seek..<2 * second).map {
+            pulse.gain(at: 30 + Double($0) / Sound.rate, depth: depth)
+        }
+        #expect(zip(heard[Player.seek...], gains).allSatisfy { abs(Double($0) - 0.5 * $1) < 1e-5 })
+    }
+
     @Test func withoutATrackThereIsNothingToSeekIn() async throws {
         let player = try await open([])
         player.seek(to: 10)

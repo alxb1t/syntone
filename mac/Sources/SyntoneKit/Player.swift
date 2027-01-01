@@ -520,11 +520,14 @@ import Observation
     }
 
     /// The beats of the current track, if it is open: it sounds or is paused, or waits for Play at the
-    /// place that it was moved to. Those of no other track are kept.
+    /// place that it was moved to. Those of no other track are kept. Nil also when it has none: the
+    /// library may have refused them, and is asked again.
     private var beatsOfCurrent: [Double]? {
         guard let current = order.current else { return nil }
-        if let part, part.turn.track == current.track { return part.voice.beats }
-        if case .ready(let voice) = openings[current] { return voice.beats }
+        if let part, part.turn.track == current.track, !part.voice.beats.isEmpty {
+            return part.voice.beats
+        }
+        if case .ready(let voice) = openings[current], !voice.beats.isEmpty { return voice.beats }
         return nil
     }
 
