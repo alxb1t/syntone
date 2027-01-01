@@ -11,6 +11,7 @@ import fcntl
 import math
 from collections.abc import Generator
 from contextlib import contextmanager
+from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
@@ -31,11 +32,6 @@ REACH = 0.02  # an attack is looked for this many seconds before and after a bea
 WINDOW = 0.004  # and is a jump in energy from one stretch of this many seconds to the next
 MIN_RISE = 4.0  # by this factor
 
-# What libsndfile says of a file that is no audio: a format that it does not know, a file that is
-# malformed, an encoding that it does not know. Every other code can come from a disk that fails for
-# a moment, in whatever read.
-NO_AUDIO = (1, 3, 4)
-
 SOFT_ERROR = 0.03  # a beat without an attack is heard up to this many seconds off, as a rule 10 ms
 
 
@@ -54,13 +50,13 @@ def measure_track(library: Library, id: str) -> None:
 
 def measure(path: Path, asked_tempo: float) -> Measurement:
     """Measure one audio file, of a track for which this many beats a minute were asked. Raises
-    NotAudio for a file that is none; one that cannot be read now raises something else."""
+    NotAudio for a file that is none, or is damaged; one that cannot be read now raises OSError."""
+    # From memory, as libsndfile does not tell a disk that fails from a file that is damaged.
+    whole = BytesIO(path.read_bytes())
     try:
-        audio, rate = soundfile.read(path, always_2d=True, dtype="float32")
+        audio, rate = soundfile.read(whole, always_2d=True, dtype="float32")
     except soundfile.LibsndfileError as wrong:
-        if wrong.code in NO_AUDIO:
-            raise NotAudio(str(wrong)) from wrong
-        raise
+        raise NotAudio(f"{path}: {wrong.error_string}") from wrong
     try:
         loudness = pyloudnorm.Meter(rate).integrated_loudness(audio)
     except ValueError as wrong:  # it is too short for a loudness

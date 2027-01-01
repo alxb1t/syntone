@@ -105,7 +105,7 @@ needed. A track that the disk does not take all the same ends the session at onc
 before is kept, and Make names the disk as what failed. A database that another program holds does not end a session: the
 step is written again for 1 minute, and only then has the session failed. A track that is copied and cannot be measured, as
 when the Mac is short of memory, is not lost either: its row in Make stays at *measuring*, and the next `make start` measures
-it.
+it. Only one whose file is damaged has failed, and *Make the missing* makes it again.
 
 ## The four rentals
 

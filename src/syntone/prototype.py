@@ -17,8 +17,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from soundfile import SoundFileError
-
 from syntone.files import whole_file
 from syntone.library import Library, Measurement, NewTrack, NoSuchTrack, NotAudio, Track
 from syntone.measure import measure
@@ -110,7 +108,7 @@ def _measured(audio: Path, asked_tempo: float) -> Measurement:
     try:
         return measure(audio, asked_tempo)
     # It is no audio; the file cannot be read now; or what is in it cannot be measured.
-    except (NotAudio, SoundFileError, ValueError) as wrong:
+    except (NotAudio, OSError, ValueError) as wrong:
         raise CannotImport(f"its audio cannot be read: {wrong}") from wrong
 
 
