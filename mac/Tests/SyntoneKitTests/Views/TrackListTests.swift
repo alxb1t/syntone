@@ -317,7 +317,7 @@ import Testing
         let (next, selection) = (try window.part("Next"), try window.part("Everything, 2 tracks"))
         try await window.click("Show tracks")
         let hidden = [
-            "Everything, 2 tracks", "Show tracks", "Pulse off", "Like", "Not for me", "Previous",
+            "Everything, 2 tracks", "Show tracks", "Pulse", "Like", "Not for me", "Previous",
             "Next", "Volume",
         ]
         for name in hidden + ["Play", "Session clock 0:00:00, paused"] {

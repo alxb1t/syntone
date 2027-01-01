@@ -95,18 +95,16 @@ Named once, used by both surfaces. In CSS they are custom properties on `:root`;
 
 State is never carried by hue alone: selected adds a fill and weight 600; session states differ by shape (hollow ring, filled dot, tick) and wording.
 
-**More contrast.** When the system asks for it (Increase Contrast on the Mac, `prefers-contrast: more` on the web), other tokens take the place of these. No colour is new, and the sizes and the layout stay as they are.
+**More contrast.** When the reader asks for it, by Increase Contrast in macOS or `prefers-contrast: more` in a browser, a token gives way to one that is named above and has more contrast. No colour is new, and it is one switch in the tokens of each app:
 
-| At rest | With more contrast | Holds then |
+| Token | With more contrast | Contrast then |
 |---|---|---|
-| `line` | `line-2` | 3.3 on bg-1, the edge of a picker cell |
-| `line-2` | `text-3` | 4.7 or better on bg-0 to bg-3 |
-| `glass-line` | `text-3` | 3.4 on the brightest pixel of the drawn background, 5.4 on the fill of the control |
-| `text-3` | `text-2` | 7.5 or better on bg-0 to bg-3 |
-| `glass`, `.ultraThinMaterial` | `bg-2`, solid, without blur | |
-| the edge of play, 24% white | `text-3` | as `glass-line` |
-| a disabled control at 40% opacity | 60% | |
-| an empty cell of the picker, and empty Favourites, at 62% opacity | not dimmed, its text in `text-2` as the row above says | 9.7 on bg-1 |
+| `glass` | `bg-0`, solid, with no blur | text on it as on the ground |
+| `glass-line` | `text-3` | 6.5 on bg-0 |
+| `line` | `line-2` | 3.5 on bg-0, 3.3 on bg-1 |
+| `line-2` | `text-3` | 6.5 on bg-0, 6.1 on bg-1 |
+
+The edge of the play button becomes `text-3` too. What is disabled loses half as much: it keeps 70% of its opacity, not 40%, and the number of an empty picker cell 81%, not 62%.
 
 Each row starts from the values at rest, and no row follows on another: what was `line` has the value `#736960` of `line-2`, not that of `text-3`. All other tokens stay, and so does the background itself.
 
@@ -143,12 +141,12 @@ One rule set for every control:
 | hover | fill steps up one surface (transparent or `bg-2` to `bg-3`; play 12% to 18% white); `text-2` becomes `text-1`; primary becomes `accent-hi` |
 | pressed | hover fill, scale 0.96, primary becomes `accent-lo` |
 | focused | 2 px `accent` outline, 2 px offset; keyboard focus only. Never dimmed, also around a disabled control that keeps the focus |
-| disabled | 40% opacity, no pointer events; 60% with more contrast (section 3) |
+| disabled | 40% opacity, no pointer events; 70% with more contrast (section 3) |
 | on / selected | `accent-wash` fill, `accent` text and edge, weight 600 |
 
 | Component | Notes |
 |---|---|
-| Chip, quiet | 24 high, `r-pill`, `line` edge, `text-2`. Not interactive (category, mood, tempo) |
+| Chip, quiet | 24 high, `r-pill`, `line` edge, `text-2`. Not interactive (category, mood, tempo); the pulse chip of the Mac app is a control (5.1) |
 | Chip, filter | 28 high, `line-2` edge; on = selected |
 | Pulse control | four steps `Off · Low · Medium · High`, 32 high, one always on. `role=group`, each step `aria-pressed` |
 | Like | 44 circle, heart outline; on = filled heart in `accent` |
@@ -187,7 +185,7 @@ Top to bottom, 24 pt padding on each side:
 
 1. **Selection control**, 44: label, track count (`4 tracks`), chevron. Opens the picker.
 2. **Session clock**, centred in the free space: `clock`, caption `this sitting`.
-3. **Track**: name (`title`), and at the right of its last line a quiet `list.bullet` button of 28 that opens the track list (5.7); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood.
+3. **Track**: name (`title`), and at the right of its last line a quiet `list.bullet` button of 28 that opens the track list (5.7); quiet chips: category, mood, and the strength of the pulse (`Pulse low`). There is no pulse control: the mood sets it, and the keys 1 to 4 or the web app change it for that mood. The pulse chip is the way without those keys. At rest it looks as the chips beside it, and it answers the mouse as every control does. A click takes the next strength, and after High comes Off; its tooltip names the mood (`For all Calm tracks`). For VoiceOver it is a button named `Pulse` with the strength as its value, which can be pressed and stepped up and down; when a key sets the strength, VoiceOver is told (`Pulse high`). Tab passes it over: the keys 1 to 4 are its way by the keyboard.
 4. **Verdicts**: Like at the left edge, Not for me at the right edge, so they cannot be confused.
 5. **Transport**: previous, play/pause, next, centred, 28 apart.
 6. **Volume**: icon + slider; at its right **Quit**, a quiet `power` icon of 28.
@@ -410,8 +408,8 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 - On the web each status is in the page before it has something to say, and takes no room while it has not: a screen reader often says nothing of one that comes with its words.
 - **When a track or a place takes what had the focus with it**, the focus goes to what stands there now. On Listen that is the heading: `Nothing in <selection>` or `No tracks yet` when the last track of a selection goes, and the name of the track when an offer is pressed. In Library, for whoever is at the keyboard, it is the row that takes the place of the one that went, and after the last track of all the link *Make*. After Back it is the heading of the place. Library has one for that only, which is not seen; the page has the focus ring instead.
 - On the Mac the same words are read out as an accessibility announcement: `Nothing in <selection>` or `No tracks yet` when it takes the place of a track, and the name of the track when an offer is pressed.
-- More contrast, when the system asks for it, changes the tokens as section 3 says: edges of controls hold 3 : 1 then, also on the drawn background.
 - Reduce Motion stops the background drift and replaces fades with cuts.
+- More contrast, when it is asked for, gives edges that are seen, 3 : 1 also on the drawn background, and solid fills: section 3.
 
 ## 9. Not in it
 

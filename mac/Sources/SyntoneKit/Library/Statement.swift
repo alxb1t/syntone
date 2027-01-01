@@ -1,5 +1,7 @@
-/// All that this app writes, as `docs/library.md` has it.
+/// All that this app writes, and what it reads of one track when that is to play, as `docs/library.md`
+/// has it.
 enum Statement {
+    static let beats = "SELECT beats FROM tracks WHERE id = :track"
     static let like = """
         INSERT INTO verdicts (track, liked, heard) VALUES (:track, 1, 1)
         ON CONFLICT (track) DO UPDATE SET liked = 1, heard = 1

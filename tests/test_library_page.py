@@ -1,5 +1,6 @@
 """`docs/library.md`, which the Mac app is written from, says what the database is."""
 
+import json
 import re
 import sqlite3
 from collections.abc import Iterator
@@ -125,3 +126,13 @@ def test_its_list_of_tracks_leaves_out_what_is_not_for_me_and_not_measured(
     rows = run(tmp_path, "The tracks to play")
 
     assert [row[0] for row in rows] == [another(1).id]
+
+
+def test_its_beats_of_one_track_are_those_that_were_measured(
+    library: Library, tmp_path: Path
+) -> None:
+    library.add(another(1), MEASURED)
+
+    rows = run(tmp_path, "The beats of one track", track=another(1).id)
+
+    assert [json.loads(beats) for (beats,) in rows] == [list(MEASURED.beats)]

@@ -89,6 +89,13 @@ final class Order {
         round.insert(track)
     }
 
+    /// The current track begins a new turn, to go on from another place. All others stay as they are.
+    func again() {
+        guard let current else { return }
+        count += 1
+        turns[at] = Turn(of: current.track, number: count)
+    }
+
     /// False when there is none to go to.
     @discardableResult func back() -> Bool {
         guard hasPrevious else { return false }

@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import Observation
 import SyntoneKit
@@ -24,14 +25,17 @@ import SyntoneKit
     @ObservationIgnored let time: Time
     /// Ends the app.
     @ObservationIgnored let quit: () -> Void
+    /// Tells VoiceOver, wherever it stands in the window.
+    @ObservationIgnored let say: (String) -> Void
 
     init(
         for player: Player, question: TwoSteps = TwoSteps(), time: Time = .system,
-        quit: @escaping () -> Void = { NSApplication.shared.terminate(nil) }
+        quit: @escaping () -> Void = { NSApplication.shared.terminate(nil) },
+        say: @escaping (String) -> Void = { AccessibilityNotification.Announcement($0).post() }
     ) {
         picker = Picker(for: player)
         trackList = TrackList(for: player)
-        (self.question, self.time, self.quit) = (question, time, quit)
+        (self.question, self.time, self.quit, self.say) = (question, time, quit, say)
     }
 
     /// The window closes. When it opens again nothing waits for an answer, and the focus shows nowhere.

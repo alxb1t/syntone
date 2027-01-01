@@ -13,9 +13,9 @@ enum Tokens {
         /// Hover and pressed fill.
         static let bg3 = hex(0x332D2A)
         /// Hairline, decorative only.
-        static let line = hex(0x3A332F)
+        static let line = Tone(hex(0x3A332F), withMoreContrast: line2.usual)
         /// Control edge on a solid ground.
-        static let line2 = hex(0x736960)
+        static let line2 = Tone(hex(0x736960), withMoreContrast: text3)
         static let text1 = hex(0xF2ECE4)
         static let text2 = hex(0xC9BFB4)
         /// Never on the drawn background.
@@ -29,13 +29,35 @@ enum Tokens {
         /// Failed, remove.
         static let danger = hex(0xF08A7A)
         static let ok = hex(0x9CC9A0)
-        /// Over `.ultraThinMaterial`, for what stands on the drawn background.
-        static let glass = bg0.opacity(0.5)
-        static let glassLine = text1.opacity(0.16)
+        /// Over `.ultraThinMaterial`, for what stands on the drawn background. With more contrast nothing
+        /// shines through it.
+        static let glass = Tone(bg0.opacity(0.5), withMoreContrast: bg0)
+        static let glassLine = Tone(text1.opacity(0.16), withMoreContrast: text3)
 
         private static func hex(_ value: Int) -> Color {
             let part = { (shift: Int) in Double(value >> shift & 255) / 255 }
             return Color(.sRGB, red: part(16), green: part(8), blue: part(0))
+        }
+    }
+
+    /// A colour, and the one that takes its place while macOS has Increase Contrast: a token of the design
+    /// with more contrast, and never a new colour. `docs/design/spec.md`, section 3, has the list.
+    struct Tone: ShapeStyle {
+        let usual: Color
+        let withMoreContrast: Color
+
+        /// Without a second one it is the same in both.
+        init(_ usual: Color, withMoreContrast: Color? = nil) {
+            (self.usual, self.withMoreContrast) = (usual, withMoreContrast ?? usual)
+        }
+
+        func resolve(in environment: EnvironmentValues) -> Color {
+            shown(with: environment.colorSchemeContrast)
+        }
+
+        /// For what is not drawn by SwiftUI.
+        func shown(with contrast: ColorSchemeContrast) -> Color {
+            contrast == .increased ? withMoreContrast : usual
         }
     }
 
@@ -88,7 +110,6 @@ enum Tokens {
         let weight: Int
         /// In parts of the size.
         var tracking = 0.0
-        var isMono = false
 
         static let clock = TextStyle(size: 88, line: 88, weight: 200, tracking: -0.02)
         static let title = TextStyle(size: 22, line: 28, weight: 600, tracking: -0.01)
@@ -105,29 +126,20 @@ enum Tokens {
         {
             TextStyle(
                 size: size ?? self.size, line: line ?? self.line, weight: weight ?? self.weight,
-                tracking: tracking ?? self.tracking, isMono: isMono)
+                tracking: tracking ?? self.tracking)
         }
 
-        var font: Font {
-            .system(
-                size: size, weight: Self.weights[weight]!.0, design: isMono ? .monospaced : .default
-            )
-            .monospacedDigit()
-        }
+        var font: Font { .system(size: size, weight: Self.weights[weight]!.0).monospacedDigit() }
 
         /// So much is `line` higher than the lines that the font makes by itself.
         @MainActor var leading: Double {
-            let weight = Self.weights[weight]!.1
-            let font =
-                isMono
-                ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-                : NSFont.systemFont(ofSize: size, weight: weight)
+            let font = NSFont.systemFont(ofSize: size, weight: Self.weights[weight]!.1)
             return line - NSLayoutManager().defaultLineHeight(for: font)
         }
 
         private static let weights: [Int: (Font.Weight, NSFont.Weight)] = [
-            200: (.thin, .thin), 300: (.light, .light), 400: (.regular, .regular),
-            500: (.medium, .medium), 600: (.semibold, .semibold),
+            200: (.thin, .thin), 400: (.regular, .regular), 500: (.medium, .medium),
+            600: (.semibold, .semibold),
         ]
     }
 }

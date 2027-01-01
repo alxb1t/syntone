@@ -47,10 +47,12 @@ struct PlayButton: View {
 
     var body: some View {
         let light = Tokens.Colour.text1
+        // With Increase Contrast its edge is that of the controls around it.
+        let edge = Tokens.Tone(
+            light.opacity(0.24), withMoreContrast: Tokens.Colour.glassLine.withMoreContrast)
         let look = Look(
             fill: light.opacity(0.12), fillHover: light.opacity(0.18),
-            fillPressed: light.opacity(0.24), ink: light, edge: light.opacity(0.24),
-            radius: size / 2)
+            fillPressed: light.opacity(0.24), ink: light, edge: edge, radius: size / 2)
         return Control(name: player.isPlaying ? "Pause" : "Play", look: look) {
             PlayerKey.playOrPause.act(on: player, with: hands)
         } label: {
