@@ -35,7 +35,7 @@ TRACK = {
     "count": 2,
 }
 NEWS = {"practice", "most", "release", "session", "new_tracks", "revision"}
-NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "stopped_trying": False}
+NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "should_have_stopped": False}
 ONE = TRACK | {"count": 1}
 BATCH = {"limit": 0.25, "highest_price": 0.3, "tracks": [TRACK]}
 
@@ -586,22 +586,27 @@ class TestWithAGpuThatAnEarlierProcessRented:
         assert runner.wait(60)
 
 
-def test_once_the_gpu_has_stopped_itself_the_news_say_that_the_release_is_not_tried_any_more(
-    client: TestClient, gpu: Gpu, runner: Runner
+def test_once_the_limit_is_spent_the_news_say_that_the_gpu_should_have_stopped_itself(
+    client: TestClient, gpu: Gpu, runner: Runner, clock: JumpingClock
 ) -> None:
     assert isinstance(gpu, PretendGpu)
-    gpu.play(Scenario(unconfirmed_releases=1000))
+    clock.hold = lambda: runner.should_have_stopped and not runner.releasing
+    gpu.play(Scenario(unconfirmed_releases=20))
     client.post("/api/session", json=BATCH)
-
-    until(lambda: get(client, "/api/session")["release"]["stopped_trying"])
+    until(lambda: runner.should_have_stopped and not runner.releasing)
 
     news = get(client, "/api/session")
     assert news["release"] == NOT_RENTED | {
         "unconfirmed": True,
         "why": "The release of the GPU was not confirmed.",
-        "stopped_trying": True,
+        "should_have_stopped": True,
     }
     assert news["session"]["cost"] == pytest.approx(BATCH["limit"])
+
+    clock.hold = lambda: False
+    client.post("/api/release")
+    assert runner.wait(60)
+    assert get(client, "/api/session")["release"] == NOT_RENTED
 
 
 def test_while_the_app_quits_nothing_begins(client: TestClient, runner: Runner) -> None:

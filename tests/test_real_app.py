@@ -160,7 +160,7 @@ def test_a_release_that_runpod_does_not_confirm_is_said_with_the_reason_and_trie
         "unconfirmed": True,
         "asking": False,
         "why": why,
-        "stopped_trying": False,
+        "should_have_stopped": False,
     }
     tries = runpod.deletes
     until(lambda: runpod.deletes >= tries + 3)
@@ -176,7 +176,7 @@ def test_a_release_that_runpod_does_not_confirm_is_said_with_the_reason_and_trie
         "unconfirmed": False,
         "asking": False,
         "why": None,
-        "stopped_trying": False,
+        "should_have_stopped": False,
     }
     app.signal(signal.SIGTERM)
     assert app.ended().count(f"the release is not confirmed: {why}") == 1

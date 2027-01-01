@@ -104,11 +104,11 @@ SCENARIOS = (
     ),
     Scenario(
         name="A release fails",
-        says="At the end the release is not confirmed, 8 times. Syntone tries again by itself, "
-        "after longer and longer pauses, until the limit is spent: with $0.05 that comes first. "
-        "Release again makes the next try come at once.",
+        says="At the end the release is not confirmed, 12 times. Syntone tries again by itself, "
+        "after longer and longer pauses, until it is. With a limit of $0.05 that is spent before, "
+        "and Make says so. Release again makes the next try come at once.",
         takes=PRACTICE,
-        unconfirmed_releases=8,
+        unconfirmed_releases=12,
     ),
 )
 

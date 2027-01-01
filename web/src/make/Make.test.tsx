@@ -875,7 +875,7 @@ test('when the summary cannot be left, it says why and stays', async () => {
   expect(await screen.findByRole('checkbox', { name: 'Glass grid' })).toBeDefined();
 });
 
-const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, stopped_trying: false };
+const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, should_have_stopped: false };
 
 test('a release that is not confirmed is said on every page, and asked for again on Make', async () => {
   const { said, asked } = fakeServer({
@@ -904,7 +904,7 @@ test('a release that is not confirmed is said on every page, and asked for again
   expect(notice.getByText('Asking the provider.')).toBeDefined();
 });
 
-test('why a release is not confirmed is said, and when Syntone has stopped trying by itself', async () => {
+test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {
   const why = 'The GPU is not released: RunPod gave no answer.';
   const { said } = fakeServer({ release: { ...NOT_CONFIRMED, why } });
   open();
@@ -912,11 +912,11 @@ test('why a release is not confirmed is said, and when Syntone has stopped tryin
   const notice = within(await screen.findByRole('region', { name: 'Release not confirmed' }));
   expect(notice.getByRole('alert').textContent).toContain(`cost money.${why}Syntone tries again`);
 
-  said.release = { ...NOT_CONFIRMED, why, stopped_trying: true };
+  said.release = { ...NOT_CONFIRMED, why, should_have_stopped: true };
 
   const stopped =
     'By now the GPU should have stopped itself, as its limit is spent. ' +
-    'Syntone does not try again by itself: press Release again.';
+    'Syntone goes on trying to delete it, at least every 5 minutes. Release again tries now.';
   expect(await notice.findByText(stopped, {}, { timeout: 4000 })).toBeDefined();
   expect(notice.getByRole('alert').textContent).toContain(why);
   expect(notice.queryByText(/Syntone tries again by itself/)).toBeNull();

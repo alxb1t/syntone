@@ -251,7 +251,7 @@ The pill shows what the server last confirmed with the provider, polled every 2 
 
 - `The provider has not confirmed that the GPU is released. It may still be rented and cost money.`
 - the reason as the server gives it, when it is known, such as `The GPU is not released: RunPod gave no answer.`
-- `Syntone tries again by itself, after longer and longer pauses. Release again tries now. Keep the lid open: while this computer sleeps, nothing is tried.` Once the limit is spent, in its place: `By now the GPU should have stopped itself, as its limit is spent. Syntone does not try again by itself: press Release again.`
+- `Syntone tries again by itself, after longer and longer pauses. Release again tries now. Keep the lid open: while this computer sleeps, nothing is tried.` Once the limit is spent, in its place: `By now the GPU should have stopped itself, as its limit is spent. Syntone goes on trying to delete it, at least every 5 minutes. Release again tries now.`
 
 Below them the button `Release again`, `secondary`; while the provider is asked it waits, and `Asking the provider.` is below it.
 

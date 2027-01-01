@@ -24,7 +24,7 @@ from syntone.session import open_sessions
 
 type Start = Callable[..., subprocess.Popen[str]]
 
-NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "stopped_trying": False}
+NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "should_have_stopped": False}
 # What rents, and what keeps a test that is wrong from getting to RunPod with it.
 RENTING = {"SYNTONE_RENT": "1", "RUNPOD_API_KEY": "a-key"}
 NO_RUNPOD = {name: "http://127.0.0.1:9" for name in ("HTTPS_PROXY", "https_proxy")}

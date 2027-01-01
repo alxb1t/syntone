@@ -42,7 +42,7 @@ import time
 import traceback
 from collections.abc import Sequence
 from contextlib import suppress
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from io import RawIOBase
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -63,6 +63,7 @@ GPU_LOG = 200  # the last lines of the GPU's own log that are looked at, and kep
 # What boot.py says, after the time: at the end of the program, and before.
 ENDED = re.compile(r"\S+ (the command (exited|could not start)\b.*)")
 STEP = re.compile(r"\S+ step: ")
+TIME = re.compile(r"^\S+Z (?=\S)")  # what gpunit begins each line with
 NO_CAPACITY, NO_FIT = 4, 5  # gpunit's exit codes for: no GPU is free, none is cheap enough
 SOON = 1  # seconds. A server that looks whether a helper is at work takes the turn for a moment
 LONGEST = 5 * 60  # seconds from one try to release to the next
@@ -92,8 +93,7 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     runpod.API = task["api"]
     folder = Path(task["folder"])
     _log(f"{log.utc()} the helper is process {os.getpid()}")
-    if task["keep_awake"]:
-        _keep_awake()
+    awake = _keep_awake() if task["keep_awake"] else None
     try:
         turn = Turn(folder)
     except OSError as wrong:
@@ -126,14 +126,14 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     )
     if not (rental := task.get("rent")):
         provider.created = True  # by an earlier helper: no signal ends this one
-        work = _Work(spec, provider, state, events, turn, lost=task.get("lost", 0))
+        work = _Work(spec, provider, state, events, turn, awake, lost=task.get("lost", 0))
         work.release(_Server(pipe, provider), task["pause"])
         return
     if not turn.take(SOON) or may_be_rented(folder):
         events.tell(ended="NotReleased")
         return
     spec = replace(spec, **rental, ports=(Port(remote=remote.PORT, local=_free_port()),))
-    work = _Work(spec, provider, state, events, turn, free=task["free"])
+    work = _Work(spec, provider, state, events, turn, awake, free=task["free"])
     server = _Server(pipe, provider)
     _give_up(task["answer_by"], provider, state, events)
     work.rent(task["look_every"])
@@ -207,8 +207,10 @@ class _Work:
     state: State
     events: _Events
     turn: Turn
+    awake: subprocess.Popen[bytes] | None  # what keeps this computer awake
     # For so many seconds a GPU may run of which the files here say nothing. 0: there is none.
     lost: float = 0
+    said: set[str] = field(default_factory=set)  # the lines in the log about a release
     free: Sequence[str] = ()  # the GPUs that the prices called free before one was asked for
 
     def rent(self, look_every: float) -> None:
@@ -244,7 +246,10 @@ class _Work:
     def release(self, server: _Server, pause: float, *, tried: bool = False) -> None:
         """Release what may still be rented: each time that the server asks for it, and once that
         is gone, again and again until RunPod confirms it or the GPU has stopped itself for sure.
-        Between two tries another helper can have the turn, one of a new server."""
+        Between two tries another helper can have the turn, one of a new server.
+
+        The server can ask for days. Once the GPU should have stopped itself, this computer may fall
+        asleep between two tries."""
         wait = pause if tried else 0
         lost_stops = time.clock_gettime(ALWAYS) + self.lost  # on the clock that nobody sets
         while True:
@@ -260,6 +265,10 @@ class _Work:
                 self.events.tell(released=True)
                 return
             left = self.turn.left if known else lost_stops - time.clock_gettime(ALWAYS)
+            if left < 0 and self.awake:
+                self.awake.terminate()
+                self.awake.wait()
+                self.awake = None
             last = alone and left < 0
             why_not = self._release()
             if why_not is None:
@@ -273,14 +282,22 @@ class _Work:
     def _release(self) -> dict[str, str] | None:
         """Try it once. None when RunPod has confirmed it, else why it has not, if that is known."""
         self.provider.refused = None
-        try:
-            self.provider.settle(self.spec)
-            if lifecycle.down(self.spec, self.provider, self.state) == 0:
-                return None
-        except Exception as wrong:
-            _log_error(wrong)
-            return {"why": _why(wrong)}
+        with log.redirect(self._say_once):
+            try:
+                self.provider.settle(self.spec)
+                if lifecycle.down(self.spec, self.provider, self.state) == 0:
+                    return None
+            except Exception as wrong:
+                self._say_once(_traceback(wrong))
+                return {"why": _why(wrong)}
         return _why_not(self.provider)
+
+    def _say_once(self, line: str) -> None:
+        """For the log: the tries can go on for days, and mostly go as the one before."""
+        what = TIME.sub("", line)
+        if what not in self.said:
+            self.said.add(what)
+            _log(line)
 
 
 def _why(wrong: Exception) -> str:
@@ -346,13 +363,14 @@ def _give_up(at: float, provider: RunPod, state: State, events: _Events) -> None
     timer.start()
 
 
-def _keep_awake() -> None:
+def _keep_awake() -> subprocess.Popen[bytes] | None:
     """A Mac does not fall asleep by itself as long as this process runs. It still does when its lid
     is closed. `caffeinate` sees the end of this process by itself, whatever that is."""
     try:
-        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+        return subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
     except OSError as wrong:
         _log(f"{log.utc()} this computer may fall asleep: {wrong}")
+        return None
 
 
 def _own_pipes() -> tuple[RawIOBase, _Events]:
@@ -376,7 +394,11 @@ def _free_port() -> int:
 
 
 def _log_error(wrong: Exception) -> None:
-    _log("".join(traceback.format_exception(wrong)).rstrip())
+    _log(_traceback(wrong))
+
+
+def _traceback(wrong: Exception) -> str:
+    return "".join(traceback.format_exception(wrong)).rstrip()
 
 
 def _log(line: str) -> None:

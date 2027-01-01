@@ -15,7 +15,7 @@ from copies import PROJECT
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from syntone.gpu import CannotRent
-from syntone.gpu.runpod import IMAGE, RunPodGpu, money, prices
+from syntone.gpu.runpod import IMAGE, RunPodGpu, helper, money, prices
 from syntone.gpu.runpod.turn import may_be_rented
 from syntone.runner import (
     BUSY_FOR,
@@ -158,6 +158,17 @@ def test_a_release_is_tried_again_after_the_pauses_of_the_page() -> None:
     tries = f"after {first} seconds, then {2 * first}, and so on up to every {longest} minutes"
     assert tries in in_a_line
     assert f"That try comes within {longest} minutes" in in_a_line
+
+
+def test_what_it_says_that_make_says_of_a_release_is_what_make_says() -> None:
+    said = re.findall(r"Make says \*(By now .+?)\*", " ".join(PAGE.split()))
+    words = (PROJECT / "web/src/make/NotReleased.tsx").read_text()
+
+    assert len(said) == 2
+    for sentence in said:
+        assert sentence in words
+    assert f"at least every {LONGEST_PAUSE // 60} minutes" in words
+    assert f"Above {helper.LONG / 1e6:g} MB it begins anew" in PAGE
 
 
 def test_the_clock_may_be_as_far_from_runpods_as_the_page_says() -> None:

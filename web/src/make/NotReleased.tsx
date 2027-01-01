@@ -5,7 +5,7 @@ import styles from './Make.module.css';
 
 /**
  * The provider has not confirmed the release: the one state that wants the operator at once. Syntone tries again by
- * itself until the GPU has stopped itself, and the button makes the next try come now.
+ * itself until it is confirmed, and the button makes the next try come now.
  */
 export function NotReleased({ release }: { release: News['release'] }) {
   const { state, press } = usePress(releaseAgain);
@@ -19,8 +19,9 @@ export function NotReleased({ release }: { release: News['release'] }) {
         </p>
         {release.why && <p>{release.why}</p>}
         <p>
-          {release.stopped_trying
-            ? 'By now the GPU should have stopped itself, as its limit is spent. Syntone does not try again by itself: press Release again.'
+          {release.should_have_stopped
+            ? 'By now the GPU should have stopped itself, as its limit is spent. ' +
+              'Syntone goes on trying to delete it, at least every 5 minutes. Release again tries now.'
             : 'Syntone tries again by itself, after longer and longer pauses. Release again tries now. ' +
               'Keep the lid open: while this computer sleeps, nothing is tried.'}
         </p>

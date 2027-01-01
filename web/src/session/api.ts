@@ -102,8 +102,8 @@ export interface News {
     asking: boolean;
     /** Why it was not confirmed the last time, as a sentence, when that is known. */
     why: string | null;
-    /** Syntone does not try again by itself any more: the GPU has stopped itself by now. Only the button tries. */
-    stopped_trying: boolean;
+    /** The limit is spent, so the GPU should have stopped itself by now. Syntone goes on trying to delete it. */
+    should_have_stopped: boolean;
   };
   /** The newest one, unless it was given up before anything was rented. */
   session: Session | null;

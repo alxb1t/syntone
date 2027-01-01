@@ -279,50 +279,113 @@ def test_a_release_that_is_not_confirmed_is_tried_again_by_itself_after_longer_a
     assert pauses == [5, 10, 20, 40, 80, 160, 300, 300, 300]
 
 
-def test_once_the_gpu_has_stopped_itself_the_release_is_tried_again_only_when_it_is_asked_for(
+def test_once_the_gpu_should_have_stopped_itself_the_release_is_tried_on_until_it_is_confirmed(
+    folder: Path,
+) -> None:
+    """Nobody has seen that the GPU stops itself, and a stopped one is not deleted yet."""
+    clock = JumpingClock()
+    began = clock.now()
+    gpu = Refusing(clock, refuses=200)
+    told: list[tuple[float, bool]] = []
+    clock.at_wait = lambda: told.append((clock.now(), runner.should_have_stopped))
+    runner = Runner(folder, gpu, clock)
+
+    runner.start(BATCH)
+    assert runner.wait(60)  # and nobody has pressed anything
+
+    session = stored(folder)
+    assert session.state == "released"
+    assert nothing_is_rented(gpu)
+    assert not runner.should_have_stopped
+    assert session.price and session.rented_at is not None
+    stops = began + session.rented_at + session.limit / session.price * 3600
+    assert gpu.tried[-1] > stops + 10 * 3600
+    assert {later - sooner for sooner, later in pairwise(gpu.tried[10:])} == {300}
+    assert all(stopped == (now >= stops) for now, stopped in told)
+    assert {stopped for _, stopped in told} == {False, True}
+    assert session.cost() == pytest.approx(session.limit)
+
+
+def test_release_again_makes_the_next_try_come_at_once_also_when_the_gpu_should_have_stopped(
     folder: Path,
 ) -> None:
     clock = JumpingClock()
-    began = clock.now()
     gpu = Refusing(clock)
-    runner = begin(folder, gpu, clock)
-    until(lambda: runner.stopped_trying)
+    runner = Runner(folder, gpu, clock)
+    clock.hold = lambda: runner.should_have_stopped and not runner.releasing
+    runner.start(BATCH)
+    until(lambda: runner.should_have_stopped and not runner.releasing)
 
-    session = stored(folder)
-    assert session.state == "unconfirmed"
-    assert session.price and session.rented_at is not None
-    stops = began + session.rented_at + session.limit / session.price * 3600
-    *_, before, last = gpu.tried
-    assert before < stops <= last <= stops + 300
-    assert session.cost(runner.clock(session)) == pytest.approx(session.limit)
-
-    tries = len(gpu.tried)
+    tries, now = len(gpu.tried), clock.now()
     runner.release_again()
     until(lambda: len(gpu.tried) > tries and not runner.releasing)
-    assert (runner.unconfirmed, runner.stopped_trying) == (True, True)
+    assert (runner.unconfirmed, runner.should_have_stopped) == (True, True)
     gpu.refuses = 0
     runner.release_again()
     assert runner.wait(60)
     assert stored(folder).state == "released"
-    assert len(gpu.tried) == tries + 2
-    assert not runner.stopped_trying
+    assert gpu.tried[tries:] == [now, now]
 
 
-def test_a_gpu_of_which_nothing_is_known_is_taken_to_run_for_a_day(folder: Path) -> None:
-    """An earlier process has left it, and no session says what it was rented for."""
+def test_a_computer_that_wakes_long_after_the_limit_tries_the_release_until_the_network_is_back(
+    folder: Path,
+) -> None:
+    """The lid was closed while a track was made, and is opened five hours later."""
+
+    def slept() -> None:
+        if stored(folder).steps[-1].name == StepName.MAKING and not woke:
+            clock.time += 5 * 3600
+            woke.append(clock.time)
+
+    woke: list[float] = []
+    clock = JumpingClock(slept)
+    gpu = Refusing(clock, refuses=1)
+    gpu.play(Scenario(takes=PRACTICE))
+    runner = begin(folder, gpu, clock)
+    assert runner.wait(60)
+
+    session = stored(folder)
+    assert gpu.tried[:2] == [woke[0], woke[0] + 5]
+    assert (session.state, session.ending) == ("released", "limit")
+    assert session.cost() == pytest.approx(session.limit)
+    assert nothing_is_rented(gpu)
+
+
+@pytest.mark.parametrize("away", [20 * 3600, 3 * 3600], ids=["the next morning", "a wrong clock"])
+def test_a_start_after_a_crash_tries_the_release_until_it_is_confirmed_whatever_the_time_of_day(
+    folder: Path, away: float
+) -> None:
+    """The network is not up yet. The limit is spent by the time of day, which can be wrong: then
+    the GPU runs still."""
+    crashed(folder)
     clock = JumpingClock()
-    gpu = Refusing(clock)
+    clock.away = away
+    gpu = Refusing(clock, refuses=3)
     runner = Runner(folder, gpu, clock)
 
     runner.recover()
-    until(lambda: runner.stopped_trying)
-
-    first, *_, before, last = gpu.tried
-    a_day = first + 24 * 3600
-    assert before < a_day <= last <= a_day + 300
-    gpu.refuses = 0
-    runner.release_again()
     assert runner.wait(60)
+
+    assert len(gpu.tried) == 4
+    assert stored(folder).state == "released"
+
+
+def test_a_gpu_of_which_nothing_is_known_should_have_stopped_itself_after_a_day(
+    folder: Path,
+) -> None:
+    """An earlier process has left it, and no session says what it was rented for."""
+    clock = JumpingClock()
+    gpu = Refusing(clock, refuses=400)
+    told: list[tuple[float, bool]] = []
+    clock.at_wait = lambda: told.append((clock.now(), runner.should_have_stopped))
+    runner = Runner(folder, gpu, clock)
+
+    runner.recover()
+    assert runner.wait(60)
+
+    a_day = gpu.tried[0] + 24 * 3600
+    assert all(stopped == (now >= a_day) for now, stopped in told)
+    assert gpu.tried[-1] > a_day
     assert not runner.unconfirmed
 
 

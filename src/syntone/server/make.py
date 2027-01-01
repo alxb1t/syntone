@@ -125,8 +125,8 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
     @app.get("/api/session")
     def news() -> dict[str, Any]:
         """The newest session, unless it was given up; whether an earlier GPU, of any session, may
-        still be rented, why its release is not confirmed, and whether Syntone has stopped trying
-        that by itself; how many tracks are new; the revision of the library, by which a page
+        still be rented, why its release is not confirmed, and whether it should have stopped
+        itself by now; how many tracks are new; the revision of the library, by which a page
         knows that it has changed; and the most that a session can be asked for. The page reads it
         every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
@@ -144,7 +144,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
                 or bool(shown and shown.state == State.UNCONFIRMED),
                 "asking": runner.releasing,
                 "why": runner.why_not_released,
-                "stopped_trying": runner.stopped_trying,
+                "should_have_stopped": runner.should_have_stopped,
             },
             "session": session,
             "new_tracks": new_tracks,

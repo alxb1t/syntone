@@ -125,7 +125,9 @@ What Make says is at $0.25 an hour. `make practice` shows how the first three lo
 
 **While the first one runs**, see that the Mac stays awake: `pmset -g assertions | grep caffeinate` prints a line, and none any
 more after the release. A closed lid still puts it to sleep. Asleep, Syntone releases nothing, and the GPU runs on until it
-stops itself, with the limit spent: so Make says, as long as a GPU is rented, to keep the lid open.
+stops itself, with the limit spent: so Make says, as long as a GPU is rented, to keep the lid open. A release that is not
+confirmed keeps the Mac awake, too, until the GPU should have stopped itself. Syntone tries on after that, whenever the Mac
+is awake.
 
 **Rental 4** needs a phone that is not on the same Wi-Fi, with RunPod's console open.
 
@@ -137,8 +139,8 @@ stops itself, with the limit spent: so Make says, as long as a GPU is rented, to
 4. On the phone the GPU still runs. It has to stop by itself within 18 minutes, and 32 minutes after it was asked for at the
    very latest. A stopped GPU stays in the list. What it costs there is [not known yet](#not-known-yet).
 5. Switch the Wi-Fi on. Syntone's next try deletes the GPU, and it leaves the list, too. That try comes within 5 minutes,
-   and at once with *Release again*. When Make says that Syntone does not try again by itself, the limit is spent on
-   Syntone's clock: then only the button tries.
+   and at once with *Release again*. Once the limit is spent, Make says *By now the GPU should have stopped itself*, and
+   Syntone goes on trying all the same.
 
 If it has not stopped after those 32 minutes, delete it on the phone, and go on with nothing until that is understood.
 
@@ -160,16 +162,18 @@ Syntone's own word is not enough. Ask RunPod, in one of two ways:
 In this order, until the list is empty:
 
 1. **Read the reason, and wait or press Release again.** Make says why the last try failed: no key, a key that RunPod does
-   not accept, no answer, or the number that RunPod answered. Syntone tries again by itself after 5 seconds, then 10, and so
-   on up to every 5 minutes, until the limit is spent: the GPU has stopped itself by then. *Release again*, the button in
-   Make, makes the next try come at once, and after that time it is the only way. When Syntone does not run, `make start`:
-   it asks for the release before anything else. The key has to be in `.env` for that; the switch may be off. Syntone asks
+   not accept, no answer, the number that RunPod answered, or the last words of a helper that has ended by itself. Syntone
+   tries again by itself after 5 seconds, then 10, and so on up to every 5 minutes, until RunPod confirms the release. It
+   goes on once the limit is spent, too: the GPU should have stopped itself by then, and is still to be deleted. *Release
+   again*, the button in Make, makes the next try come at once. When Syntone does not run, `make start`: it asks for the
+   release before anything else. The key has to be in `.env` for that; the switch may be off. Syntone asks
    RunPod when the music folder says that something may be rented: gpunit's files there, or the session before, when it had
    a GPU that nobody released. If neither does, start a session with one track: Syntone looks for pods with our name before it
    rents. When there is one, the session fails, and Make says that a GPU is still rented that the music folder does not know;
    nothing new is rented, all of these pods are deleted, and what they have cost is only in the bill. That would also take the GPU of a second Syntone with another music folder: never let
    two of them rent at the same time.
-2. **Look at the log**, `~/Music/syntone/.gpunit/log`. It says what RunPod answered. A helper whose Syntone is gone goes on
+2. **Look at the log**, `~/Music/syntone/.gpunit/log`. It says what RunPod answered; a try that goes as one before adds no
+   line. A helper whose Syntone is gone goes on
    by itself, with pauses of up to 5 minutes, until RunPod confirms the release or the GPU has stopped itself for sure. It
    keeps the Mac awake meanwhile. Let it work; `the helper is process …` in the log is its number, and
    `ps -p <number>` says whether it is there.
@@ -215,7 +219,7 @@ The balance in the console is the other way to see it.
 
 | | |
 |---|---|
-| `~/Music/syntone/.gpunit/log` | the helper: each step of a rental, each answer of RunPod that was not good, and the last lines of the GPU's own log when something broke on it |
+| `~/Music/syntone/.gpunit/log` | the helper: each step of a rental, each answer of RunPod that was not good, and the last lines of the GPU's own log when something broke on it. Above 1 MB it begins anew, and the one before is `log.before` |
 | the terminal of `make start` | Syntone itself |
 | `~/.local/state/gpunit/ledger.jsonl` | gpunit: a line for each GPU that was ever rented |
 
@@ -269,18 +273,19 @@ To try it, rent for one track with a limit of $0.15, with a phone as for rental 
 until Syntone deletes it. This page used to say that it costs nothing more. gpunit's own documents say that the disk of a
 stopped pod is billed until the pod is deleted. Nobody has looked at a bill for it.
 
-It matters when nobody deletes the GPU for long. Syntone tries until the limit is spent. After that only *Release again*
-does, or the next `make start`; the Mac app never does. Billed as while the GPU runs, the disk is $0.0045 an hour: about 4
-cents in 10 hours, and $3.00 in a month.
+It matters when nobody deletes the GPU for long. Syntone tries for as long as it runs, every 5 minutes at least while the Mac
+is awake. When it does not run, only the next `make start` does; the Mac app never does. Billed as while the GPU runs, the
+disk is $0.0045 an hour: about 4 cents in 10 hours, and $3.00 in a month.
 
 To try it, at the end of rental 4:
 
-1. When the GPU has stopped itself, leave the Wi-Fi off until Make says that Syntone does not try again by itself. Then
-   switch it on, and do not press *Release again*. Do not start Syntone anew either: a start deletes the GPU.
+1. When the GPU has stopped itself, leave the Wi-Fi off until Make says *By now the GPU should have stopped itself*. Then
+   quit Syntone, and wait until its helper is gone, too: `ps -p <number>`, with the number that the log has last. It tries
+   once more, and ends. Only then switch the Wi-Fi on. Do not start Syntone: a start deletes the GPU.
 2. An hour later, read [the bill](#the-bill), with `--days 2` in the place of `--days 1`, and write it down.
 3. Ten hours later or more, read it again in the same way. An hour alone is half a cent, which a bill in whole cents does
    not show.
-4. Press *Release again*, and see that [it is gone](#is-it-gone).
+4. `make start`, which deletes it, and see that [it is gone](#is-it-gone).
 
 If the second bill is higher, a stopped GPU costs money. Then a GPU that has stopped itself is to be deleted on the same
 day, and this page and `src/syntone/gpu/runpod/money.py` are to say so.

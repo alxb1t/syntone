@@ -701,6 +701,78 @@ def test_a_mac_stays_awake_from_before_the_gpu_until_the_release_is_confirmed(
     wait_until(lambda: not runpod.awake)
 
 
+@pytest.mark.parametrize("known", [True, False], ids=["a rental", "one that may be lost"])
+def test_a_mac_may_sleep_once_the_gpu_should_have_stopped_while_its_release_is_tried_on(
+    runpod: FakeRunPod,
+    gpu: RunPodGpu,
+    folder: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    known: bool,
+) -> None:
+    """These tries go on until the release is confirmed, which can take days."""
+    monkeypatch.setattr("syntone.gpu.runpod.KEEP_AWAKE", True)
+    if known:
+        rent(gpu)
+    else:
+        monkeypatch.setattr("syntone.gpu.runpod.LOST", 2)
+        runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unread_lists = 1_000_000
+    with pytest.raises(NotReleased):
+        gpu.release(lost=not known)
+    wait_until(lambda: runpod.awake)  # the GPU may run still
+    helper = helper_of(folder)
+
+    if known:
+        Turn(folder).stops_in(-1)
+    else:
+        time.sleep(2)  # the whole time for which a lost one is taken to run here
+
+    with pytest.raises(NotReleased):
+        gpu.release(lost=not known)
+    wait_until(lambda: not runpod.awake)
+    assert is_there(helper)  # and is asked again
+    runpod.faults.unread_lists = 0
+    gpu.release(lost=not known)
+    assert not runpod.pods
+
+
+def test_a_release_that_is_tried_for_ever_does_not_fill_the_log(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    rent(gpu)
+    log = folder / ".gpunit/log"
+    runpod.faults.unconfirmed_releases = 1_000_000
+    said = []
+    for _ in range(4):
+        with pytest.raises(NotReleased):
+            gpu.release()
+        said.append(log.read_text())
+    assert "answered HTTP 500" in said[1]
+    assert said[1:] == [said[1]] * 3  # a try that goes as one before says nothing new
+
+    runpod.faults.unread_lists = 1
+    with pytest.raises(NotReleased):
+        gpu.release()
+    assert "no sweep was made" in log.read_text().removeprefix(said[1])
+
+
+def test_a_log_that_has_grown_long_is_begun_anew_and_the_last_one_is_kept(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    """Each helper writes into it, and one that cannot begin is followed by the next."""
+    runpod.leave_behind(folder, IMAGE)
+    log, before = folder / ".gpunit/log", folder / ".gpunit/log.before"
+    before.write_text("older still")
+    log.write_text("a line\n" * 200_000)
+
+    gpu.release()
+
+    assert before.read_text() == "a line\n" * 200_000
+    assert "the helper is process" in log.read_text()
+    assert log.stat().st_size < 10_000
+
+
 def test_a_mac_does_not_stay_awake_for_a_helper_that_was_killed(
     runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

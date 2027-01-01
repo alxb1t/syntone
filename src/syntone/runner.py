@@ -7,8 +7,8 @@ the limit, quit. It alone releases the GPU, which also ends what the maker is at
 the provider has confirmed it. So nothing that goes wrong elsewhere keeps a GPU rented.
 
 A release that is not confirmed is tried again without anybody asking, after pauses that get longer,
-until the GPU has stopped itself: its limit is spent by then. After that it is tried when it is
-asked for.
+until it is confirmed or Syntone ends. That goes on once the limit is spent, too: the GPU should
+have stopped itself by then, which nobody has seen, and a stopped one is still to be deleted.
 
 A track that the disk of this computer does not take ends the session, as the next one would be
 paid for and lost in the same way; and no GPU is asked for while the disk has too little room for
@@ -184,11 +184,10 @@ class Runner:
         return run.why_not_released if run else None
 
     @property
-    def stopped_trying(self) -> bool:
-        """Whether a release that was not confirmed is tried again only when it is asked for: the
-        GPU has stopped itself by now."""
+    def should_have_stopped(self) -> bool:
+        """While a release is not confirmed: whether its GPU should have stopped itself by now."""
         run = self._run
-        return bool(run and run.unconfirmed and run.stopped_trying)
+        return bool(run and run.unconfirmed and run.should_have_stopped)
 
     @property
     def releasing(self) -> bool:
@@ -266,7 +265,6 @@ class _Run:
         self.again = Event()  # the release is to be tried once more
         self.unconfirmed = False
         self.why_not_released: str | None = None  # see the one of `Runner`, as the next
-        self.stopped_trying = False
         self.releasing = began is None
         # When the last release was confirmed: on the clock of the runner, and which time of day.
         self.released: tuple[float, datetime] | None = None
@@ -286,6 +284,7 @@ class _Run:
         # An earlier process has written down a rental that nobody released. See `Gpu.release`.
         self._maybe_lost = False
         self._rental: tuple[Rental, float] | None = None  # and since when, on the session's clock
+        self._releasing_since = 0.0  # when its release was first tried, on the clock of the runner
         self._no_alarm: Callable[[], None] = lambda: None  # takes back the one for the limit
         self._copied: SimpleQueue[SessionTrack | None] = SimpleQueue()  # to be measured
         self._maker = Thread(target=self._make, name="maker", daemon=True)
@@ -403,9 +402,10 @@ class _Run:
             self._until_done(partial(self._write_released, self.released))
 
     def _give_back(self) -> None:
-        """Release the GPU, until the provider has confirmed it: again after each pause while the
-        GPU may still run, then each time that it is asked for. When quitting, only a few times."""
-        tries, pause, since = 0, NEXT_RELEASE, self._clock.now()
+        """Release the GPU, again after each pause until the provider has confirmed it. When
+        quitting, only a few times."""
+        tries, pause = 0, NEXT_RELEASE
+        self._releasing_since = self._clock.now()
         while True:
             # A release that came just before the maker called `rent` has released nothing.
             making, quitting = self._maker.is_alive(), self._quitting.is_set()
@@ -426,19 +426,16 @@ class _Run:
                     return
                 self._clock.wait(NEXT_RELEASE, until=Event())
             elif not self._quitting.is_set():
-                self.stopped_trying = self._has_stopped(since)
-                if self.stopped_trying:
-                    self.again.wait()
-                else:
-                    self._clock.wait(pause, until=self.again)
-                    pause = min(2 * pause, LONGEST_PAUSE)
+                self._clock.wait(pause, until=self.again)
+                pause = min(2 * pause, LONGEST_PAUSE)
 
-    def _has_stopped(self, since: float) -> bool:
-        """Whether the GPU has stopped itself by now. Of one that is not known that is said a day
-        after its release was first tried, at `since` on the clock of the runner."""
+    @property
+    def should_have_stopped(self) -> bool:
+        """Whether the GPU should have stopped itself by now. Of one that is not known that is said
+        a day after its release was first tried."""
         stops = self._stops()
         if stops is None:
-            return self._clock.now() >= since + DAY
+            return self._clock.now() >= self._releasing_since + DAY
         return self.now() >= stops
 
     def _release(self) -> bool:
@@ -447,13 +444,12 @@ class _Run:
         try:
             self._gpu.release(lost=self._maybe_lost)
         except Exception as wrong:
-            if isinstance(wrong, GpuError):
-                why = str(wrong)
-            else:
-                log.exception("releasing")
-                why = _sentence(wrong)
-            if why != self.why_not_released:  # not at every try
-                log.warning("the release is not confirmed: %s", why)
+            expected = isinstance(wrong, GpuError)
+            why = str(wrong) if expected else _sentence(wrong)
+            if why != self.why_not_released:  # not at every try, which go on without an end
+                log.warning(
+                    "the release is not confirmed: %s", why, exc_info=None if expected else wrong
+                )
             self.why_not_released = why
             self.unconfirmed = True
             if self.session:

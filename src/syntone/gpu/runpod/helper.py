@@ -11,6 +11,7 @@ from threading import Condition, Thread
 from typing import Any
 
 KEY_NAME = "RUNPOD_API_KEY"
+LONG = 1_000_000  # bytes of a log after which the next one begins
 SHOWN = 300  # characters of its last line that the page shows
 
 
@@ -24,6 +25,9 @@ class Helper:
         # The key goes through the pipe: other programs can read arguments and environments.
         environment = {name: value for name, value in os.environ.items() if name != KEY_NAME}
         self._log = files / "log"
+        with suppress(OSError):  # there is none yet
+            if self._log.stat().st_size > LONG:
+                self._log.replace(files / "log.before")
         with self._log.open("a") as log:
             self._log_began = log.tell()
             self._process = subprocess.Popen(

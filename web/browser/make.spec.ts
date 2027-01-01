@@ -9,8 +9,9 @@ import type { News, Preset } from '../src/session/api';
 import { serve, test as base } from './app';
 import { judge, toJudge } from './audition';
 
-/** The app in practice mode, with a clock so quick that a session takes seconds. */
-const test = base.extend<object, { folder: string }>({
+/** The app in practice mode, with a clock so quick that a session takes seconds: 200 in each real one. */
+const test = base.extend<object, { folder: string; speed: string }>({
+  speed: ['200', { scope: 'worker' }],
   folder: [
     // eslint-disable-next-line no-empty-pattern -- Playwright reads the names a fixture needs here
     async ({}, use) => {
@@ -21,8 +22,8 @@ const test = base.extend<object, { folder: string }>({
     { scope: 'worker' },
   ],
   server: [
-    async ({ folder }, use) => {
-      const settings = { SYNTONE_PRACTICE: '1', SYNTONE_PRACTICE_SPEED: '200' };
+    async ({ folder, speed }, use) => {
+      const settings = { SYNTONE_PRACTICE: '1', SYNTONE_PRACTICE_SPEED: speed };
       await serve(join(folder, 'music'), use, settings);
     },
     { scope: 'worker' },
@@ -334,28 +335,33 @@ test('what a failure left out is chosen again as it was asked for, also after a 
   await expect(pill(page, /GPU idle/)).toBeVisible();
 });
 
-test('a release that fails is said on every page until Release again works', async ({
-  page,
-  folder,
-}) => {
-  // With this limit Syntone has stopped trying by itself before the release is confirmed: the pretend GPU has
-  // stopped itself by then. So it stays as it is until the button is pressed often enough.
-  await rent(page, folder, 'A release fails', { limit: '0.05' });
-  await page.getByRole('link', { name: 'Listen' }).click();
-  await pill(page, /Release not confirmed/).click();
-  const notice = page.getByRole('region', { name: 'Release not confirmed' });
-  await expect(notice).toContainText('The release of the GPU was not confirmed.');
-  await expect(notice).toContainText('Syntone does not try again by itself', SESSION);
-  const again = notice.getByRole('button', { name: 'Release again' });
-  await expect(async () => {
-    // It cannot be pressed while the provider is asked, and it is gone once the release is confirmed.
-    await again.click({ timeout: 500 }).catch(() => undefined);
-    await expect(pill(page, /GPU released/)).toBeVisible({ timeout: 1000 });
-  }).toPass(SESSION);
-
-  await expect(auditioned(page)).toContainText('1 track made in', SESSION);
-  await judgeAll(page);
+/** With a clock as quick as in `make practice`: what the page is to show meanwhile stays for a minute. */
+const unhurried = test.extend<object, { speed: string }>({
+  speed: ['30', { scope: 'worker' }],
 });
+
+unhurried(
+  'a release that fails is said on every page until Release again works',
+  async ({ page, folder }) => {
+    // With this limit the pretend GPU has stopped itself a minute before Syntone's own tries come to an end. The button
+    // comes before them.
+    await rent(page, folder, 'A release fails', { limit: '0.05' });
+    await page.getByRole('link', { name: 'Listen' }).click();
+    await pill(page, /Release not confirmed/).click();
+    const notice = page.getByRole('region', { name: 'Release not confirmed' });
+    await expect(notice).toContainText('The release of the GPU was not confirmed.');
+    await expect(notice).toContainText('Syntone goes on trying to delete it', SESSION);
+    const again = notice.getByRole('button', { name: 'Release again' });
+    await expect(async () => {
+      // It cannot be pressed while the provider is asked, and it is gone once the release is confirmed.
+      await again.click({ timeout: 500 }).catch(() => undefined);
+      await expect(pill(page, /GPU released/)).toBeVisible({ timeout: 1000 });
+    }).toPass(SESSION);
+
+    await expect(auditioned(page)).toContainText('1 track made in', SESSION);
+    await judgeAll(page);
+  },
+);
 
 test('a track that was made is counted on Listen, without a reload', async ({ page, folder }) => {
   await page.goto('/listen');
