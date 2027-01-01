@@ -22,8 +22,9 @@ Both pictures show practice: a pretend GPU, and a small library of synthesised t
 
 **Where it stands.** Both apps work. On 2026-12-31 two sessions on real GPUs made seven tracks, for $0.05 a session. No rental
 has shown yet that the GPU goes away after *Stop now*, when I quit in the middle of a batch, or when the Mac itself is gone:
-so far there are only tests, with a pretend RunPod. [docs/gpu.md](docs/gpu.md#not-tried-yet) has the whole list. What comes
-next is in the [plans](.factory/iterations/); those from 13 on repair what a review of the whole code found.
+so far there are only tests, with a pretend RunPod. [docs/gpu.md](docs/gpu.md#not-tried-yet) says what else was not
+tried, and what is not known. What comes next is in the [plans](.factory/iterations/); those from 13 on repair what a review of
+the whole code found.
 
 ## Try it
 
@@ -71,15 +72,17 @@ that app reads the schema version again in the transaction of [each write](mac/S
 [docs/library.md](docs/library.md) is the agreement between the two, and a test holds it to the tables that are there.
 
 **A GPU must not stay on.** It is rented and held by a [process of its own](src/syntone/gpu/runpod/__main__.py), which also
-notices when the server has crashed. It then asks for the release again and again, until RunPod confirms it or the GPU has
-stopped itself. In the server, one thread of the [session](src/syntone/runner.py) waits for its end, whatever brings it, and
-gives the GPU back. A release counts once RunPod has confirmed it, not once it was asked for.
-[Tests](tests/test_runpod_crash.py) kill the server while it rents, while it copies, and after a release that failed.
+notices when the server has crashed. It then asks for the release again and again, until RunPod confirms it or the GPU's own
+stop time is over. In the server, one thread of the [session](src/syntone/runner.py) waits for its end, whatever brings it, and
+gives the GPU back. It tries for as long as Syntone runs, also past that stop time: a release counts once RunPod has confirmed
+it, not once it was asked for. [Tests](tests/test_runpod_crash.py) kill the server while it rents, while it copies, and
+after a release that failed.
 
 **The spend limit is a stop time.** [money.py](src/syntone/gpu/runpod/money.py) turns the limit and the hourly price into the
 time after which the GPU stops itself, without my Mac. The slowest start is taken off first, for RunPod is taken to bill from
-the moment it is asked. The same file says what this does not cover. Renting, holding and releasing is the work of
-[gpunit](https://github.com/alxb1t/gpunit), a tool of mine with a repository of its own.
+the moment it is asked. The same file says what this does not cover, and [docs/gpu.md](docs/gpu.md#not-known-yet) what
+nobody has seen yet. Renting, holding and releasing is the work of [gpunit](https://github.com/alxb1t/gpunit), a tool of mine
+with a repository of its own.
 
 **One pulse rule, twice.** The volume dips about 16 times a second and is full on every beat. The beats of a generated track
 are uneven, so the rule bends the pulse to fit a whole number of them between each two beats, and the gain never jumps. It is
@@ -132,11 +135,12 @@ beside it, `~/Music/syntone-practice`, and never opens the real one. One Syntone
 ends.
 
 **Renting a real GPU costs money, and is off** until two lines are in the file `.env` in the project's folder, which git
-ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. How to prepare it, what it costs and how to see
-that a GPU is gone: [docs/gpu.md](docs/gpu.md).
+ignores: the RunPod key, `RUNPOD_API_KEY=…`, and the switch, `SYNTONE_RENT=1`. What to prepare, what it costs, how to see that
+a GPU is gone and what to do when it is not: the guide, [docs/gpu.md](docs/gpu.md).
 
 **Ctrl-C** stops Syntone. When a GPU is rented it is released first, which can take a few minutes if RunPod does not answer; a
-second Ctrl-C does not wait for that. Each start asks for the release of an earlier GPU before anything else.
+second Ctrl-C does not wait for that. If the release is not confirmed by then, Syntone says so, and the helper goes on trying by
+itself. Each start asks for the release of an earlier GPU before anything else.
 
 **The Mac app** plays the same folder, without the server. It needs macOS 27 and Xcode: `make mac` builds and opens it, and
 `make install-mac` puts it into Applications. It lives in the menu bar, and has no Dock icon: [mac/README.md](mac/README.md).

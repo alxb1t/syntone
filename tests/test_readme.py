@@ -30,7 +30,15 @@ def anchors(page: str) -> set[str]:
     }
 
 
-@pytest.mark.parametrize("name", ["README.md", ".factory/README.md"])
+PAGES = (
+    "README.md",
+    ".factory/README.md",
+    "docs/gpu.md",
+    ".factory/iterations/09-test-together.md",
+)
+
+
+@pytest.mark.parametrize("name", PAGES)
 def test_each_link_to_this_project_leads_somewhere(name: str) -> None:
     files = set(project_files())  # by these names, for a Mac finds a file in any case
     places = files | {str(folder) for file in files for folder in PurePosixPath(file).parents}

@@ -14,7 +14,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it |
 | `src/syntone/gpu/runpod/` | the real GPU, rented through gpunit; `money.py` keeps the spend limit, `image.txt` pins the image |
 | `image/` | what a rented GPU runs; GitHub builds it, `make pin` pins it |
-| `docs/gpu.md` | for the operator: renting a real GPU, what it costs, and when it does not go away |
+| `docs/gpu.md` | the guide to renting a real GPU, for anyone: what to prepare, what it costs, and when it does not go away. What the operator is still to try is in `.factory/iterations/09-test-together.md` |
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
 | `docs/pictures/` | the pictures in the README, all from the sample library and the pretend GPU, never the operator's tracks: `web-…` from `web/browser/web-pictures.spec.ts`, `mac-…` for the Mac app's |
 | `docs/pulse.md` | the pulse rule, for both apps, and beside it the numbers that test it |

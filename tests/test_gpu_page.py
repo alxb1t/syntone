@@ -1,4 +1,5 @@
-"""`docs/gpu.md`, which the operator follows with a real GPU, says what the code does."""
+"""`docs/gpu.md`, the guide to renting a real GPU, says what the code does; and so does the plan of
+iteration 9, which has the rentals that are still to be tried."""
 
 import math
 import os
@@ -28,7 +29,8 @@ from syntone.server.make import MOST_DOLLARS, MOST_TRACKS
 from syntone.settings import Settings, read_env_file
 
 PAGE = (PROJECT / "docs/gpu.md").read_text()
-DEAREST = 0.28  # dollars an hour, on the page
+PLAN = (PROJECT / ".factory/iterations/09-test-together.md").read_text()
+DEAREST = 0.28  # dollars an hour, on both
 
 # In the place of uv: it runs the program of this environment, and leads it to the fake RunPod.
 UV = """#!{python}
@@ -44,8 +46,28 @@ exec(said[said.index("-c") + 1])
 """
 
 
+def in_a_line(page: str) -> str:
+    """Its words, for a sentence goes over lines."""
+    return " ".join(page.split())
+
+
+def usual_minutes(tracks: int) -> float:
+    """What a batch of tracks of 5 minutes takes, as docs/design/spec.md counts it, 6.4."""
+    return 6 + tracks * (300 / 210 + 300 / 1800)
+
+
+def estimate(tracks: int, price: float) -> float:
+    """What Make says that the batch costs, in dollars: the next whole cent."""
+    return math.ceil(usual_minutes(tracks) / 60 * price * 100) / 100
+
+
+def latest_stop(limit: float) -> float:
+    """The seconds after which the dearest GPU has stopped itself, from when it is asked for."""
+    return money.STARTING + money.stop_time(limit, DEAREST) + money.STOPPING
+
+
 def block(having: str) -> str:
-    """The commands on the page that have this in them."""
+    """The commands in the guide that have this in them."""
     (found,) = (
         one for one in re.findall(r"^( *```sh\n.*?)```", PAGE, re.M | re.S) if having in one
     )
@@ -90,31 +112,56 @@ def test_the_limits_give_the_times_of_the_page() -> None:
     rows = re.findall(r"^\| \$(\d\.\d\d) \| (\d+) min \| (\d+) min \|$", PAGE, re.M)
     assert len(rows) == 3
     for limit, stops, latest in rows:
-        stop_time = money.stop_time(float(limit), DEAREST)
-        assert int(stops) == round(stop_time / 60)
-        assert int(latest) == round((money.STARTING + stop_time + money.STOPPING) / 60)
+        assert int(stops) == round(money.stop_time(float(limit), DEAREST) / 60)
+        assert int(latest) == round(latest_stop(float(limit)) / 60)
 
 
-def test_the_rentals_have_a_limit_of_the_page_and_stay_below_what_it_promises() -> None:
-    rentals = re.findall(r"^\| [1-4] \| (\w+) .+? \| \$(\S+) \| \$(\d\.\d\d) \|", PAGE, re.M)
+def test_a_gpu_that_is_not_reached_is_given_back_after_the_time_of_the_page() -> None:
+    assert f"not reached within {money.WAITING // 60} minutes" in PAGE
+
+
+def test_a_batch_costs_on_the_page_what_make_says() -> None:
+    ((price, three, nine),) = re.findall(
+        r"At \$(\S+) an hour three tracks of 5 minutes cost about \$(\S+), and nine about "
+        r"\$(\d\.\d\d)",
+        in_a_line(PAGE),
+    )
+    assert float(three) == estimate(3, float(price))
+    assert float(nine) == estimate(9, float(price))
+
+
+def test_the_rentals_to_try_have_a_limit_of_the_guide_and_stay_below_what_is_promised() -> None:
+    rentals = re.findall(r"^\| [1-4] \| (\w+) .+? \| \$(\S+) \| \$(\d\.\d\d) \|", PLAN, re.M)
     assert len(rentals) == 4
-    for tracks, about, _ in rentals:  # as docs/design/spec.md counts it, 6.4
-        minutes = 6 + {"three": 3, "nine": 9}[tracks] * (300 / 210 + 300 / 1800)
-        assert float(about) == math.ceil(minutes / 60 * 0.25 * 100) / 100
-    assert f"cost about ${sum(float(about) for _, about, _ in rentals):.2f}" in PAGE
+    for tracks, about, _ in rentals:
+        assert float(about) == estimate({"three": 3, "nine": 9}[tracks], 0.25)
+    assert f"cost about ${sum(float(about) for _, about, _ in rentals):.2f}" in PLAN
     limits = [limit for *_, limit in rentals]
     for limit in limits:
         assert f"\n| ${limit} | " in PAGE
-    assert f"by their limits at most ${sum(map(float, limits)):.2f}" in PAGE
-    assert f"not reached within {money.WAITING // 60} minutes" in PAGE
+    assert f"by their limits at most ${sum(map(float, limits)):.2f}" in in_a_line(PLAN)
+
+
+def test_the_rental_without_wifi_has_the_times_of_the_code() -> None:
+    """That the GPU stops without the Mac is what this rental shows."""
+    ((low, high, if_high, own, latest, wait),) = re.findall(
+        r"Take the limit of \$(\d\.\d\d):.*?With \$(\d\.\d\d) the GPU would run on for (\d+) "
+        r"minutes.*?stop by itself within (\d+) minutes, and (\d+) minutes after it was asked for "
+        r"at the very latest\..*?not stopped after those (\d+) minutes",
+        in_a_line(PLAN),
+    )
+    assert int(if_high) == round(money.stop_time(float(high), DEAREST) / 60)
+    assert int(own) == round(money.stop_time(float(low), DEAREST) / 60)
+    assert int(latest) == int(wait) == round(latest_stop(float(low)) / 60)
 
 
 def test_a_batch_needs_the_limits_of_the_page() -> None:
     (needs,) = re.findall(
-        r"\$(\S+) for one track of 5\s+minutes, \$(\S+) for three, \$(\S+) for nine", PAGE
+        r"\$(\S+) for one track of 5 minutes, \$(\S+) for three, \$(\S+) for nine",
+        in_a_line(PAGE),
     )
     for tracks, need in zip((1, 3, 9), needs, strict=True):
-        takes = (6 + tracks * (300 / 210 + 300 / 1800)) * 60 + RELEASE_TAKES
+        takes = usual_minutes(tracks) * 60 + RELEASE_TAKES
         assert money.stop_time(float(need), DEAREST) >= takes
         with pytest.raises((CannotRent, AssertionError)):
             assert money.stop_time(float(need) - 0.01, DEAREST) >= takes
@@ -133,7 +180,7 @@ def test_no_limit_is_taken_that_leaves_less_than_a_track_of_5_minutes_takes_on_t
     assert a_track + RELEASE_TAKES == money.SHORTEST
 
     ((price, refused, named),) = re.findall(
-        r"at \$(\S+) an hour it refuses \$(\S+) and names \$(\d\.\d\d)", " ".join(PAGE.split())
+        r"at \$(\S+) an hour it refuses \$(\S+) and names \$(\d\.\d\d)", in_a_line(PAGE)
     )
     assert float(price) == DEAREST
     with pytest.raises(CannotRent, match=rf"the lowest limit that works is \${named}\.$"):
@@ -154,57 +201,52 @@ def test_its_way_to_see_what_is_rented_works(
 
 def test_a_release_is_tried_again_after_the_pauses_of_the_page() -> None:
     first, longest = NEXT_RELEASE, LONGEST_PAUSE // 60
-    in_a_line = " ".join(PAGE.split())
     tries = f"after {first} seconds, then {2 * first}, and so on up to every {longest} minutes"
-    assert tries in in_a_line
-    assert f"That try comes within {longest} minutes" in in_a_line
+    assert tries in in_a_line(PAGE)
+    assert f"That try comes within {longest} minutes" in in_a_line(PLAN)
 
 
 def test_what_it_says_that_make_says_of_a_release_is_what_make_says() -> None:
-    said = re.findall(r"Make says \*(By now .+?)\*", " ".join(PAGE.split()))
     words = (PROJECT / "web/src/make/NotReleased.tsx").read_text()
 
-    assert len(said) == 2
-    for sentence in said:
-        assert sentence in words
+    for page, times in (PAGE, 1), (PLAN, 2):
+        said = re.findall(r"Make says \*(By now .+?)\*", in_a_line(page))
+        assert len(said) == times
+        for sentence in said:
+            assert sentence in words
     assert f"at least every {LONGEST_PAUSE // 60} minutes" in words
     assert f"Above {helper.LONG / 1e6:g} MB it begins anew" in PAGE
 
 
 def test_a_refusal_for_stock_is_shown_after_as_many_tries_as_the_page_says() -> None:
-    assert f"the prices call free {IN_VAIN} times in a row, Make shows" in " ".join(PAGE.split())
+    assert f"the prices call free {IN_VAIN} times in a row, Make shows" in in_a_line(PAGE)
 
 
 def test_the_clock_may_be_as_far_from_runpods_as_the_page_says() -> None:
-    assert f"more than {prices.OFF // 60} minutes from RunPod's" in " ".join(PAGE.split())
+    assert f"more than {prices.OFF // 60} minutes from RunPod's" in in_a_line(PAGE)
 
 
 def test_the_room_that_a_batch_needs_on_the_disk_is_that_of_the_page() -> None:
     megabytes = math.ceil(5 * 60 * BYTES_A_SECOND / 1e6)
-    words = " ".join(PAGE.split())  # a sentence goes over lines
+    words = in_a_line(PAGE)
 
     assert f"counts {megabytes} MB for a track of 5 minutes" in words
     assert f"written again for {BUSY_FOR / 60:g} minute," in words
 
 
 def test_the_greatest_limit_and_the_greatest_batch_are_those_of_the_page() -> None:
-    words = " ".join(PAGE.split())
-
-    assert (
-        f"no limit above ${MOST_DOLLARS:.2f} and no batch of more than {MOST_TRACKS} tracks"
-        in words
-    )
+    greatest = f"no limit above ${MOST_DOLLARS:.2f} and no batch of more than {MOST_TRACKS} tracks"
+    assert greatest in in_a_line(PAGE)
 
 
 def test_the_trial_of_runpods_own_stop_time_has_the_times_of_the_code() -> None:
     """Of what is not known yet. The GPU's own stop time comes first, and RunPod's after it."""
-    words = " ".join(PAGE.split())
     ((limit, own, since_asked, runpods, latest),) = re.findall(
-        r"rent for one track with a limit of \$(\d\.\d\d)\b.*?"
+        r"Rent for one track with a limit of \$(\d\.\d\d)\b.*?"
         r"About (\d+) minutes after our image began to run, some (\d+) minutes after it was asked "
         r"for,.*?it comes later, (\d+) minutes after the GPU was asked for\..*?"
         r"still runs after (\d+) minutes",
-        words,
+        in_a_line(PLAN),
     )
     (starting,) = re.findall(r"^\| starting \| (\d+) minutes", PAGE, re.M)
     stop_time = money.stop_time(float(limit), DEAREST)
@@ -212,12 +254,13 @@ def test_the_trial_of_runpods_own_stop_time_has_the_times_of_the_code() -> None:
     assert int(own) == round(stop_time / 60)
     assert int(since_asked) == int(starting) + int(own)
     assert int(runpods) == round((money.STARTING + stop_time) / 60)
-    assert int(latest) == round((money.STARTING + stop_time + money.STOPPING) / 60)
+    assert int(latest) == round(latest_stop(float(limit)) / 60)
     assert f"\n| ${limit} | {own} min | {latest} min |" in PAGE
+    assert f"one more rental, with a limit of ${limit}." in in_a_line(PLAN)
 
 
 def test_the_disk_costs_on_the_page_what_the_limit_counts_for_it() -> None:
-    words = " ".join(PAGE.split())
+    words = in_a_line(PAGE)
     an_hour = f"${money.DISK_PRICE:.4f} an hour"
 
     assert f"the disk is {an_hour} on top" in words
@@ -273,6 +316,9 @@ def test_what_it_says_of_a_damaged_file_is_so(
     assert not may_be_rented(music)
 
 
-def test_the_files_it_names_are_there() -> None:
-    for name in re.findall(r"`((?:src|tests)/[\w/.]+)`", PAGE):
+@pytest.mark.parametrize("page", [PAGE, PLAN], ids=["guide", "plan"])
+def test_the_files_it_names_are_there(page: str) -> None:
+    names = re.findall(r"`((?:docs|src|tests)/[\w/.]+)`", page)
+    assert names
+    for name in names:
         assert (PROJECT / name).is_file(), name
