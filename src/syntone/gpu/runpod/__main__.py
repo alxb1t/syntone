@@ -2,8 +2,9 @@
 
 It is a process of its own because gpunit opens a session on a main thread only, and because it
 outlives a server that crashes. The server's end of it is `helper.py`. The first line on its stdin
-is the task, as JSON, with the key. With `lost` in it, a GPU may be rented of which the music folder
-has nothing: then RunPod is asked whatever the files say. After it the server can say:
+is the task, as JSON, with the key. With seconds as `lost` in it, a GPU may be rented of which the
+music folder has nothing: then RunPod is asked whatever the files say, and the GPU is taken to stop
+itself within those seconds. After it the server can say:
 
     log        keep the GPU's own log in the one here
     release    release the GPU, now
@@ -104,7 +105,7 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     )
     if not (rental := task.get("rent")):
         provider.created = True  # by an earlier helper: no signal ends this one
-        work = _Work(spec, provider, state, events, turn, lost=task.get("lost", False))
+        work = _Work(spec, provider, state, events, turn, lost=task.get("lost", 0))
         work.release(_Server(pipe, provider), task["pause"])
         return
     if not turn.take(SOON) or may_be_rented(folder):
@@ -183,7 +184,8 @@ class _Work:
     state: State
     events: _Events
     turn: Turn
-    lost: bool = False  # a GPU may be rented of which the files here say nothing
+    # For so many seconds a GPU may run of which the files here say nothing. 0: there is none.
+    lost: float = 0
 
     def rent(self, look_every: float) -> None:
         """Rent a GPU and hold it until the server wants the release. gpunit then releases it."""
@@ -217,6 +219,7 @@ class _Work:
         is gone, again and again until RunPod confirms it or the GPU has stopped itself for sure.
         Between two tries another helper can have the turn, one of a new server."""
         wait = pause if tried else 0
+        lost_stops = time.time() + self.lost
         while True:
             self.turn.give()
             alone = not server.asks()
@@ -228,7 +231,7 @@ class _Work:
             known = may_be_rented(self.state.dir.parent) or self.provider.found_another
             if not (known or self.lost):
                 return
-            last = alone and time.time() > self.turn.stops
+            last = alone and time.time() > (self.turn.stops if known else lost_stops)
             why_not = self._release()
             if why_not is None:
                 return

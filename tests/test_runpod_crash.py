@@ -222,6 +222,29 @@ def test_the_helper_gives_up_once_the_gpu_has_stopped_itself_and_the_next_releas
     assert not runpod.pods
 
 
+def test_a_helper_left_alone_with_a_gpu_that_may_be_lost_does_not_go_on_for_ever(
+    runpod: FakeRunPod, gpu: RunPodGpu, new_server: NewServer, folder: Path, tmp_path: Path
+) -> None:
+    """Nothing here says when such a GPU stops itself. It is taken to run for a day: here, for a
+    second."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unread_lists = 1_000_000
+    server = new_server(PAUSE=0.05, LOST=1)
+    server.start("release what may be lost")
+    assert server.says().startswith("NotReleased")
+    helper = helper_of(folder)
+    assert is_there(helper)
+
+    server.end(signal.SIGKILL)
+
+    wait_until(lambda: not is_there(helper))
+    assert runpod.pods
+    assert "the GPU has stopped itself by now" in (folder / ".gpunit/log").read_text()
+    runpod.faults.unread_lists = 0
+    RunPodGpu(KEY, folder, api=runpod.url).release(lost=True)
+    assert not runpod.pods
+
+
 def test_a_new_server_waits_for_the_helper_of_the_old_one(
     runpod: FakeRunPod, gpu: RunPodGpu, new_server: NewServer, folder: Path
 ) -> None:

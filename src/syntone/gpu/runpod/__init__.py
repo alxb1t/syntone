@@ -63,6 +63,7 @@ SILENCE = 3 * PATIENCE  # after which a GPU that did answer is given up
 LOOKING = 30  # from one look at the GPU's log to the next; it is gone a minute after its program
 SETTLING = 30  # after which a GPU that was asked for without an answer does not appear any more
 PAUSE = 5  # from one try to release to the next, when this process is gone; they get longer
+LOST = 24 * 3600  # for which a GPU is taken to run of which only the caller knows
 
 KEEP_AWAKE = sys.platform == "darwin"  # a rental on a Mac: it does not fall asleep by itself
 
@@ -173,7 +174,7 @@ class RunPodGpu:
                     raise NotReleased(f"A GPU may still cost money, and is not released. {NO_KEY}")
                 try:
                     # One that may be lost is in no file here: only RunPod's list has it.
-                    helper = self._helper = self._new_helper({"lost": lost})
+                    helper = self._helper = self._new_helper({"lost": LOST if lost else 0})
                 except OSError as wrong:
                     raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
         if not helper.release(RELEASING) or self._in_use():
