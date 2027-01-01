@@ -30,7 +30,7 @@ from syntone.gpu import (
     Step,
 )
 from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
-from syntone.library import Library, NewTrack, open_library
+from syntone.library import Library, NewTrack, NotAudio, open_library
 from syntone.runner import BYTES_A_SECOND, NotGivenBack, Quitting, Runner
 from syntone.session import (
     Ending,
@@ -1345,10 +1345,70 @@ def test_a_track_whose_measuring_went_wrong_is_measured_at_the_next_start(
     assert runner.wait(60)
 
     session = stored(folder)
-    assert (session.ending, states(session)) == ("done", ["made"] * 3)
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
     with open_library(folder) as library:
         assert library.track(second).model == "synthesised"
         assert library.track(second).is_new
+
+
+def test_what_is_said_of_tracks_that_are_not_measured_is_true_after_each_start(
+    folder: Path, measured_at_once: SimpleNamespace
+) -> None:
+    """Of several, one is named: the first that is still to be measured."""
+    fail, really = {"1", "2", "3"}, measured_at_once.measure
+
+    def measure(audio: Path, asked_tempo: float) -> object:
+        if audio.stem[-1] in fail:
+            raise MemoryError
+        return really(audio, asked_tempo)
+
+    measured_at_once.measure = measure
+    assert begin(folder, PretendGpu()).wait(60)
+    said = [stored(folder).why]
+    for measured in "1", "3", "2":
+        fail.remove(measured)
+        runner = Runner(folder, PretendGpu(), JumpingClock())
+        runner.recover()
+        assert runner.wait(60)
+        said.append(stored(folder).why)
+
+    assert said == [NOT_MEASURED.replace("2", "1", 1), NOT_MEASURED, NOT_MEASURED, None]
+
+
+def test_a_track_that_failed_is_named_before_one_that_is_still_to_be_measured(
+    folder: Path, measured_at_once: SimpleNamespace
+) -> None:
+    def measure(audio: Path, asked_tempo: float) -> object:
+        if audio.stem.endswith("-3"):
+            raise NotAudio("it is none")
+        raise MemoryError
+
+    measured_at_once.measure = measure
+    assert begin(folder, PretendGpu()).wait(60)
+
+    assert states(stored(folder)) == ["measuring", "measuring", "failed"]
+    assert stored(folder).why == "Track 3 could not be measured."
+
+
+def test_what_else_failed_in_a_session_stays_when_its_last_track_is_measured(
+    folder: Path, measured_at_once: SimpleNamespace
+) -> None:
+    class CopiesBadly(PretendGpu):
+        def copy(self, id: str, to: Path) -> None:
+            if id.endswith("-1"):
+                raise GpuFailed("The connection was lost.")
+            super().copy(id, to)
+
+    really = measured_at_once.measure
+    measuring_fails(measured_at_once, MemoryError())
+    assert begin(folder, CopiesBadly()).wait(60)
+    measured_at_once.measure = really
+    runner = Runner(folder, PretendGpu(), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    assert states(stored(folder)) == ["failed", "made", "made"]
+    assert stored(folder).why == "Track 1 was not copied. The connection was lost."
 
 
 def test_a_track_that_cannot_be_measured_is_tried_at_each_start_while_its_audio_is_there(
@@ -1371,7 +1431,7 @@ def test_a_track_that_cannot_be_measured_is_tried_at_each_start_while_its_audio_
     runner.recover()
     assert runner.wait(60)
     assert states(stored(folder)) == ["made", "failed", "made"]
-    assert stored(folder).why == NOT_MEASURED  # the first that went wrong
+    assert stored(folder).why == "Track 2 could not be measured."
 
 
 def test_a_track_of_an_earlier_session_that_was_not_measured_is_measured_at_the_next_start(

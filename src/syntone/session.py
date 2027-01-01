@@ -289,6 +289,10 @@ class Sessions:
         """Something failed that does not end the session. The first one is kept."""
         self._database.execute("UPDATE sessions SET why = coalesce(why, ?) WHERE id = ?", (why, id))
 
+    def take_back(self, id: int, why: str) -> None:
+        """This failure is over. When it is the one that is kept, none is any more."""
+        self._database.execute("UPDATE sessions SET why = NULL WHERE id = ? AND why = ?", (id, why))
+
     def set_not_made(self, id: int, number: int) -> None:
         """The session ended before this track was copied. It is what failed when it was being made
         in a session that failed."""

@@ -495,20 +495,26 @@ class _Run:
         """Measure what is left, and end the session. When quitting, the next start does that. So
         it does for a track that cannot be measured now: the session is over without it."""
         assert self.session
-        id = self.session.id
-        for track in _in_state(TrackState.MEASURING, sessions):
-            if self._quitting.is_set():
-                return
-            if not self._measure(sessions, self.session, track):
-                sessions.add_failure(id, NOT_MEASURED.format(number=track.number))
-        sessions.set_over(id)
+        left = [(self.session, track) for track in _in_state(TrackState.MEASURING, sessions)]
+        if self._measure_each(sessions, left):
+            sessions.set_over(self.session.id)
 
     def _measure_left(self, sessions: Sessions) -> None:
         """At a start: measure what sessions that are over have copied and could not measure."""
-        for session, track in sessions.not_measured():
+        self._measure_each(sessions, sessions.not_measured())
+
+    def _measure_each(self, sessions: Sessions, tracks: list[tuple[Session, SessionTrack]]) -> bool:
+        """Says whether each was tried: when quitting, the next start does the rest. Of a session
+        with one that is still to be measured that is said, when nothing else in it has failed."""
+        left = []
+        for session, track in tracks:
             if self._quitting.is_set():
-                return
-            self._measure(sessions, session, track)
+                return False
+            if not self._measure(sessions, session, track):
+                left.append((session, track))
+        for session, track in left:
+            sessions.add_failure(session.id, NOT_MEASURED.format(number=track.number))
+        return True
 
     # The maker
 
@@ -689,9 +695,11 @@ class _Run:
         """Its audio is there: measure it, and give it a name and a place in the library. Says
         whether that is settled. It is not when measuring went wrong though there is audio: a fault
         that can pass, as too little memory. Then the track stays as it is, to be measured another
-        time. It has failed only when its file is gone, or is no audio."""
+        time. It has failed only when its file is gone, or is no audio. Once it is settled, nothing
+        says any more that it is to be measured."""
         assert track.track
         id, number = session.id, track.number
+        not_yet = NOT_MEASURED.format(number=number)
         model = self._rental[0].model if self._rental else session.model
         with open_library(self._folder) as library:
             try:
@@ -712,9 +720,11 @@ class _Run:
                     log.exception("measuring %s", track.track)
                     if audio.is_file() and not isinstance(wrong, NotAudio):
                         return False
+                    sessions.take_back(id, not_yet)
                     sessions.set_track(id, number, TrackState.FAILED)
                     sessions.add_failure(id, f"Track {number} could not be measured.")
                     return True
+        sessions.take_back(id, not_yet)
         sessions.set_track(id, number, TrackState.MADE)
         return True
 
