@@ -164,10 +164,10 @@ class RunPod(runpod.RunPod):
     def delete(self, pod_id: str) -> Deleted:
         """gpunit forgets this pod once it is deleted, and only then asks which others there are.
         What is marked here it removes at the very end."""
-        self._remember()
+        self.remember()
         return super().delete(pod_id)
 
-    def _remember(self) -> None:
+    def remember(self) -> None:
         """Mark that something may be rented. Nothing was asked for that can still appear."""
         try:
             if not self._state.pending.exists():
@@ -191,7 +191,7 @@ class RunPod(runpod.RunPod):
         with self.creating:
             if found and not (self.created or self.found_another):
                 self.found_another = True  # so this helper releases it; the rest is for a later one
-                self._remember()
+                self.remember()
                 # Nobody knows when it stops. A full disk ends the call here: it rents nothing now.
                 self._turn.stops_in(DAY)
         return found

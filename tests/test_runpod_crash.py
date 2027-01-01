@@ -330,6 +330,35 @@ def test_a_helper_left_alone_with_a_gpu_that_may_be_lost_does_not_go_on_for_ever
     assert not runpod.pods
 
 
+def test_a_gpu_that_may_be_lost_is_not_taken_to_run_for_a_new_day_at_each_start(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path
+) -> None:
+    """As with a key that RunPod does not accept any more. The day ends, and with it what keeps the
+    computer awake; the release is tried all the same."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unread_lists = 1_000_000
+
+    def start() -> RunPodGpu:
+        gpu = RunPodGpu(KEY, folder, api=runpod.url)
+        with pytest.raises(NotReleased):
+            gpu.release(lost=True)
+        os.kill(helper_of(folder), signal.SIGKILL)
+        wait_until(lambda: gpu._helper and gpu._helper.over)
+        return gpu
+
+    start()
+    assert Turn(folder).left > 3600
+    for left in 600, -1:
+        Turn(folder).stops_in(left)
+        gpu = start()
+        assert Turn(folder).left <= left + 1  # it is noted in whole seconds
+
+    runpod.faults.unread_lists = 0
+    gpu.release()
+    assert not runpod.pods
+    assert not may_be_rented(folder)
+
+
 def test_a_helper_left_alone_with_a_lost_gpu_does_not_go_by_the_stop_time_of_an_older_one(
     runpod: FakeRunPod, gpu: RunPodGpu, new_server: NewServer, folder: Path, tmp_path: Path
 ) -> None:

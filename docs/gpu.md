@@ -181,7 +181,8 @@ In this order, until the list is empty:
    first, or start a session with one track, as above.
 2. **Look at the log**, `~/Music/syntone/.gpunit/log`. It says what RunPod answered; a try that goes as one before adds no
    line. A helper whose Syntone is gone goes on
-   by itself, with pauses of up to 5 minutes, until RunPod confirms the release or the GPU has stopped itself for sure. It
+   by itself, with pauses of up to 5 minutes, until RunPod confirms the release or the GPU has stopped itself for sure. A GPU
+   of which only the session before tells is taken to run for a day from the first try on, however often Syntone starts. It
    keeps the Mac awake meanwhile. Let it work; `the helper is process …` in the log is its number, and
    `ps -p <number>` says whether it is there.
 3. **Without Syntone.** Quit it, then in the project's folder:

@@ -287,6 +287,7 @@ class _Work:
                 is_lost = True
                 with suppress(OSError):  # the disk is full: then only this helper knows
                     self.turn.stops_in(self.lost)
+                    self.provider.remember()  # so the next helper goes by that time, and no new one
             left = lost_stops - time.clock_gettime(ALWAYS) if is_lost else self.turn.left
             if left < 0 and self.awake:
                 self.awake.terminate()
