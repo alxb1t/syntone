@@ -51,9 +51,10 @@ export function BatchSummary({ parts }: { parts: Part[] }) {
   const noGpu = whyNotNow(news) ?? whyNoGpu(asked);
   const wrong = noGpu ?? wrongIn(parts, most.tracks);
   const dear = offer && dearest(offer, upTo(offers, highestPrice));
-  // It is told above the button, with the way out of it, and not under it as the others.
+  // It is told above the button, with the way out of it, and not under it as the others. Without one it is as they are.
   const tooLow = wrong === null && limit !== null ? overLimit(batch, limit, offer) : null;
-  const enough = dear && tooLow !== null ? limitFor(batch, dear) : undefined;
+  const needs = dear && tooLow !== null ? limitFor(batch, dear) : undefined;
+  const enough = needs !== undefined && needs <= most.amount ? needs : undefined;
   const whyNot =
     wrong ?? (limit === null ? `The spend limit is ${bound(choice.limit, most.amount)}.` : tooLow);
   const note = fitting

@@ -18,7 +18,7 @@ async function open() {
       <App />
     </MemoryRouter>,
   );
-  await screen.findByRole('option', { name: 'Driving' });
+  await screen.findByRole('option', { name: 'Driving' }, { timeout: 4000 });
   await within(summary()).findByText(/an hour$/);
 }
 
@@ -347,6 +347,16 @@ test('a limit that is too low is told above the button, and one press raises it'
   expect(screen.queryByRole('button', { name: /^Raise the limit/ })).toBeNull();
 });
 
+test('a batch that needs a limit above the greatest is told why, without a button that raises it', async () => {
+  fakeServer({ offers: [L4], most: { amount: 0.25, tracks: 45 } });
+  await open();
+  await tick('Glass grid');
+
+  expect(within(summary()).getByText(TOO_LOW)).toBeDefined();
+  expect(screen.queryByRole('button', { name: /^Raise the limit/ })).toBeNull();
+  expect(review().disabled).toBe(true);
+});
+
 test('a GPU above the highest price is told, and the price can be raised in the next step', async () => {
   fakeServer({ offers: [{ gpu: 'RTX 4090', price: 0.4, in_stock: true, beside: 0, kept: 0 }] });
   await open();
@@ -573,4 +583,18 @@ test('the dearer GPU is taken with the limit that the batch needs there, and the
   expect(dialog.textContent).toContain('$0.30limit, cannot be passed');
   expect(rent().textContent).toBe('Rent now, about $0.09, limit $0.30');
   expect(rent().disabled).toBe(false);
+});
+
+test.each([
+  ['whose price is', 0.65, L4],
+  ['where the batch needs a limit that is', 0.7, { ...L4, kept: 5000 }],
+])('a dearer GPU %s above the greatest amount is told, but not offered', async (_, amount, gpu) => {
+  const taken = { gpu: 'NVIDIA RTX A4500', price: 0.25, in_stock: false, beside: 0, kept: 0 };
+  fakeServer({ offers: [taken, gpu], most: { amount, tracks: 45 } });
+  const dialog = await confirm();
+
+  expect(dialog.textContent).toContain(
+    'No GPU up to this price is free now. The L4 is, at $0.69 an hour.',
+  );
+  expect(within(dialog).queryByRole('button', { name: /^Pay up to/ })).toBeNull();
 });

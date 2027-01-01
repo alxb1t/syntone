@@ -356,6 +356,20 @@ test('when only a dearer GPU is free, one press rents it, with the limit that th
   expect(await screen.findByText('of $0.30')).toBeDefined();
 });
 
+test.each([
+  ['whose price is', 0.65],
+  ['where the batch needs a limit that is', 0.7],
+])('a dearer GPU %s above the greatest amount is not offered', async (_, amount) => {
+  const [taken, , l4] = DEARER;
+  const offers = [taken, { ...l4, kept: 5000 }] as typeof DEARER;
+  fakeServer({ session: session({ tries: 1 }), offers, most: { amount, tracks: 45 } });
+  open();
+
+  await screen.findByText(/are taken now: RTX A4500\./, {}, { timeout: 4000 }); // the offers are read
+  expect(screen.getByRole('button', { name: 'Give up' })).toBeDefined();
+  expect(screen.queryByRole('button', { name: /^Rent the/ })).toBeNull();
+});
+
 test('a limit that is high enough for the dearer GPU stays as it was confirmed', async () => {
   const waits = session({ tries: 1, limit: 0.5 });
   const { sent } = fakeServer({ session: waits, offers: DEARER });
@@ -976,6 +990,26 @@ test('a release that is not confirmed is said on every page, and asked for again
   expect(asked).toHaveLength(1); // it waits, and keeps the focus
   expect(document.activeElement).toBe(notice.getByRole('button', { name: 'Release again' }));
   expect(notice.getByText('Asking the provider.')).toBeDefined();
+});
+
+test('Release again keeps the focus while Syntone tries by itself, and the heading has it once it is gone', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const unconfirmed: Session = { ...RUNNING, state: 'unconfirmed', ending: 'done' };
+  const { said } = fakeServer({ release: NOT_CONFIRMED, session: unconfirmed });
+  open();
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  again.focus();
+
+  said.release = { ...NOT_CONFIRMED, asking: true };
+  await pass(2000);
+  expect(await screen.findByText('Asking the provider.')).toBeDefined();
+  expect(document.activeElement).toBe(again);
+
+  said.release = { ...NOT_CONFIRMED, unconfirmed: false };
+  said.session = { ...unconfirmed, state: 'released', why_not_over: 'The disk is full.' };
+  await pass(2000);
+  await screen.findByRole('region', { name: 'The end cannot be written' });
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Session' }));
 });
 
 test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {

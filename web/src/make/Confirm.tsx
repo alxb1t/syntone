@@ -62,16 +62,18 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
   // What the batch needs there, when it is more than the limit: the dearer GPU is taken with both.
   const needs = dearer && limitFor(batch, dearest(dearer, upTo(offers, dearer.price)));
   const more = needs !== undefined && needs > limit ? needs : undefined;
+  // Of more than the server takes, this dialog could show nothing, and would be gone with the focus.
+  const payable = dearer && Math.max(dearer.price, more ?? 0) <= most ? dearer : undefined;
   // What was seen of the offers when this was opened, or when the dearer GPU was taken.
   const [seen, setSeen] = useState(offers);
   const [taken, setTaken] = useState<Offer>();
   const before = highestPrice === null ? undefined : offerFor(seen, highestPrice);
 
-  const isDearer = dearer !== undefined;
+  const isPayable = payable !== undefined;
   useEffect(() => {
     // The button that pays more goes when it is pressed, or when its GPU is taken too. It may have had the focus.
-    if (!isDearer && document.activeElement === document.body) back.current?.focus();
-  }, [isDearer]);
+    if (!isPayable && document.activeElement === document.body) back.current?.focus();
+  }, [isPayable]);
 
   const payUpTo = (dearer: Offer) => {
     change(() => ({
@@ -151,15 +153,15 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
             `No GPU up to this price is free now. The ${shortName(dearer.gpu)} is, ` +
               `at ${dollars(dearer.price)} an hour.`}
         </Status>
-        {dearer && (
+        {payable && (
           <Button
             kind="small"
             disabled={asking}
             onClick={() => {
-              payUpTo(dearer);
+              payUpTo(payable);
             }}
           >
-            {`Pay up to ${dollars(dearer.price)} an hour` +
+            {`Pay up to ${dollars(payable.price)} an hour` +
               (more === undefined ? '' : `, with a limit of ${dollars(more)}`)}
           </Button>
         )}

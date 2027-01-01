@@ -10,6 +10,7 @@ import {
   stopSession,
 } from '../session/api';
 import { usePress } from '../session/usePress';
+import { useMost } from '../session/useSession';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay } from '../session/words';
 import { Ask } from './Ask';
 import { Bar } from './Bar';
@@ -207,7 +208,10 @@ function NoStock({ session }: { session: Session }) {
   const offers = useAnswer(isSeen ? getOffers : null, nextOffers).answer?.offers ?? [];
   const batch = batchOf(session);
   const dearer = freeButDearer(offers, highest_price);
-  const rental = dearer && rentalOn(dearer, offers, session);
+  const most = useMost().amount;
+  const found = dearer && rentalOn(dearer, offers, session);
+  // For more than the server takes, the wait would be given up for nothing.
+  const rental = found && Math.max(found.highestPrice, found.limit) <= most ? found : undefined;
   const asked = upTo(offers, highest_price).map(({ gpu }) => shortName(gpu));
   const { state, press } = usePress(async (rent?: Rental) => {
     // Its batch is chosen again, of which the page knows nothing after a reload. The stop is asked for at once.
