@@ -86,6 +86,8 @@ interface Said extends News, Offers {
   refusal: string | null;
   /** Why it starts no session. */
   notStarted: string | null;
+  /** Why it takes no write at all: the browser does not have its key. */
+  withoutKey: string | null;
 }
 
 /**
@@ -109,6 +111,7 @@ export function fakeServer(changes: Partial<Said> = {}) {
     broken: null,
     refusal: null,
     notStarted: null,
+    withoutKey: null,
     ...changes,
   };
   const asked: string[] = [];
@@ -145,6 +148,9 @@ export function fakeServer(changes: Partial<Said> = {}) {
     const answer = answers[question];
     const body: unknown = options?.body ? JSON.parse(options.body as string) : null;
     if (options?.method) sent.set(question, body);
+    if (said.withoutKey !== null && options?.method) {
+      return Promise.resolve(Response.json({ detail: said.withoutKey }, { status: 403 }));
+    }
     if (said.refusal !== null && /presets|seen/.test(question) && options?.method) {
       return Promise.resolve(Response.json({ detail: said.refusal }, { status: 409 }));
     }

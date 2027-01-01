@@ -432,6 +432,33 @@ test('when the server does not take the stop, that is said and it can be pressed
   expect(screen.queryByText('Syntone did not answer. Press it again.')).toBeNull();
 });
 
+const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, should_have_stopped: false };
+
+test.each([
+  ['Stop now', { session: RUNNING }],
+  ['Give up', { session: session({ tries: 1 }) }],
+  ['Release again', { release: NOT_CONFIRMED }],
+])(
+  'a browser without the key is told at %s where the key is, for no press can help',
+  async (name, says) => {
+    const withoutKey = 'This browser does not have the key. Open Syntone by the link.';
+    const { said } = fakeServer({ ...says, withoutKey });
+    open();
+    const button = await screen.findByRole('button', { name });
+
+    await userEvent.click(button);
+
+    expect(await screen.findByText(withoutKey)).toBeDefined();
+    expect(screen.queryByText(/did not answer/)).toBeNull();
+    // The link was opened in another tab of this browser.
+    said.withoutKey = null;
+    await userEvent.click(button);
+    await waitFor(() => {
+      expect(screen.queryByText(withoutKey)).toBeNull();
+    });
+  },
+);
+
 const ENDED = session({
   ...RUNNING,
   state: 'released',
@@ -874,8 +901,6 @@ test('when the summary cannot be left, it says why and stays', async () => {
   await userEvent.click(more);
   expect(await screen.findByRole('checkbox', { name: 'Glass grid' })).toBeDefined();
 });
-
-const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, should_have_stopped: false };
 
 test('a release that is not confirmed is said on every page, and asked for again on Make', async () => {
   const { said, asked } = fakeServer({
