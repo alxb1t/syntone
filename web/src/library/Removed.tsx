@@ -46,7 +46,7 @@ function Row({ track: { id, name, category, mood, removed_at } }: { track: Remov
     setFailed(null);
     if (!(await isDone)) setFailed(otherwise);
   };
-  const { armed, button } = useTwoSteps(id, (id) => {
+  const { armed, button } = useTwoSteps(id, `Delete file? ${name}`, (id) => {
     void tell(player.deleteTrack(id), 'Not deleted');
   });
   const says = armed ? 'Delete file?' : 'Delete file';

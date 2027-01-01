@@ -43,7 +43,7 @@ for (const place of ['library', 'listen']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
 
     for (const address of ['/api/session', '/api/player']) await page.unroute(address, isGone);
-    await expect(away).toHaveCount(0);
+    await expect(away).toHaveText('');
     await expect(main(page).getByText('left').first()).toBeVisible();
   });
 }

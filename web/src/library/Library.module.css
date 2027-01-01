@@ -1,4 +1,5 @@
 .page {
+  position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -6,6 +7,21 @@
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--s-5) var(--s-5) var(--s-6);
+}
+
+/*
+ * No frame has a heading, and none is seen. It is as large as the page, so that the page has the ring when this has the
+ * focus. `:has()` on the page would do it too, but makes each press beside 500 rows cost 30 ms more.
+ */
+.title {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  overflow: hidden;
+  outline-offset: -2px;
+  text-indent: 100%;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .empty {

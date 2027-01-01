@@ -2,6 +2,7 @@
 
 import { Link } from 'react-router';
 
+import { Status } from '../parts';
 import { useSession } from '../session/useSession';
 import styles from './NoLibrary.module.css';
 import { usePlayerPart } from './PlayerProvider';
@@ -10,18 +11,19 @@ import { usePlayerPart } from './PlayerProvider';
 export function Away() {
   const isAway = usePlayerPart(({ isAway }) => isAway);
   const { trouble } = useSession();
-  if (!isAway) return null;
   return (
-    <p role="status" className={styles.away}>
-      {trouble ?? 'The library cannot be read.'} Trying again.
-    </p>
+    <Status className={styles.away}>
+      {isAway && `${trouble ?? 'The library cannot be read.'} Trying again.`}
+    </Status>
   );
 }
 
 export function NoTracksYet() {
   return (
     <>
-      <h1 className={styles.title}>No tracks yet</h1>
+      <h1 tabIndex={-1} className={styles.title}>
+        No tracks yet
+      </h1>
       <p className={styles.line}>
         Tracks are made in <Link to="/make">Make</Link>.
       </p>

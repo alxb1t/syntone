@@ -106,7 +106,9 @@ State is never carried by hue alone: selected adds a fill and weight 600; sessio
 | `line` | `line-2` | 3.5 on bg-0, 3.3 on bg-1 |
 | `line-2` | `text-3` | 6.5 on bg-0, 6.1 on bg-1 |
 
-The edge of the play button becomes `text-3` too. What is disabled loses half as much: it keeps 70% of its opacity, not 40%, and the number of an empty picker cell 81%, not 62%.
+The edge of the play button becomes `text-3` too. What is disabled loses half as much: it keeps 70% of its opacity, not 40%, and the number of an empty picker cell 81%, not 62%; on the web 83%, since 81% makes 4.44 : 1 on `bg-1`, and 83% 4.6.
+
+Each row starts from the values at rest, and no row follows on another: what was `line` has the value `#736960` of `line-2`, not that of `text-3`. All other tokens stay, and so does the background itself.
 
 ### Type
 
@@ -140,8 +142,8 @@ One rule set for every control:
 |---|---|
 | hover | fill steps up one surface (transparent or `bg-2` to `bg-3`; play 12% to 18% white); `text-2` becomes `text-1`; primary becomes `accent-hi` |
 | pressed | hover fill, scale 0.96, primary becomes `accent-lo` |
-| focused | 2 px `accent` outline, 2 px offset; keyboard focus only |
-| disabled | 40% opacity, no pointer events |
+| focused | 2 px `accent` outline, 2 px offset; keyboard focus only. Never dimmed, also around a disabled control that keeps the focus |
+| disabled | 40% opacity, no pointer events; 70% with more contrast (section 3) |
 | on / selected | `accent-wash` fill, `accent` text and edge, weight 600 |
 
 | Component | Notes |
@@ -150,7 +152,7 @@ One rule set for every control:
 | Chip, filter | 28 high, `line-2` edge; on = selected |
 | Pulse control | four steps `Off · Low · Medium · High`, 32 high, one always on. `role=group`, each step `aria-pressed` |
 | Like | 44 circle, heart outline; on = filled heart in `accent` |
-| Not for me | 44 circle, x-in-circle. Two steps: first press arms it (pill reading `Remove?` in `danger`, 4 s, Esc or any other click disarms), second press removes. On the Mac there is no key for it |
+| Not for me | 44 circle, x-in-circle. Two steps: first press arms it (pill reading `Remove?` in `danger`), second press removes. How long the question stands: see *Two steps* below. On the Mac there is no key for it |
 | Play / pause | 72 circle, 12% white fill, icon `text-1`. Never accent |
 | Previous, next | 48, no fill at rest |
 | Volume | speaker icon + slider, `text-2` |
@@ -163,6 +165,13 @@ One rule set for every control:
 | Session state pill | see 6.1 |
 | NEW tag | 20 high, `accent` fill |
 | Key cap | 22, mono; audition only |
+
+**Two steps.** Not for me, and on the web also `Delete file` and the removal of a card in Make, ask before they do it. How the question was asked says how long it stands:
+
+- **Pressed with the mouse**: 4 s.
+- **Pressed by keyboard (Tab to it, then Space or Return) or by a screen reader**: no time limit. It stands while the focus stays on the button, and the focus leaving it ends it.
+
+In both cases Esc, a click anywhere else, or another track in its place ends it, and nothing is removed. In both cases the question is read out: from a live region on the web, as an accessibility announcement on the Mac.
 
 SF Symbols: `play.fill`, `pause.fill`, `backward.end.fill`, `forward.end.fill`, `heart`, `heart.fill`, `xmark.circle`, `speaker.wave.2`, `chevron.down`, `checkmark`. The web uses stroke equivalents of the same shapes.
 
@@ -282,7 +291,7 @@ Desktop browser, fluid from 1024 up, content max-width 1200. Three places behind
 | running (starting to copying) | filled accent dot on `accent-wash` · `GPU running` · `6:14 · $0.02 of $0.25` |
 | released | tick, `ok` · `GPU released` · `$0.04 spent`. Stays until the audition is finished, then idle |
 
-The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `danger` notice with that title (state not drawn). It says, each as a paragraph:
+The pill shows what the server last confirmed with the provider, polled every 2 s; it is never inferred from the UI. If a release cannot be confirmed, the pill turns `danger`, reads `Release not confirmed`, and Make shows a `danger` notice with that title (state not drawn), over the whole width, above the session or the presets. It says, each as a paragraph:
 
 - `The provider has not confirmed that the GPU is released. It may still be rented and cost money.`
 - the reason as the server gives it, when it is known, such as `The GPU is not released: RunPod gave no answer.`
@@ -292,7 +301,7 @@ Below them the button `Release again`, `secondary`; while the provider is asked 
 
 While the server tells nothing, the pill reads `GPU unknown`, with a dotted ring. With it stands `Syntone does not answer` when a question got no answer, and `the session cannot be read` when the server answered that something is wrong. What that is stands on Make, in the server's own sentence, such as `The music folder /x is not there. Connect its disk, or put the folder back.` After it comes `This is what it said last.` when older news are still shown. The audition says the same in its place. Listen and Library say it while they have no library to show yet, with `Trying again.` after it. All go on by themselves once the server answers again. A release that is not confirmed stays on the pill before all of this. The server tells it beside trouble with the library, too, so the pill and the notice with `Release again` are there also on a page that is opened only then.
 
-- **The browser's tab** reads `Syntone`, with the small drawing of the app's icon (`icon/icon-small.svg`).
+- **The browser's tab** reads the place and the app, `Listen – Syntone`, and so for `Library`, `Make` and `Audition`, with the small drawing of the app's icon (`icon/icon-small.svg`).
 - **Player bar**, 72, at the bottom of Library and Make: previous, play/pause (48), next; name and `category · mood`; the **place**: time, scrub bar and length, as in the audition, which move within the track; like, not for me; pulse control, whose tooltip names the mood that it sets (`For all Calm tracks`); volume. Below 1240 the pulse control gives way to the place. Listen has no bar because it is the player.
 - **Media keys** and macOS's Control Centre play, pause, skip and move within the track of the player that was started last, this one or the Mac app.
 
@@ -322,7 +331,7 @@ Frame: **Web · Library**.
 - A preset card: tick box + name; category, mood, tempo chips; the prompt in full; when ticked, a count (1 to 5) and `Edit for this run`.
 - Editing turns the prompt into a text area with an `accent` edge, adds the chip `Edited for this run`, and shows `Back to the saved prompt` with the note `The saved preset is not changed.` The edit lasts for this batch only.
 - **New prompt**: text area; category, mood, tempo (bpm), length (minutes, 1 to 10); count; optional `Save as a preset named …`; `Add to the batch`.
-- **This batch** updates on every change: the estimate in `figure`, tracks per preset, set-up and making time, GPU, hourly price, and the editable **spend limit** (default $0.25, step $0.05) with what it means in minutes. Primary button `Review and rent`; under it `Nothing is rented yet.` If nothing is ticked, or the estimate is over the limit, the button is disabled and the summary says why. The server names the greatest limit, $5.00, and the greatest batch, 45 tracks; it refuses more, and so does the page: `The spend limit is at most $5.00.`, `A batch has at most 45 tracks: this one has 46.` The highest price of the confirmation has the same greatest value. A limit that is too low for the batch is told above the button, on `accent-wash`, with `Raise the limit to $0.35`, the next step of $0.05 that is enough. For the limit a batch counts as one track of 5 minutes at least, since the server takes none that is too low for that; the estimate is that of the real batch.
+- **This batch** updates on every change: the estimate in `figure`, tracks per preset, set-up and making time, GPU, hourly price, and the editable **spend limit** (default $0.25, step $0.05) with what it means in minutes. Primary button `Review and rent`; under it `Nothing is rented yet.` If nothing is ticked, or the estimate is over the limit, the button is disabled and the summary says why. The server names the greatest limit, $5.00, and the greatest batch, 45 tracks; it refuses more, and so does the page: `The spend limit is at most $5.00.`, `A batch has at most 45 tracks: this one has 46.` The highest price of the confirmation has the same greatest value, and no button offers a price or a limit above it. A limit that is too low for the batch is told above the button, on `accent-wash`, with `Raise the limit to $0.35`, the next step of $0.05 that is enough. For the limit a batch counts as one track of 5 minutes at least, since the server takes none that is too low for that; the estimate is that of the real batch.
 
 Estimate:
 
@@ -338,14 +347,14 @@ limit_minutes = limit / (price_per_hour + beside_per_hour) × 60 − kept_second
 
 6 five-minute tracks at $0.19/h: 16 min, $0.0493, shown as `$0.05`. A $0.25 limit is reached after 63 min on a real GPU and after 79 min on the pretend one, which the frames show.
 
-**Confirmation.** Frame: **Web · Make · Confirmation**. A dialog over the dimmed page: `Rent a GPU and make 6 tracks`; the estimate and the limit side by side in `figure` (`$0.05` about, in about 16 min; `$0.25` limit, cannot be passed); GPU, price, and when it is released. Buttons: `Back`, and the primary `Rent now, about $0.05, limit $0.25`. When no GPU up to the highest price is free and a dearer one is, a notice says so, `No GPU up to this price is free now. The L4 is, at $0.69 an hour.`, and `Pay up to $0.69 an hour` raises the highest price; when the batch needs a higher limit there, it raises that too and says so (`…, with a limit of $0.35`). Focus starts on `Back`; Esc is Back; Return does not rent unless the primary button has focus. Nothing is rented anywhere else in the app, but for one button: `Rent the L4 now`, of a session that waits for a GPU (No stock, below).
+**Confirmation.** Frame: **Web · Make · Confirmation**. A dialog over the dimmed page: `Rent a GPU and make 6 tracks`; the estimate and the limit side by side in `figure` (`$0.05` about, in about 16 min; `$0.25` limit, cannot be passed); GPU, price, and when it is released. Buttons: `Back`, and the primary `Rent now, about $0.05, limit $0.25`. When no GPU up to the highest price is free and a dearer one is, a notice says so, `No GPU up to this price is free now. The L4 is, at $0.69 an hour.`, and `Pay up to $0.69 an hour` raises the highest price; when the batch needs a higher limit there, it raises that too and says so (`…, with a limit of $0.35`). Then `Back` has the focus, and the new amounts are read out. Focus starts on `Back`; Esc is Back; Return does not rent unless the primary button has focus. While the server is asked both buttons are idle and keep the focus, and `Renting.` is read out. When the GPU or its price changes while the dialog is open, a line in `danger` says what it is now and what it was before. Nothing is rented anywhere else in the app, but for one button: `Rent the L4 now`, of a session that waits for a GPU (No stock, below).
 
 **Session running.** Frame: **Web · Make · Session running**.
 
-- **Steps**, in order, each with its duration: `waiting for a GPU`, `starting`, `loading the models`, `making track i of n`, `copying`, `done, GPU released`. Done = `ok` tick; current = filled `accent` dot with a wash halo, weight 600; to do = hollow ring, `text-3`.
+- **Steps**, in order, each with its duration: `waiting for a GPU`, `starting`, `loading the models`, `making track i of n`, `copying`, `done, GPU released`. Done = `ok` tick; current = filled `accent` dot with a wash halo, weight 600; to do = hollow ring, `text-3`. A screen reader gets the state in words: `done`, `now`, `to come`, `failed`, `cut short`, `left out`.
 - **Figures**: session clock and cost so far in `figure-l`; the cost reads `$0.02 of $0.25` with a thin bar showing the share of the limit. Cost is rounded up to the cent.
 - **Stop now** (danger secondary) with `Releases the GPU. Keeps what is already made.` One click, no confirmation: stopping is the safe direction.
-- **The lid**: under the figures, in `body-s` and `text-2`, from the rent until the release is confirmed: `Keep the lid open until the GPU is released. While this computer sleeps, the GPU runs on until the limit is spent.` Syntone releases nothing while the computer sleeps, and a closed lid makes it sleep: this sentence is the guard.
+- **The lid**: under the figures, in `body-s` and `text-2`, from the rent until the release is confirmed: `Keep the lid open until the GPU is released. While this computer sleeps, the GPU runs on until the limit is spent.` Syntone releases nothing while the computer sleeps, and a closed lid makes it sleep: this sentence is the guard. A screen reader reads it out as the GPU is rented.
 - **Tracks**: one row per track of the batch. Queued rows show preset and position (`Glass grid · 2 of 3`); the row being made shows a progress bar; a landed row gets its name, `new`, and a play button.
 - At the limit the session ends itself exactly like Stop now.
 - After the release, in the place of Stop now: `Measuring what was copied.`, until each copied track is measured. If the end of the session cannot be written meanwhile, as on a full disk, a `danger` notice titled `The end cannot be written` stands under the figures in its place (state not drawn). It says the reason as the server gives it, such as `The GPU is released, but the end of the session cannot be written: database or disk is full. Syntone tries again by itself.`
@@ -424,9 +433,12 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 - All text meets WCAG AA (4.5 : 1) on its own surface; see the contrast column in section 3 and the readability bound in section 7.
 - Every control is a real button, link or input with a name; icon buttons carry labels (`Like`, `Not for me`, `Previous`, `Play`, `Pause`, `Next`, `Volume`). Toggles expose pressed state.
 - Focus is always visible (2 px `accent`, 2 px offset). The picker grid, the Mac app's track list and the audition are fully keyboard driven.
-- The session pill is a live status region; failures are alerts.
+- The session pill is a live status region; failures are alerts. Why the GPU is unknown is read out with it, the clock and the cost are not.
+- On the web each status is in the page before it has something to say, and takes no room while it has not: a screen reader often says nothing of one that comes with its words.
+- **When a track or a place takes what had the focus with it**, the focus goes to what stands there now. On Listen that is the heading: `Nothing in <selection>` or `No tracks yet` when the last track of a selection goes, and the name of the track when an offer is pressed. In Library, for whoever is at the keyboard, it is the row that takes the place of the one that went, and after the last track of all the link *Make*. After Back it is the heading of the place. While a place has no heading, as Make before the first news of the server, it is the whole place. Library has one for that only, which is not seen; the page has the focus ring instead.
+- On the Mac the same words are read out as an accessibility announcement: `Nothing in <selection>` or `No tracks yet` when it takes the place of a track, and the name of the track when an offer is pressed.
 - Reduce Motion stops the background drift and replaces fades with cuts.
-- More contrast, when it is asked for, gives edges that are seen and solid fills: section 3.
+- More contrast, when it is asked for, gives edges that are seen, 3 : 1 also on the drawn background, and solid fills: section 3.
 
 ## 9. Not in it
 

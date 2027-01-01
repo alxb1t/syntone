@@ -277,6 +277,7 @@ test('a cell without a track is not chosen, and keeps the focus when its last on
   const favourites = cell(page, 'Favourites, 0 tracks');
   await expect(favourites).toBeDisabled();
   await expect(favourites).toBeFocused();
+  await expect(favourites).toHaveCSS('opacity', '1'); // the ring is not faded
   await page.keyboard.press('Enter');
   await expect(picker(page)).toBeVisible();
   await page.keyboard.press('ArrowDown');

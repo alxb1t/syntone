@@ -96,8 +96,7 @@
   --edge: transparent;
   --fill: transparent;
   --ink: var(--text-3);
-
-  opacity: 0.62;
+  --idle: var(--empty);
 }
 
 .favourites[aria-pressed='true'],

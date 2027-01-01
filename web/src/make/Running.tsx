@@ -1,6 +1,4 @@
-import type { ReactNode } from 'react';
-
-import { CrossIcon, TickIcon } from '../parts';
+import { CrossIcon, Status, TickIcon, Unseen } from '../parts';
 import {
   getOffers,
   getPresets,
@@ -10,11 +8,12 @@ import {
   stopSession,
 } from '../session/api';
 import { usePress } from '../session/usePress';
+import { useMost } from '../session/useSession';
 import { clock, COST_NOT_KNOWN, dollars, timeOfDay } from '../session/words';
 import { Ask } from './Ask';
 import { Bar } from './Bar';
 import { useChoice } from './choice';
-import { dearest, estimate, freeButDearer, limitFor, upTo } from './estimate';
+import { amountsFor, estimate, freeButDearer, upTo } from './estimate';
 import styles from './Make.module.css';
 import { batchOf, missingFrom } from './missing';
 import { shortName } from './numbers';
@@ -23,28 +22,20 @@ import { Summary } from './Summary';
 import { Tracks } from './Tracks';
 import { useAnswer } from './useAnswer';
 
-interface RunningProps {
-  session: Session;
-  /** A notice that comes before all that is said of the session. */
-  children: ReactNode;
-}
-
 /** The session as the server last told it: its steps, its clock and cost, and its tracks. */
-export function Running({ session, children }: RunningProps) {
-  const noStock = session.state === 'waiting' && session.tries > 0 && !session.ending;
+export function Running({ session }: { session: Session }) {
   return (
     <>
       <Steps session={session} />
       <div className={styles.session}>
         <div className={styles.figures}>
           <Figures session={session} />
-          {!noStock && <Beside session={session} />}
+          <Beside session={session} />
         </div>
-        {session.state === 'running' && <p>{LID}</p>}
-        {children}
+        <Status>{session.state === 'running' && LID}</Status>
         {session.why_not_over !== null && <NotOver why={session.why_not_over} />}
-        {noStock && <NoStock session={session} />}
-        {session.over && <Summary session={session} />}
+        <NoStock session={session} />
+        <Summary session={session} />
         <Tracks session={session} />
       </div>
     </>
@@ -73,6 +64,8 @@ function Steps({ session }: { session: Session }) {
               {state === 'failed' && <CrossIcon size={10} />}
             </span>
             <span className={styles.words}>{words}</span>
+            {/* What the sign and the colour say. That it failed is said beside it. */}
+            {state !== 'failed' && <Unseen>{state}</Unseen>}
             <span className={styles.took}>{beside}</span>
           </li>
         ))}
@@ -116,22 +109,31 @@ function charged({ state, ending, price, maybe_rented }: Session): string {
   return maybe_rented && (state !== 'waiting' || ending) ? COST_NOT_KNOWN : 'nothing charged';
 }
 
-/** At the right of the figures: the way to stop it, and then what it still does. */
+/** At the right of the figures: the way to stop it, and then what it still does. Without either, it is not seen. */
 function Beside({ session }: { session: Session }) {
-  const { state, failed, press } = usePress(() => stopSession(session));
+  const { over, state, why_not_over } = session;
   // What is said of a release that is not confirmed is a notice of its own, and so is why it cannot be brought to its end.
-  if (session.over || session.state === 'unconfirmed' || session.why_not_over !== null) return null;
-  const does = stillDoes(session);
+  const isSeen = !over && state !== 'unconfirmed' && why_not_over === null && !hasNoStock(session);
+  const does = isSeen ? stillDoes(session) : null;
   return (
-    <div className={styles.stop}>
-      {does === null && (
-        <Ask kind="danger" waits={state === 'asking' || state === 'asked'} onClick={press}>
-          Stop now
-        </Ask>
-      )}
-      {does === null && failed && <p role="alert">{failed}</p>}
-      <p role="status">{does ?? 'Releases the GPU. Keeps what is already made.'}</p>
+    <div className={isSeen ? styles.stop : styles.nothing}>
+      {isSeen && does === null && <StopNow session={session} />}
+      <Status>{does}</Status>
     </div>
+  );
+}
+
+/** In the page only while it is seen: that a press failed is not said again when the button comes back. */
+function StopNow({ session }: { session: Session }) {
+  const { state, failed, press } = usePress(() => stopSession(session));
+  return (
+    <>
+      <Ask kind="danger" waits={state === 'asking' || state === 'asked'} onClick={press}>
+        Stop now
+      </Ask>
+      {failed && <p role="alert">{failed}</p>}
+      <p>Releases the GPU. Keeps what is already made.</p>
+    </>
   );
 }
 
@@ -163,14 +165,18 @@ interface Rental {
 /** The session's batch on a GPU that is dearer than its highest price. */
 function rentalOn(gpu: Offer, offers: Offer[], session: Session): Rental {
   const batch = batchOf(session);
-  const needs = limitFor(batch, dearest(gpu, upTo(offers, gpu.price)));
+  const needs = amountsFor(batch, gpu, offers);
   return {
     gpu: gpu.gpu,
-    highestPrice: gpu.price,
-    limit: Math.max(session.limit, needs),
+    highestPrice: needs.highestPrice,
+    limit: Math.max(session.limit, needs.limit),
     about: estimate(batch, gpu.price).cost,
   };
 }
+
+/** It tried to rent a GPU, and goes on trying. */
+const hasNoStock = ({ state, tries, ending }: Session) =>
+  state === 'waiting' && tries > 0 && !ending;
 
 /** What there is to do after its ending. */
 function stillDoes({ state, ending, gpu }: Session): string | null {
@@ -189,10 +195,14 @@ const nextOffers = () => 30;
 function NoStock({ session }: { session: Session }) {
   const { started_at, tries, why_none, highest_price } = session;
   const { change } = useChoice();
-  const offers = useAnswer(getOffers, nextOffers).answer?.offers ?? [];
+  const isSeen = hasNoStock(session);
+  const offers = useAnswer(isSeen ? getOffers : null, nextOffers).answer?.offers ?? [];
   const batch = batchOf(session);
   const dearer = freeButDearer(offers, highest_price);
-  const rental = dearer && rentalOn(dearer, offers, session);
+  const most = useMost().amount;
+  const found = dearer && rentalOn(dearer, offers, session);
+  // For more than the server takes, the wait would be given up for nothing.
+  const rental = found && Math.max(found.highestPrice, found.limit) <= most ? found : undefined;
   const asked = upTo(offers, highest_price).map(({ gpu }) => shortName(gpu));
   const { state, failed, press } = usePress(async (rent?: Rental) => {
     // Its batch is chosen again, of which the page knows nothing after a reload. The stop is asked for at once.
@@ -212,46 +222,56 @@ function NoStock({ session }: { session: Session }) {
   const waits = state === 'asking' || state === 'asked';
   const count = `${String(tries)} ${tries === 1 ? 'try' : 'tries'}`;
   return (
-    <section aria-labelledby="no-stock" className={styles.notice} data-kind="accent">
-      <div role="status" className={styles.said}>
-        <h2 id="no-stock">
-          {why_none === null ? 'Waiting for a free GPU' : 'The last try failed'}
-        </h2>
-        <p>
-          {why_none ??
-            `All GPUs up to ${dollars(highest_price)} an hour are taken now` +
-              `${asked.length ? `: ${asked.join(', ')}` : ''}. Syntone takes the first that is free.`}
-        </p>
-        {/* It counts the tries, which would be read out every half minute. */}
-        <p aria-live="off">
-          {`Trying again every 30 seconds since ${timeOfDay(started_at)}. ${count} so far. ` +
-            'Nothing is rented and nothing is charged while waiting.'}
-        </p>
-      </div>
-      <div className={styles.buttons}>
-        <Ask
-          kind="secondary"
-          waits={waits}
-          onClick={() => {
-            press();
-          }}
-        >
-          Give up
-        </Ask>
-        {rental && (
+    <section
+      aria-labelledby="no-stock"
+      className={isSeen ? styles.notice : styles.nothing}
+      data-kind="accent"
+    >
+      <Status as="div" className={styles.said}>
+        {isSeen && (
+          <>
+            <h2 id="no-stock">
+              {why_none === null ? 'Waiting for a free GPU' : 'The last try failed'}
+            </h2>
+            <p>
+              {why_none ??
+                `All GPUs up to ${dollars(highest_price)} an hour are taken now` +
+                  `${asked.length ? `: ${asked.join(', ')}` : ''}. Syntone takes the first that is free.`}
+            </p>
+            {/* It counts the tries, which would be read out every half minute. */}
+            <p aria-live="off">
+              {`Trying again every 30 seconds since ${timeOfDay(started_at)}. ${count} so far. ` +
+                'Nothing is rented and nothing is charged while waiting.'}
+            </p>
+          </>
+        )}
+      </Status>
+      {isSeen && (
+        <div className={styles.buttons}>
           <Ask
             kind="secondary"
             waits={waits}
             onClick={() => {
-              press(rental);
+              press();
             }}
           >
-            {`Rent the ${shortName(rental.gpu)} now: about ${dollars(rental.about)}, ` +
-              `limit ${dollars(rental.limit)}`}
+            Give up
           </Ask>
-        )}
-      </div>
-      {failed && <p role="alert">{failed}</p>}
+          {rental && (
+            <Ask
+              kind="secondary"
+              waits={waits}
+              onClick={() => {
+                press(rental);
+              }}
+            >
+              {`Rent the ${shortName(rental.gpu)} now: about ${dollars(rental.about)}, ` +
+                `limit ${dollars(rental.limit)}`}
+            </Ask>
+          )}
+        </div>
+      )}
+      {isSeen && failed && <p role="alert">{failed}</p>}
     </section>
   );
 }

@@ -1,9 +1,11 @@
+import { useId } from 'react';
 import { Link } from 'react-router';
 
 import { classes } from './classes';
 import control from './control.module.css';
 import { CrossIcon, TickIcon } from './icons';
 import styles from './SessionPill.module.css';
+import { Status } from './Status';
 
 /** Each state differs by its sign and its words, not by its colour alone. */
 const STATES = {
@@ -28,24 +30,34 @@ type SessionPillProps = {
  * Make. */
 export function SessionPill({ state, detail, practice = false }: SessionPillProps) {
   const { sign, words } = STATES[state];
-  const role = state === 'unconfirmed' ? 'alert' : 'status';
   const said = detail ?? (state === 'unconfirmed' ? undefined : 'nothing rented');
+  const id = useId();
+  const pill = (
+    <span id={id} className={styles.said}>
+      {practice && <span className={styles.practice}>PRACTICE</span>}{' '}
+      <span aria-hidden="true" className={styles.sign}>
+        {sign}
+      </span>{' '}
+      <span>{words}</span>{' '}
+      {said && (
+        // It has a clock, which would be read out every other second. Of a GPU that is unknown it says why.
+        <span aria-live={state === 'unknown' ? undefined : 'off'} className={styles.detail}>
+          {said}
+        </span>
+      )}
+    </span>
+  );
+  // The link is one element in every state, so it keeps the focus. What it says is read out from within it, and for that
+  // has to be named as the link's words: a browser leaves a status and an alert out of them.
   return (
-    // An alert is a new element: a screen reader reads those out as they appear.
-    <div key={role} role={role}>
-      <Link to="/make" className={classes(control.control, styles.pill, styles[state])}>
-        {practice && <span className={styles.practice}>PRACTICE</span>}{' '}
-        <span aria-hidden="true" className={styles.sign}>
-          {sign}
-        </span>{' '}
-        <span>{words}</span>{' '}
-        {said && (
-          // It has a clock, which would be read out every other second.
-          <span aria-live="off" className={styles.detail}>
-            {said}
-          </span>
-        )}
-      </Link>
-    </div>
+    <Link
+      to="/make"
+      aria-labelledby={id}
+      className={classes(control.control, styles.pill, styles[state])}
+    >
+      <Status as="span">{state === 'unconfirmed' ? null : pill}</Status>
+      {/* An alert is a new element: a screen reader reads those out as they appear. */}
+      {state === 'unconfirmed' && <span role="alert">{pill}</span>}
+    </Link>
   );
 }

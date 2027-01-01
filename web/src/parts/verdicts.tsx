@@ -41,19 +41,25 @@ export function Like({ liked, onChange, size = 44, className, ...rest }: LikePro
 interface NotForMeProps {
   /** The id of the track it would remove. Armed for one track, it never removes the next. */
   track: string;
-  /** The name of the track, for a list of many. */
+  /** The name of the track, for a list of many: the button says it. */
   name?: string;
+  /** The name of the track, where the button does not say it: it is read out with the question. */
+  about?: string;
   onRemove: (track: string) => void;
   size?: Size;
   disabled?: boolean;
   className?: string;
 }
 
-/** The first press arms it, the second within 4 seconds removes. */
-export function NotForMe({ track, onRemove, ...rest }: NotForMeProps) {
-  const { armed, button } = useTwoSteps(track, onRemove);
-  return <NotForMeButton {...rest} {...button} armed={armed} />;
+/** The first press arms it, the second removes. How long it stays armed: `useTwoSteps`. */
+export function NotForMe({ track, name, about = name, onRemove, ...rest }: NotForMeProps) {
+  const question = withName('Remove?', about);
+  const { armed, button } = useTwoSteps(track, question, onRemove);
+  return <NotForMeButton {...rest} {...button} name={name} armed={armed} />;
 }
+
+const withName = (words: string, name?: string) =>
+  name === undefined ? words : `${words} ${name}`;
 
 /** How *not for me* looks. Pages use `NotForMe`; the sample page shows each step by itself. */
 export function NotForMeButton({
@@ -68,7 +74,7 @@ export function NotForMeButton({
   return (
     <Control
       {...rest}
-      aria-label={name === undefined ? says : `${says} ${name}`}
+      aria-label={withName(says, name)}
       data-armed={armed || undefined}
       style={sized(size)}
       className={classes(

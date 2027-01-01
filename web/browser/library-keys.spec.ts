@@ -136,12 +136,17 @@ test('Up and Down lead to the same control of the next row, in both tables', asy
   await isAt(page, 'Bring back z');
 
   // Also from the first step of removing, and past it.
-  await page.getByRole('button', { name: 'Not for me b' }).focus();
-  await keys(page, 'Enter', 'ArrowUp');
+  await press(page, 'Not for me b');
+  await keys(page, 'ArrowUp');
   await isAt(page, 'Not for me a');
   await keys(page, 'Shift+Tab', 'ArrowDown');
   await isAt(page, 'Remove? b');
   await keys(page, 'ArrowDown');
+  await isAt(page, 'Not for me c');
+  // Asked by key, the question ends as the focus leaves it.
+  await keys(page, 'Enter');
+  await isAt(page, 'Remove? c');
+  await keys(page, 'ArrowUp', 'ArrowDown');
   await isAt(page, 'Not for me c');
   await expect(names(page)).toHaveCount(4);
 });

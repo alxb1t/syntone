@@ -1,13 +1,20 @@
 @layer parts {
-  .pill {
+  .pill,
+  .said {
     display: flex;
     align-items: center;
-    gap: var(--s-2);
+  }
+
+  .pill {
     height: 34px; /* 32 and its edge */
     padding: 0 12px;
     border-radius: var(--r-pill);
     font: 600 13px/20px var(--font);
     white-space: nowrap;
+  }
+
+  .said {
+    gap: var(--s-2);
   }
 
   .detail {

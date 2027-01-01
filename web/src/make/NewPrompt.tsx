@@ -1,6 +1,6 @@
 import { type ComponentProps, useRef, useState } from 'react';
 
-import { Button, Field } from '../parts';
+import { Button, Field, Status } from '../parts';
 import { getKinds, type Preset, savePreset, whyNot } from '../session/api';
 import { HowMany } from './cards';
 import { changed, type Draft, NEW_DRAFT, useChoice } from './choice';
@@ -149,7 +149,7 @@ export function NewPrompt({ presets, onSaved }: NewPromptProps) {
             Add to the batch
           </Button>
         </div>
-        {wrong && <p role="status">{wrong}</p>}
+        <Status>{wrong}</Status>
         {failed && <p role="alert">{failed}</p>}
         {kinds.failed && <p role="alert">The categories and moods could not be read.</p>}
       </div>

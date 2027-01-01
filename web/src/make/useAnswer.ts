@@ -10,10 +10,11 @@ interface Answer<T> {
 export const SOON = 5; // seconds
 
 /** What the server answers, once it has. It is asked again so many seconds later as `next` says to that answer, if at
- * all. `tell` takes over what it said since. */
-export function useAnswer<T>(ask: () => Promise<T>, next?: (answer: T) => number) {
+ * all. `tell` takes over what it said since. While there is nothing to ask, it is not. */
+export function useAnswer<T>(ask: (() => Promise<T>) | null, next?: (answer: T) => number) {
   const [got, setGot] = useState<Answer<T>>({ failed: false });
   useEffect(() => {
+    if (!ask) return;
     let there = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const again = (seconds: number) => {

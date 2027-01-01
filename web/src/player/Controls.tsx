@@ -69,6 +69,7 @@ export function Verdicts({ small }: Size) {
         size={size}
         disabled={!track}
         track={track?.id ?? ''}
+        about={track?.name}
         onRemove={(id) => {
           void player.notForMe(id);
         }}

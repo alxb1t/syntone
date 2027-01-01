@@ -11,6 +11,36 @@
   }
 }
 
+/* How glass lets the drawn background through, how far is dimmed what cannot be pressed, and the edge of play. */
+:root {
+  --glass-blur: blur(20px);
+  --idle: 0.4;
+  --empty: 0.62; /* a cell of the picker without a track */
+  --play-edge: rgb(242 236 228 / 0.24);
+}
+
+/*
+ * More contrast: spec.md, section 3. Each token takes the value that another one has at rest. That is read on the root,
+ * and given from the body on: on one and the same element each would follow the next.
+ */
+@media (prefers-contrast: more) {
+  :root {
+    --glass-blur: none;
+    --idle: 0.7;
+    --empty: 0.83; /* on the Mac 0.81, which makes only 4.44 : 1 on the panel here */
+    --rest-line-2: var(--line-2);
+    --rest-text-3: var(--text-3);
+  }
+
+  body {
+    --line: var(--rest-line-2);
+    --line-2: var(--rest-text-3);
+    --glass: var(--bg-0);
+    --glass-line: var(--rest-text-3);
+    --play-edge: var(--rest-text-3);
+  }
+}
+
 @layer base {
   body {
     margin: 0;
@@ -44,5 +74,10 @@
   :is(:focus-visible, [data-show='focused']) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+  }
+
+  /* A whole place is as wide as the window. */
+  main:focus-visible {
+    outline-offset: -2px;
   }
 }

@@ -166,7 +166,7 @@ function Panel({ library, onChoose }: PanelProps) {
               const name = `${category}, ${cell.selection.mood ?? 'any mood'}`;
               return (
                 <Control key={name} {...button(cell, name)} className={styles.cell}>
-                  {cell.count}
+                  <span>{cell.count}</span>
                 </Control>
               );
             }),

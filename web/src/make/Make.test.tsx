@@ -93,6 +93,61 @@ test('a session that runs is shown in place of the presets', async () => {
   expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
+test.each<[string, Partial<Session>, string[]]>([
+  [
+    'runs',
+    {},
+    [
+      'waiting for a GPU, done, 0:41',
+      'starting, done, 1:32',
+      'loading the models, done, 2:47',
+      'making track 2 of 2, now, 1:09',
+      'copying, to come, ',
+      'done, GPU released, to come, ',
+    ],
+  ],
+  [
+    'was stopped while it made a track',
+    {
+      ending: 'stopped',
+      steps: [
+        ...RUNNING.steps.map((step) => ({ ...step, ended: step.ended ?? 370 })),
+        { name: 'releasing', track: null, started: 370, ended: null },
+      ],
+    },
+    ['making track 2 of 2, cut short, 1:05', 'copying 1 track, done, 0:05'],
+  ],
+  [
+    'failed before it made one',
+    {
+      ending: 'failed',
+      steps: [
+        { name: 'waiting', track: null, started: 0, ended: 41 },
+        { name: 'starting', track: null, started: 41, ended: 133 },
+        { name: 'releasing', track: null, started: 133, ended: null },
+      ],
+    },
+    [
+      'starting, failed',
+      'loading the models, left out, ',
+      'making 2 tracks, left out, ',
+      'copying, left out, ',
+    ],
+  ],
+])('each step of a session that %s has its state in words', async (_, changes, expected) => {
+  fakeServer({ session: { ...RUNNING, ...changes } });
+  open();
+
+  const steps = await screen.findByRole('list', { name: 'Session' });
+  const read = [...steps.children].map((step) =>
+    [...step.children]
+      .filter((part) => part.getAttribute('aria-hidden') !== 'true')
+      .map((part) => part.textContent)
+      .join(', '),
+  );
+  expect(read).toEqual(expect.arrayContaining(expected));
+});
+
 test('bars show the share of the limit, and how far the track that is made will be', async () => {
   fakeServer({ session: { ...RUNNING, cost: 0.02, clock: 380 } });
   open();
@@ -302,6 +357,22 @@ test('when only a dearer GPU is free, one press rents it, with the limit that th
   expect(await screen.findByText('of $0.30')).toBeDefined();
 });
 
+test.each([
+  ['whose price is', 0.65, {}], // its limit of $0.30 is not
+  ['where the batch needs a limit that is', 0.7, { kept: 5000 }],
+])('a dearer GPU %s above the greatest amount is not offered', async (_, amount, changes) => {
+  const offers = [
+    real('NVIDIA RTX A4500', 0.25, false),
+    { ...real('NVIDIA L4', 0.69, true), ...changes },
+  ];
+  fakeServer({ session: session({ tries: 1 }), offers, most: { amount, tracks: 45 } });
+  open();
+
+  await screen.findByText(/are taken now: RTX A4500\./, {}, { timeout: 4000 }); // the offers are read
+  expect(screen.getByRole('button', { name: 'Give up' })).toBeDefined();
+  expect(screen.queryByRole('button', { name: /^Rent the/ })).toBeNull();
+});
+
 test('a limit that is high enough for the dearer GPU stays as it was confirmed', async () => {
   const waits = session({ tries: 1, limit: 0.5 });
   const { sent } = fakeServer({ session: waits, offers: DEARER });
@@ -335,6 +406,27 @@ test('when the dearer GPU is not rented after all, the batch is chosen for it, a
   await userEvent.click(review());
   expect(screen.getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.69');
   expect(screen.getByRole('dialog').textContent).toContain('GPUNVIDIA L4Price$0.69 an hour');
+});
+
+test('a dearer GPU whose price has a part of a cent is rented and chosen up to the whole cent', async () => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true; // jsdom has none
+  };
+  const { said, sent } = fakeServer({
+    session: session({ tries: 1 }),
+    offers: [real('NVIDIA L4', 0.344, true)],
+    notStarted: 'A session is running already.',
+  });
+  open();
+  const rent = await screen.findByRole('button', { name: /^Rent the L4 now/ });
+  said.session = null;
+  await userEvent.click(rent);
+
+  await screen.findByRole('checkbox', { name: 'Glass grid' });
+  expect(sent.get('POST /api/session')).toMatchObject({ limit: 0.25, highest_price: 0.35 });
+  await userEvent.click(review());
+  expect(screen.getByLabelText<HTMLInputElement>('Highest price').value).toBe('0.35');
+  expect(screen.getByRole('dialog').textContent).toContain('GPUNVIDIA L4Price$0.35 an hour');
 });
 
 test('given up, it is back at choosing, with the batch as it was', async () => {
@@ -431,6 +523,25 @@ test('when the server does not take the stop, that is said and it can be pressed
   said.gone = false;
   await userEvent.keyboard('{Enter}');
   expect(screen.queryByText('Syntone did not answer. Press it again.')).toBeNull();
+});
+
+test('that a stop failed is not said any more once no GPU was free, when one is rented after all', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said } = fakeServer({ session: session({ tries: 0 }) });
+  open();
+  const stop = await screen.findByRole('button', { name: 'Stop now' });
+  said.gone = true;
+  await userEvent.click(stop);
+  const failed = 'Syntone did not answer. Press it again.';
+  expect(await screen.findByText(failed)).toBeDefined();
+
+  Object.assign(said, { gone: false, session: session({ tries: 1 }) });
+  await pass(2000);
+  await screen.findByRole('button', { name: 'Give up' });
+  said.session = RUNNING;
+  await pass(2000);
+  await screen.findByRole('button', { name: 'Stop now' });
+  expect(screen.queryByText(failed)).toBeNull();
 });
 
 const NOT_CONFIRMED = { unconfirmed: true, asking: false, why: null, should_have_stopped: false };
@@ -950,6 +1061,26 @@ test('a release that is not confirmed is said on every page, and asked for again
   expect(notice.getByText('Asking the provider.')).toBeDefined();
 });
 
+test('Release again keeps the focus while Syntone tries by itself, and the heading has it once it is gone', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const unconfirmed: Session = { ...RUNNING, state: 'unconfirmed', ending: 'done' };
+  const { said } = fakeServer({ release: NOT_CONFIRMED, session: unconfirmed });
+  open();
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  again.focus();
+
+  said.release = { ...NOT_CONFIRMED, asking: true };
+  await pass(2000);
+  expect(await screen.findByText('Asking the provider.')).toBeDefined();
+  expect(document.activeElement).toBe(again);
+
+  said.release = { ...NOT_CONFIRMED, unconfirmed: false };
+  said.session = { ...unconfirmed, state: 'released', why_not_over: 'The disk is full.' };
+  await pass(2000);
+  await screen.findByRole('region', { name: 'The end cannot be written' });
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Session' }));
+});
+
 const AWAY = 'The music folder /music is not there. Connect its disk, or put the folder back.';
 
 test('a release that ran into trouble with the library says which, until that is over', async () => {
@@ -1005,6 +1136,52 @@ test('a page that is opened while the library is in trouble says that a release 
   expect(screen.getByText(AWAY)).toBeDefined();
   expect(await stateOf('Release not confirmed')).toBeDefined();
   await userEvent.click(again);
+  expect(asked).toEqual(['POST /api/release']);
+});
+
+test('on a page that is opened while the library is in trouble, the page has the focus once Release again is gone', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said } = fakeServer({ trouble: AWAY, release: NOT_CONFIRMED });
+  open();
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  again.focus();
+  await userEvent.keyboard('{Enter}');
+  said.release = { ...NOT_CONFIRMED, asking: true };
+  await pass(2000);
+  expect(await screen.findByText('Asking the provider.')).toBeDefined();
+  expect(document.activeElement).toBe(again);
+
+  said.release = { ...NOT_CONFIRMED, unconfirmed: false };
+  await pass(2000);
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'Release again' })).toBeNull();
+  });
+  const page = screen.getByRole('main', { name: 'Make' });
+  expect(document.activeElement).toBe(page); // it has no heading until the news come
+
+  said.trouble = null;
+  await pass(2000);
+  await screen.findByRole('heading', { name: 'Presets' });
+  expect(document.activeElement).toBe(page);
+});
+
+test('Release again keeps the focus and its press when the library is back, and the session with it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { said, asked } = fakeServer({
+    trouble: AWAY,
+    release: NOT_CONFIRMED,
+    session: { ...RUNNING, state: 'unconfirmed', ending: 'done' },
+  });
+  open();
+  const again = await screen.findByRole('button', { name: 'Release again' });
+  again.focus();
+
+  said.trouble = null;
+  await pass(2000);
+  await screen.findByRole('list', { name: 'Session' });
+  expect(screen.getByRole('button', { name: 'Release again' })).toBe(again);
+  expect(document.activeElement).toBe(again);
+  await userEvent.keyboard('{Enter}');
   expect(asked).toEqual(['POST /api/release']);
 });
 
