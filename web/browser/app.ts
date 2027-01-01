@@ -16,13 +16,18 @@ const make = (folder: string, ...maker: string[]) =>
 /** The sample library, in this music folder. */
 export const makeSample = (folder: string) => make(folder, 'syntone', 'sample');
 
+/** So many tracks, without audio. */
+const makeMany = (folder: string, tracks: number) =>
+  make(folder, 'python', 'tests/many_tracks.py', String(tracks));
+
 interface App {
   /**
    * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
    * change` is for a file that takes tracks out of it, or saves a selection, which the tests of other files need; `a
-   * sample to judge` for one that changes what every track is. `500 tracks` have no audio.
+   * sample to judge` for one that changes what every track is. `500 tracks` and `5000
+   * tracks` have no audio.
    */
-  music: 'empty' | 'sample' | 'a sample to change' | 'a sample to judge' | '500 tracks';
+  music: 'empty' | 'sample' | 'a sample to change' | 'a sample to judge' | '500 tracks' | '5000 tracks';
   server: Server;
 }
 
@@ -47,7 +52,8 @@ export const test = base.extend<object, App>({
   server: [
     async ({ music }, use) => {
       const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
-      if (music === '500 tracks') await make(folder, 'python', 'tests/five_hundred.py');
+      if (music === '500 tracks') await makeMany(folder, 500);
+      else if (music === '5000 tracks') await makeMany(folder, 5000);
       else if (music !== 'empty') await makeSample(folder);
       await serve(folder, use);
       await rm(folder, { recursive: true });
