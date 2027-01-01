@@ -15,6 +15,7 @@ from syntone.gpu import (
     NoStock,
     NotReleased,
     NotRented,
+    NotWritten,
     Order,
     Rental,
     Step,
@@ -174,13 +175,26 @@ class GpuContract:
         gpu.make(ORDER)
         (tmp_path / "track.flac").write_text("an older one")
 
-        with pytest.raises(GpuFailed):
+        with pytest.raises(GpuFailed) as failed:
             gpu.copy("never-made", tmp_path / "track.flac")
+        assert not isinstance(failed.value, NotWritten)  # the disk would have taken it
         with pytest.raises(GpuFailed):
             gpu.copy(ORDER.id, tmp_path / "no such folder" / "track.flac")
         gpu.release()
 
         assert [file.read_text() for file in tmp_path.iterdir()] == ["an older one"]
+
+    def test_a_copy_that_this_computer_cannot_write_says_so(
+        self, new_gpu: NewGpu, tmp_path: Path
+    ) -> None:
+        """The caller is to know that the next track would be lost in the same way."""
+        gpu = new_gpu()
+        rent(gpu)
+        gpu.make(ORDER)
+
+        with pytest.raises(NotWritten, match="cannot be written to this computer's disk: No such"):
+            gpu.copy(ORDER.id, tmp_path / "no such folder" / "track.flac")
+        gpu.release()
 
     def test_after_a_copy_that_failed_the_rental_goes_on(
         self, new_gpu: NewGpu, tmp_path: Path
@@ -214,6 +228,21 @@ class GpuContract:
             rent(gpu)
         gpu.release()
 
+        rent(gpu)
+        gpu.release()
+
+    def test_for_a_rental_that_may_be_lost_the_provider_is_asked_and_what_it_has_is_released(
+        self, new_gpu: NewGpu
+    ) -> None:
+        """The caller knows of a rental, and cannot know what the GPU still knows of it."""
+        gpu = new_gpu()
+        gpu.release(lost=True)  # the provider has none
+        rent(gpu)
+
+        gpu.release(lost=True)
+
+        with pytest.raises(NotRented):
+            gpu.make(ORDER)
         rent(gpu)
         gpu.release()
 

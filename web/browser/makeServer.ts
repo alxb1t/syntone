@@ -49,7 +49,8 @@ export const EDITED =
 
 export const NEWS: News = {
   practice: false,
-  release: { unconfirmed: false, asking: false },
+  most: { amount: 5, tracks: 45 },
+  release: { unconfirmed: false, asking: false, why: null, should_have_stopped: false },
   session: null,
   new_tracks: 0,
   revision: '',

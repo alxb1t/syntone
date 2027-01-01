@@ -20,7 +20,7 @@ import pytest
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from other_process import OtherServer, helper_of, wait_until
-from syntone.gpu import GpuFailed, NotReleased
+from syntone.gpu import CannotRent, GpuFailed, NotReleased
 from syntone.gpu.runpod import IMAGE, KEEP_AWAKE, RunPodGpu
 from syntone.gpu.runpod.turn import Turn, at_work, may_be_rented
 from test_runpod_scenarios import BATCH, LONG, whole
@@ -198,28 +198,185 @@ def test_a_server_killed_after_a_release_that_failed_is_not_needed_either(
     assert runpod.deletes == 3
 
 
-def test_the_helper_gives_up_once_the_gpu_has_stopped_itself_and_the_next_release_goes_on(
-    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
-) -> None:
-    runpod.leave_behind(folder, IMAGE)
-    Turn(folder).stops = time.time() - 1
-    runpod.faults.unconfirmed_releases = 1000
+def left_alone(runpod: FakeRunPod, folder: Path, *, set_forward: float = 0) -> None:
+    """A helper for what the music folder says is rented, and no server: it is told the end of its
+    stdin at once, as by a server that is killed. Back once the helper has ended. `set_forward`:
+    by so many seconds its time of day is not the one at which the GPU was rented."""
     known = {"folder": str(folder), "key": KEY, "api": runpod.url, "image": IMAGE}
     timings = {"settling": 30, "pause": 0.1, "keep_awake": False}
-    subprocess.run(  # it says the end of its stdin at once, as a server that is killed does
-        [sys.executable, "-m", "syntone.gpu.runpod"],
+    subprocess.run(
+        [sys.executable, Path(__file__).with_name("helper_set.py"), str(set_forward)],
         input=json.dumps(known | timings) + "\n",
         capture_output=True,
         text=True,
         timeout=30,
         check=True,
     )
+
+
+@pytest.mark.parametrize("count", range(1, 7))  # three signals, each set twice
+def test_a_helper_that_is_ended_while_it_begins_does_not_say_that_it_has_released(
+    runpod: FakeRunPod, folder: Path, count: int
+) -> None:
+    runpod.leave_behind(folder, IMAGE)
+    known = {"folder": str(folder), "key": KEY, "api": runpod.url, "image": IMAGE, "known": True}
+    timings = {"settling": 30, "pause": 0.1, "keep_awake": False}
+
+    helper = subprocess.run(
+        [sys.executable, Path(__file__).with_name("helper_ended.py"), str(count)],
+        input=json.dumps(known | timings) + "\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+    assert ('"released": true' in helper.stdout) == (not runpod.pods)
+
+
+@pytest.mark.parametrize("set_forward", [0, -2 * 3600])
+def test_the_helper_gives_up_once_the_gpu_has_stopped_itself_and_the_next_release_goes_on(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, set_forward: float
+) -> None:
+    runpod.leave_behind(folder, IMAGE)
+    Turn(folder).stops_in(-1)
+    runpod.faults.unconfirmed_releases = 1000
+
+    left_alone(runpod, folder, set_forward=set_forward)
+
+    assert runpod.deletes == 1
     assert runpod.pods
     assert may_be_rented(folder)
-
     runpod.faults.unconfirmed_releases = 0
     gpu.release()
     assert not runpod.pods
+
+
+def test_a_time_of_day_that_is_set_forward_does_not_make_the_helper_give_up_early(
+    runpod: FakeRunPod, folder: Path
+) -> None:
+    """The GPU runs for an hour still. Until it stops is counted on the clock that goes on while the
+    computer sleeps, and that nobody sets."""
+    runpod.leave_behind(folder, IMAGE)
+    Turn(folder).stops_in(3600)
+    runpod.faults.unconfirmed_releases = 3
+
+    left_alone(runpod, folder, set_forward=2 * 3600)
+
+    assert runpod.deletes == 4
+    assert not runpod.pods
+    assert not may_be_rented(folder)
+
+
+def test_after_a_new_start_of_the_computer_the_time_of_day_says_when_the_gpu_stops(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The clock that nobody sets begins anew then."""
+    (folder / ".gpunit").mkdir()
+    Turn(folder).stops_in(3600)
+    assert Turn(folder).left == pytest.approx(3600, abs=60)
+    right = time.time
+
+    monkeypatch.setattr(time, "clock_gettime", lambda _: 5.0)
+    assert Turn(folder).left == pytest.approx(3600, abs=60)
+    monkeypatch.setattr(time, "time", lambda: right() + 3601)
+    assert Turn(folder).left < 0
+
+
+def test_a_stop_time_counts_on_the_clock_that_nobody_sets_from_the_moment_it_is_noted(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also in the same second, whatever is rounded: else a helper that is quick goes by the time
+    of day."""
+    (folder / ".gpunit").mkdir()
+    right = time.time
+    monkeypatch.setattr(time, "clock_gettime", lambda _: 1000.7)
+    Turn(folder).stops_in(-1)
+
+    monkeypatch.setattr(time, "time", lambda: right() - 2 * 3600)
+
+    assert Turn(folder).left < 0
+
+
+def test_a_stop_time_that_an_older_syntone_wrote_down_is_still_read(folder: Path) -> None:
+    """It is a time of day alone."""
+    (folder / ".gpunit").mkdir()
+    (folder / ".gpunit/turn").write_text(f"{time.time() + 600:20.0f}\n")
+    assert Turn(folder).left == pytest.approx(600, abs=60)
+
+    (folder / ".gpunit/turn").write_text(f"{time.time() - 1:20.0f}\n")
+    assert Turn(folder).left < 0
+
+
+def test_a_helper_left_alone_with_a_gpu_that_may_be_lost_does_not_go_on_for_ever(
+    runpod: FakeRunPod, gpu: RunPodGpu, new_server: NewServer, folder: Path, tmp_path: Path
+) -> None:
+    """Nothing here says when such a GPU stops itself. It is taken to run for a day: here, for a
+    second."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unread_lists = 1_000_000
+    server = new_server(PAUSE=0.05, LOST=1)
+    server.start("release what may be lost")
+    assert server.says().startswith("NotReleased")
+    helper = helper_of(folder)
+    assert is_there(helper)
+
+    server.end(signal.SIGKILL)
+
+    wait_until(lambda: not is_there(helper))
+    assert runpod.pods
+    assert "the GPU has stopped itself by now" in (folder / ".gpunit/log").read_text()
+    runpod.faults.unread_lists = 0
+    RunPodGpu(KEY, folder, api=runpod.url).release(lost=True)
+    assert not runpod.pods
+
+
+def test_a_gpu_that_may_be_lost_is_not_taken_to_run_for_a_new_day_at_each_start(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path
+) -> None:
+    """As with a key that RunPod does not accept any more. The day ends, and with it what keeps the
+    computer awake; the release is tried all the same."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unread_lists = 1_000_000
+
+    def start() -> RunPodGpu:
+        gpu = RunPodGpu(KEY, folder, api=runpod.url)
+        with pytest.raises(NotReleased):
+            gpu.release(lost=True)
+        os.kill(helper_of(folder), signal.SIGKILL)
+        wait_until(lambda: gpu._helper and gpu._helper.over)
+        return gpu
+
+    start()
+    assert Turn(folder).left > 3600
+    for left in 600, -1:
+        Turn(folder).stops_in(left)
+        gpu = start()
+        assert Turn(folder).left <= left + 1  # it is noted in whole seconds
+
+    runpod.faults.unread_lists = 0
+    gpu.release()
+    assert not runpod.pods
+    assert not may_be_rented(folder)
+
+
+def test_a_helper_left_alone_with_a_lost_gpu_does_not_go_by_the_stop_time_of_an_older_one(
+    runpod: FakeRunPod, gpu: RunPodGpu, new_server: NewServer, folder: Path, tmp_path: Path
+) -> None:
+    """Once it has found the GPU the folder knows of it, but not when it stops."""
+    (folder / ".gpunit").mkdir()
+    Turn(folder).stops_in(-7 * 24 * 3600)
+    runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unconfirmed_releases = 4
+    server = new_server(PAUSE=0.05)
+    server.start("release what may be lost")
+    assert server.says().startswith("NotReleased")
+    assert may_be_rented(folder)
+    assert Turn(folder).left > 3600  # for a later helper, too
+
+    server.end(signal.SIGKILL)
+
+    wait_until(lambda: not runpod.pods)
+    assert runpod.deletes == 5
 
 
 def test_a_new_server_waits_for_the_helper_of_the_old_one(
@@ -367,6 +524,105 @@ def test_a_helper_killed_before_runpod_has_listed_what_is_rented_has_not_confirm
     gpu.release()
 
 
+def test_a_helper_killed_before_runpod_has_listed_what_may_be_lost_has_not_confirmed_the_release(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path
+) -> None:
+    """The folder has nothing of that GPU, so nothing in it says that one is rented still."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    gpu, listed = RunPodGpu(KEY, folder, api=runpod.url), Event()
+    runpod.at_a_list = lambda: listed.wait(30)
+    with ThreadPoolExecutor() as threads:
+        releasing = threads.submit(gpu.release, lost=True)
+        assert runpod.listing.wait(30)
+        os.kill(helper_of(folder), signal.SIGKILL)
+        refused = releasing.exception(30)
+    listed.set()
+
+    assert isinstance(refused, NotReleased)
+    assert str(refused) == (
+        "The GPU is not released: the program that releases it was ended by signal 9."
+    )
+    assert runpod.pods
+    gpu.release()  # it is not forgotten that one may be lost
+    assert not runpod.pods
+
+
+def test_a_helper_that_cannot_begin_to_rent_has_rented_nothing_and_says_why(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    (folder / ".gpunit/turn").mkdir(parents=True)
+    with pytest.raises(CannotRent, match=r"No GPU can be rented: the file \.gpunit/turn .*: Is a"):
+        rent(gpu)
+    gpu.release()  # there is nothing to ask for
+    assert not any("/pods" in call for call in runpod.heard)
+
+    (folder / ".gpunit/turn").rmdir()
+    rent(gpu)
+
+
+ENDED = "The GPU is not released: the program that releases it has ended"
+
+
+@pytest.mark.parametrize(
+    ("does", "says"),
+    [
+        ("", f"{ENDED} without a word."),  # an older one, that has released it or not
+        ("echo 'No module named gpunit.' >&2; exit 1", f"{ENDED}: No module named gpunit."),
+        ("exit 3", f"{ENDED} without a word."),
+        (
+            "kill -9 $$",
+            "The GPU is not released: the program that releases it was ended by signal 9.",
+        ),
+        ("""printf '{"released": tr'""", f"{ENDED} without a word."),  # it broke off in the middle
+        ("""echo '{"released": "perhaps"}'""", f"{ENDED} without a word."),
+        ("echo '[]'; echo released", f"{ENDED} without a word."),
+        (
+            """echo '{"released": false, "why": "RunPod gave no answer"}'""",
+            "The GPU is not released: RunPod gave no answer.",
+        ),
+    ],
+)
+def test_a_helper_that_ends_in_any_way_but_by_saying_so_has_not_confirmed_the_release(
+    runpod: FakeRunPod, folder: Path, tmp_path: Path, does: str, says: str
+) -> None:
+    helper = tmp_path / "helper"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(sys, "executable", str(helper))
+        helper.write_text(f"#!/bin/sh\nread task\nread asked\n{does}\n")
+        helper.chmod(0o755)
+        gpu = RunPodGpu(KEY, folder, api=runpod.url)
+        for lost in True, False:
+            with pytest.raises(NotReleased) as refused:
+                gpu.release(lost=lost)
+            assert str(refused.value).startswith(says)
+            wait_until(lambda: gpu._helper and gpu._helper.over)
+
+        helper.write_text("""#!/bin/sh\nread task\nread asked\necho '{"released": true}'\n""")
+        gpu.release()
+        gpu.release()
+    assert not runpod.heard
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="this system has no full disk to give")
+def test_a_pod_that_only_a_helper_knew_of_is_not_forgotten_when_that_is_killed(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, tmp_path: Path
+) -> None:
+    """It had found the pod at RunPod, and could not note it in the folder: the disk is full."""
+    (folder / ".gpunit").mkdir()
+    (folder / ".gpunit/pending").symlink_to("/no/such/folder/file")
+    runpod.leave_behind(tmp_path, IMAGE)
+    with pytest.raises(NotReleased, match="does not know"):
+        rent(gpu)
+    helper = helper_of(folder)
+    os.kill(helper, signal.SIGKILL)
+    wait_until(lambda: gpu._helper and gpu._helper.over)
+    assert not may_be_rented(folder)
+
+    gpu.release()
+
+    assert not runpod.pods
+
+
 @pytest.mark.skipif(not Path("/dev/full").exists(), reason="this system has no full disk to give")
 def test_a_helper_that_cannot_write_its_log_goes_on_releasing(
     runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
@@ -494,6 +750,78 @@ def test_a_mac_stays_awake_from_before_the_gpu_until_the_release_is_confirmed(
     assert runpod.awake
     gpu.release()
     wait_until(lambda: not runpod.awake)
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["a rental", "one that may be lost"])
+def test_a_mac_may_sleep_once_the_gpu_should_have_stopped_while_its_release_is_tried_on(
+    runpod: FakeRunPod,
+    gpu: RunPodGpu,
+    folder: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    known: bool,
+) -> None:
+    """These tries go on until the release is confirmed, which can take days."""
+    monkeypatch.setattr("syntone.gpu.runpod.KEEP_AWAKE", True)
+    if known:
+        rent(gpu)
+    else:
+        monkeypatch.setattr("syntone.gpu.runpod.LOST", 2)
+        runpod.leave_behind(tmp_path, IMAGE)
+    runpod.faults.unread_lists = 1_000_000
+    with pytest.raises(NotReleased):
+        gpu.release(lost=not known)
+    wait_until(lambda: runpod.awake)  # the GPU may run still
+    helper = helper_of(folder)
+
+    if known:
+        Turn(folder).stops_in(-1)
+    else:
+        time.sleep(2)  # the whole time for which a lost one is taken to run here
+
+    with pytest.raises(NotReleased):
+        gpu.release(lost=not known)
+    wait_until(lambda: not runpod.awake)
+    assert is_there(helper)  # and is asked again
+    runpod.faults.unread_lists = 0
+    gpu.release(lost=not known)
+    assert not runpod.pods
+
+
+def test_a_release_that_is_tried_for_ever_does_not_fill_the_log(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    rent(gpu)
+    log = folder / ".gpunit/log"
+    runpod.faults.unconfirmed_releases = 1_000_000
+    said = []
+    for _ in range(4):
+        with pytest.raises(NotReleased):
+            gpu.release()
+        said.append(log.read_text())
+    assert "answered HTTP 500" in said[1]
+    assert said[1:] == [said[1]] * 3  # a try that goes as one before says nothing new
+
+    runpod.faults.unread_lists = 1
+    with pytest.raises(NotReleased):
+        gpu.release()
+    assert "no sweep was made" in log.read_text().removeprefix(said[1])
+
+
+def test_a_log_that_has_grown_long_is_begun_anew_and_the_last_one_is_kept(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    """Each helper writes into it, and one that cannot begin is followed by the next."""
+    runpod.leave_behind(folder, IMAGE)
+    log, before = folder / ".gpunit/log", folder / ".gpunit/log.before"
+    before.write_text("older still")
+    log.write_text("a line\n" * 200_000)
+
+    gpu.release()
+
+    assert before.read_text() == "a line\n" * 200_000
+    assert "the helper is process" in log.read_text()
+    assert log.stat().st_size < 10_000
 
 
 def test_a_mac_does_not_stay_awake_for_a_helper_that_was_killed(

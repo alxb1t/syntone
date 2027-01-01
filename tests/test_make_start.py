@@ -24,7 +24,7 @@ from syntone.session import open_sessions
 
 type Start = Callable[..., subprocess.Popen[str]]
 
-NOT_RENTED = {"unconfirmed": False, "asking": False}
+NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "should_have_stopped": False}
 # What rents, and what keeps a test that is wrong from getting to RunPod with it.
 RENTING = {"SYNTONE_RENT": "1", "RUNPOD_API_KEY": "a-key"}
 NO_RUNPOD = {name: "http://127.0.0.1:9" for name in ("HTTPS_PROXY", "https_proxy")}
@@ -127,12 +127,13 @@ def test_practice_makes_tracks_in_a_library_of_its_own_and_never_rents_or_opens_
 ) -> None:
     folder = tmp_path / "music"
     # Its packages are new, so that numba compiles librosa's functions: sooner when not optimised.
-    settings = {"SYNTONE_PRACTICE_SPEED": "6000", "NUMBA_OPT": "0"}
+    settings = {"SYNTONE_PRACTICE_SPEED": "1200", "NUMBA_OPT": "0"}
     app = address(start(folder, command="practice", in_file=RENTING, **settings))
     preset = httpx2.get(f"{app}/api/presets").json()[0]
     track = {name: value for name, value in preset.items() if name != "name"}
     batch = {
-        "limit": 25,  # a quick clock comes to a small one while the audio packages load
+        # The greatest: a quick clock comes to a small one while the audio packages load.
+        "limit": 5,
         "highest_price": 0.3,
         "tracks": [track | {"preset": preset["name"], "length": 10, "count": 1}],
     }
@@ -154,7 +155,7 @@ def test_ctrl_c_ends_it_with_the_gpu_released(start: Start, tmp_path: Path) -> N
     app = address(run)
     preset = httpx2.get(f"{app}/api/presets").json()[0]
     asked = {name: value for name, value in preset.items() if name != "name"}
-    batch = {"limit": 25, "highest_price": 0.3, "tracks": [asked | {"preset": None, "count": 1}]}
+    batch = {"limit": 5, "highest_price": 0.3, "tracks": [asked | {"preset": None, "count": 1}]}
     assert httpx2.post(f"{app}/api/session", json=batch).status_code == 201
     until(lambda: httpx2.get(f"{app}/api/session").json()["session"]["state"] == "running")
 
@@ -176,7 +177,7 @@ def test_outside_practice_nothing_can_be_rented(start: Start, tmp_path: Path) ->
     assert offers["offers"] == []
     assert "make practice" in offers["why_none"]
     news = httpx2.get(f"{app}/api/session").json()
-    assert news.pop("revision")
+    assert news.pop("revision") and news.pop("most")
     assert news == {
         "practice": False,
         "release": NOT_RENTED,

@@ -125,7 +125,7 @@ def test_a_release_that_fails_once(runpod: FakeRunPod, gpu: RunPodGpu, tmp_path:
     rent(gpu)
     make(gpu, BATCH[:1], tmp_path)
     runpod.faults.unconfirmed_releases = 1
-    with pytest.raises(NotReleased, match="may still cost money"):
+    with pytest.raises(NotReleased, match="The GPU is not released: RunPod answered 500."):
         gpu.release()
     assert runpod.pods
 
