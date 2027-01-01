@@ -17,6 +17,7 @@ from other_process import helper_of, wait_until
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.gpu.runpod.__main__ import _free_port
+from syntone.gpu.runpod.turn import may_be_rented
 
 A4500, A5000, ADA = CHEAP = (
     "NVIDIA RTX A4500",
@@ -102,6 +103,47 @@ def test_a_release_that_needs_the_key_says_so_when_there_is_none(
     assert not runpod.heard
 
     gpu.release()
+    assert not runpod.pods
+
+
+def test_a_gpu_of_which_the_music_folder_has_nothing_is_released_when_the_caller_knows_of_one(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, tmp_path: Path
+) -> None:
+    """The computer was switched off right after the GPU was asked for: gpunit's files were not on
+    the disk yet."""
+    runpod.leave_behind(tmp_path, IMAGE)
+    next_start = RunPodGpu(KEY, folder, api=runpod.url)
+    next_start.release()  # nothing says that one may be rented, and nobody is asked
+    assert runpod.pods
+    assert not runpod.heard
+
+    next_start.release(lost=True)
+
+    assert not runpod.pods
+    assert not may_be_rented(folder)
+    rent(gpu)
+
+
+def test_a_gpu_that_may_be_lost_is_released_only_once_runpod_has_listed_what_is_rented(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, tmp_path: Path
+) -> None:
+    runpod.leave_behind(tmp_path, IMAGE)
+    with pytest.raises(NotReleased, match="may still cost money.* RUNPOD_API_KEY=… to .env"):
+        RunPodGpu("", folder, api=runpod.url).release(lost=True)
+    assert not runpod.heard
+
+    next_start = RunPodGpu(KEY, folder, api=runpod.url)
+    runpod.faults.unread_lists = 1
+    with pytest.raises(NotReleased, match="The GPU is not released: RunPod answered 500."):
+        next_start.release(lost=True)
+    assert runpod.pods
+    runpod.faults.unconfirmed_releases = 1
+    with pytest.raises(NotReleased, match="The GPU is not released: RunPod answered 500."):
+        next_start.release(lost=True)
+    assert may_be_rented(folder)  # now the folder knows of it
+
+    next_start.release()
+
     assert not runpod.pods
 
 

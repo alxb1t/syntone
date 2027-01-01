@@ -239,6 +239,8 @@ class _Run:
         self._ended = Event()  # nothing more is to be made
         self._quitting = Event()
         self._maybe_rented = False  # until a GPU is asked for, and when none was rented
+        # An earlier process has written down a rental that nobody released. See `Gpu.release`.
+        self._maybe_lost = False
         self._rental: tuple[Rental, float] | None = None  # and since when, on the session's clock
         self._no_alarm: Callable[[], None] = lambda: None  # takes back the one for the limit
         self._copied: SimpleQueue[SessionTrack | None] = SimpleQueue()  # to be measured
@@ -325,6 +327,8 @@ class _Run:
             if self.session:
                 self._try_to(self._write_ending)
             self._give_back()
+            if self._began is None and not self.looked and not self.unconfirmed:
+                self._look_again()
         finally:
             self.given_back.set()
         self._finish()
@@ -340,7 +344,19 @@ class _Run:
         newest = sessions.newest()
         if newest and not newest.ended_at:
             self.session = newest
+            rented = newest.maybe_rented or newest.state != State.WAITING
+            self._maybe_lost = rented and newest.state != State.RELEASED
         self.looked = True
+
+    def _look_again(self) -> None:
+        """The earlier session could not be read before the release. When it says now that a GPU
+        may be rented, the release is asked for once more, as for one that may be lost."""
+        self._until_done(self._find_earlier)
+        if self._maybe_lost:
+            self.released = None
+            self._give_back()
+        elif self.session and self.released:
+            self._until_done(partial(self._write_released, self.released))
 
     def _give_back(self) -> None:
         """Release the GPU, until the provider has confirmed it: again after each pause while the
@@ -385,7 +401,7 @@ class _Run:
         self.releasing = True
         self.again.clear()
         try:
-            self._gpu.release()
+            self._gpu.release(lost=self._maybe_lost)
         except Exception as wrong:
             if not isinstance(wrong, GpuError):
                 log.exception("releasing")
@@ -407,13 +423,8 @@ class _Run:
     def _finish(self) -> None:
         """Bring the session to its end. While the release is not confirmed it has none: then only
         what is being measured is waited for, and the next start does the rest."""
-        if not self.unconfirmed:
-            if self._began is None and not self.looked:
-                self._until_done(self._find_earlier)  # it could not be read before
-                if self.session and self.released:
-                    self._until_done(partial(self._write_released, self.released))
-            if self.session:
-                self._until_done(self._sort_tracks)
+        if not self.unconfirmed and self.session:
+            self._until_done(self._sort_tracks)
         self._copied.put(None)
         if self._measurer.is_alive():
             self._measurer.join()

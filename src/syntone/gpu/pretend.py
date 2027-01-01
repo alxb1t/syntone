@@ -207,7 +207,8 @@ class PretendGpu:
         except OSError as wrong:
             raise GpuFailed(f"The track {id} cannot be written: {wrong.strerror}.") from wrong
 
-    def release(self) -> None:
+    def release(self, *, lost: bool = False) -> None:
+        """This one loses nothing: what is rented it knows, `lost` or not."""
         with self._lock:
             if not (session := self._session):
                 self._tries_without_stock = self.scenario.tries_without_stock

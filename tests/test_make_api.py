@@ -419,7 +419,7 @@ class TestWithAGpuThatIsBeingRented:
                 assert self.asked_back.wait(20)
                 raise NotRented("No GPU is rented.")
 
-            def release(self) -> None:
+            def release(self, *, lost: bool = False) -> None:
                 super().release()
                 self.asked_back.set()
 

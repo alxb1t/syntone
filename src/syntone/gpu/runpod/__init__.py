@@ -159,20 +159,21 @@ class RunPodGpu:
         except OSError as wrong:
             raise GpuFailed(f"The track {id} cannot be written: {wrong.strerror}.") from wrong
 
-    def release(self) -> None:
+    def release(self, *, lost: bool = False) -> None:
         with self._lock:
             if self._session:
                 self._session.released.set()
                 self._session = None
             helper = self._helper
             if not helper or helper.over:
-                if not self._in_use():
+                if not (lost or self._in_use()):
                     self._clear()
                     return
                 if not self._key:
                     raise NotReleased(f"A GPU may still cost money, and is not released. {NO_KEY}")
                 try:
-                    helper = self._helper = self._new_helper({})
+                    # One that may be lost is in no file here: only RunPod's list has it.
+                    helper = self._helper = self._new_helper({"lost": lost})
                 except OSError as wrong:
                     raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
         if not helper.release(RELEASING) or self._in_use():
@@ -219,7 +220,7 @@ class RunPodGpu:
         return Rental(gpu, cards[gpu], lasts, MODEL)
 
     def _new_helper(self, task: dict[str, Any]) -> Helper:
-        """Without a task it only releases."""
+        """Without a GPU to `rent` it only releases."""
         known = {"key": self._key, "api": self._api, "image": IMAGE, "keep_awake": KEEP_AWAKE}
         return Helper(self._folder, known | {"settling": SETTLING, "pause": PAUSE} | task)
 

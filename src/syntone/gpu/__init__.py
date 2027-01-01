@@ -17,7 +17,9 @@ A session is `rent`, then `make` and `copy` for each track, then `release`. For 
 - **A crash.** When the process that rented is gone, its GPU is released without it, as soon as that
   is noticed. When the whole computer is gone, the GPU stops itself before the limit is passed. A
   copied track is whole. No rental is taken up again, and what was ordered and copied is known only
-  if the caller wrote it down. The next process calls `release` before anything else.
+  if the caller wrote it down. The next process calls `release` before anything else, and says
+  there whether it wrote down a rental that nobody has released: the GPU's own notes of it may be
+  lost with the computer.
 """
 
 from collections.abc import Callable
@@ -137,12 +139,16 @@ class Gpu(Protocol):
         """
         ...
 
-    def release(self) -> None:
+    def release(self, *, lost: bool = False) -> None:
         """Give the GPU back. It returns only once the provider confirms that nothing is rented.
 
         The action that is running ends with NotRented soon after, and what was not copied is lost.
         It covers the rental of an earlier process, too. When nothing was rented since the last
         confirmed release it returns at once, without a key or a network.
+
+        `lost`: the caller knows of a rental of an earlier process whose release was never
+        confirmed, and this GPU may know nothing of it any more. Then the provider is asked in any
+        case, and all that it has of ours is released.
 
         At most 1 minute. Ends with NotReleased: call it again, as often as it takes.
         """

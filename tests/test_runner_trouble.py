@@ -20,7 +20,15 @@ from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, Order, Rent
 from syntone.gpu.pretend import PRACTICE, PretendGpu
 from syntone.library import Library, NewTrack, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
-from syntone.session import Ending, Session, Sessions, StepName, TrackState, open_sessions
+from syntone.session import (
+    Ending,
+    Session,
+    SessionRunning,
+    Sessions,
+    StepName,
+    TrackState,
+    open_sessions,
+)
 from tracks import NOON, another
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
@@ -60,7 +68,7 @@ def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None
             rentals.append(super().rent(highest_price, limit, report))
             return rentals[0]
 
-        def release(self) -> None:
+        def release(self, *, lost: bool = False) -> None:
             super().release()
             released.set()
 
@@ -96,7 +104,7 @@ def test_a_release_before_the_gpu_is_asked_for_does_not_hide_a_later_one_that_fa
             self.asked = True
             raise GpuFailed("The provider's answer was lost.")
 
-        def release(self) -> None:
+        def release(self, *, lost: bool = False) -> None:
             if self.asked and self.fails:
                 raise NotReleased("The provider was not reached.")
             released.set()
@@ -224,15 +232,19 @@ def test_all_of_it_at_once(folder: Path) -> None:
 class Refusing(PretendGpu):
     """Its release is not confirmed as long as it `refuses`. `tried` is when each was asked for."""
 
-    def __init__(self, clock: JumpingClock, *, refuses: float = inf) -> None:
-        super().__init__(clock=clock)
+    def __init__(
+        self, clock: JumpingClock, *, refuses: float = inf, rented_before: bool = False
+    ) -> None:
+        super().__init__(clock=clock, rented_before=rented_before)
         self.refuses = refuses  # so many times still
         self.says = "The provider was not reached."
         self.tried: list[float] = []
+        self.lost: list[bool] = []  # whether each was for a rental that may be lost
         self._time = clock
 
-    def release(self) -> None:
+    def release(self, *, lost: bool = False) -> None:
         self.tried.append(self._time.now())
+        self.lost.append(lost)
         if self.refuses > 0:
             self.refuses -= 1
             raise NotReleased(self.says)
@@ -619,7 +631,7 @@ def test_a_release_that_breaks_is_not_confirmed(folder: Path) -> None:
     class Breaks(PretendGpu):
         broken = False
 
-        def release(self) -> None:
+        def release(self, *, lost: bool = False) -> None:
             if not self.broken:
                 self.broken = True
                 raise ValueError("a fault of ours")
@@ -728,6 +740,89 @@ def test_after_a_crash_the_gpu_is_released_and_every_copied_track_counts(
     assert runner.wait(60)
 
 
+def asked_for(folder: Path) -> None:
+    """A process that is gone had asked for a GPU, and no more is known."""
+    with open_sessions(folder) as sessions:
+        sessions.set_maybe_rented(sessions.begin(BATCH).id, True)
+
+
+def waiting(folder: Path) -> None:
+    """A process that is gone waited for stock: its last try had found none."""
+    with open_sessions(folder) as sessions:
+        id = sessions.begin(BATCH).id
+        sessions.set_maybe_rented(id, True)
+        sessions.add_try(id)
+
+
+def released(folder: Path) -> None:
+    """A process that is gone was quit once its GPU was released, before all was measured."""
+    with open_sessions(folder) as sessions:
+        id = sessions.begin(BATCH).id
+        sessions.set_maybe_rented(id, True)
+        sessions.set_rented(id, "Pretend GPU", 0.25, "synthesised", at=30)
+        sessions.set_ending(id, Ending.QUIT, None, at=300)
+        sessions.set_released(id, at=305, on=NOON)
+
+
+@pytest.mark.parametrize(
+    ("left", "lost"),
+    [
+        (asked_for, True),
+        (crashed, True),
+        (waiting, False),
+        (released, False),
+        (None, False),
+    ],
+)
+def test_a_start_asks_the_provider_when_the_session_before_may_have_a_gpu_that_nobody_released(
+    folder: Path, left: Callable[[Path], None] | None, lost: bool
+) -> None:
+    """The computer may have been switched off before the GPU knew of its rental: then the GPU
+    would say at once that nothing is rented."""
+    if left:
+        left(folder)
+    clock = JumpingClock()
+    gpu = Refusing(clock, refuses=0)
+    runner = Runner(folder, gpu, clock)
+
+    runner.recover()
+    assert runner.wait(60)
+
+    assert gpu.lost == [lost]
+
+
+def test_a_gpu_that_may_be_lost_is_not_said_to_be_released_until_the_provider_has_confirmed_it(
+    folder: Path,
+) -> None:
+    asked_for(folder)
+    clock = JumpingClock()
+    gpu = Refusing(clock)
+    gpu.says = "There is no key."
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
+
+    runner.recover()
+    until(lambda: runner.unconfirmed and not runner.releasing)
+
+    assert (stored(folder).state, stored(folder).released_at) == ("unconfirmed", None)
+    assert runner.why_not_released == "There is no key."
+    with pytest.raises(SessionRunning):  # the one before is not over
+        runner.start(BATCH)
+    gpu.refuses = 0
+    runner.release_again()
+    assert runner.wait(60)
+    assert stored(folder).state == "released"
+    assert gpu.lost == [True, True]
+
+
+def test_a_session_that_runs_is_known_to_its_gpu(folder: Path) -> None:
+    clock = JumpingClock()
+    gpu = Refusing(clock, refuses=2)
+    assert begin(folder, gpu, clock).wait(60)
+
+    assert not any(gpu.lost)
+
+
 def test_a_track_that_was_deleted_before_its_session_was_over_was_made(folder: Path) -> None:
     """It came into the library, and the process was gone before it could say so."""
     crashed(folder)
@@ -800,13 +895,17 @@ def test_a_session_that_cannot_be_read_at_the_start_is_ended_later(
         return really(self)
 
     monkeypatch.setattr(Sessions, "newest", fails)
-    runner = Runner(folder, PretendGpu(), JumpingClock())
+    clock = JumpingClock()
+    gpu = Refusing(clock, refuses=0)
+    runner = Runner(folder, gpu, clock)
     runner.recover()
     assert runner.wait(60)
 
     assert not left
     assert (stored(folder).state, stored(folder).ending) == ("released", "quit")
     assert states(stored(folder)) == ["made"] * 3
+    # Once it was read, it said that a GPU may be rented: the provider is asked for that one, too.
+    assert gpu.lost == [False, True]
 
 
 def test_nothing_begins_until_an_earlier_session_was_looked_for(
@@ -870,7 +969,7 @@ def test_each_start_releases_first_and_nothing_is_rented_until_that_is_confirmed
     releasing, go_on = Event(), Event()
 
     class Slow(PretendGpu):
-        def release(self) -> None:
+        def release(self, *, lost: bool = False) -> None:
             releasing.set()
             assert go_on.wait(60)
             super().release()

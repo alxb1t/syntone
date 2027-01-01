@@ -217,6 +217,21 @@ class GpuContract:
         rent(gpu)
         gpu.release()
 
+    def test_for_a_rental_that_may_be_lost_the_provider_is_asked_and_what_it_has_is_released(
+        self, new_gpu: NewGpu
+    ) -> None:
+        """The caller knows of a rental, and cannot know what the GPU still knows of it."""
+        gpu = new_gpu()
+        gpu.release(lost=True)  # the provider has none
+        rent(gpu)
+
+        gpu.release(lost=True)
+
+        with pytest.raises(NotRented):
+            gpu.make(ORDER)
+        rent(gpu)
+        gpu.release()
+
     def test_a_release_ends_the_action_that_is_running(self, new_gpu: NewGpu) -> None:
         """The action may also have come to its end just before. After the release nothing works."""
         gpu = new_gpu()

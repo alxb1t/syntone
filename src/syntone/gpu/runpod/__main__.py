@@ -2,7 +2,8 @@
 
 It is a process of its own because gpunit opens a session on a main thread only, and because it
 outlives a server that crashes. The server's end of it is `helper.py`. The first line on its stdin
-is the task, as JSON, with the key. After it the server can say:
+is the task, as JSON, with the key. With `lost` in it, a GPU may be rented of which the music folder
+has nothing: then RunPod is asked whatever the files say. After it the server can say:
 
     log        keep the GPU's own log in the one here
     release    release the GPU, now
@@ -103,7 +104,8 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
     )
     if not (rental := task.get("rent")):
         provider.created = True  # by an earlier helper: no signal ends this one
-        _Work(spec, provider, state, events, turn).release(_Server(pipe, provider), task["pause"])
+        work = _Work(spec, provider, state, events, turn, lost=task.get("lost", False))
+        work.release(_Server(pipe, provider), task["pause"])
         return
     if not turn.take(SOON) or may_be_rented(folder):
         events.tell(ended="NotReleased")
@@ -181,6 +183,7 @@ class _Work:
     state: State
     events: _Events
     turn: Turn
+    lost: bool = False  # a GPU may be rented of which the files here say nothing
 
     def rent(self, look_every: float) -> None:
         """Rent a GPU and hold it until the server wants the release. gpunit then releases it."""
@@ -222,7 +225,8 @@ class _Work:
                 wait = min(max(pause, 2 * wait), LONGEST)
             if not self.turn.take(0 if alone else math.inf):
                 return  # the other one stays at it
-            if not (may_be_rented(self.state.dir.parent) or self.provider.found_another):
+            known = may_be_rented(self.state.dir.parent) or self.provider.found_another
+            if not (known or self.lost):
                 return
             last = alone and time.time() > self.turn.stops
             why_not = self._release()

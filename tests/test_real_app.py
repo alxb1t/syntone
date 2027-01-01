@@ -1,6 +1,8 @@
 """The app as `make start` starts it, a process of its own, with the code for the real GPU: against
 the fake RunPod."""
 
+import os
+import shutil
 import signal
 import time
 from collections.abc import Callable, Iterator
@@ -11,6 +13,7 @@ import httpx2
 import pytest
 
 from fake_runpod import KEY, FakeRunPod
+from other_process import helper_of
 from servers import FAKED, RENTING, App, apps
 from session_scenarios import stored, until
 from syntone.gpu.runpod import NO_KEY, SWITCHED_OFF, RunPodGpu
@@ -128,15 +131,11 @@ def test_a_release_that_runpod_does_not_confirm_is_said_with_the_reason_and_trie
 ) -> None:
     """Nobody presses Release again."""
     app = start(RENTING, SOON_AGAIN)
-
-    def release() -> dict:
-        return httpx2.get(f"{app.address}/api/session").json()["release"]
-
     runpod.faults.unconfirmed_releases = 1_000_000
     app.post("/api/session", **BATCH)
-    until(lambda: release()["why"])
+    until(lambda: app.release()["why"])
     why = "The GPU is not released: RunPod answered 500."
-    assert release() | {"asking": False} == {
+    assert app.release() | {"asking": False} == {
         "unconfirmed": True,
         "asking": False,
         "why": why,
@@ -152,7 +151,7 @@ def test_a_release_that_runpod_does_not_confirm_is_said_with_the_reason_and_trie
     until(lambda: app.session()["over"])
     assert not runpod.pods
     assert (app.session()["state"], app.session()["ending"]) == ("released", "done")
-    assert release() == {
+    assert app.release() == {
         "unconfirmed": False,
         "asking": False,
         "why": None,
@@ -160,6 +159,37 @@ def test_a_release_that_runpod_does_not_confirm_is_said_with_the_reason_and_trie
     }
     app.signal(signal.SIGTERM)
     assert app.ended().count(f"the release is not confirmed: {why}") == 1
+
+
+def test_after_an_end_that_left_nothing_of_the_rental_but_its_session_runpod_is_asked_first(
+    runpod: FakeRunPod, start: Start, folder: Path
+) -> None:
+    """The computer was switched off with a GPU rented, and gpunit's files had not reached the
+    disk. Nothing is said to be released until RunPod has listed what is rented."""
+    app = start(RENTING)
+    app.post("/api/session", **BATCH | {"tracks": [TRACK | {"prompt": "takes a minute"}]})
+    until(lambda: runpod.created and runpod.busy)
+    helper = helper_of(folder)
+    os.kill(helper, signal.SIGSTOP)  # so that it does not release the GPU when the server is gone
+    app.signal(signal.SIGKILL)
+    app.ended()
+    os.kill(helper, signal.SIGKILL)
+    shutil.rmtree(folder / ".gpunit")
+    assert stored(folder).state == "running"
+
+    runpod.faults.unread_lists = 1_000_000
+    app = start(RENTING, SOON_AGAIN)
+    until(lambda: app.release()["why"])
+    assert app.release()["why"] == "The GPU is not released: RunPod answered 500."
+    assert (app.session()["state"], app.session()["released_at"]) == ("unconfirmed", None)
+    assert runpod.pods
+
+    runpod.faults.unread_lists = 0
+
+    until(lambda: app.session()["over"])
+    assert not runpod.pods
+    assert (app.session()["state"], app.session()["ending"]) == ("released", "quit")
+    assert len(runpod.created) == 1
 
 
 def test_the_key_is_in_no_answer_of_the_server_not_in_the_database_and_in_no_output(
