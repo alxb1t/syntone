@@ -8,15 +8,17 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
+from threading import Event
 
 import pytest
 
 from fake_runpod import KEY, NO_STOCK, Card, FakeRunPod
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
 from other_process import helper_of, wait_until
-from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented
+from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented, Rental, Step
 from syntone.gpu.runpod import IMAGE, RunPodGpu
 from syntone.gpu.runpod.__main__ import _free_port
+from syntone.gpu.runpod.remote import Remote
 from syntone.gpu.runpod.turn import may_be_rented
 
 A4500, A5000, ADA = CHEAP = (
@@ -25,6 +27,24 @@ A4500, A5000, ADA = CHEAP = (
     "NVIDIA RTX 4000 Ada Generation",
 )
 L4, PRO, RTX = DEAR = ("NVIDIA L4", "NVIDIA RTX PRO 4500 Blackwell", "NVIDIA GeForce RTX 4090")
+
+
+class Later:
+    """In the place of `time` in the code of the real GPU, which counts its waits with it: the
+    seconds that have passed, and those that a test lets pass in a moment."""
+
+    def __init__(self) -> None:
+        self.passed = 0.0
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self.passed
+
+
+@pytest.fixture
+def later(monkeypatch: pytest.MonkeyPatch) -> Later:
+    later = Later()
+    monkeypatch.setattr("syntone.gpu.runpod.time", later)
+    return later
 
 
 def test_the_offers_are_the_gpus_cheap_ones_first_with_their_price_and_stock_now(
@@ -353,6 +373,62 @@ def test_a_gpu_that_has_not_answered_yet_gets_longer_than_one_that_stops_answeri
         gpu.make(ORDER)
 
 
+def test_a_gpu_whose_model_still_loads_after_15_minutes_is_given_up(
+    runpod: FakeRunPod, gpu: RunPodGpu, later: Later
+) -> None:
+    runpod.faults.never_loads = True
+
+    def a_quarter_of_an_hour(step: Step, rental: Rental) -> None:
+        if step == Step.LOADING:
+            later.passed += 15 * 60
+
+    with ThreadPoolExecutor() as threads:
+        renting = threads.submit(gpu.rent, 0.30, LIMIT, a_quarter_of_an_hour)
+        try:
+            failed = renting.exception(30)
+            assert Remote(runpod.created[0].port).model() == {"state": "loading"}
+        finally:
+            gpu.release()  # which ends a `rent` that waits on
+
+    assert isinstance(failed, GpuFailed)
+    assert str(failed) == "The GPU was not ready within 15 minutes."
+    assert not runpod.pods
+
+
+def test_a_track_that_is_still_being_made_after_10_minutes_is_given_up(
+    runpod: FakeRunPod, gpu: RunPodGpu, later: Later
+) -> None:
+    rent(gpu)
+    with ThreadPoolExecutor() as threads:
+        making = threads.submit(gpu.make, replace(ORDER, prompt="takes a minute"))
+        wait_until(lambda: runpod.busy)
+        later.passed += 10 * 60
+        failed = making.exception(30)
+
+    assert isinstance(failed, GpuFailed)
+    assert str(failed) == "The track was not made within 10 minutes."
+
+
+def test_a_track_that_is_still_on_its_way_after_5_minutes_is_given_up_and_not_kept(
+    runpod: FakeRunPod, gpu: RunPodGpu, later: Later, tmp_path: Path
+) -> None:
+    rent(gpu)
+    gpu.make(ORDER)
+    runpod.stall_the_tunnel()
+    with ThreadPoolExecutor() as threads:
+        copying = threads.submit(gpu.copy, ORDER.id, tmp_path / "track.flac")
+        wait_until(lambda: runpod.stalled)  # the first of it has come
+        later.passed += 5 * 60
+        runpod.let_the_tunnel_go_on()
+        failed = copying.exception(30)
+
+    assert isinstance(failed, GpuFailed)
+    assert str(failed) == f"The track {ORDER.id} was not copied within 5 minutes."
+    assert not list(tmp_path.iterdir())
+    gpu.copy(ORDER.id, tmp_path / "track.flac")  # it is on the GPU still
+    assert [file.name for file in tmp_path.iterdir()] == ["track.flac"]
+
+
 def test_the_port_of_the_tunnel_is_not_given_to_another_program_while_the_gpu_comes_up() -> None:
     port = _free_port()
     assert port < 32768  # where the ports begin that Linux gives away; a Mac's are higher still
@@ -405,16 +481,17 @@ def test_a_release_is_not_confirmed_until_runpod_has_listed_what_is_rented(
 def test_a_runpod_that_answers_slowly_is_not_waited_for(
     runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    runpod.faults.slow_reads = 0.9  # the prices, then one answer after the other to gpunit
-    started = time.monotonic()
+    late = Event()
+    runpod.at_a_list = lambda: late.wait(60)  # the answer to gpunit's first question
     with monkeypatch.context() as patch:
         patch.setattr("syntone.gpu.runpod.ANSWERING", 2)
         with pytest.raises(CannotRent, match="RunPod takes too long to answer"):
             rent(gpu)
-    assert time.monotonic() < started + 0.9 + 2 + 1  # `rent` here asks for the offers, too
+    assert not runpod.listed.is_set()  # it has not come yet
+    late.set()
     assert not runpod.created
 
-    runpod.faults.slow_reads = 0
+    runpod.at_a_list = lambda: None
     rent(gpu)
 
 
@@ -422,12 +499,12 @@ def test_no_stock_that_is_said_too_late_is_a_failure(
     runpod: FakeRunPod, gpu: RunPodGpu, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Within the time it is not known that nothing was rented. No other GPU is asked for then."""
-    monkeypatch.setattr("syntone.gpu.runpod.ANSWERING", 4)
-    runpod.faults.slow = 4
+    # The helper has to start and ask within this time: it is many times what that takes.
+    monkeypatch.setattr("syntone.gpu.runpod.ANSWERING", 10)
+    runpod.faults.slow = 10  # so the answer comes after the time, whenever it was asked for
     runpod.sell_out()
-    started = time.monotonic()
     with pytest.raises(GpuFailed, match="too slow to say"):
         rent(gpu)
-    assert time.monotonic() < started + 9
+    assert len([call for call in runpod.heard if call.startswith("POST")]) == 1
     gpu.release()
     assert not runpod.created

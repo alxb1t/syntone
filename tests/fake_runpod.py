@@ -80,6 +80,7 @@ class Faults:
     unconfirmed_releases: int = 0  # so many times deleting a pod fails
     unread_lists: int = 0  # so many times the pods are not listed
     model_breaks: str = ""  # why the model of the next pod does not load
+    never_loads: bool = False  # the model of the next pod loads for ever
     program_ends: str = ""  # the last words of the next pod's program, which ends at its start
     program_late: float = 0  # seconds until the program of the next pod answers
     slow: float = 0  # seconds from the call that creates a pod to its answer
@@ -113,7 +114,8 @@ class FakeRunPod:
         self.waited_for = Event()  # somebody looks whether a pod can be reached
         self.deleting = Event()  # a pod is to be deleted
         self.deletes = 0  # how often that was asked for
-        self.at_a_create: Callable[[], object] = lambda: None  # called before one goes on
+        self.at_a_list: Callable[[], object] = lambda: None  # called before one goes on
+        self.at_a_create: Callable[[], object] = lambda: None
         self.at_a_delete: Callable[[], object] = lambda: None
         self._lock = Lock()
         self.cards = {
@@ -169,6 +171,7 @@ class FakeRunPod:
         if method == "GET":
             if parts.path.endswith("/pods"):
                 self.listing.set()
+                self.at_a_list()
             time.sleep(faults.slow_reads)
         match (method, *map(unquote, parts.path.split("/")[2:])):
             case "GET", "catalog", "gpus", name if name in self.cards:
@@ -292,7 +295,8 @@ class FakeRunPod:
         disk.mkdir()
         paths = os.pathsep.join([str(TESTS), str(TESTS.parent / "image")])
         faults = self.faults
-        does = [faults.model_breaks, faults.program_ends, str(faults.program_late)]
+        loads = "never" if faults.never_loads else ""
+        does = [faults.model_breaks, faults.program_ends, str(faults.program_late), loads]
         with (disk / "log").open("w") as log:
             process = subprocess.Popen(
                 [sys.executable, TESTS / "synth_runner.py", disk, *does],
