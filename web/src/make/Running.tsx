@@ -182,6 +182,10 @@ function stillDoes({ state, ending, gpu }: Session): string | null {
 /** So often it is asked which GPUs are free, in seconds: as often as the server tries to rent one. */
 const nextOffers = () => 30;
 
+/**
+ * A session that waits for a GPU. Its second button rents a dearer one at once: the one place that rents beside the
+ * confirmation, `Confirm.tsx`. A check on renting belongs to both.
+ */
 function NoStock({ session }: { session: Session }) {
   const { started_at, tries, why_none, highest_price } = session;
   const { change } = useChoice();

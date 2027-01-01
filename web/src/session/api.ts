@@ -177,7 +177,10 @@ export const savePreset = async (preset: Preset) =>
 export const removePreset = async (name: string) =>
   (await ask(`/api/presets?name=${encodeURIComponent(name)}`, 'DELETE')) as Preset[];
 
-/** The one call that rents. Only the confirmation makes it. */
+/**
+ * The one call that rents. Two places make it: the confirmation, and the button of a session that waits for a GPU,
+ * which rents a dearer one at once (`NoStock` in `make/Running.tsx`).
+ */
 export const startSession = async (batch: Batch) =>
   (await ask('/api/session', 'POST', batch)) as News;
 

@@ -22,7 +22,10 @@ interface ConfirmProps {
   onClose: () => void;
 }
 
-/** The one place of the app where a GPU is rented. */
+/**
+ * Where a GPU is rented. One other place rents: the button of a session that waits for a GPU, `NoStock` in
+ * `Running.tsx`. A check on renting belongs to both.
+ */
 export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) {
   const { tell } = useSession();
   const { choice, change } = useChoice();
