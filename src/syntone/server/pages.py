@@ -30,6 +30,10 @@ def add_pages(app: FastAPI, built: Path, door: Door) -> None:
                 door.let_in(onward)
             return onward
         if not door.knows(request.cookies):
+            if request.url.hostname == "localhost":
+                # A cookie is that of one name, and the link is for this one.
+                there = str(request.url.replace(hostname="127.0.0.1"))
+                return RedirectResponse(there, status_code=303, headers=NOT_KEPT)
             return HTMLResponse(WITHOUT_KEY, status_code=403, headers=NOT_KEPT)
         # Its scripts have a new name in every build, so an old copy would ask for lost files.
         page = FileResponse(built / "index.html", headers={"Cache-Control": "no-cache"})

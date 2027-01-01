@@ -190,6 +190,35 @@ def test_without_the_cookie_every_address_of_the_app_says_where_the_link_is(
     assert "set-cookie" not in answer.headers
 
 
+@pytest.mark.parametrize("address", ["/", "/make/audition?a=b%20c&d=", "//evil/make", "/%3Fx"])
+def test_an_address_at_localhost_leads_to_the_same_one_where_the_link_lets_in(
+    app: Any, address: str
+) -> None:
+    """A cookie is that of one name, and the link is for 127.0.0.1."""
+    at_name = TestClient(app, base_url="http://localhost:8787", follow_redirects=False)
+
+    answer = at_name.get(f"http://localhost:8787{address}")
+
+    assert answer.status_code == 303
+    assert answer.headers["location"] == f"{HERE}{address}"
+    assert answer.headers["cache-control"] == "no-store"
+    assert "set-cookie" not in answer.headers
+
+
+def test_a_link_at_localhost_lets_in_there_and_another_one_is_not_passed_on(app: Any) -> None:
+    at_name = TestClient(app, base_url="http://localhost:8787", follow_redirects=False)
+
+    wrong = at_name.get("/make?key=another")
+    assert wrong.headers["location"] == "http://localhost:8787/make"
+    assert at_name.get("/make").headers["location"] == f"{HERE}/make"
+
+    assert (
+        at_name.get(f"/make?key={key_in(app)}").headers["location"] == "http://localhost:8787/make"
+    )
+    page = at_name.get("/make")
+    assert (page.status_code, page.text) == (200, PAGE)
+
+
 def test_the_small_page_has_the_colours_and_type_of_the_design(stranger: TestClient) -> None:
     tokens = (PROJECT / "docs/design/tokens/tokens.css").read_text()
 

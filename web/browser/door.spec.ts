@@ -63,6 +63,23 @@ test('the link of the terminal opens the app once and for all, and without it a 
   await expect(page.getByRole('article', { name: 'Rain' })).toBeVisible();
 });
 
+test('an address at localhost leads to the app, too, once the link was opened', async ({
+  page,
+  server,
+}) => {
+  const { url, link } = server;
+  const elsewhere = `${url.replace('127.0.0.1', 'localhost')}/library?mood=Calm`;
+  await page.goto(elsewhere);
+  await expect(small(page)).toBeVisible();
+
+  await page.goto(link);
+  await page.goto(elsewhere);
+
+  await expect(page.getByRole('navigation', { name: 'Places' })).toBeVisible();
+  expect(new URL(page.url()).origin).toBe(url);
+  expect(new URL(page.url()).pathname).toBe('/library');
+});
+
 test('a page that is open while the key changes says what to do at the next press', async ({
   page,
   folder,
