@@ -17,6 +17,7 @@ from syntone.gpu import (
     NoStock,
     NotReleased,
     NotRented,
+    NotWritten,
     Offer,
     Order,
     Rental,
@@ -205,7 +206,9 @@ class PretendGpu:
             with whole_file(to) as part:
                 part.write_bytes(session.made[id])
         except OSError as wrong:
-            raise GpuFailed(f"The track {id} cannot be written: {wrong.strerror}.") from wrong
+            raise NotWritten(
+                f"The track {id} cannot be written to this computer's disk: {wrong.strerror}."
+            ) from wrong
 
     def release(self, *, lost: bool = False) -> None:
         """This one loses nothing: what is rented it knows, `lost` or not."""

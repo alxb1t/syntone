@@ -16,7 +16,16 @@ from batches import BATCH
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, only_when_asked, states, stored, until
 from syntone import runner as runner_module
-from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, Order, Rental, Step
+from syntone.gpu import (
+    CannotRent,
+    GpuFailed,
+    NoStock,
+    NotReleased,
+    NotWritten,
+    Order,
+    Rental,
+    Step,
+)
 from syntone.gpu.pretend import PRACTICE, PretendGpu
 from syntone.library import Library, NewTrack, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
@@ -413,6 +422,42 @@ def test_a_copy_that_fails_is_tried_once_more_and_then_the_next_track_is_made(fo
     assert states(session) == ["made", "failed", "made"]
     assert (session.state, session.ending) == ("released", "done")
     assert session.why == "Track 2 was not copied. The connection was lost."
+
+
+def test_a_copy_that_this_computer_cannot_write_ends_it_at_once_and_no_more_is_made(
+    folder: Path,
+) -> None:
+    """The disk is full: each further track would be made, paid for and lost."""
+    made: list[str] = []
+    copied: list[str] = []
+
+    class FullDisk(PretendGpu):
+        def make(self, order: Order) -> None:
+            made.append(order.id[-1])
+            super().make(order)
+
+        def copy(self, id: str, to: Path) -> None:
+            copied.append(id[-1])
+            if id.endswith("-2"):
+                raise NotWritten(
+                    f"The track {id} cannot be written to this computer's disk: "
+                    "No space left on device."
+                )
+            super().copy(id, to)
+
+    gpu = FullDisk()
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert (made, copied) == (["1", "2"], ["1", "2"])
+    assert (session.state, session.ending) == ("released", "failed")
+    assert states(session) == ["made", "failed", "not made"]
+    id = session.tracks[1].track
+    assert session.why == (
+        f"Track 2 was not copied. The track {id} cannot be written to this computer's disk: "
+        "No space left on device. No more tracks were made: they would be lost in the same way."
+    )
+    assert nothing_is_rented(gpu)
 
 
 def test_a_gpu_that_cannot_be_rented_ends_it_with_the_reason(folder: Path) -> None:

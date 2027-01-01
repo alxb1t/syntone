@@ -22,7 +22,18 @@ from queue import SimpleQueue
 from threading import Event, Lock, Thread
 
 from syntone.clock import Clock
-from syntone.gpu import CannotRent, Gpu, GpuError, GpuFailed, NoStock, Offer, Order, Rental, Step
+from syntone.gpu import (
+    CannotRent,
+    Gpu,
+    GpuError,
+    GpuFailed,
+    NoStock,
+    NotWritten,
+    Offer,
+    Order,
+    Rental,
+    Step,
+)
 from syntone.library import NewTrack, NoSuchTrack, open_library
 from syntone.session import (
     Batch,
@@ -58,6 +69,7 @@ NEXT_WRITE = 5.0  # real seconds, after the database could not be written
 ID_TIME = "%Y%m%d-%H%M%S"  # what the id of a track begins with: when it was made, as a local time
 
 CRASHED = "Syntone ended without releasing the GPU. The cost is the most it can have been."
+NO_MORE = "No more tracks were made: they would be lost in the same way."
 
 
 class Quitting(Exception):
@@ -557,8 +569,12 @@ class _Run:
         try:
             try:
                 self._gpu.copy(id, audio(id))
+            except NotWritten:
+                raise
             except GpuFailed:
                 self._gpu.copy(id, audio(id))
+        except NotWritten as wrong:  # the next track would be paid for and lost too
+            raise GpuFailed(f"Track {number} was not copied. {wrong} {NO_MORE}") from wrong
         except GpuFailed as wrong:  # the rental goes on
             sessions.set_track(session, number, TrackState.FAILED)
             sessions.add_failure(session, f"Track {number} was not copied. {wrong}")

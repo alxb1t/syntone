@@ -13,6 +13,9 @@ A session is `rent`, then `make` and `copy` for each track, then `release`. For 
     still be copied. Then call `release`.
   - `GpuFailed` from `copy`: the rental goes on. Copy the track again, or leave it and make the next
     one. When the GPU itself is gone, `make` says so.
+  - `NotWritten` from `copy`, which is a `GpuFailed`: this computer did not take the file, as when
+    its disk is full. The rental goes on and the track is still on the GPU, but the next one would
+    be lost in the same way: make no more until there is room.
   - `NotRented`: only `release` is left.
 - **A crash.** When the process that rented is gone, its GPU is released without it, as soon as that
   is noticed. When the whole computer is gone, the GPU stops itself before the limit is passed. A
@@ -90,6 +93,10 @@ class GpuFailed(GpuError):
     """Something broke: the GPU, the model, the connection, or the disk that is copied to."""
 
 
+class NotWritten(GpuFailed):
+    """A track could not be written to the disk of this computer. The GPU is not at fault."""
+
+
 class NotRented(GpuError):
     """There is no GPU for this: none was rented, `release` was called, or its time was over."""
 
@@ -135,7 +142,8 @@ class Gpu(Protocol):
         The file appears, or replaces the one there, only when it is whole and the same as on the
         GPU. Can be called again for the same track, also after it failed.
 
-        At most 5 minutes. Ends with GpuFailed, also when no such track was made, or NotRented.
+        At most 5 minutes. Ends with GpuFailed, also when no such track was made; with NotWritten
+        when `to` cannot be written; or with NotRented.
         """
         ...
 

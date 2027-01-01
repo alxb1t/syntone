@@ -22,6 +22,7 @@ from syntone.gpu import (
     NoStock,
     NotReleased,
     NotRented,
+    NotWritten,
     Offer,
     Order,
     Rental,
@@ -158,7 +159,9 @@ class RunPodGpu:
             self._still(session)
             raise GpuFailed(f"The connection broke while the track {id} was copied.") from wrong
         except OSError as wrong:
-            raise GpuFailed(f"The track {id} cannot be written: {wrong.strerror}.") from wrong
+            raise NotWritten(
+                f"The track {id} cannot be written to this computer's disk: {wrong.strerror}."
+            ) from wrong
 
     def release(self, *, lost: bool = False) -> None:
         with self._lock:
