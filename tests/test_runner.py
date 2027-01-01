@@ -1,8 +1,10 @@
 """A session runs by itself on the pretend GPU, and the database has each step of it."""
 
+import re
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from math import floor
 from pathlib import Path
 from typing import Any
 
@@ -11,13 +13,14 @@ import pytest
 from batches import BATCH, GLASS, LANTERN
 from clocks import JumpingClock
 from session_scenarios import NewGpu, SessionScenarios, stored
+from syntone.clock import Clock
 from syntone.gpu import Gpu, GpuFailed, NotRented, Order, pretend
 from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
 from syntone.library import make_library, open_library
 from syntone.runner import Runner
 from syntone.session import SessionRunning
 
-type NewRunner = Callable[[JumpingClock], Runner]
+type NewRunner = Callable[[Clock], Runner]
 
 
 @pytest.fixture
@@ -92,9 +95,10 @@ def test_its_tracks_are_in_the_library_measured_and_named(
         for number, made in enumerate(session.tracks, start=1):
             assert made.track
             track = library.track(made.track)
-            assert track.id == f"{track.made_at.astimezone():%Y%m%d-%H%M%S}-" + (
-                f"{made.asked.category.lower()}-{number}"
-            )
+            id = rf"\d{{8}}-\d{{6}}-{made.asked.category.lower()}-{number}"
+            assert re.fullmatch(id, track.id)
+            (began,) = [s.started for s in session.steps if (s.name, s.track) == ("making", number)]
+            assert track.made_at == session.started_at + timedelta(seconds=floor(began))
             assert track.given_name
             assert (track.preset, track.prompt) == (made.asked.preset, made.asked.prompt)
             assert (track.category, track.mood) == (made.asked.category, made.asked.mood)
@@ -103,6 +107,19 @@ def test_its_tracks_are_in_the_library_measured_and_named(
             assert track.measured
             assert track.measured.tempo == pytest.approx(made.asked.tempo, rel=0.01)
             assert library.audio(track.id).is_file()
+
+
+@pytest.mark.usefixtures("measured_at_once")
+def test_on_a_quick_clock_a_track_has_the_time_of_day_it_was_made(
+    new_runner: NewRunner, tmp_path: Path
+) -> None:
+    before = datetime.now(UTC).replace(microsecond=0)
+    run(new_runner(Clock(speed=1000)))  # so the making of the last one begins after 385 of these
+
+    with open_library(tmp_path) as library:
+        made = [track.made_at for track in library.tracks()]
+    assert len(made) == 3
+    assert all(before <= at <= datetime.now(UTC) for at in made)
 
 
 @pytest.mark.usefixtures("measured_at_once")

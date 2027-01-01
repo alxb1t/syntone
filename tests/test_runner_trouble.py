@@ -2,8 +2,10 @@
 what the provider has confirmed, and the session comes to its end."""
 
 import sqlite3
-from collections.abc import Callable
-from datetime import datetime
+import time
+from collections.abc import Callable, Iterator
+from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from threading import Event, Thread, current_thread
 from types import SimpleNamespace
@@ -15,7 +17,7 @@ from batches import BATCH
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, states, stored, until
 from syntone import runner as runner_module
-from syntone.database import NoLibrary
+from syntone.database import NoLibrary, open_database
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, Order, Rental, Step
 from syntone.gpu.pretend import PRACTICE, PretendGpu
 from syntone.library import Library, NewTrack, make_library, open_library
@@ -640,9 +642,9 @@ def test_no_gpu_is_rented_for_a_library_that_is_gone(folder: Path) -> None:
 # The next start
 
 
-def crashed(folder: Path) -> None:
+def crashed(folder: Path, minute: str = "20260301-0900") -> None:
     """A process that is gone made the first track, and was measuring the second and copying the
-    third, whose audio is there."""
+    third, whose audio is there. `minute` is in their ids."""
     with open_sessions(folder) as sessions:
         id = sessions.begin(BATCH).id
         sessions.set_rented(id, "Pretend GPU", 0.25, "synthesised", at=30)
@@ -650,7 +652,7 @@ def crashed(folder: Path) -> None:
         gpu.rent(1, 1, lambda *_: None)
         for number, state in enumerate(("made", "measuring", "copying"), start=1):
             sessions.next_step(id, StepName.MAKING, 300 + number, number)
-            track = f"20260301-09000{number}-electronic-{number}"
+            track = f"{minute}0{number}-electronic-{number}"
             sessions.set_track(id, number, TrackState(state), track)
             if number > 1:
                 gpu.make(Order(id=track, prompt="", tempo=120, length=10, seed=number))
@@ -681,6 +683,39 @@ def test_after_a_crash_the_gpu_is_released_and_every_copied_track_counts(
     runner.start(BATCH)
     runner.quit()
     assert runner.wait(60)
+
+
+@pytest.fixture
+def local(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[str], None]]:
+    """Sets the time zone of the computer."""
+
+    def set_zone(zone: str) -> None:
+        monkeypatch.setenv("TZ", zone)
+        time.tzset()
+
+    yield set_zone
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.mark.parametrize("measured_in", ["CET-1CEST,M3.5.0,M10.5.0/3", "JST-9"])
+def test_a_track_keeps_the_time_it_was_made_whatever_the_time_is_where_it_is_measured(
+    folder: Path, local: Callable[[str], None], measured_in: str
+) -> None:
+    """In central Europe it is a quarter past two twice that night. They were made in the second."""
+    crashed(folder, minute="20261025-0215")
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("UPDATE sessions SET started_at = '2026-10-25T01:10:00Z'")
+    local(measured_in)
+
+    runner = Runner(folder, PretendGpu(rented_before=True), JumpingClock())
+    runner.recover()
+    assert runner.wait(60)
+
+    with open_library(folder) as library:
+        assert [track.made_at for track in library.tracks()] == [
+            datetime(2026, 10, 25, 1, 15, second, tzinfo=UTC) for second in (3, 2)
+        ]
 
 
 def test_a_track_that_was_deleted_before_its_session_was_over_was_made(folder: Path) -> None:

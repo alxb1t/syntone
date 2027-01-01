@@ -203,6 +203,14 @@ class Sessions:
         assert session
         return session
 
+    def making_began(self, id: int, number: int) -> float:
+        """When this track of it began to be made."""
+        (at,) = self._database.execute(
+            "SELECT started FROM session_steps WHERE session = ? AND track = ? AND name = ?",
+            (id, number, StepName.MAKING),
+        ).fetchone()
+        return at
+
     def next_step(self, id: int, name: StepName, at: float, track: int | None = None) -> None:
         """The step that it was in ends, and this one begins. Raises SessionEnding once the session
         has an ending, so that no step follows the release."""

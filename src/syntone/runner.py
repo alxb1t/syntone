@@ -47,7 +47,9 @@ NEXT_RELEASE = 5  # when quitting, after one that was not confirmed
 RELEASES_WHEN_QUITTING = 3  # so many are tried; the next start goes on
 NEXT_WRITE = 5.0  # real seconds, after the database could not be written
 
-ID_TIME = "%Y%m%d-%H%M%S"  # what the id of a track begins with: when it was made, as a local time
+# What the id of a track begins with: when it was made, as a local time, for whoever sees the file.
+# Nothing reads it back: an hour comes twice in autumn, and the computer may go to another zone.
+ID_TIME = "%Y%m%d-%H%M%S"
 
 CRASHED = "Syntone ended without releasing the GPU. The cost is the most it can have been."
 
@@ -526,7 +528,11 @@ class _Run:
                     from syntone.measure import measure  # its audio packages take time to load
 
                     measured = measure(library.audio(track.track), track.asked.tempo)
-                    library.add(_new_track(track, track.track, model or "unknown"), measured)
+                    made_at = self._clock.after(
+                        self.session.started_at, sessions.making_began(id, number)
+                    )
+                    new = _new_track(track, track.track, model or "unknown", made_at)
+                    library.add(new, measured)
                 except sqlite3.OperationalError:  # the database is busy, or the disk is full
                     raise
                 except Exception:
@@ -600,7 +606,7 @@ def _in_state(state: TrackState, sessions: Sessions) -> list[SessionTrack]:
     return [track for track in newest.tracks if track.state == state] if newest else []
 
 
-def _new_track(track: SessionTrack, id: str, model: str) -> NewTrack:
+def _new_track(track: SessionTrack, id: str, model: str, made_at: datetime) -> NewTrack:
     asked = track.asked
     return NewTrack(
         id=id,
@@ -612,7 +618,7 @@ def _new_track(track: SessionTrack, id: str, model: str) -> NewTrack:
         model=model,
         asked_tempo=asked.tempo,
         asked_length=asked.length,
-        made_at=datetime.strptime(id[:15], ID_TIME).astimezone(),
+        made_at=made_at,
     )
 
 

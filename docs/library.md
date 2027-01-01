@@ -48,7 +48,7 @@ When there is no file, the library is empty.
 | a length, a beat | seconds from the start of the audio, as a real number |
 | a tempo | beats a minute |
 | yes or no | 1 or 0 |
-| a track's id | when and as what it was made: `20261221-192507-electronic`; the time in it is the local one, and a track of a batch has its place in it at the end: `20261225-141907-electronic-3`. Digits, small letters and `-` only. It never changes, names the file, and is the seed of the drawn background |
+| a track's id | when and as what it was made: `20261221-192507-electronic`; the time in it is the one that the clocks showed there, and a track of a batch has its place in it at the end: `20261225-141907-electronic-3`. Digits, small letters and `-` only. It never changes, names the file, and is the seed of the drawn background. It is only a name: when a track was made, and which one is newer, is in `made_at` |
 | beats | a JSON array of numbers, rising: `[0.2064, 0.8785, 1.3782]`; `[]` when none was found |
 
 ## The tables
@@ -105,7 +105,7 @@ Of files in `library/rejected/`, where the prototype's folder was this one, none
 | `model` | text | what made it |
 | `asked_tempo` | real | the tempo asked for |
 | `asked_length` | real | the length asked for |
-| `made_at` | text | when it was made |
+| `made_at` | text | when it was made; of a track of a session, when its making began |
 | `length` | real? | the length of the audio. Empty: the track is not measured yet, and is not played |
 | `sample_rate` | integer? | in Hz; empty until measured |
 | `loudness` | real? | integrated loudness in LUFS; empty for silence too |
