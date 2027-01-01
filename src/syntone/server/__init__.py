@@ -20,7 +20,8 @@ def create_app(built: Path, runner: Runner, practice: PretendGpu | None = None) 
     """The server on the web app in `built`, the folder `npm run build` writes, and on the music
     folder of `runner`. `practice` is the GPU of `runner` when that is a pretend one.
 
-    It lets in who comes by its link, which `syntone.server.door.link` gives."""
+    It lets in who comes by its link, which `syntone.server.door.link` gives. The key in that is in
+    the music folder, so the start opens the library first and then calls this."""
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     door = app.state.door = Door(runner.folder)
     guard(app, door)

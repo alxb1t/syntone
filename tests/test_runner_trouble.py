@@ -15,11 +15,12 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 
 from batches import BATCH
 from broken import damage
 from clocks import JumpingClock
-from servers import browser
+from servers import HERE, browser
 from session_scenarios import nothing_is_rented, only_when_asked, states, stored, until
 from syntone import database as database_module
 from syntone import runner as runner_module
@@ -38,6 +39,7 @@ from syntone.gpu.pretend import PRACTICE, PretendGpu, Scenario
 from syntone.library import Library, NewTrack, NotAudio, make_library, open_library
 from syntone.runner import BYTES_A_SECOND, NotGivenBack, Quitting, Runner
 from syntone.server import create_app
+from syntone.server.guard import NO_KEY
 from syntone.session import (
     Ending,
     Session,
@@ -1340,6 +1342,7 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
             if order.id.endswith("-2"):
                 folder.rename(moved)
                 if ends == "by Stop now":
+                    assert stranger.post("/api/session/1/stop").status_code == 403
                     answer = client.post("/api/session/1/stop")
                     assert (answer.status_code, said in answer.json()["detail"]) == (503, True)
                 if ends == "by a quit":
@@ -1348,6 +1351,7 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
     gpu = Loses()
     runner = Runner(folder, gpu, JumpingClock())
     client = browser(create_app(built, runner))
+    stranger = TestClient(client.app, base_url=HERE)
     runner.start(BATCH)
 
     until(lambda: moved.exists() and runner.known(stored(moved)).state == "released")
@@ -1532,6 +1536,9 @@ def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_li
     assert answer.json()["release"] == not_confirmed | {"should_have_stopped": False}
 
     gpu.refuses, tries = 0, len(gpu.tried)
+    without_key = TestClient(client.app, base_url=HERE).post("/api/release")
+    assert (without_key.status_code, without_key.json()) == (403, {"detail": NO_KEY})
+    assert (runner.releasing, len(gpu.tried)) == (False, tries)
     assert client.post("/api/release").status_code == 503
     until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
     assert len(gpu.tried) == tries + 1

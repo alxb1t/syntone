@@ -15,6 +15,7 @@ from copies import PROJECT
 from servers import HERE, apps, browser
 from syntone.clock import Clock
 from syntone.gpu.pretend import PretendGpu
+from syntone.library import make_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.server.door import link
@@ -34,7 +35,7 @@ def built(tmp_path: Path) -> Path:
 @pytest.fixture
 def folder(tmp_path: Path) -> Path:
     folder = tmp_path / "music"
-    folder.mkdir()
+    make_library(folder).close()
     return folder
 
 
@@ -286,6 +287,18 @@ def test_when_it_cannot_be_written_the_app_starts_all_the_same(built: Path, fold
     (folder / KEY_FILE).mkdir()
 
     assert write(browser(start(built, folder))) == 200
+
+
+def test_where_the_folder_is_gone_by_then_nothing_is_made(built: Path, folder: Path) -> None:
+    """Its disk went just after the start had opened the library. The start goes on all the same."""
+    first, moved = key_in(start(built, folder)), folder.with_name("moved")
+    folder.rename(moved)
+
+    assert write(browser(start(built, folder))) == 200
+
+    assert not folder.exists()
+    moved.rename(folder)
+    assert key_in(start(built, folder)) == first
 
 
 def test_two_apps_at_ports_of_one_machine_do_not_take_each_others_cookie(

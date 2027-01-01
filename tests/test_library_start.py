@@ -15,6 +15,7 @@ from broken import damage, is_of_a_newer_syntone
 from copies import clean_environment
 from servers import App, apps
 from syntone.library import make_library, open_library
+from syntone.server.door import FILE as KEY_FILE
 from tracks import LANTERN, MEASURED
 
 type Start = Callable[..., App]
@@ -174,10 +175,12 @@ database._upgrade = upgrade_on_a_full_disk
 
 
 def test_a_damaged_library_is_said(start: Start, folder: Path) -> None:
+    """And no key is made for it: that comes once the library is open."""
     make_library(folder).close()
     damage(folder)
 
     assert f"{folder / 'syntone.db'} is damaged." in refusal(start)
+    assert not (folder / KEY_FILE).exists()
 
 
 def test_a_library_of_a_newer_syntone_is_said(start: Start, folder: Path) -> None:

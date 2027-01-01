@@ -15,13 +15,15 @@ from fastapi.testclient import TestClient
 
 from broken import damage, is_of_a_newer_syntone
 from clocks import JumpingClock
-from servers import browser
+from servers import HERE, browser
 from syntone import database as database_module
 from syntone.gpu.pretend import SCENARIOS, PretendGpu
 from syntone.library import Library, make_library, open_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.server import trouble as trouble_module
+from syntone.server.door import FILE as KEY_FILE
+from syntone.server.guard import NO_KEY
 from tracks import LANTERN, MEASURED, NOON
 
 TRACK = f"/api/tracks/{LANTERN.id}"
@@ -120,12 +122,41 @@ def test_with_the_music_folder_gone_each_request_says_so_and_makes_nothing(
 
 def test_once_the_folder_is_back_all_is_as_it_was(client: TestClient, folder: Path) -> None:
     moved = folder.with_name("moved")
-    before = client.get("/api/player").json()
+    before, kept = client.get("/api/player").json(), (folder / KEY_FILE).read_bytes()
     folder.rename(moved)
     refused(client)
     moved.rename(folder)
 
     assert client.get("/api/player").json() == before
+    assert client.put(f"{TRACK}/liked", json=True).status_code == 204
+    assert (folder / KEY_FILE).read_bytes() == kept
+
+
+def test_without_the_key_that_is_said_first_and_a_read_still_says_what_is_wrong(
+    client: TestClient, folder: Path
+) -> None:
+    """Nothing in the library helps who may not write."""
+    stranger = TestClient(client.app, base_url=HERE)
+    stop = ("POST", "/api/session/1/stop")
+    shutil.rmtree(folder)
+
+    for method, address in (*REQUESTS, stop):
+        answer = stranger.request(method, address, json=REQUESTS.get((method, address)))
+        if method == "GET":
+            assert (answer.status_code, str(folder) in answer.json()["detail"]) == (503, True)
+        else:
+            assert (answer.status_code, answer.json()) == (403, {"detail": NO_KEY})
+    assert not folder.exists()
+
+
+def test_the_link_lets_a_browser_in_also_while_the_folder_is_gone(
+    client: TestClient, folder: Path
+) -> None:
+    """It may be the one that is to release a GPU."""
+    folder.rename(folder.with_name("moved"))
+
+    assert browser(client.app).post("/api/release").status_code == 503  # ty: ignore
+    assert not folder.exists()
 
 
 def is_taken_away(folder: Path) -> None:

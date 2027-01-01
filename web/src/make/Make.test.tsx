@@ -1008,6 +1008,23 @@ test('a page that is opened while the library is in trouble says that a release 
   expect(asked).toEqual(['POST /api/release']);
 });
 
+test('where the key is stays said at Release again when the library is whole again, for that is not what helps', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const withoutKey = 'This browser does not have the key. Open Syntone by the link.';
+  const { said } = fakeServer({ trouble: AWAY, release: NOT_CONFIRMED, withoutKey });
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Release again' }));
+  await pass(0);
+  expect(screen.getByText(withoutKey)).toBeDefined();
+  expect(screen.getByText(AWAY)).toBeDefined();
+
+  said.trouble = null;
+  await pass(2000);
+
+  expect(screen.queryByText(AWAY)).toBeNull();
+  expect(screen.getByText(withoutKey)).toBeDefined();
+});
+
 test('why a release is not confirmed is said, and when the GPU should have stopped itself', async () => {
   const why = 'The GPU is not released: RunPod gave no answer.';
   const { said } = fakeServer({ release: { ...NOT_CONFIRMED, why } });
