@@ -482,6 +482,35 @@ def test_a_release_that_cannot_be_written_yet_is_told(
     assert get(client, "/api/session")["session"]["clock"] == pytest.approx(390.6)
 
 
+@pytest.mark.parametrize("write", ["set_released", "set_over"])
+def test_a_session_whose_end_cannot_be_written_says_why_until_it_is(
+    client: TestClient, runner: Runner, monkeypatch: pytest.MonkeyPatch, write: str
+) -> None:
+    """Else it would say for ever that it measures what was copied, and nobody would make room."""
+    really, there_is_room = getattr(Sessions, write), Event()
+
+    def full(self: Sessions, *asked: Any) -> None:
+        if not there_is_room.is_set():
+            raise sqlite3.OperationalError("database or disk is full")
+        really(self, *asked)
+
+    monkeypatch.setattr(Sessions, write, full)
+    monkeypatch.setattr(runner_module, "NEXT_WRITE", 0.01)
+    client.post("/api/session", json=BATCH)
+
+    why = (
+        "The GPU is released, but the end of the session cannot be written: database or disk is "
+        "full. Syntone tries again by itself."
+    )
+    until(lambda: get(client, "/api/session")["session"]["why_not_over"] == why)
+    session = get(client, "/api/session")["session"]
+    assert (session["state"], session["over"]) == ("released", False)
+    there_is_room.set()
+    assert runner.wait(60)
+    session = get(client, "/api/session")["session"]
+    assert (session["over"], session["why_not_over"]) == (True, None)
+
+
 def test_only_the_newest_session_can_be_stopped(client: TestClient) -> None:
     assert client.post("/api/session/1/stop").status_code == 409
 

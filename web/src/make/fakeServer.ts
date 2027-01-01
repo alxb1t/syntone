@@ -51,6 +51,7 @@ export const session = (changes: Partial<Session> = {}): Session => ({
   why: null,
   released_at: null,
   over: false,
+  why_not_over: null,
   seen: false,
   clock: 0,
   cost: 0,

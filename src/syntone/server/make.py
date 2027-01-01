@@ -206,6 +206,7 @@ def _shown(session: Session, runner: Runner, library: Library) -> dict[str, Any]
         "why": session.why,
         "released_at": session.released_at,
         "over": session.ended_at is not None,
+        "why_not_over": runner.why_not_over(session),
         "seen": session.seen,  # its summary was left
         "clock": now,  # seconds, as are its steps
         "cost": session.cost(now),  # dollars

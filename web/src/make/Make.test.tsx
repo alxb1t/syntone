@@ -655,6 +655,26 @@ test('a session that made every track goes on into the audition by itself, once'
   expect(screen.getByRole('main', { name: 'Make' })).toBeDefined();
 });
 
+test('a session whose end cannot be written says why, and not that it measures', async () => {
+  const why =
+    'The GPU is released, but the end of the session cannot be written: database or disk is full. Syntone tries again by itself.';
+  const released = { ...ENDED, over: false, ending: 'done' as const, tracks: NEW };
+  const { said } = fakeServer({ session: { ...released, why_not_over: why } });
+  open();
+
+  const notice = await screen.findByRole('region', { name: 'The end cannot be written' });
+  expect(within(notice).getByRole('alert').textContent).toContain(why);
+  expect(notice.dataset.kind).toBe('danger');
+  expect(screen.queryByText('Measuring what was copied.')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
+
+  said.session = released;
+  expect(
+    await screen.findByText('Measuring what was copied.', {}, { timeout: 4000 }),
+  ).toBeDefined();
+  expect(screen.queryByRole('region', { name: 'The end cannot be written' })).toBeNull();
+});
+
 test('it waits for Make to be opened, and takes no other page away', async () => {
   const { asked } = fakeServer({
     session: { ...ENDED, ending: 'done', tracks: NEW },

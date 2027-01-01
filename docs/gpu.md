@@ -90,6 +90,14 @@ Make lets nobody rent with a limit that is too low for the batch, and says which
 minutes, $0.13 for three, $0.17 for nine. That is counted with the usual times. When *starting* and *loading the
 models* together take longer than 6 minutes, the last tracks can still be missing in the end, and the money is safe.
 
+**The Mac's disk** has to take the whole batch, or what it does not take is made, paid for and lost. Syntone counts 87 MB for
+a track of 5 minutes, which is the most it can be; as a rule it is about 50 MB. While the disk of the music folder has less
+room than that for the batch, no GPU is asked for, and Make says how much is free and how much is needed. A track that the
+disk does not take all the same ends the session at once: the GPU is released, what was copied before is kept, and Make names
+the disk as what failed. A database that another program holds does not end a session: the step is written again for 1 minute,
+and only then has the session failed. A track that is copied and cannot be measured, as when the Mac is short of memory, is
+not lost either: its row in Make stays at *measuring*, and the next `make start` measures it.
+
 ## The four rentals
 
 Before each: say the price, wait for the yes. After each: [is it gone?](#is-it-gone) Then compare the cost in Make with the

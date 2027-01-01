@@ -17,7 +17,13 @@ from gpu_contract import rent
 from syntone.gpu import CannotRent
 from syntone.gpu.runpod import IMAGE, RunPodGpu, money, prices
 from syntone.gpu.runpod.turn import may_be_rented
-from syntone.runner import LONGEST_PAUSE, NEXT_RELEASE, RELEASE_TAKES
+from syntone.runner import (
+    BUSY_FOR,
+    BYTES_A_SECOND,
+    LONGEST_PAUSE,
+    NEXT_RELEASE,
+    RELEASE_TAKES,
+)
 from syntone.settings import Settings, read_env_file
 
 PAGE = (PROJECT / "docs/gpu.md").read_text()
@@ -135,6 +141,14 @@ def test_a_release_is_tried_again_after_the_pauses_of_the_page() -> None:
 
 def test_the_clock_may_be_as_far_from_runpods_as_the_page_says() -> None:
     assert f"more than {prices.OFF // 60} minutes from RunPod's" in " ".join(PAGE.split())
+
+
+def test_the_room_that_a_batch_needs_on_the_disk_is_that_of_the_page() -> None:
+    megabytes = math.ceil(5 * 60 * BYTES_A_SECOND / 1e6)
+    words = " ".join(PAGE.split())  # a sentence goes over lines
+
+    assert f"counts {megabytes} MB for a track of 5 minutes" in words
+    assert f"written again for {BUSY_FOR / 60:g} minute," in words
 
 
 def test_its_way_to_the_bill_works(runpod: FakeRunPod, gpu: RunPodGpu, project: Path) -> None:

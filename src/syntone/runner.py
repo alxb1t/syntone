@@ -80,6 +80,10 @@ ID_TIME = "%Y%m%d-%H%M%S"  # what the id of a track begins with: when it was mad
 
 CRASHED = "Syntone ended without releasing the GPU. The cost is the most it can have been."
 NO_MORE = "No more tracks were made: they would be lost in the same way."
+NOT_OVER = (
+    "The GPU is released, but the end of the session cannot be written: {why}. Syntone tries again "
+    "by itself."
+)
 NOT_MEASURED = (
     "Track {number} is copied, but could not be measured yet. Syntone tries again at its next "
     "start."
@@ -222,6 +226,14 @@ class Runner:
             return run.why_none
         return None
 
+    def why_not_over(self, session: Session) -> str | None:
+        """Once its GPU is released: why the last try to write its end failed, as a sentence. None
+        when it did not, and when it is over."""
+        run = self._run
+        if run and run.session and run.session.id == session.id:
+            return run.why_not_over
+        return None
+
     def wait(self, seconds: float | None = None) -> bool:
         """Block until no session runs, at most so many real seconds. Says whether none does."""
         with self._lock:  # a keeper that has not begun cannot be waited for
@@ -253,7 +265,8 @@ class _Run:
         self.releasing = began is None
         # When the last release was confirmed: on the clock of the runner, and which time of day.
         self.released: tuple[float, datetime] | None = None
-        self.why_none: str | None = None  # see the one of `Runner`
+        self.why_none: str | None = None  # see the one of `Runner`, as the next
+        self.why_not_over: str | None = None
         self.given_back = Event()
         self.keeper = Thread(target=self._keep, name="keeper", daemon=True)
         self._folder = folder
@@ -695,21 +708,28 @@ class _Run:
 
     def _try_to(self, write: Callable[[Sessions], None]) -> bool:
         """Write it, if that can be done now. Says whether it was."""
+        return self._not_written(write) is None
+
+    def _not_written(self, write: Callable[[Sessions], None]) -> Exception | None:
+        """Write it, if that can be done now. Gives what kept it from that."""
         try:
             with open_sessions(self._folder) as sessions:
                 write(sessions)
-        except Exception:  # whatever it is, the GPU comes first
+        except Exception as wrong:  # whatever it is, the GPU comes first
             log.exception("the session could not be written")
-            return False
-        return True
+            return wrong
+        return None
 
     def _until_done(self, write: Callable[[Sessions], None]) -> None:
-        """Write it, as often as it takes: the disk may be full for a while, the database busy. When
-        quitting there is no time for that, and the next start does it."""
-        while not self._try_to(write):
+        """Write it, as often as it takes: the disk may be full for a while, the database busy.
+        Meanwhile `why_not_over` says what is wrong, for nothing else tells the operator to make
+        room. When quitting there is no time for that, and the next start does it."""
+        while wrong := self._not_written(write):
+            self.why_not_over = NOT_OVER.format(why=_reason(wrong))
             if self._quitting.wait(NEXT_WRITE):
                 self._try_to(write)
                 return
+        self.why_not_over = None
 
     def _write_ending(self, sessions: Sessions) -> None:
         assert self.session and self._ending
@@ -779,3 +799,11 @@ def _size(bytes: float, whole: Callable[[float], int]) -> str:
 
 def _sentence(wrong: BaseException) -> str:
     return f"Something went wrong in Syntone: {str(wrong) or type(wrong).__name__}."
+
+
+def _reason(wrong: Exception) -> str:
+    """What went wrong, to stand in a sentence. Of the system's own errors, the words only: not the
+    number, nor the file."""
+    if isinstance(wrong, OSError) and wrong.strerror:
+        return wrong.strerror
+    return str(wrong) or type(wrong).__name__

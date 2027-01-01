@@ -72,8 +72,10 @@ export interface Session {
   ending: 'done' | 'stopped' | 'limit' | 'failed' | 'quit' | 'given up' | null;
   why: string | null;
   released_at: string | null;
-  /** The GPU is released, and each track that was copied is measured. */
+  /** The GPU is released, and each track that was copied is measured, or left for the next start to measure. */
   over: boolean;
+  /** Once the GPU is released: why the end of the session could not be written at the last try, as a sentence. */
+  why_not_over: string | null;
   /** Its summary was left. */
   seen: boolean;
   /** As of now, or of the release. */

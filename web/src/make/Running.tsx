@@ -41,6 +41,7 @@ export function Running({ session, children }: RunningProps) {
           {!noStock && <Beside session={session} />}
         </div>
         {children}
+        {session.why_not_over !== null && <NotOver why={session.why_not_over} />}
         {noStock && <NoStock session={session} />}
         {session.over && <Summary session={session} />}
         <Tracks session={session} />
@@ -109,8 +110,8 @@ function charged({ state, ending, price, maybe_rented }: Session): string {
 /** At the right of the figures: the way to stop it, and then what it still does. */
 function Beside({ session }: { session: Session }) {
   const { state, press } = usePress(() => stopSession(session));
-  // What is said of a release that is not confirmed is a notice of its own.
-  if (session.over || session.state === 'unconfirmed') return null;
+  // What is said of a release that is not confirmed is a notice of its own, and so is why it cannot be brought to its end.
+  if (session.over || session.state === 'unconfirmed' || session.why_not_over !== null) return null;
   const does = stillDoes(session);
   return (
     <div className={styles.stop}>
@@ -122,6 +123,21 @@ function Beside({ session }: { session: Session }) {
       {state === 'failed' && <p role="alert">Syntone did not answer. Press it again.</p>}
       <p role="status">{does ?? 'Releases the GPU. Keeps what is already made.'}</p>
     </div>
+  );
+}
+
+/**
+ * The GPU is released, and the session cannot be written to its end, as on a full disk. The server tries again by itself,
+ * but only the operator can make room: so it is said as loud as a failure.
+ */
+function NotOver({ why }: { why: string }) {
+  return (
+    <section aria-labelledby="not-over" className={styles.notice} data-kind="danger">
+      <div role="alert" className={styles.said}>
+        <h2 id="not-over">The end cannot be written</h2>
+        <p>{why}</p>
+      </div>
+    </section>
   );
 }
 
