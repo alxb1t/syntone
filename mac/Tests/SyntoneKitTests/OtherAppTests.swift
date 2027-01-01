@@ -136,7 +136,7 @@ import Testing
             """)
         var shown: [PulseStrength] = []
         let tell = player.pulses.onNotSaved
-        player.pulses.onNotSaved = {
+        player.pulses.onNotSaved = { [unowned player] in
             tell($0)
             shown.append(player.pulse)
         }
