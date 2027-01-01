@@ -15,7 +15,7 @@ from copies import PROJECT
 from fake_runpod import KEY, FakeRunPod
 from gpu_contract import rent
 from syntone.gpu import CannotRent
-from syntone.gpu.runpod import IMAGE, RunPodGpu, helper, money, prices
+from syntone.gpu.runpod import IMAGE, IN_VAIN, RunPodGpu, helper, money, prices
 from syntone.gpu.runpod.turn import may_be_rented
 from syntone.runner import (
     BUSY_FOR,
@@ -169,6 +169,10 @@ def test_what_it_says_that_make_says_of_a_release_is_what_make_says() -> None:
         assert sentence in words
     assert f"at least every {LONGEST_PAUSE // 60} minutes" in words
     assert f"Above {helper.LONG / 1e6:g} MB it begins anew" in PAGE
+
+
+def test_a_refusal_for_stock_is_shown_after_as_many_tries_as_the_page_says() -> None:
+    assert f"the prices call free {IN_VAIN} times in a row, Make shows" in " ".join(PAGE.split())
 
 
 def test_the_clock_may_be_as_far_from_runpods_as_the_page_says() -> None:

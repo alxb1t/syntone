@@ -6,6 +6,7 @@ import signal
 import threading
 import time
 from collections.abc import Callable, Collection
+from dataclasses import dataclass
 from http.client import HTTPException
 from types import FrameType
 from typing import Any
@@ -23,10 +24,29 @@ from syntone.gpu.runpod.turn import DAY, Turn
 LOOKING = 1  # seconds from one look at the list of pods to the next
 LONGEST = 2 * runpod.TIMEOUT_S  # that one call takes: until it is connected, then for its answer
 SHOWN = 300  # characters that the page shows of what RunPod said, or of an error of the helper
-# A refusal with one of these words is for lack of stock. RunPod refuses every request that it does
-# not take with the same status, 400, and only its words tell why. Which words it has for stock was
-# not collected: the tests have "There are no instances currently available".
-ABOUT_STOCK = re.compile(r"instance|availab|capacity|stock", re.IGNORECASE)
+# RunPod refuses every request that it does not take with the same status, 400, and only its words
+# tell why. They were not collected, so no list of them is complete: what is in neither of these two
+# is shown to who waits, and so is a lack of stock that comes again and again.
+#
+# A refusal with one of these words stays: waiting does not help. They are looked for first.
+TO_STAY = re.compile(
+    r"\b(balance|fund|credit|payment|billing|spend|limits?\b|maximum|quota|image|invalid|permission)",
+    re.IGNORECASE,
+)
+# One with these is for lack of stock.
+ABOUT_STOCK = re.compile(
+    r"\binstances?\b.*\bavailable|capacity|\bstock\b|\bresources\b.*\bdifferent machine",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """What RunPod said when it refused to rent a GPU, to stand in a sentence."""
+
+    why: str
+    stays: bool  # asking again does not help
+    about_stock: bool  # as far as its words tell
 
 
 class RunPod(runpod.RunPod):
@@ -89,16 +109,17 @@ class RunPod(runpod.RunPod):
         self._tell(gpu)
         return self.rented
 
-    def why_refused(self, free: Collection[str]) -> str | None:
-        """When no GPU was rented: why, if it was not for lack of stock. That is so when a GPU that
-        the prices called `free` a moment before was refused in words that do not speak of stock.
-        Words that are not known, of a GPU that was not free, are taken for the usual answer."""
+    def refusal(self, free: Collection[str]) -> Refusal | None:
+        """When no GPU was rented: the refusal that tells most of why. None when each was the usual
+        answer, of a GPU that the prices did not call `free` a moment before."""
+        refusals = []
         for gpu, said in self.unplaced.items():
-            if gpu in free and not ABOUT_STOCK.search(said):
-                return (
-                    f"RunPod refused the request for the {gpu}, which its prices call free: {said}"
-                )
-        return None
+            is_free, stays = gpu in free, bool(TO_STAY.search(said))
+            if is_free or stays:
+                which = f"{gpu}, which its prices call free" if is_free else gpu
+                why = f"RunPod refused the request for the {which}: {said}"
+                refusals.append(Refusal(why, stays, bool(ABOUT_STOCK.search(said))))
+        return min(refusals, key=lambda one: (not one.stays, one.about_stock), default=None)
 
     def _words(self, refusal: str) -> str:
         """What RunPod said, of gpunit's line `create on '…' returned HTTP 400: …`."""

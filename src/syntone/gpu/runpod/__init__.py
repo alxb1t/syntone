@@ -64,6 +64,7 @@ SILENCE = 3 * PATIENCE  # after which a GPU that did answer is given up
 LOOKING = 30  # from one look at the GPU's log to the next; it is gone a minute after its program
 SETTLING = 30  # after which a GPU that was asked for without an answer does not appear any more
 PAUSE = 5  # from one try to release to the next, when this process is gone; they get longer
+IN_VAIN = 3  # tries in a row after which a refusal for stock of a GPU that is free is told
 LOST = 24 * 3600  # for which a GPU is taken to run of which only the caller knows
 
 KEEP_AWAKE = sys.platform == "darwin"  # a rental on a Mac: it does not fall asleep by itself
@@ -102,6 +103,7 @@ class RunPodGpu:
         self._lock = Lock()  # held for a moment only, so that a release never waits for it
         self._session: _Session | None = None
         self._half_is_old = True  # an earlier process may have been killed while it copied
+        self._in_vain = 0  # so many tries in a row a GPU that is free was refused for stock
         self._helper: Helper | None = None  # the one that was started last
 
     def offers(self) -> list[Offer]:
@@ -164,6 +166,7 @@ class RunPodGpu:
             ) from wrong
 
     def release(self, *, lost: bool = False) -> None:
+        self._in_vain = 0
         with self._lock:
             if self._session:
                 self._session.released.set()
@@ -229,7 +232,8 @@ class RunPodGpu:
         try:
             gpu = self._told(session, end)["gpu"]
         except NoStock as none:
-            raise NoStock(no_stock) from none
+            raise NoStock(no_stock, said=none.said) from none
+        self._in_vain = 0
         session.ends = self._clock() + lasts
         return Rental(gpu, cards[gpu], lasts, MODEL)
 
@@ -251,7 +255,7 @@ class RunPodGpu:
         why = event.get("why", "the reason is in the log")
         match event.get("ended"):
             case "NoStock":
-                raise NoStock(_sentence(why))
+                raise NoStock(_sentence(why), said=self._to_tell(event))
             case "CannotRent":
                 raise CannotRent(_sentence(f"No GPU can be rented: {why}"))
             case "NotReleased":
@@ -263,6 +267,15 @@ class RunPodGpu:
                 raise GpuFailed("The GPU is lost: the program that holds it has ended.")
             raise GpuFailed(NOT_READY)
         return event
+
+    def _to_tell(self, no_stock: dict[str, Any]) -> str | None:
+        """What RunPod said of a GPU that its prices call free, if it is to be shown to who waits.
+        A refusal for stock is, once it comes for the third time in a row: before, another one can
+        have taken the GPU since the prices were read."""
+        self._in_vain = self._in_vain + 1 if "said" in no_stock else 0
+        if not self._in_vain or no_stock["about_stock"] and self._in_vain < IN_VAIN:
+            return None
+        return _sentence(no_stock["said"])
 
     def _ready(self) -> tuple[_Session, Remote]:
         session = self._session

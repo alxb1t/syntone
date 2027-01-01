@@ -83,7 +83,7 @@ def test_a_request_that_runpod_refuses_ends_the_session_with_its_words_and_is_no
 ) -> None:
     """It is not shown as GPUs that are taken, and asked for every 30 seconds without an end."""
     app = start(RENTING)
-    runpod.faults.refuses = "The image is not yours"
+    runpod.faults.refuses = "Your available balance is too low"
 
     app.post("/api/session", **BATCH)
 
@@ -92,10 +92,29 @@ def test_a_request_that_runpod_refuses_ends_the_session_with_its_words_and_is_no
     assert (session["ending"], session["tries"]) == ("failed", 0)
     assert session["why"] == (
         f"No GPU can be rented: RunPod refused the request for the {GPUS[0]}, which its prices "
-        "call free: Bad Request: The image is not yours."
+        "call free: Bad Request: Your available balance is too low."
     )
     assert (session["gpu"], session["maybe_rented"], session["cost"]) == (None, False, 0)
     assert len([call for call in runpod.heard if call.startswith("POST")]) == 3
+    assert not runpod.created
+
+
+def test_a_request_that_runpod_refuses_in_words_that_are_not_known_waits_and_shows_them(
+    runpod: FakeRunPod, start: Start
+) -> None:
+    app = start(RENTING)
+    runpod.faults.refuses = "Come back later"
+    app.post("/api/session", **BATCH)
+    until(lambda: app.session() and app.session()["tries"])
+
+    session = app.session()
+    assert (session["state"], session["ending"], session["cost"]) == ("waiting", None, 0)
+    assert session["why_none"] == (
+        f"RunPod refused the request for the {GPUS[0]}, which its prices call free: Bad Request: "
+        "Come back later."
+    )
+    app.post(f"/api/session/{session['id']}/stop")  # Give up
+    until(lambda: not app.session())
     assert not runpod.created
 
 

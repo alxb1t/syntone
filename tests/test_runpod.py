@@ -198,53 +198,101 @@ def test_the_first_free_gpu_up_to_the_highest_price_is_rented_and_no_other(
     assert not runpod.pods
 
 
-def test_a_request_that_runpod_refuses_for_another_reason_than_stock_is_told_in_its_words(
-    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+def refused_as_no_stock(gpu: RunPodGpu) -> str | None:
+    """What a try that finds no GPU says beside that."""
+    with pytest.raises(NoStock, match=r"No GPU up to \$0.28 an hour is free") as none:
+        gpu.rent(0.28, LIMIT, lambda *_: None)
+    return none.value.said
+
+
+@pytest.mark.parametrize("free", [True, False], ids=["free", "taken"])
+@pytest.mark.parametrize(
+    "words",
+    [
+        "Your available balance is too low to rent this pod",
+        "You have reached the maximum number of running instances",
+        "Insufficient funds for this instance",
+        "Add credits to rent more capacity",
+        "The spending limit of this account is reached",
+        "The quota for instances in stock is used up",
+        "The image is not yours",
+    ],
+)
+def test_a_request_that_runpod_refuses_for_a_reason_that_stays_is_told_in_its_words(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path, words: str, free: bool
 ) -> None:
-    runpod.cards[A4500].in_stock = False
-    runpod.faults.refuses = f"The image is not yours.\nYour key is {KEY}"
-    words = (
-        f"No GPU can be rented: RunPod refused the request for the {A5000}, which its prices call "
-        "free: Bad Request: The image is not yours. Your key is …."
-    )
+    """Also when they have a word in them that speaks of stock."""
+    if not free:
+        runpod.sell_out()
+    runpod.faults.refuses = words
 
     with pytest.raises(CannotRent) as refused:
         gpu.rent(0.28, LIMIT, lambda *_: None)
 
-    assert str(refused.value) == words
+    which = f"{A4500}, which its prices call free" if free else A4500
+    assert str(refused.value) == (
+        f"No GPU can be rented: RunPod refused the request for the {which}: Bad Request: {words}."
+    )
     asked = [call.split('"id": "')[1].split('"')[0] for call in runpod.heard if "POST" in call]
     assert asked == [A4500, A5000, ADA]  # each once, and none is rented
     assert not runpod.created
     assert not may_be_rented(folder)
 
     runpod.faults.refuses = ""
-    assert gpu.rent(0.28, LIMIT, lambda *_: None).gpu == A5000
+    if free:
+        assert gpu.rent(0.28, LIMIT, lambda *_: None).gpu == A4500
+
+
+def test_a_refusal_in_words_that_are_not_known_is_told_while_the_prices_call_the_gpu_free(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    """Nobody can tell whether it is about stock. So it is asked for again, as for stock, and what
+    RunPod says is not hidden. What it says has no key in it."""
+    runpod.cards[A4500].in_stock = False
+    runpod.faults.refuses = f"Come back later.\nYour key is {KEY}"
+    words = (
+        f"RunPod refused the request for the {A5000}, which its prices call free: Bad Request: "
+        "Come back later. Your key is …."
+    )
+    assert refused_as_no_stock(gpu) == words
+
+    runpod.faults.refuses = ""
+    runpod.sell_out()
+    assert refused_as_no_stock(gpu) is None
+
+    runpod.faults.refuses = "Come back later"  # of GPUs that the prices call taken, too
+    assert refused_as_no_stock(gpu) is None
 
 
 @pytest.mark.parametrize(
     "words",
-    [NO_STOCK, "No capacity in the secure cloud", "This GPU is out of stock", "Not available"],
+    [
+        NO_STOCK,
+        "There are no longer any instances available with the requested specifications",
+        "This machine does not have the resources to deploy your pod. Please try a different "
+        "machine",
+        "No capacity in the secure cloud",
+        "This GPU is out of stock",
+    ],
 )
-def test_a_refusal_that_speaks_of_stock_is_no_stock_whatever_the_prices_say(
+def test_a_refusal_for_stock_is_told_when_it_comes_again_while_the_prices_call_the_gpu_free(
     runpod: FakeRunPod, gpu: RunPodGpu, words: str
 ) -> None:
-    """Another one can have taken the GPU since the prices were read."""
+    """Another one can have taken the GPU since the prices were read: once or twice."""
     runpod.faults.refuses = words
-    assert all(offer.in_stock for offer in gpu.offers())
+    said = (
+        f"RunPod refused the request for the {A4500}, which its prices call free: Bad Request: "
+        f"{words}."
+    )
+    assert [refused_as_no_stock(gpu) for _ in range(4)] == [None, None, said, said]
 
-    with pytest.raises(NoStock, match=r"No GPU up to \$0.28 an hour is free"):
-        gpu.rent(0.28, LIMIT, lambda *_: None)
-
-
-def test_a_refusal_in_words_that_are_not_known_is_no_stock_while_the_prices_say_so_too(
-    runpod: FakeRunPod, gpu: RunPodGpu
-) -> None:
-    """How RunPod says that it has none is known from one answer only."""
-    runpod.sell_out()
-    runpod.faults.refuses = "Come back later"
-
-    with pytest.raises(NoStock, match=r"No GPU up to \$0.28 an hour is free"):
-        gpu.rent(0.28, LIMIT, lambda *_: None)
+    runpod.sell_out()  # now the prices say so, too
+    assert refused_as_no_stock(gpu) is None
+    for card in runpod.cards.values():
+        card.in_stock = True
+    assert [refused_as_no_stock(gpu) for _ in range(2)] == [None, None]
+    gpu.release()  # the next wait begins anew
+    assert refused_as_no_stock(gpu) is None
 
 
 def test_the_gpu_runs_the_pinned_image_where_the_driver_is_new_enough_for_it(

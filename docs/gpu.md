@@ -235,12 +235,20 @@ The key is in none of them.
   `src/syntone/gpu/runpod/money.py` is the number; with a higher one every limit gives a little less time.
 
 **A refused request.** RunPod refuses every request that it does not take in the same way, and only its words tell why: the
-log has them, as `create on 'NVIDIA RTX A4500' returned HTTP 400: …`. Make takes a refusal for *no stock* when the words speak
-of stock, or when the prices say that this GPU is taken. Else it shows the words, as *No GPU can be rented: RunPod refused the
-request for the NVIDIA RTX A4500, which its prices call free: …*. A session ends with them when its first request is refused.
-One that was waiting for a GPU before goes on trying, and says them as why the last try failed. Which words RunPod has for *no
-stock* was not collected: the tests have one answer, *There are no instances currently available*. Should a session end with
-other words that mean the same, they belong to `ABOUT_STOCK` in `src/syntone/gpu/runpod/provider.py`.
+log has them, as `create on 'NVIDIA RTX A4500' returned HTTP 400: …`. Which words it has was not collected. So Syntone goes
+by these rules, and hides no refusal of a GPU that the prices call free:
+
+- **It stays**, when the words speak of the balance, a limit, the image and the like. Make says *No GPU can be rented: RunPod
+  refused the request for the NVIDIA RTX A4500, which its prices call free: …*, and a session ends with that when its first
+  request is refused.
+- **It is about stock**, when they speak of that, as in *There are no instances currently available*. Then Syntone waits. When
+  that comes for a GPU that the prices call free 3 times in a row, Make shows RunPod's words.
+- **Nobody can tell**, when they are others. Syntone waits, and Make shows them from the first time on. When the prices say
+  that the GPU is taken, they count as *no stock*.
+
+Waiting costs nothing, and goes on until there is a GPU or you press *Give up*: read what Make shows under *The last try
+failed*. The words of the first two rules are `TO_STAY` and `ABOUT_STOCK` in `src/syntone/gpu/runpod/provider.py`; a word
+that was missing there belongs to one of them.
 
 ## Not known yet
 

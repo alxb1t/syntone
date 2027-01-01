@@ -701,6 +701,34 @@ def test_once_it_waited_for_stock_a_try_that_goes_wrong_is_one_more_try(
     assert (session.steps[0].ended, states(session)) == (4 * 30, ["made"] * 3)
 
 
+def test_what_the_provider_says_of_a_try_without_stock_is_told_while_it_waits(
+    folder: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """From the first try on. It goes on until there is a GPU, or until it is given up."""
+    words = "The provider refused it: come back later."
+    answers = [NoStock("None is free.", said=words)] * 2 + [NoStock("None is free.")]
+    told: list[str | None] = []
+
+    class Says(PretendGpu):
+        def rent(
+            self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+        ) -> Rental:
+            if answers:
+                raise answers.pop(0)
+            return super().rent(highest_price, limit, report)
+
+    clock = JumpingClock(lambda: told.append(runner.why_none(stored(folder))))
+    runner = Runner(folder, Says(), clock)
+    runner.start(BATCH)
+    assert runner.wait(60)
+
+    assert told[:3] == [words, words, None]
+    session = stored(folder)
+    assert (session.ending, session.why, session.tries) == ("done", None, 3)
+    said = [record.getMessage() for record in caplog.records if record.name == "syntone.runner"]
+    assert said == [f"no GPU could be rented: {words}"]  # once, not at each try
+
+
 @pytest.mark.parametrize("earlier", [0, 1])
 def test_a_session_that_gets_no_thread_has_failed_and_the_next_one_can_begin(
     folder: Path, monkeypatch: pytest.MonkeyPatch, earlier: int

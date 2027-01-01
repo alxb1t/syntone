@@ -21,8 +21,10 @@ On stdout the helper says in JSON lines what has happened:
 
 Only the last one says that. An end without it, as by an error or a signal, says nothing.
 
-With "waits" in it, `ended` means that a pod of ours is there that it has not rented. It waits for
-the `release` then, too, and forgets that pod only once RunPod confirms it.
+With `said` in it, `ended` has what RunPod said of a GPU that the prices called free, and whether
+that is `about_stock`, as far as its words tell. With "waits" in it, a pod of ours is there that the
+helper has not rented. It waits for the `release` then, too, and forgets that pod only once RunPod
+confirms it.
 
 It ends once nothing is rented any more. Whether something may still be rented is in gpunit's own
 files in the music folder, not in what it says: they are right also after a crash. gpunit's lines
@@ -237,8 +239,12 @@ class _Work:
             if no_stock and provider.too_late:
                 tell(ended="GpuFailed", why="RunPod was too slow to say that none is free")
                 return
-            if no_stock and (why := provider.why_refused(self.free)):  # gpunit takes it for stock
-                tell(ended="CannotRent", why=why)
+            if no_stock and (refusal := provider.refusal(self.free)):  # all are stock to gpunit
+                if refusal.stays:
+                    tell(ended="CannotRent", why=refusal.why)
+                else:
+                    about_stock, said = refusal.about_stock, refusal.why
+                    tell(ended="NoStock", why=str(wrong), said=said, about_stock=about_stock)
                 return
             none = "NoStock" if no_stock else "CannotRent"
             tell(ended="GpuFailed" if provider.may_be_rented else none, why=str(wrong))

@@ -223,8 +223,8 @@ class Runner:
         return session
 
     def why_none(self, session: Session) -> str | None:
-        """While it tries to rent a GPU: why the last try failed, when it was not for lack of
-        stock."""
+        """While it tries to rent a GPU: why the last try failed, when it was not, or may not have
+        been, for lack of stock."""
         run = self._run
         if run and run.session and run.session.id == session.id:
             return run.why_none
@@ -537,14 +537,10 @@ class _Run:
                 if self._try_to_rent(sessions):
                     return True
                 self._write(sessions.add_try, id)
-                self.why_none = None
             except (CannotRent, sqlite3.OperationalError) as wrong:
                 if not waited:
                     raise
-                why = str(wrong) if isinstance(wrong, CannotRent) else _sentence(wrong)
-                if why != self.why_none:  # not every 30 seconds
-                    log.warning("no GPU could be rented: %s", why)
-                self.why_none = why
+                self._tell(str(wrong) if isinstance(wrong, CannotRent) else _sentence(wrong))
                 self._try_to(lambda sessions: sessions.add_try(id))
             waited = True
             self._clock.wait(NEXT_TRY, until=self._ended)
@@ -560,13 +556,19 @@ class _Run:
         self._maybe_rented = True
         try:
             self._gpu.rent(session.highest_price, session.limit, partial(self._report, sessions))
-        except NoStock:  # this and CannotRent say that none was rented, and nothing else does
+        except NoStock as none:  # this and CannotRent say that none was rented; nothing else does
             self._maybe_rented = False
+            self._tell(none.said)
             return False
         except CannotRent:
             self._maybe_rented = False
             raise
         return True
+
+    def _tell(self, why_none: str | None) -> None:
+        if why_none and why_none != self.why_none:  # not every 30 seconds
+            log.warning("no GPU could be rented: %s", why_none)
+        self.why_none = why_none
 
     def _look_for_room(self, session: Session) -> None:
         """Raises CannotRent when the disk of the music folder does not take the whole batch: what

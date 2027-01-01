@@ -86,7 +86,14 @@ class CannotRent(GpuError):
 
 
 class NoStock(GpuError):
-    """Nothing was rented: no GPU up to the highest price is free. Ask again later."""
+    """Nothing was rented: no GPU up to the highest price is free. Ask again later.
+
+    `said` is what the provider has said, as a sentence for the page, when that may be another
+    reason than stock. It is to be shown to who waits, for it can be there to stay."""
+
+    def __init__(self, text: str, *, said: str | None = None) -> None:
+        super().__init__(text)
+        self.said = said
 
 
 class GpuFailed(GpuError):
