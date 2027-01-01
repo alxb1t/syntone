@@ -10,6 +10,12 @@ import { type APIRequestContext, expect, test as base } from '@playwright/test';
 export const PROJECT = join(import.meta.dirname, '../..');
 const run = promisify(execFile);
 
+const make = (folder: string, ...maker: string[]) =>
+  run('uv', ['run', '--locked', ...maker, folder], { cwd: PROJECT });
+
+/** The sample library, in this music folder. */
+export const makeSample = (folder: string) => make(folder, 'syntone', 'sample');
+
 interface App {
   /**
    * What is in the music folder: nothing yet, or the sample library. `test.use` it for a whole file. `a sample to
@@ -41,11 +47,8 @@ export const test = base.extend<object, App>({
   server: [
     async ({ music }, use) => {
       const folder = await mkdtemp(join(tmpdir(), 'syntone-'));
-      if (music !== 'empty') {
-        const maker =
-          music === '500 tracks' ? ['python', 'tests/five_hundred.py'] : ['syntone', 'sample'];
-        await run('uv', ['run', '--locked', ...maker, folder], { cwd: PROJECT });
-      }
+      if (music === '500 tracks') await make(folder, 'python', 'tests/five_hundred.py');
+      else if (music !== 'empty') await makeSample(folder);
       await serve(folder, use);
       await rm(folder, { recursive: true });
     },
