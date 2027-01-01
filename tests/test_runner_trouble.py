@@ -3,18 +3,21 @@ what the provider has confirmed, and the session comes to its end."""
 
 import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from datetime import datetime
 from itertools import pairwise
 from math import inf
 from pathlib import Path
 from threading import Event, Thread, current_thread
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from batches import BATCH
 from clocks import JumpingClock
 from session_scenarios import nothing_is_rented, only_when_asked, states, stored, until
+from syntone import database as database_module
 from syntone import runner as runner_module
 from syntone.gpu import (
     CannotRent,
@@ -712,6 +715,109 @@ def test_the_database_cannot_be_written_for_a_while(
         assert session.ending == "failed"
         assert session.why == f"Something went wrong in Syntone: {wrong}."
         assert session.gpu  # it is known what was rented, in the end
+
+
+@pytest.fixture
+def busy(tmp_path_factory: pytest.TempPathFactory) -> sqlite3.OperationalError:
+    """What SQLite says of a database that another writer holds for longer than a write waits."""
+    path = tmp_path_factory.mktemp("busy") / "held.db"
+    with (
+        closing(sqlite3.connect(path, autocommit=True)) as holder,
+        closing(sqlite3.connect(path, timeout=0, autocommit=True)) as other,
+    ):
+        holder.execute("BEGIN IMMEDIATE")
+        with pytest.raises(sqlite3.OperationalError, match="locked") as refused:
+            other.execute("BEGIN IMMEDIATE")
+    assert refused.value.sqlite_errorcode == sqlite3.SQLITE_BUSY
+    return refused.value
+
+
+def test_the_maker_goes_on_when_another_writer_held_the_database_for_longer_than_a_write_waits(
+    folder: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The other app stalls inside a write while the second track is made. The GPU is paid for, and
+    what it has made is not copied yet."""
+    monkeypatch.setattr(database_module, "PATIENCE", 0.05)
+    refused, really = Event(), Sessions.next_step
+
+    def next_step(self: Sessions, *asked: Any, **more: Any) -> None:
+        try:
+            really(self, *asked, **more)
+        except sqlite3.OperationalError:
+            refused.set()
+            raise
+
+    def hold() -> None:
+        last = stored(folder).steps[-1]
+        if not holding and (last.name, last.track) == (StepName.MAKING, 2):
+            other.execute("BEGIN IMMEDIATE")
+            holding.append(Thread(target=let_go))
+            holding[0].start()
+
+    def let_go() -> None:
+        assert refused.wait(60)
+        other.execute("COMMIT")
+
+    monkeypatch.setattr(Sessions, "next_step", next_step)
+    holding: list[Thread] = []
+    clock = JumpingClock(hold)
+    with closing(
+        sqlite3.connect(folder / "syntone.db", autocommit=True, check_same_thread=False)
+    ) as other:
+        assert begin(folder, PretendGpu(takes=PRACTICE, clock=clock), clock).wait(60)
+        holding[0].join(60)
+
+    session = stored(folder)
+    assert refused.is_set()
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
+
+
+@pytest.mark.parametrize(
+    "write", ["set_maybe_rented", "set_rented", "next_step", "set_track", "add_try"]
+)
+def test_a_write_of_the_maker_that_finds_the_database_busy_is_tried_again(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, busy: sqlite3.OperationalError, write: str
+) -> None:
+    """Each write in turn is refused its first three times."""
+    left, really = [busy] * 3, getattr(Sessions, write)
+
+    def refused(self: Sessions, *asked: object, **more: object) -> None:
+        if left and current_thread().name == "maker":
+            raise left.pop()
+        really(self, *asked, **more)
+
+    monkeypatch.setattr(Sessions, write, refused)
+    gpu = PretendGpu()
+    gpu.play(Scenario(tries_without_stock=1))
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert not left
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
+    assert session.tries == 1
+
+
+def test_a_database_that_stays_busy_ends_the_session_after_a_while(
+    folder: Path, monkeypatch: pytest.MonkeyPatch, busy: sqlite3.OperationalError
+) -> None:
+    monkeypatch.setattr(runner_module, "BUSY_FOR", 0.05)
+    really, tries = Sessions.set_track, []
+
+    def refused(self: Sessions, *asked: Any, **more: Any) -> None:
+        if current_thread().name == "maker":
+            tries.append(asked)
+            raise busy
+        really(self, *asked, **more)
+
+    monkeypatch.setattr(Sessions, "set_track", refused)
+    gpu = PretendGpu()
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert len(tries) > 1
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why == "Something went wrong in Syntone: database is locked."
+    assert nothing_is_rented(gpu)
 
 
 def test_a_copied_track_counts_also_when_that_could_not_be_written(
