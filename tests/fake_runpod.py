@@ -25,6 +25,9 @@ import runner
 from fake_ssh import FINGERPRINT
 
 KEY = "rpa_THE0KEY0OF0THE0TESTS"
+NO_STOCK = (
+    "There are no instances currently available"  # what a pod that finds no GPU is refused with
+)
 TESTS = Path(__file__).parent
 
 Answer = tuple[int, dict[str, Any] | str | None] | None  # none: the connection ends without one
@@ -81,6 +84,7 @@ class Faults:
     program_late: float = 0  # seconds until the program of the next pod answers
     slow: float = 0  # seconds from the call that creates a pod to its answer
     unanswered: bool = False  # the call that creates a pod gets no answer, and yet makes one
+    refuses: str = ""  # the call that creates a pod is refused with these words, whatever is free
     unreachable: bool = False  # no pod has an address
     slow_reads: float = 0  # seconds that the answer to every other question takes
     clock_behind: float = 0  # seconds that its clock is behind the one of this computer
@@ -272,8 +276,10 @@ class FakeRunPod:
         self.at_a_create()
         time.sleep(self.faults.slow)
         card = self.cards.get(asked["gpu"]["id"])
+        if self.faults.refuses:
+            return _problem(400, "Bad Request", self.faults.refuses)
         if not card or not card.in_stock or asked["cloud"] != "SECURE":
-            return _problem(400, "Bad Request", "There are no instances currently available")
+            return _problem(400, "Bad Request", NO_STOCK)
         with self._lock:
             id = f"pod-{len(self.created) + 1}"
             pod = self._boot(id, asked)

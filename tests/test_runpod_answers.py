@@ -159,7 +159,7 @@ def test_a_release_just_when_a_pod_that_this_folder_does_not_know_is_found_delet
     known = {"folder": str(folder), "key": KEY, "api": runpod.url, "image": IMAGE}
     timings = {"settling": 30, "pause": 0.1, "keep_awake": False, "look_every": 30}
     asked = {"gpus": [next(iter(runpod.cards))], "max_hourly": 1, "ceiling_s": 600, "timeout_s": 60}
-    task = known | timings | {"rent": asked, "answer_by": time.monotonic() + 60}
+    task = known | timings | {"rent": asked, "free": [], "answer_by": time.monotonic() + 60}
     with subprocess.Popen(
         [sys.executable, Path(__file__).with_name("helper_at.py"), moment],
         stdin=subprocess.PIPE,

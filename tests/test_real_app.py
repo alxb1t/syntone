@@ -78,6 +78,27 @@ def test_without_the_switch_or_the_key_nothing_can_be_rented_and_make_says_why(
     assert not runpod.heard
 
 
+def test_a_request_that_runpod_refuses_ends_the_session_with_its_words_and_is_not_made_again(
+    runpod: FakeRunPod, start: Start
+) -> None:
+    """It is not shown as GPUs that are taken, and asked for every 30 seconds without an end."""
+    app = start(RENTING)
+    runpod.faults.refuses = "The image is not yours"
+
+    app.post("/api/session", **BATCH)
+
+    until(lambda: app.session()["over"])
+    session = app.session()
+    assert (session["ending"], session["tries"]) == ("failed", 0)
+    assert session["why"] == (
+        f"No GPU can be rented: RunPod refused the request for the {GPUS[0]}, which its prices "
+        "call free: Bad Request: The image is not yours."
+    )
+    assert (session["gpu"], session["maybe_rented"], session["cost"]) == (None, False, 0)
+    assert len([call for call in runpod.heard if call.startswith("POST")]) == 3
+    assert not runpod.created
+
+
 @pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM])
 def test_quitting_mid_batch_leaves_no_gpu_and_the_next_start_says_how_many_were_made(
     runpod: FakeRunPod, start: Start, folder: Path, number: int

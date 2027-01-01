@@ -24,6 +24,7 @@ from syntone.runner import (
     NEXT_RELEASE,
     RELEASE_TAKES,
 )
+from syntone.server.make import MOST_DOLLARS, MOST_TRACKS
 from syntone.settings import Settings, read_env_file
 
 PAGE = (PROJECT / "docs/gpu.md").read_text()
@@ -149,6 +150,15 @@ def test_the_room_that_a_batch_needs_on_the_disk_is_that_of_the_page() -> None:
 
     assert f"counts {megabytes} MB for a track of 5 minutes" in words
     assert f"written again for {BUSY_FOR / 60:g} minute," in words
+
+
+def test_the_greatest_limit_and_the_greatest_batch_are_those_of_the_page() -> None:
+    words = " ".join(PAGE.split())
+
+    assert (
+        f"no limit above ${MOST_DOLLARS:.2f} and no batch of more than {MOST_TRACKS} tracks"
+        in words
+    )
 
 
 def test_its_way_to_the_bill_works(runpod: FakeRunPod, gpu: RunPodGpu, project: Path) -> None:

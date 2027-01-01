@@ -4,7 +4,8 @@ It is a process of its own because gpunit opens a session on a main thread only,
 outlives a server that crashes. The server's end of it is `helper.py`. The first line on its stdin
 is the task, as JSON, with the key. With seconds as `lost` in it, a GPU may be rented of which the
 music folder has nothing: then RunPod is asked whatever the files say, and the GPU is taken to stop
-itself within those seconds. After it the server can say:
+itself within those seconds. With a GPU to `rent`, `free` are those that the prices called free a
+moment before. After it the server can say:
 
     log        keep the GPU's own log in the one here
     release    release the GPU, now
@@ -36,6 +37,7 @@ import sys
 import threading
 import time
 import traceback
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from io import RawIOBase
@@ -112,7 +114,7 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
         events.tell(ended="NotReleased")
         return
     spec = replace(spec, **rental, ports=(Port(remote=remote.PORT, local=_free_port()),))
-    work = _Work(spec, provider, state, events, turn)
+    work = _Work(spec, provider, state, events, turn, free=task["free"])
     server = _Server(pipe, provider)
     _give_up(task["answer_by"], provider, state, events)
     work.rent(task["look_every"])
@@ -186,6 +188,7 @@ class _Work:
     turn: Turn
     # For so many seconds a GPU may run of which the files here say nothing. 0: there is none.
     lost: float = 0
+    free: Sequence[str] = ()  # the GPUs that the prices called free before one was asked for
 
     def rent(self, look_every: float) -> None:
         """Rent a GPU and hold it until the server wants the release. gpunit then releases it."""
@@ -210,6 +213,9 @@ class _Work:
             no_stock = isinstance(wrong, gpunit.Refused) and wrong.code in (NO_CAPACITY, NO_FIT)
             if no_stock and provider.too_late:
                 tell(ended="GpuFailed", why="RunPod was too slow to say that none is free")
+                return
+            if no_stock and (why := provider.why_refused(self.free)):  # gpunit takes it for stock
+                tell(ended="CannotRent", why=why)
                 return
             none = "NoStock" if no_stock else "CannotRent"
             tell(ended="GpuFailed" if provider.may_be_rented else none, why=str(wrong))

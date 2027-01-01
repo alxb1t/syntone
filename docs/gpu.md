@@ -90,6 +90,10 @@ Make lets nobody rent with a limit that is too low for the batch, and says which
 minutes, $0.13 for three, $0.17 for nine. That is counted with the usual times. When *starting* and *loading the
 models* together take longer than 6 minutes, the last tracks can still be missing in the end, and the money is safe.
 
+The limit is what a rental costs when nobody releases it. So Syntone takes no limit above $5.00 and no batch of more than 45
+tracks, neither on Make nor from another program that asks the server: `25` typed for `0.25` rents nothing. The highest price
+has the same greatest value.
+
 **The Mac's disk** has to take the whole batch, or what it does not take is made, paid for and lost. Syntone counts 87 MB for
 a track of 5 minutes, which is the most it can be; as a rule it is about 50 MB. While the disk of the music folder has less
 room than that for the batch, no GPU is asked for, and Make says how much is free and how much is needed. A track that the
@@ -117,7 +121,8 @@ tail -F ~/Music/syntone/.gpunit/log
 What Make says is at $0.25 an hour. `make practice` shows how the first three look, for free.
 
 **While the first one runs**, see that the Mac stays awake: `pmset -g assertions | grep caffeinate` prints a line, and none any
-more after the release. A closed lid still puts it to sleep.
+more after the release. A closed lid still puts it to sleep. Asleep, Syntone releases nothing, and the GPU runs on until it
+stops itself, with the limit spent: so Make says, as long as a GPU is rented, to keep the lid open.
 
 **Rental 4** needs a phone that is not on the same Wi-Fi, with RunPod's console open.
 
@@ -223,8 +228,13 @@ The key is in none of them.
 - **A start of more than 10 minutes.** gpunit gives such a GPU back, and Make says that the GPU failed. `WAITING` in
   `src/syntone/gpu/runpod/money.py` is the number; with a higher one every limit gives a little less time.
 
-A refused request looks like *no stock*: Make tries again and again although GPUs are free. The log then has the reason, such as
-`create on 'NVIDIA RTX A4500' returned HTTP 400`.
+**A refused request.** RunPod refuses every request that it does not take in the same way, and only its words tell why: the
+log has them, as `create on 'NVIDIA RTX A4500' returned HTTP 400: …`. Make takes a refusal for *no stock* when the words speak
+of stock, or when the prices say that this GPU is taken. Else it shows the words, as *No GPU can be rented: RunPod refused the
+request for the NVIDIA RTX A4500, which its prices call free: …*. A session ends with them when its first request is refused.
+One that was waiting for a GPU before goes on trying, and says them as why the last try failed. Which words RunPod has for *no
+stock* was not collected: the tests have one answer, *There are no instances currently available*. Should a session end with
+other words that mean the same, they belong to `ABOUT_STOCK` in `src/syntone/gpu/runpod/provider.py`.
 
 ## Building the image again
 

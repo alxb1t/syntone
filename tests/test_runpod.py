@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from fake_runpod import KEY, Card, FakeRunPod
+from fake_runpod import KEY, NO_STOCK, Card, FakeRunPod
 from gpu_contract import LIMIT, ORDER, GpuContract, NewGpu, rent
 from other_process import helper_of, wait_until
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, NotRented
@@ -176,6 +176,55 @@ def test_the_first_free_gpu_up_to_the_highest_price_is_rented_and_no_other(
         gpu.rent(0.27, LIMIT, lambda *_: None)
     assert len(runpod.created) == 1
     assert not runpod.pods
+
+
+def test_a_request_that_runpod_refuses_for_another_reason_than_stock_is_told_in_its_words(
+    runpod: FakeRunPod, gpu: RunPodGpu, folder: Path
+) -> None:
+    runpod.cards[A4500].in_stock = False
+    runpod.faults.refuses = f"The image is not yours.\nYour key is {KEY}"
+    words = (
+        f"No GPU can be rented: RunPod refused the request for the {A5000}, which its prices call "
+        "free: Bad Request: The image is not yours. Your key is …."
+    )
+
+    with pytest.raises(CannotRent) as refused:
+        gpu.rent(0.28, LIMIT, lambda *_: None)
+
+    assert str(refused.value) == words
+    asked = [call.split('"id": "')[1].split('"')[0] for call in runpod.heard if "POST" in call]
+    assert asked == [A4500, A5000, ADA]  # each once, and none is rented
+    assert not runpod.created
+    assert not may_be_rented(folder)
+
+    runpod.faults.refuses = ""
+    assert gpu.rent(0.28, LIMIT, lambda *_: None).gpu == A5000
+
+
+@pytest.mark.parametrize(
+    "words",
+    [NO_STOCK, "No capacity in the secure cloud", "This GPU is out of stock", "Not available"],
+)
+def test_a_refusal_that_speaks_of_stock_is_no_stock_whatever_the_prices_say(
+    runpod: FakeRunPod, gpu: RunPodGpu, words: str
+) -> None:
+    """Another one can have taken the GPU since the prices were read."""
+    runpod.faults.refuses = words
+    assert all(offer.in_stock for offer in gpu.offers())
+
+    with pytest.raises(NoStock, match=r"No GPU up to \$0.28 an hour is free"):
+        gpu.rent(0.28, LIMIT, lambda *_: None)
+
+
+def test_a_refusal_in_words_that_are_not_known_is_no_stock_while_the_prices_say_so_too(
+    runpod: FakeRunPod, gpu: RunPodGpu
+) -> None:
+    """How RunPod says that it has none is known from one answer only."""
+    runpod.sell_out()
+    runpod.faults.refuses = "Come back later"
+
+    with pytest.raises(NoStock, match=r"No GPU up to \$0.28 an hour is free"):
+        gpu.rent(0.28, LIMIT, lambda *_: None)
 
 
 def test_the_gpu_runs_the_pinned_image_where_the_driver_is_new_enough_for_it(

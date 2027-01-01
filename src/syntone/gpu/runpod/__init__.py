@@ -196,7 +196,8 @@ class RunPodGpu:
         self, session: _Session, highest_price: float, limit: float, answer_by: float, end: float
     ) -> Rental:
         """Rent a GPU. Ends with NoStock, CannotRent or NotReleased only when it has rented none."""
-        cards = {offer.gpu: offer.price for offer in self.offers() if offer.price <= highest_price}
+        offers = [offer for offer in self.offers() if offer.price <= highest_price]
+        cards = {offer.gpu: offer.price for offer in offers}
         no_stock = f"No GPU up to ${highest_price:.2f} an hour is free."
         if not cards:
             raise NoStock(no_stock)
@@ -208,7 +209,8 @@ class RunPodGpu:
             "ceiling_s": lasts,
             "timeout_s": money.WAITING,
         }
-        task = {"rent": rental, "answer_by": answer_by, "look_every": LOOKING}
+        free = [offer.gpu for offer in offers if offer.in_stock]
+        task = {"rent": rental, "free": free, "answer_by": answer_by, "look_every": LOOKING}
         with self._lock:
             if session.released.is_set():
                 raise NotRented("The GPU was released before it was rented.")
