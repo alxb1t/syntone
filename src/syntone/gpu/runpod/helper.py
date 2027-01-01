@@ -35,6 +35,7 @@ class Helper:
         self._events: SimpleQueue[dict[str, Any]] = SimpleQueue()
         self._changed = Condition()  # what is below has
         self._refusals = 0  # how many times RunPod did not confirm the release
+        self.why_not: str | None = None  # why it did not the last time, when the helper has said it
         self.waits = False  # it has found a GPU of an earlier rental, and stays for the release
         self.finished = False  # it holds no GPU any more that makes tracks; the next event says why
         self._silent = False  # it says nothing any more
@@ -63,9 +64,11 @@ class Helper:
 
     def release(self, seconds: float) -> bool:
         """Have it release the GPU, and wait this long at most for RunPod to confirm that. Then it
-        ends. When it is not confirmed it waits to be told again, as long as this process lives."""
+        ends. When it is not confirmed it waits to be told again, as long as this process lives, and
+        `why_not` has the reason that it gave."""
         with self._changed:
             before = self._refusals
+            self.why_not = None
             self._say("release")
             self._changed.wait_for(lambda: self._silent or self._refusals > before, seconds)
             return self._silent and self.ended(1)
@@ -91,6 +94,7 @@ class Helper:
                 if "released" in event:
                     with self._changed:
                         self._refusals += 1
+                        self.why_not = event.get("why")
                         self._changed.notify_all()
                     continue
                 self.waits = self.waits or "waits" in event

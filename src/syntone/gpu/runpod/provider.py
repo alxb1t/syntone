@@ -32,7 +32,8 @@ class RunPod(runpod.RunPod):
     - An answer that is cut anywhere is none, and never an error that gpunit does not expect.
     - Every pod with our name is ours, whatever else is known of it: Syntone has one user.
     - As long as a release is not confirmed to its end, a file in the music folder says so. That
-      a pod of ours was found is also known here, for a full disk may take no file."""
+      a pod of ours was found is also known here, for a full disk may take no file.
+    - What RunPod answered last that was not good is kept, for who asks why a release failed."""
 
     def __init__(
         self, key: str, state: State, turn: Turn, tell: Callable[[str], None], settling: float
@@ -48,6 +49,7 @@ class RunPod(runpod.RunPod):
         self.found_another = False  # there is a pod of ours, and none was asked for yet
         self.rented = ""  # the name of the one that was rented
         self.too_late = False  # to ask for another, or to say that there is none
+        self.refused: int | None = None  # the status of the last answer that was not good; 0: none
         self._stop_at = ""
         self._came: list[int] = []  # the signals that wait
         self._handlers: dict[int, Any] = {}  # what they are for, while they wait
@@ -134,9 +136,12 @@ class RunPod(runpod.RunPod):
 
     def _call(self, method: str, path: str, body: object = None) -> runpod._Answer:
         try:
-            return super()._call(method, path, body)
+            answer = super()._call(method, path, body)
         except (OSError, ValueError, HTTPException):
-            return runpod._Answer(status=0, body=b"")
+            answer = runpod._Answer(status=0, body=b"")
+        if not 200 <= answer.status < 300:
+            self.refused = answer.status
+        return answer
 
     def _mark(self, asked: float) -> None:
         self._state.pending.touch()

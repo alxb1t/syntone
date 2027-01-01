@@ -176,6 +176,9 @@ class RunPodGpu:
                 except OSError as wrong:
                     raise NotReleased(f"The GPU cannot be released: {wrong.strerror}.") from wrong
         if not helper.release(RELEASING) or self._in_use():
+            if why := helper.why_not:
+                said = _sentence(f"The GPU is not released: {why}")
+                raise NotReleased(f"{said} It may still cost money.")
             raise NotReleased("RunPod has not confirmed the release: the GPU may still cost money.")
         self._clear()
 

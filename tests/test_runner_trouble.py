@@ -4,6 +4,8 @@ what the provider has confirmed, and the session comes to its end."""
 import sqlite3
 from collections.abc import Callable
 from datetime import datetime
+from itertools import pairwise
+from math import inf
 from pathlib import Path
 from threading import Event, Thread, current_thread
 from types import SimpleNamespace
@@ -12,7 +14,7 @@ import pytest
 
 from batches import BATCH
 from clocks import JumpingClock
-from session_scenarios import nothing_is_rented, states, stored, until
+from session_scenarios import nothing_is_rented, only_when_asked, states, stored, until
 from syntone import runner as runner_module
 from syntone.gpu import CannotRent, GpuFailed, NoStock, NotReleased, Order, Rental, Step
 from syntone.gpu.pretend import PRACTICE, PretendGpu
@@ -99,8 +101,9 @@ def test_a_release_before_the_gpu_is_asked_for_does_not_hide_a_later_one_that_fa
                 raise NotReleased("The provider was not reached.")
             released.set()
 
-    gpu = Lost()
-    runner = Runner(folder, gpu, JumpingClock())
+    gpu, clock = Lost(), JumpingClock()
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
     runner.start(BATCH)
     until(lambda: runner.unconfirmed and not runner.releasing)
 
@@ -218,11 +221,124 @@ def test_all_of_it_at_once(folder: Path) -> None:
     assert nothing_is_rented(gpu)
 
 
-def test_quit_while_a_release_is_not_confirmed_tries_again_by_itself(folder: Path) -> None:
-    gpu = PretendGpu(unconfirmed_releases=3)
-    runner = begin(folder, gpu)
+class Refusing(PretendGpu):
+    """Its release is not confirmed as long as it `refuses`. `tried` is when each was asked for."""
+
+    def __init__(self, clock: JumpingClock, *, refuses: float = inf) -> None:
+        super().__init__(clock=clock)
+        self.refuses = refuses  # so many times still
+        self.says = "The provider was not reached."
+        self.tried: list[float] = []
+        self._time = clock
+
+    def release(self) -> None:
+        self.tried.append(self._time.now())
+        if self.refuses > 0:
+            self.refuses -= 1
+            raise NotReleased(self.says)
+        super().release()
+
+
+def test_a_release_that_is_not_confirmed_is_tried_again_by_itself_after_longer_and_longer_pauses(
+    folder: Path,
+) -> None:
+    clock = JumpingClock()
+    gpu = Refusing(clock, refuses=9)
+
+    runner = begin(folder, gpu, clock)
+    assert runner.wait(60)  # and nobody has pressed anything
+
+    assert not runner.unconfirmed
+    assert stored(folder).state == "released"
+    assert nothing_is_rented(gpu)
+    pauses = [later - sooner for sooner, later in pairwise(gpu.tried[:10])]
+    assert pauses == [5, 10, 20, 40, 80, 160, 300, 300, 300]
+
+
+def test_once_the_gpu_has_stopped_itself_the_release_is_tried_again_only_when_it_is_asked_for(
+    folder: Path,
+) -> None:
+    clock = JumpingClock()
+    began = clock.now()
+    gpu = Refusing(clock)
+    runner = begin(folder, gpu, clock)
+    until(lambda: runner.stopped_trying)
+
+    session = stored(folder)
+    assert session.state == "unconfirmed"
+    assert session.price and session.rented_at is not None
+    stops = began + session.rented_at + session.limit / session.price * 3600
+    *_, before, last = gpu.tried
+    assert before < stops <= last <= stops + 300
+    assert session.cost(runner.clock(session)) == pytest.approx(session.limit)
+
+    tries = len(gpu.tried)
+    runner.release_again()
+    until(lambda: len(gpu.tried) > tries and not runner.releasing)
+    assert (runner.unconfirmed, runner.stopped_trying) == (True, True)
+    gpu.refuses = 0
+    runner.release_again()
+    assert runner.wait(60)
+    assert stored(folder).state == "released"
+    assert len(gpu.tried) == tries + 2
+    assert not runner.stopped_trying
+
+
+def test_a_gpu_of_which_nothing_is_known_is_taken_to_run_for_a_day(folder: Path) -> None:
+    """An earlier process has left it, and no session says what it was rented for."""
+    clock = JumpingClock()
+    gpu = Refusing(clock)
+    runner = Runner(folder, gpu, clock)
+
+    runner.recover()
+    until(lambda: runner.stopped_trying)
+
+    first, *_, before, last = gpu.tried
+    a_day = first + 24 * 3600
+    assert before < a_day <= last <= a_day + 300
+    gpu.refuses = 0
+    runner.release_again()
+    assert runner.wait(60)
+    assert not runner.unconfirmed
+
+
+def test_why_a_release_is_not_confirmed_is_known_and_logged_until_one_is(
+    folder: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = JumpingClock()
+    gpu = Refusing(clock)
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
+    assert runner.why_not_released is None
+
+    runner.start(BATCH)
+    until(lambda: runner.unconfirmed and not runner.releasing)
+    assert runner.why_not_released == "The provider was not reached."
+    runner.release_again()
+    until(lambda: len(gpu.tried) > 1 and not runner.releasing)
+    gpu.says = "There is no key."
+    runner.release_again()
+    until(lambda: len(gpu.tried) > 2 and not runner.releasing)
+    assert runner.why_not_released == "There is no key."
+
+    gpu.refuses = 0
+    runner.release_again()
+    assert runner.wait(60)
+    assert (runner.unconfirmed, runner.why_not_released) == (False, None)
+    said = [record.getMessage() for record in caplog.records if record.name == "syntone.runner"]
+    assert said == [  # each reason once, not each try
+        "the release is not confirmed: The provider was not reached.",
+        "the release is not confirmed: There is no key.",
+    ]
+
+
+def test_quit_while_a_release_is_not_confirmed_tries_a_few_times_more(folder: Path) -> None:
+    clock = JumpingClock()
+    gpu = Refusing(clock)
+    runner = begin(folder, gpu, clock)
     until(lambda: runner.unconfirmed)
 
+    gpu.refuses = 2
     runner.quit()
 
     assert runner.given_back(60)
@@ -509,10 +625,13 @@ def test_a_release_that_breaks_is_not_confirmed(folder: Path) -> None:
                 raise ValueError("a fault of ours")
             super().release()
 
-    gpu = Breaks()
-    runner = begin(folder, gpu)
+    gpu, clock = Breaks(), JumpingClock()
+    runner = Runner(folder, gpu, clock)
+    only_when_asked(runner, clock)
+    runner.start(BATCH)
     until(lambda: runner.unconfirmed and not runner.releasing)
     assert stored(folder).state == "unconfirmed"
+    assert runner.why_not_released == "Something went wrong in Syntone: a fault of ours."
 
     runner.release_again()
     assert runner.wait(60)
@@ -756,7 +875,9 @@ def test_each_start_releases_first_and_nothing_is_rented_until_that_is_confirmed
             assert go_on.wait(60)
             super().release()
 
-    runner = Runner(folder, Slow(rented_before=True, unconfirmed_releases=1), JumpingClock())
+    clock = JumpingClock()
+    runner = Runner(folder, Slow(rented_before=True, unconfirmed_releases=1), clock)
+    only_when_asked(runner, clock)
     runner.recover()  # it comes back at once
     assert releasing.wait(20)
     assert (runner.releasing, runner.unconfirmed) == (True, False)

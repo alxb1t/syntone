@@ -13,7 +13,7 @@ On stdout the helper says in JSON lines what has happened:
     {"gpu": …}                   it is rented, and costs money from now on
     {"port": …}                  the tunnel to the runner is open, at this port of this machine
     {"ended": …, "why": …}       there is no GPU for tracks any more: the error in `syntone.gpu`
-    {"released": false}          RunPod did not confirm it. It waits for the next `release`
+    {"released": false, "why": …}    RunPod did not confirm it. It waits for the next `release`
 
 With "waits" in it, `ended` means that a pod of ours is there that it has not rented. It waits for
 the `release` then, too, and forgets that pod only once RunPod confirms it.
@@ -58,6 +58,7 @@ STEP = re.compile(r"\S+ step: ")
 NO_CAPACITY, NO_FIT = 4, 5  # gpunit's exit codes for: no GPU is free, none is cheap enough
 SOON = 1  # seconds. A server that looks whether a helper is at work takes the turn for a moment
 LONGEST = 5 * 60  # seconds from one try to release to the next
+SHOWN = 300  # characters of an error of this program that the page shows
 STOPPED = "somebody has ended the program that holds it"
 ANOTHER = (
     "a GPU is still rented that this music folder does not know. Syntone gives it back now; if "
@@ -116,7 +117,7 @@ def _do(task: dict[str, Any], pipe: RawIOBase, events: "_Events") -> None:
         work.release(server, task["pause"])
     elif may_be_rented(folder):  # gpunit has tried to release it
         if server.has_asked():
-            events.tell(released=False)
+            events.tell(released=False, **_why_not(provider))
         work.release(server, task["pause"], tried=True)
 
 
@@ -143,6 +144,7 @@ class _Server:
                     if line == b"log\n":
                         _keep_log(provider)
                     else:
+                        provider.refused = None  # what RunPod answers from now on is to the release
                         self._asked.put(True)
                         signal.pthread_kill(main, signal.SIGTERM)
             finally:  # whatever ends it, nobody is heard any more
@@ -223,20 +225,40 @@ class _Work:
             if not (may_be_rented(self.state.dir.parent) or self.provider.found_another):
                 return
             last = alone and time.time() > self.turn.stops
-            if self._released():
+            why_not = self._release()
+            if why_not is None:
                 return
             if last:
                 _log(f"{log.utc()} the GPU has stopped itself by now; the next release looks again")
                 return
-            self.events.tell(released=False)
+            self.events.tell(released=False, **why_not)
 
-    def _released(self) -> bool:
+    def _release(self) -> dict[str, str] | None:
+        """Try it once. None when RunPod has confirmed it, else why it has not, if that is known."""
+        self.provider.refused = None
         try:
             self.provider.settle(self.spec)
-            return lifecycle.down(self.spec, self.provider, self.state) == 0
+            if lifecycle.down(self.spec, self.provider, self.state) == 0:
+                return None
         except Exception as wrong:
             _log_error(wrong)
-            return False
+            why = getattr(wrong, "strerror", None) or str(wrong) or type(wrong).__name__
+            return {"why": why[:SHOWN]}
+        return _why_not(self.provider)
+
+
+def _why_not(provider: RunPod) -> dict[str, str]:
+    """For the event that a release is not confirmed: what RunPod answered last that was not good,
+    as the page can say it. Nothing when every answer was good in itself."""
+    match provider.refused:
+        case None:
+            return {}
+        case 0:
+            return {"why": "RunPod gave no answer"}
+        case 401 | 403:
+            return {"why": "RunPod does not accept the key"}
+        case status:
+            return {"why": f"RunPod answered {status}"}
 
 
 def _look(provider: RunPod) -> None:

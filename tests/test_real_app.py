@@ -17,7 +17,13 @@ from syntone.gpu.runpod import NO_KEY, SWITCHED_OFF, RunPodGpu
 from syntone.gpu.runpod.prices import GPUS
 from test_runpod_key import everything_in
 
-type Start = Callable[[dict[str, str]], App]
+type Start = Callable[..., App]
+
+# A change of the server: it tries a release again after a moment, and not after 5 seconds and more.
+SOON_AGAIN = """
+from syntone import runner
+runner.NEXT_RELEASE = runner.LONGEST_PAUSE = 0.05
+"""
 
 TRACK = {
     "preset": None,
@@ -38,9 +44,9 @@ def folder(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def start(runpod: FakeRunPod, folder: Path, tmp_path: Path) -> Iterator[Start]:
-    """With this in `.env`. No GPU outlives the test."""
+    """With this in `.env`, and with a change of the server. No GPU outlives the test."""
     with apps(tmp_path) as start:
-        yield lambda in_file: start(FAKED.format(runpod.url), in_file)
+        yield lambda in_file, change="": start(FAKED.format(runpod.url) + change, in_file)
     runpod.faults.unconfirmed_releases = 0
     RunPodGpu(KEY, folder, api=runpod.url).release()
 
@@ -115,6 +121,45 @@ def test_after_a_crash_mid_batch_the_next_start_finds_no_gpu_and_says_how_many_w
     assert (session["state"], session["ending"]) == ("released", "quit")
     assert "The cost is the most it can have been." in session["why"]
     assert [track["state"] for track in session["tracks"]] == ["made", "not made"]
+
+
+def test_a_release_that_runpod_does_not_confirm_is_said_with_the_reason_and_tried_again_by_itself(
+    runpod: FakeRunPod, start: Start
+) -> None:
+    """Nobody presses Release again."""
+    app = start(RENTING, SOON_AGAIN)
+
+    def release() -> dict:
+        return httpx2.get(f"{app.address}/api/session").json()["release"]
+
+    runpod.faults.unconfirmed_releases = 1_000_000
+    app.post("/api/session", **BATCH)
+    until(lambda: release()["why"])
+    why = "The GPU is not released: RunPod answered 500. It may still cost money."
+    assert release() | {"asking": False} == {
+        "unconfirmed": True,
+        "asking": False,
+        "why": why,
+        "stopped_trying": False,
+    }
+    tries = runpod.deletes
+    until(lambda: runpod.deletes >= tries + 3)
+    assert runpod.pods
+    assert app.session()["state"] == "unconfirmed"
+
+    runpod.faults.unconfirmed_releases = 0
+
+    until(lambda: app.session()["over"])
+    assert not runpod.pods
+    assert (app.session()["state"], app.session()["ending"]) == ("released", "done")
+    assert release() == {
+        "unconfirmed": False,
+        "asking": False,
+        "why": None,
+        "stopped_trying": False,
+    }
+    app.signal(signal.SIGTERM)
+    assert app.ended().count(f"the release is not confirmed: {why}") == 1
 
 
 def test_the_key_is_in_no_answer_of_the_server_not_in_the_database_and_in_no_output(

@@ -5,6 +5,10 @@ measures each track as it lands, so that the GPU, which costs money, never waits
 *keeper* waits for the session's end, whatever brings it: the maker is done or has failed, Stop now,
 the limit, quit. It alone releases the GPU, which also ends what the maker is at, and goes on until
 the provider has confirmed it. So nothing that goes wrong elsewhere keeps a GPU rented.
+
+A release that is not confirmed is tried again without anybody asking, after pauses that get longer,
+until the GPU has stopped itself: its limit is spent by then. After that it is tried when it is
+asked for.
 """
 
 import logging
@@ -42,7 +46,11 @@ NEXT_TRY = 30  # for a GPU, while there is none
 # A minute at most, as `Gpu` says, and some to come to it. The page counts it too, in
 # web/src/make/estimate.ts.
 RELEASE_TAKES = 70
-NEXT_RELEASE = 5  # when quitting, after one that was not confirmed
+# After a release that was not confirmed. Each pause is twice the one before, as those of the GPU's
+# own helper are, in `gpu/runpod/__main__.py`; when quitting each is the first one.
+NEXT_RELEASE = 5
+LONGEST_PAUSE = 5 * 60
+DAY = 24 * 3600  # so long a GPU of which nothing is known is taken to run
 
 RELEASES_WHEN_QUITTING = 3  # so many are tried; the next start goes on
 NEXT_WRITE = 5.0  # real seconds, after the database could not be written
@@ -123,7 +131,7 @@ class Runner:
         run.stop()
 
     def release_again(self) -> None:
-        """Ask for the release once more, after one that was not confirmed."""
+        """After a release that was not confirmed, have the next try come at once."""
         run = self._run
         if run:
             run.again.set()
@@ -133,6 +141,19 @@ class Runner:
         """Whether the last release was not confirmed, and none has been since."""
         run = self._run
         return bool(run and run.unconfirmed)
+
+    @property
+    def why_not_released(self) -> str | None:
+        """Why the last release was not confirmed, as a sentence; None once one is."""
+        run = self._run
+        return run.why_not_released if run else None
+
+    @property
+    def stopped_trying(self) -> bool:
+        """Whether a release that was not confirmed is tried again only when it is asked for: the
+        GPU has stopped itself by now."""
+        run = self._run
+        return bool(run and run.unconfirmed and run.stopped_trying)
 
     @property
     def releasing(self) -> bool:
@@ -201,6 +222,8 @@ class _Run:
         self.looked = False  # whether there is an earlier session is known
         self.again = Event()  # the release is to be tried once more
         self.unconfirmed = False
+        self.why_not_released: str | None = None  # see the one of `Runner`, as the next
+        self.stopped_trying = False
         self.releasing = began is None
         # When the last release was confirmed: on the clock of the runner, and which time of day.
         self.released: tuple[float, datetime] | None = None
@@ -234,19 +257,30 @@ class _Run:
         the limit pays for: the GPU has stopped itself by then."""
         session = self.session
         assert session
+        stops = self._stops()
+        if self._began is not None:
+            at = moment - self._began
+        elif stops is None:
+            return session.clock()
+        else:  # of an earlier process: when it ended is not known, nor when its GPU did
+            at = self._clock.since(session.started_at) - (self._clock.now() - moment)
+        if stops is not None:
+            at = min(at, stops)
+        return max(session.clock(), at)
+
+    def _stops(self) -> float | None:
+        """When the limit is spent, on the session's clock: the GPU has stopped itself by then. None
+        when no GPU is known."""
+        session = self.session
+        if not session:
+            return None
         price, rented_at = session.price, session.rented_at
         if self._rental:
             rental, rented_at = self._rental
             price = rental.price
-        if self._began is not None:
-            at = moment - self._began
-        elif rented_at is None:
-            return session.clock()
-        else:  # of an earlier process: when it ended is not known, nor when its GPU did
-            at = self._clock.since(session.started_at) - (self._clock.now() - moment)
-        if rented_at is not None and price is not None:
-            at = min(at, rented_at + session.limit / price * 3600)
-        return max(session.clock(), at)
+        if rented_at is None or price is None:
+            return None
+        return rented_at + session.limit / price * 3600
 
     def known(self, session: Session) -> Session:
         if not self.released or not self._ending or session.state == State.RELEASED:
@@ -309,8 +343,9 @@ class _Run:
         self.looked = True
 
     def _give_back(self) -> None:
-        """Release the GPU, until the provider has confirmed it. When quitting, only a few times."""
-        tries = 0
+        """Release the GPU, until the provider has confirmed it: again after each pause while the
+        GPU may still run, then each time that it is asked for. When quitting, only a few times."""
+        tries, pause, since = 0, NEXT_RELEASE, self._clock.now()
         while True:
             # A release that came just before the maker called `rent` has released nothing.
             making, quitting = self._maker.is_alive(), self._quitting.is_set()
@@ -331,7 +366,20 @@ class _Run:
                     return
                 self._clock.wait(NEXT_RELEASE, until=Event())
             elif not self._quitting.is_set():
-                self.again.wait()
+                self.stopped_trying = self._has_stopped(since)
+                if self.stopped_trying:
+                    self.again.wait()
+                else:
+                    self._clock.wait(pause, until=self.again)
+                    pause = min(2 * pause, LONGEST_PAUSE)
+
+    def _has_stopped(self, since: float) -> bool:
+        """Whether the GPU has stopped itself by now. Of one that is not known that is said a day
+        after its release was first tried, at `since` on the clock of the runner."""
+        stops = self._stops()
+        if stops is None:
+            return self._clock.now() >= since + DAY
+        return self.now() >= stops
 
     def _release(self) -> bool:
         self.releasing = True
@@ -341,12 +389,17 @@ class _Run:
         except Exception as wrong:
             if not isinstance(wrong, GpuError):
                 log.exception("releasing")
+            why = str(wrong) if isinstance(wrong, GpuError) else _sentence(wrong)
+            if why != self.why_not_released:  # not at every try
+                log.warning("the release is not confirmed: %s", why)
+            self.why_not_released = why
             self.unconfirmed = True
             if self.session:
                 self._try_to(self._write_unconfirmed)
             return False
         else:
             self.unconfirmed = False
+            self.why_not_released = None
             return True
         finally:
             self.releasing = False

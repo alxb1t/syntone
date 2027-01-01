@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from clocks import JumpingClock
-from session_scenarios import until
+from session_scenarios import only_when_asked, until
 from syntone import runner as runner_module
 from syntone.gpu import CannotRent, Gpu, NoStock, NotRented, Rental, Step
 from syntone.gpu.pretend import SCENARIOS, PretendGpu, Scenario
@@ -35,6 +35,7 @@ TRACK = {
     "count": 2,
 }
 NEWS = {"practice", "release", "session", "new_tracks", "revision"}
+NOT_RENTED = {"unconfirmed": False, "asking": False, "why": None, "stopped_trying": False}
 BATCH = {"limit": 0.25, "highest_price": 0.3, "tracks": [TRACK]}
 
 
@@ -151,7 +152,7 @@ def test_before_the_first_session_there_is_none(client: TestClient) -> None:
     assert news.pop("revision")
     assert news == {
         "practice": True,
-        "release": {"unconfirmed": False, "asking": False},
+        "release": NOT_RENTED,
         "session": None,
         "new_tracks": 0,
     }
@@ -486,12 +487,16 @@ def test_only_the_newest_session_can_be_stopped(client: TestClient) -> None:
 
 
 def test_a_release_that_is_not_confirmed_is_asked_for_again(
-    client: TestClient, gpu: Gpu, runner: Runner
+    client: TestClient, gpu: Gpu, runner: Runner, clock: JumpingClock
 ) -> None:
     assert isinstance(gpu, PretendGpu)
     gpu.play(Scenario(unconfirmed_releases=1))
+    only_when_asked(runner, clock)
     client.post("/api/session", json=BATCH)
-    not_confirmed = {"unconfirmed": True, "asking": False}
+    not_confirmed = NOT_RENTED | {
+        "unconfirmed": True,
+        "why": "The release of the GPU was not confirmed.",
+    }
     until(lambda: get(client, "/api/session")["release"] == not_confirmed)
     session = get(client, "/api/session")["session"]
     assert (session["state"], session["released_at"], session["over"]) == (
@@ -505,7 +510,7 @@ def test_a_release_that_is_not_confirmed_is_asked_for_again(
     assert (answer.status_code, set(answer.json())) == (202, NEWS)
     assert runner.wait(60)
     news = get(client, "/api/session")
-    assert news["release"] == {"unconfirmed": False, "asking": False}
+    assert news["release"] == NOT_RENTED
     assert news["session"]["state"] == "released"
 
 
@@ -515,8 +520,9 @@ class TestWithAGpuThatAnEarlierProcessRented:
         return PretendGpu(rented_before=True, unconfirmed_releases=1)
 
     def test_nothing_is_rented_until_its_release_is_confirmed(
-        self, client: TestClient, runner: Runner
+        self, client: TestClient, runner: Runner, clock: JumpingClock
     ) -> None:
+        only_when_asked(runner, clock)
         runner.recover()
         until(lambda: get(client, "/api/session")["release"]["unconfirmed"])
         assert get(client, "/api/session")["session"] is None
@@ -526,10 +532,27 @@ class TestWithAGpuThatAnEarlierProcessRented:
         assert "not confirmed" in refused.json()["detail"]
 
         client.post("/api/release")
-        given_back = {"unconfirmed": False, "asking": False}
-        until(lambda: get(client, "/api/session")["release"] == given_back)
+        until(lambda: get(client, "/api/session")["release"] == NOT_RENTED)
         assert client.post("/api/session", json=BATCH).status_code == 201
         assert runner.wait(60)
+
+
+def test_once_the_gpu_has_stopped_itself_the_news_say_that_the_release_is_not_tried_any_more(
+    client: TestClient, gpu: Gpu, runner: Runner
+) -> None:
+    assert isinstance(gpu, PretendGpu)
+    gpu.play(Scenario(unconfirmed_releases=1000))
+    client.post("/api/session", json=BATCH)
+
+    until(lambda: get(client, "/api/session")["release"]["stopped_trying"])
+
+    news = get(client, "/api/session")
+    assert news["release"] == NOT_RENTED | {
+        "unconfirmed": True,
+        "why": "The release of the GPU was not confirmed.",
+        "stopped_trying": True,
+    }
+    assert news["session"]["cost"] == pytest.approx(BATCH["limit"])
 
 
 def test_while_the_app_quits_nothing_begins(client: TestClient, runner: Runner) -> None:
@@ -566,3 +589,21 @@ class TestWithoutAGpu:
     def test_there_is_no_practice(self, client: TestClient) -> None:
         assert get(client, "/api/session")["practice"] is False
         assert client.get("/api/practice").status_code == 404
+
+    def test_a_gpu_that_an_earlier_start_left_cannot_be_released_and_the_page_can_say_why(
+        self, client: TestClient, runner: Runner, tmp_path: Path, clock: JumpingClock
+    ) -> None:
+        """The key was in `.env` when it was rented, and is not any more."""
+        (tmp_path / ".gpunit").mkdir()
+        (tmp_path / ".gpunit/pod").write_text("{}")
+        only_when_asked(runner, clock)
+        runner.recover()
+
+        for _ in range(2):  # and Release again says the same
+            until(lambda: not get(client, "/api/session")["release"]["asking"])
+            release = get(client, "/api/session")["release"]
+            assert release == NOT_RENTED | {
+                "unconfirmed": True,
+                "why": f"A GPU may still cost money, and is not released. {NO_KEY}",
+            }
+            client.post("/api/release")

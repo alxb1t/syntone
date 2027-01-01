@@ -47,6 +47,12 @@ def states(session: Session) -> list[str]:
     return [track.state for track in session.tracks]
 
 
+def only_when_asked(runner: Runner, clock: JumpingClock) -> None:
+    """From now on a release that was not confirmed is tried again only when it is asked for: the
+    pause after it does not end by itself. So a test can look at what is there meanwhile."""
+    clock.at_wait = lambda: runner.unconfirmed and not runner.releasing
+
+
 def nothing_is_rented(gpu: Gpu) -> bool:
     try:
         gpu.make(Order(id="20260301-090000-electronic", prompt="", tempo=120, length=1, seed=1))
@@ -229,11 +235,29 @@ class SessionScenarios:
         assert states(session) == ["made", "not made", "not made"]
         assert (session.clock(), session.cost()) == (took, cost)
 
+    def test_a_release_that_fails_is_tried_again_until_one_is_confirmed(
+        self, new_gpu: NewGpu, folder: Path, clock: JumpingClock
+    ) -> None:
+        """Nobody asks for it."""
+        gpu = new_gpu(clock, unconfirmed_releases=3)
+        runner = Runner(folder, gpu, clock)
+        runner.start(BATCH)
+        assert runner.wait(60)
+
+        assert not runner.unconfirmed
+        session = stored(folder)
+        assert (session.state, session.ending) == ("released", "done")
+        assert session.clock() >= session.steps[-1].started + 5 + 10 + 20
+        assert session.cost() <= session.limit
+        assert states(session) == ["made"] * 3
+        assert nothing_is_rented(gpu)
+
     def test_a_release_that_fails_is_not_confirmed_until_one_is(
         self, new_gpu: NewGpu, folder: Path, clock: JumpingClock
     ) -> None:
         gpu = new_gpu(clock, unconfirmed_releases=2)
         runner = Runner(folder, gpu, clock)
+        only_when_asked(runner, clock)
         runner.start(BATCH)
 
         for _ in range(2):
@@ -260,6 +284,7 @@ class SessionScenarios:
     ) -> None:
         """The GPU has stopped itself by then."""
         runner = Runner(folder, new_gpu(clock, unconfirmed_releases=1), clock)
+        only_when_asked(runner, clock)
         runner.start(BATCH)
         until(lambda: runner.unconfirmed and not runner.releasing)
 
@@ -287,6 +312,7 @@ class SessionScenarios:
         clock.away = 1000
         gpu = new_gpu(clock, rented_before=True, unconfirmed_releases=1)
         next_start = Runner(folder, gpu, clock)
+        only_when_asked(next_start, clock)
         next_start.recover()
         until(lambda: next_start.unconfirmed and not next_start.releasing)
         assert (stored(folder).state, stored(folder).ending) == ("unconfirmed", "done")

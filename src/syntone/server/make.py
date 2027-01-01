@@ -113,7 +113,8 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
     @app.get("/api/session")
     def news() -> dict[str, Any]:
         """The newest session, unless it was given up; whether an earlier GPU, of any session, may
-        still be rented; how many tracks are new; and the revision of the library, by which a page
+        still be rented, why its release is not confirmed, and whether Syntone has stopped trying
+        that by itself; how many tracks are new; and the revision of the library, by which a page
         knows that it has changed. The page reads it every 2 seconds."""
         with open_sessions(runner.folder) as sessions:
             newest = sessions.newest()
@@ -128,6 +129,8 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
                 "unconfirmed": runner.unconfirmed
                 or bool(shown and shown.state == State.UNCONFIRMED),
                 "asking": runner.releasing,
+                "why": runner.why_not_released,
+                "stopped_trying": runner.stopped_trying,
             },
             "session": session,
             "new_tracks": new_tracks,
@@ -164,8 +167,8 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
 
     @app.post("/api/release", status_code=202)
     def release() -> dict[str, Any]:
-        """Ask once more for the release that was not confirmed. That can take a minute, and is not
-        waited for."""
+        """Ask now for the release that was not confirmed, and not only after the pause that Syntone
+        makes before it tries again by itself. That can take a minute, and is not waited for."""
         runner.release_again()
         return news()
 
