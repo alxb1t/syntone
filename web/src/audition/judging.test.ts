@@ -109,6 +109,9 @@ function shown(judging: Judging) {
   return [...tracks.map(({ id, verdict }) => `${id} ${verdict}`), current];
 }
 
+const toTakeBack = (judging: Judging) =>
+  judging.getState().audition.given.map(({ track }) => track.id);
+
 test('the page has nothing until the server has answered', async () => {
   const { judging } = await open();
   expect(judging.getState().isThere).toBe(true);
@@ -406,7 +409,7 @@ test('a verdict on a track that was deleted elsewhere takes its card away, and i
   await ends[0]?.(false, DELETED);
   expect(judging.getState().trouble).toBe('a was deleted.');
   expect(shown(judging)).toEqual(['b kept', 'c new', 'c']);
-  expect(judging.getState().audition.given.map(({ track }) => track.id)).toEqual(['b']);
+  expect(toTakeBack(judging)).toEqual(['b']);
 
   await ends[1]?.(); // pressed before anyone could have read it
   expect(judging.getState().trouble).toBe('a was deleted.');
@@ -451,7 +454,7 @@ test('undos that cannot be saved go back to where they were among the verdicts',
   await ends[3]?.(false);
   await ends[4]?.();
 
-  expect(judging.getState().audition.given.map(({ track }) => track.id)).toEqual(['a', 'b', 'c']);
+  expect(toTakeBack(judging)).toEqual(['a', 'b', 'c']);
   judging.takeBack();
   expect(shown(judging)).toEqual(['a liked', 'b kept', 'c new', 'c']);
 });
@@ -557,7 +560,7 @@ test('a verdict that waits when the browser leaves, and is not saved then either
   await ends[0]?.();
   await ends[2]?.(false); // the page is there again, and sends what waits once more
   expect(shown(judging)).toEqual(['a kept', 'b new', 'c new', 'c']);
-  expect(judging.getState().audition.given.map(({ track }) => track.id)).toEqual(['a']);
+  expect(toTakeBack(judging)).toEqual(['a']);
 });
 
 test('a verdict that was given elsewhere shows, and takes none away that waits here', async () => {

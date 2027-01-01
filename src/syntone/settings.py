@@ -25,7 +25,7 @@ class Settings:
 
     @classmethod
     def read(cls, environment: Mapping[str, str]) -> "Settings":
-        named = environment.get("SYNTONE_FOLDER") or ""
+        named = environment.get("SYNTONE_FOLDER")
         port = environment.get("SYNTONE_PORT") or "8787"
         if not port.isdecimal() or int(port) > 65535:
             raise ValueError(f"SYNTONE_PORT is {port!r}, not a port from 0 to 65535")

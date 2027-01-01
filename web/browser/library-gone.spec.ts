@@ -37,8 +37,7 @@ test('the music folder is taken away while the app runs: the page says so, and g
       await expect(pill).toHaveText('PRACTICE GPU unknown the session cannot be read');
       await expect(preset).toBeVisible();
       expect((await page.getByRole('banner').boundingBox())?.height).toBe(57); // one line
-      const { clientWidth, scrollWidth } = await page.evaluate(() => document.documentElement);
-      expect(scrollWidth).toBe(clientWidth);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(1024);
 
       await rename(away, folder);
       await expect(alert).toHaveCount(0);
@@ -81,7 +80,6 @@ for (const width of [1024, 1360]) {
 
     await page.route('/api/session', (route) => route.fulfill({ status: 503, json: { detail } }));
     await expect(page.getByRole('alert')).toHaveCount(2);
-    const { clientWidth, scrollWidth } = await page.evaluate(() => document.documentElement);
-    expect(scrollWidth).toBe(clientWidth);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   });
 }

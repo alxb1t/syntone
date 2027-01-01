@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { type News, Refused, whyNot } from './api';
+import { type News, Refused } from './api';
 import { useSession } from './useSession';
 
 /**
@@ -20,7 +20,8 @@ export function usePress<Which extends unknown[] = []>(ask: (...which: Which) =>
       setState('asked');
     } catch (wrong) {
       setState(null);
-      setFailed(wrong instanceof Refused ? wrong.message : `${whyNot(wrong)} Press it again.`);
+      const refused = wrong instanceof Refused;
+      setFailed(refused ? wrong.message : 'Syntone did not answer. Press it again.');
     }
   };
   // What the news have said too is over when they say it no more. That a press got no answer stays true.

@@ -17,7 +17,7 @@ from broken import damage, is_of_a_newer_syntone
 from clocks import JumpingClock
 from syntone import database as database_module
 from syntone.gpu.pretend import SCENARIOS, PretendGpu
-from syntone.library import Library, make_library
+from syntone.library import Library, make_library, open_library
 from syntone.runner import Runner
 from syntone.server import create_app
 from syntone.server import trouble as trouble_module
@@ -228,7 +228,7 @@ def test_a_full_disk_is_said(
 def test_audio_that_cannot_be_removed_does_not_keep_a_track_from_being_deleted(
     client: TestClient, folder: Path
 ) -> None:
-    with make_library(folder) as library:
+    with open_library(folder) as library:
         library.set_not_for_me(LANTERN.id, NOON)
         audio = library.audio(LANTERN.id)
     audio.unlink()

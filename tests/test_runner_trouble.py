@@ -28,8 +28,11 @@ from tracks import NOON, another
 
 pytestmark = pytest.mark.usefixtures("measured_at_once")
 
-
-ASKED = {"preset": None, "prompt": "soft kick", "category": "Electronic", "mood": "Steady"} | {
+ASKED = {
+    "preset": None,
+    "prompt": "soft kick",
+    "category": "Electronic",
+    "mood": "Steady",
     "tempo": 120,
     "length": 10,
     "count": 1,

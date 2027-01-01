@@ -167,7 +167,7 @@ def test_two_that_add_at_the_same_time_give_different_names(tmp_path: Path) -> N
     for thread in adding:
         thread.join()
 
-    with make_library(tmp_path) as library:
+    with open_library(tmp_path) as library:
         assert len({track.name for track in library.tracks()}) == 20
 
 

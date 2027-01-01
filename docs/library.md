@@ -23,9 +23,9 @@ prototype, means nothing.
 
 ## Opening it
 
-The server makes a library only when it starts: in its own folder, `~/Music/syntone`, which it makes too, or in one that is
-there. After that it only opens what is there, as the Mac app does. A folder, a `library/` or a `syntone.db` that is missing,
-and a file `syntone.db` that is empty, is an error that names it.
+The server makes a library only when it starts: in its own folder, `~/Music/syntone`, which it makes too, or in one that
+is there. After that it only opens what is there, as the Mac app does. A folder, a `library/` or a `syntone.db` that is
+missing, and a file `syntone.db` that is empty, is an error that names it.
 
 The Mac app opens `syntone.db` for reading and writing, but never creates it (`SQLITE_OPEN_READWRITE` without `CREATE`).
 When there is no file, the library is empty.
@@ -88,10 +88,11 @@ What was asked for and what was measured in the audio, also for the tracks of th
 are the measured ones. Of the others only `category` and `mood` change: the web app's Library can put them right, and
 measuring a track again leaves them alone.
 
-A track that is *not for me* can be deleted in the web app's Library, for good: its row here and its row in `verdicts` go
-together, and then its audio. When the server ends between the two, or cannot remove the audio, that is a file that no row
-names, and the log has its path in the second case. No other track is ever deleted. One of the prototype's comes back when its folder is imported again.
-Of files in `library/rejected/`, where the prototype's folder was this one, none is removed.
+A track that is *not for me* can be deleted in the web app's Library, for good: its row here and its row in `verdicts`
+go together, and then its audio. When the server ends between the two, or cannot remove the audio, that is a file that
+no row names, and the log has its path in the second case. No other track is ever deleted. One of the prototype's comes
+back when its folder is imported again. Of files in `library/rejected/`, where the prototype's folder was this one, none
+is removed.
 
 | column | type | holds |
 |---|---|---|

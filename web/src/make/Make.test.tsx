@@ -857,6 +857,8 @@ test('a release that is not confirmed is said on every page, and asked for again
   expect(notice.getByText('Asking the provider.')).toBeDefined();
 });
 
+const AWAY = 'The music folder /music is not there. Connect its disk, or put the folder back.';
+
 test('a release that ran into trouble with the library says which, until that is over', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { said } = fakeServer({ release: { unconfirmed: true, asking: false } });
@@ -902,8 +904,6 @@ test('when Syntone is quit the page says that it shows what was last known', asy
   await waitForElementToBeRemoved(() => screen.queryByText(words), { timeout: 4000 });
   expect(await stateOf('GPU running 6:14 · $0.03 of $0.25')).toBeDefined();
 });
-
-const AWAY = 'The music folder /music is not there. Connect its disk, or put the folder back.';
 
 test('trouble with the library is told in the words of the server, until it is over', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
