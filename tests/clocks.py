@@ -16,12 +16,15 @@ class JumpingClock(Clock):
     passed yet: a look at what is there meanwhile. When it says True, it has done something that
     ends this wait, and no time passes until then. What was to be called `at` a moment is called
     when a wait comes to it, and ends that wait too.
+
+    While `hold` says True a wait ends by its event only, however long that takes: no time passes.
     """
 
     def __init__(self, at_wait: Callable[[], object] = lambda: None) -> None:
         super().__init__()
         self.time = 1000.0
         self.at_wait = at_wait
+        self.hold: Callable[[], object] = lambda: False
         self.away = 0.0  # seconds since any time of day
         self._lock = Lock()
         self._alarms: list[tuple[float, Callable[[], object]]] = []
@@ -30,6 +33,8 @@ class JumpingClock(Clock):
         return self.time
 
     def wait(self, seconds: float, until: Event) -> bool:
+        if self.hold():
+            return until.wait()  # a test that is over leaves it so
         if self.at_wait() is True:
             assert until.wait(SOON), "what waits was not ended"
         if until.is_set():

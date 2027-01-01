@@ -13,11 +13,16 @@ A session is `rent`, then `make` and `copy` for each track, then `release`. For 
     still be copied. Then call `release`.
   - `GpuFailed` from `copy`: the rental goes on. Copy the track again, or leave it and make the next
     one. When the GPU itself is gone, `make` says so.
+  - `NotWritten` from `copy`, which is a `GpuFailed`: this computer did not take the file, as when
+    its disk is full. The rental goes on and the track is still on the GPU, but the next one would
+    be lost in the same way: make no more until there is room.
   - `NotRented`: only `release` is left.
 - **A crash.** When the process that rented is gone, its GPU is released without it, as soon as that
   is noticed. When the whole computer is gone, the GPU stops itself before the limit is passed. A
   copied track is whole. No rental is taken up again, and what was ordered and copied is known only
-  if the caller wrote it down. The next process calls `release` before anything else.
+  if the caller wrote it down. The next process calls `release` before anything else, and says
+  there whether it wrote down a rental that nobody has released: the GPU's own notes of it may be
+  lost with the computer.
 """
 
 from collections.abc import Callable
@@ -81,11 +86,22 @@ class CannotRent(GpuError):
 
 
 class NoStock(GpuError):
-    """Nothing was rented: no GPU up to the highest price is free. Ask again later."""
+    """Nothing was rented: no GPU up to the highest price is free. Ask again later.
+
+    `said` is what the provider has said, as a sentence for the page, when that may be another
+    reason than stock. It is to be shown to who waits, for it can be there to stay."""
+
+    def __init__(self, text: str, *, said: str | None = None) -> None:
+        super().__init__(text)
+        self.said = said
 
 
 class GpuFailed(GpuError):
     """Something broke: the GPU, the model, the connection, or the disk that is copied to."""
+
+
+class NotWritten(GpuFailed):
+    """A track could not be written to the disk of this computer. The GPU is not at fault."""
 
 
 class NotRented(GpuError):
@@ -114,7 +130,7 @@ class Gpu(Protocol):
         no action.
 
         NoStock and CannotRent come within 30 seconds; it never waits for stock. Else at most 15
-        minutes, 5 as a rule. Ends also with GpuFailed, with NotRented when `release` was called
+        minutes, 6 as a rule. Ends also with GpuFailed, with NotRented when `release` was called
         meanwhile, and with NotReleased, renting nothing, while an earlier rental, also of an
         earlier process, is not confirmed as released. After a release it can be called again.
         """
@@ -123,7 +139,8 @@ class Gpu(Protocol):
     def make(self, order: Order) -> None:
         """Make one track. It stays on the GPU until it is copied, and is lost with the rental.
 
-        At most 10 minutes; about 1 for a track of 5 minutes. Ends with GpuFailed or NotRented.
+        At most 10 minutes; about 85 seconds for a track of 5 minutes. Ends with GpuFailed or
+        NotRented.
         """
         ...
 
@@ -133,16 +150,21 @@ class Gpu(Protocol):
         The file appears, or replaces the one there, only when it is whole and the same as on the
         GPU. Can be called again for the same track, also after it failed.
 
-        At most 5 minutes. Ends with GpuFailed, also when no such track was made, or NotRented.
+        At most 5 minutes. Ends with GpuFailed, also when no such track was made; with NotWritten
+        when `to` cannot be written; or with NotRented.
         """
         ...
 
-    def release(self) -> None:
+    def release(self, *, lost: bool = False) -> None:
         """Give the GPU back. It returns only once the provider confirms that nothing is rented.
 
         The action that is running ends with NotRented soon after, and what was not copied is lost.
         It covers the rental of an earlier process, too. When nothing was rented since the last
         confirmed release it returns at once, without a key or a network.
+
+        `lost`: the caller knows of a rental of an earlier process whose release was never
+        confirmed, and this GPU may know nothing of it any more. Then the provider is asked in any
+        case, and all that it has of ours is released.
 
         At most 1 minute. Ends with NotReleased: call it again, as often as it takes.
         """

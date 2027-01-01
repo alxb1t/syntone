@@ -86,6 +86,7 @@ def _main(folder: str, api: str, shrunk: str) -> None:
         "make": lambda order: gpu.make(Order(**order)),
         "copy": lambda id, to: gpu.copy(id, Path(to)),
         "release": gpu.release,
+        "release what may be lost": lambda: gpu.release(lost=True),
     }
     for line in sys.stdin:
         action, *what = json.loads(line)

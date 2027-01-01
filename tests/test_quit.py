@@ -41,8 +41,8 @@ def folder(tmp_path: Path) -> Path:
 
 
 def make(app: App, *tracks: dict) -> None:
-    # A quick clock comes to a small limit soon.
-    app.post("/api/session", limit=25, highest_price=0.3, tracks=tracks)
+    # The greatest limit: a quick clock comes to a small one soon.
+    app.post("/api/session", limit=5, highest_price=0.3, tracks=tracks)
 
 
 def until_the_second_track_is_made(app: App, scenario: str = "The spend limit") -> None:

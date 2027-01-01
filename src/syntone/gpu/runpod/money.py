@@ -10,7 +10,8 @@ its stop time only once the image runs, in gpunit's `boot.py`.
   holds, whatever happens later: the GPU stops itself.
 - When this computer is gone or asleep during the pull, nobody gives the GPU back, and a pull may
   take longer than STARTING. For that, RunPod itself is asked to stop the GPU by the end of the stop
-  time (`stopAt`), by its own clock and the time of this computer.
+  time (`stopAt`), by its own clock and the time of this computer. Nothing is rented while the two
+  clocks are more than two minutes apart: `prices.py` compares them.
 - Not covered: a RunPod that does not carry out the stops it is asked for, and a machine at RunPod
   that starts anew, where the stop time counts from the start again; `stopAt` still ends that one.
 """
@@ -34,10 +35,16 @@ STARTING = (
     + (hostkey.LOG_WAIT_S + lifecycle.POLL_S + runpod.LOG_READ_S + runpod.LOG_IDLE_S)
 )
 STOPPING = 30 + 30 + 30  # boot.py asks for the stop without an answer, waits and asks again
-SHORTEST = 5 * 60  # a stop time below it is money for nothing: the models take 3 minutes, a track 1
 
-# A running GPU's disk is billed beside its hourly price: $0.10 a GB and month, by the second; a
-# stopped one's is not. Traffic is free. From docs.runpod.io/pods/pricing, read on 2026-12-25.
+# A stop time below it is money for nothing: it does not leave the time for one track of 5 minutes.
+# As the two rentals of 2026-12-31 went: 6 minutes until the GPU was ready for tracks, 85 seconds to
+# make the track and 10 to copy it. And the session is ended 70 seconds before the stop time, for
+# the release: RELEASE_TAKES in `syntone/runner.py`.
+SHORTEST = 6 * 60 + 85 + 10 + 70
+
+# A running GPU's disk is billed beside its hourly price: $0.10 a GB and month, by the second.
+# Traffic is free. From docs.runpod.io/pods/pricing, read on 2026-12-25. Whether the disk of a GPU
+# that has stopped itself is billed until it is deleted is not known: `docs/gpu.md` says how to see.
 DISK = 30  # GB beside the image: the models are 10
 DISK_PRICE = DISK * 0.10 / (28 * 24)  # dollars an hour, in the shortest month
 
@@ -46,7 +53,7 @@ STEP = 0.05  # dollars, from one limit that can be set to the next
 
 def stop_time(limit: float, price: float) -> int:
     """The seconds after which a GPU of `price` dollars an hour has to stop itself, so that it never
-    costs more than `limit` dollars. Ends with CannotRent when they are too few for a track."""
+    costs more than `limit` dollars. Ends with CannotRent when they are fewer than SHORTEST."""
     left = math.floor(limit / _a_second(price)) - STARTING - STOPPING
     if left < SHORTEST:
         lowest = math.ceil((STARTING + SHORTEST + STOPPING) * _a_second(price) / STEP) * STEP

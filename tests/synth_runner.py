@@ -1,11 +1,13 @@
 """The image's runner, with the synthesiser in the place of the model: `synth_runner.py <folder>
 <why the model does not load, or nothing> <its last words when it ends at once, or nothing>
-<seconds until it answers>`. It says first on which port it will be."""
+<seconds until it answers> <"never" when the model loads for ever, or nothing>`. It says first on
+which port it will be."""
 
 import socket
 import sys
 import time
 from pathlib import Path
+from threading import Event
 
 import runner
 
@@ -15,6 +17,8 @@ def load() -> runner.Make:
 
     if sys.argv[2]:
         raise RuntimeError(sys.argv[2])
+    if sys.argv[5]:
+        Event().wait()
 
     def make(order: runner.Order, to: Path) -> None:
         if order["prompt"] == "cannot be made":

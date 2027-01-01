@@ -10,7 +10,7 @@ release is tried again by itself, a full disk ends the session, and what went wr
 
 | | what | why | findings |
 |---|---|---|---|
-| 1 | the keeper tries an unconfirmed release again by itself, with growing pauses, until it is confirmed or the stop time has passed; *Release again* only makes the next try come at once | after two minutes without Wi-Fi the GPU ran to its stop time, because nobody pressed | M1 |
+| 1 | the keeper tries an unconfirmed release again by itself, with growing pauses, until it is confirmed or Syntone ends; *Release again* only makes the next try come at once | after two minutes without Wi-Fi the GPU ran to its stop time, because nobody pressed | M1 |
 | 2 | why a release failed is kept, logged, sent with the news and shown on Make | a missing key made *Release again* a dead end that said nothing | F1 |
 | 3 | a track that cannot be written to this Mac's disk ends the session with that reason, and the free space is looked at before a GPU is rented | on a full disk the rest of the batch was made, paid for and lost | D1, F2 |
 | 4 | the server refuses a limit and a batch above a greatest value, and the page does too | `25` for `0.25` is what a sleeping Mac then spends | M6, and the ceiling of S3 |
@@ -29,7 +29,7 @@ release is tried again by itself, a full disk ends the session, and what went wr
 | | decision | by |
 |---|---|---|
 | D1 | the greatest limit is $5.00 and the greatest batch 45 tracks (nine presets of five); both live in one place on the server, and the page reads them | agent |
-| D2 | the keeper's pauses grow as the lone helper's do, and it stops trying at the GPU's own stop time: after that the GPU has stopped itself | agent |
+| D2 | the keeper's pauses grow as the lone helper's do, up to 5 minutes, and it goes on past the GPU's own stop time, until the release is confirmed or Syntone ends. Changed after the first review: it stopped trying there, but that the GPU has stopped itself is not known (M2), and a stopped one is still to be deleted | agent |
 | D3 | a full disk ends the session at once; it does not wait for space, since each minute of waiting is paid | agent |
 | D4 | no release when macOS announces sleep, in this iteration: the sentence on Make is the guard. The Mac app stays without GPU code | agent |
 | D5 | whether RunPod carries out the stop time while the Mac is off (M2), and whether a stopped GPU bills its disk (M5), can only be seen on a real rental: they go on the operator's list, and `docs/gpu.md` says what is not known | agent |

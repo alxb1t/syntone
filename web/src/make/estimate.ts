@@ -12,13 +12,19 @@ const COPIED_IN_A_MINUTE = 1800; // seconds of music: 10 seconds for a track of 
 // What the estimate leaves out, and the limit has to pay for too.
 const RELEASE_MINUTES = 70 / 60; // so long before the limit the server ends it: RELEASE_TAKES in src/syntone/runner.py
 
+// Whatever is asked for, the server takes no limit that leaves less time than one track of 5 minutes takes: SHORTEST in
+// src/syntone/gpu/runpod/money.py.
+const LEAST_LENGTH = 300; // seconds of music
+
 /** To make so many seconds of music and to copy them. */
 const minutesFor = (length: number) =>
   length / LENGTH_MADE_IN_A_MINUTE + length / COPIED_IN_A_MINUTE;
 
+const lengthOf = (batch: { length: number; count: number }[]) =>
+  batch.reduce((sum, asked) => sum + asked.length * asked.count, 0);
+
 export function estimate(batch: { length: number; count: number }[], price: number) {
-  const length = batch.reduce((sum, asked) => sum + asked.length * asked.count, 0);
-  const minutes = SETUP_MINUTES + minutesFor(length);
+  const minutes = SETUP_MINUTES + minutesFor(lengthOf(batch));
   return {
     tracks: batch.reduce((sum, { count }) => sum + count, 0),
     minutes,
@@ -29,9 +35,12 @@ export function estimate(batch: { length: number; count: number }[], price: numb
 /** What a GPU costs, and how long a limit lets it run. */
 export type Cost = Pick<Offer, 'price' | 'beside' | 'kept'>;
 
-/** The lowest limit, in dollars, with which each track is made and copied before the session is ended. */
+/**
+ * The lowest limit, in dollars, with which each track is made and copied before the session is ended, and that the server
+ * takes.
+ */
 export function needed(batch: { length: number; count: number }[], gpu: Cost): number {
-  const { minutes } = estimate(batch, gpu.price);
+  const minutes = SETUP_MINUTES + minutesFor(Math.max(lengthOf(batch), LEAST_LENGTH));
   const paid = gpu.kept / 60 + minutes + RELEASE_MINUTES;
   return toCent((paid / 60) * (gpu.price + gpu.beside));
 }

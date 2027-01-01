@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 
 import { Button } from '../parts';
 import { type Batch, type Offer, startSession, whyNot } from '../session/api';
-import { useSession } from '../session/useSession';
+import { useMost, useSession } from '../session/useSession';
 import { dollars, tracks } from '../session/words';
 import { AmountField } from './AmountField';
 import { overLimit } from './batch';
@@ -11,7 +11,7 @@ import { useChoice } from './choice';
 import { cheapest, dearest, estimate, freeButDearer, limitFor, offerFor, upTo } from './estimate';
 import { Fact } from './Fact';
 import styles from './Make.module.css';
-import { amount, LEAST_AMOUNT, shortName } from './numbers';
+import { amount, bound, shortName } from './numbers';
 
 interface ConfirmProps {
   batch: Batch['tracks'];
@@ -22,7 +22,10 @@ interface ConfirmProps {
   onClose: () => void;
 }
 
-/** The one place of the app where a GPU is rented. */
+/**
+ * Where a GPU is rented. One other place rents: the button of a session that waits for a GPU, `NoStock` in
+ * `Running.tsx`. A check on renting belongs to both.
+ */
 export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) {
   const { tell } = useSession();
   const { choice, change } = useChoice();
@@ -44,12 +47,15 @@ export function Confirm({ batch, limit, offers, noGpu, onClose }: ConfirmProps) 
     onClose();
   };
 
-  const highestPrice = amount(choice.highestPrice);
+  const most = useMost().amount;
+  const highestPrice = amount(choice.highestPrice, most);
   const offer = highestPrice === null ? undefined : offerFor(offers, highestPrice);
   const about = estimate(batch, offer?.price ?? 0);
   const wrong =
     noGpu ??
-    wrongPrice(highestPrice, offers) ??
+    (highestPrice === null
+      ? `The highest price is ${bound(choice.highestPrice, most)}.`
+      : wrongPrice(highestPrice, offers)) ??
     overLimit(batch, limit, offer, upTo(offers, highestPrice ?? 0));
   const dearer = highestPrice === null ? undefined : freeButDearer(offers, highestPrice);
   // What the batch needs there, when it is more than the limit: the dearer GPU is taken with both.
@@ -165,8 +171,7 @@ function Changed({ before, now }: { before: Offer; now: Offer }) {
 }
 
 /** Why no GPU can be had for this. */
-function wrongPrice(highest: number | null, offers: Offer[]): string | null {
-  if (highest === null) return `The highest price is at least ${dollars(LEAST_AMOUNT)}.`;
+function wrongPrice(highest: number, offers: Offer[]): string | null {
   if (offerFor(offers, highest)) return null;
   const cheap = cheapest(offers);
   const least = cheap ? ` The cheapest costs ${dollars(cheap.price)}.` : '';
