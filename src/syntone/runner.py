@@ -9,6 +9,11 @@ the provider has confirmed it. So nothing that goes wrong elsewhere keeps a GPU 
 A release that is not confirmed is tried again without anybody asking, after pauses that get longer,
 until the GPU has stopped itself: its limit is spent by then. After that it is tried when it is
 asked for.
+
+A track that the disk of this computer does not take ends the session, as the next one would be
+paid for and lost in the same way; and no GPU is asked for while the disk has too little room for
+the batch. A database that is busy ends nothing: the maker writes again for a while. Nor does a
+track that cannot be measured now: it stays as it is, and the next start measures it.
 """
 
 import logging
