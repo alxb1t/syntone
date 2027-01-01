@@ -148,6 +148,73 @@ test('when only the answer was lost, the next read tells, and it is as if it had
   expect(notSaved(player)).toEqual([]);
 });
 
+test.each([
+  ['while it is being saved', true],
+  ['before the press', false],
+])(
+  'one that is gone from the library and from the list %s is out, whatever the answer is',
+  async (_, isPressed) => {
+    const player = await server.loaded();
+    if (isPressed) void player.notForMe('a');
+    server.has({ tracks: [track('b')] });
+    void player.readAgain();
+    await server.answer('/api/player');
+    if (!isPressed) void player.notForMe('a'); // it is the current one still
+    await server.answer(A, 500);
+    expect(ids(player)).toEqual(['b']);
+    expect(removed(player)).toEqual([OLD]);
+    expect(player.getState()).toMatchObject({ track: { id: 'b' }, hasPrevious: false });
+    expect(notSaved(player)).toEqual([]);
+  },
+);
+
+test.each([200, 500])(
+  'a verdict that is refused while the track is being removed leaves that to its own answer, %i',
+  async (status) => {
+    const player = await server.loaded();
+    player.next();
+    player.endAudition(['b'], false);
+    void player.notForMe('b');
+    player.putBack('b');
+    player.previous();
+    expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
+    player.next();
+    await server.answer('/api/tracks/b/not-for-me', status);
+    player.previous();
+    expect(player.getState().track?.id).toBe(status === 200 ? 'a' : 'b');
+  },
+);
+
+test('nor does a refused verdict bring back a track that the library has no more', async () => {
+  const player = await server.loaded();
+  player.next();
+  player.endAudition(['b'], false);
+  server.has({ tracks: [track('a')] });
+  void player.readAgain();
+  await server.answer('/api/player');
+  player.putBack('b');
+  player.previous();
+  expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
+});
+
+test.each([500, 200])(
+  'what is said of it after the refusal does not keep it, when it was saved after all: a like, %i',
+  async (status) => {
+    const player = await server.loaded();
+    player.setLiked('a', true);
+    void player.notForMe('a');
+    await server.answer(A, 500);
+    player.previous();
+    await server.answer('/api/tracks/a/liked', status);
+    expect(notSaved(player)).toEqual(['a']);
+    server.has({ tracks: [track('b')], not_for_me: [NEW, OLD] });
+    void player.readAgain();
+    await server.answer('/api/player');
+    expect(player.getState()).toMatchObject({ track: { id: 'b' }, hasPrevious: false });
+    expect(notSaved(player)).toEqual([]);
+  },
+);
+
 test('of two that were removed, the one that was refused comes back', async () => {
   server.has({ tracks: [track('a'), track('b'), track('c')] });
   const player = await server.loaded();
@@ -379,5 +446,15 @@ test('one of an audition that could not be removed is gone back to again', async
   player.previous();
   expect(player.getState().track?.id).toBe('b');
   player.previous();
+  expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
+});
+
+test('so it is when the audition has said twice that it is removed: at its end, and when it is left', async () => {
+  server.has({ tracks: [track('a')] });
+  const player = await server.loaded();
+  player.endAudition(['a'], true);
+  player.endAudition(['a'], false);
+  expect(player.getState().track).toBeUndefined();
+  player.putBack('a');
   expect(player.getState()).toMatchObject({ track: { id: 'a' }, hasPrevious: false });
 });

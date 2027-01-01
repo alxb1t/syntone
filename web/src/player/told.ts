@@ -10,18 +10,25 @@ interface Told {
   isForOK: boolean;
 }
 
-/** `atFault` is a sentence of why the server, and no track, is at fault. */
+/** `atFault` is a sentence of what is wrong with the server now. It is why the music stopped only when that was by it. */
 export function toldOf(
   {
     library,
     isBroken,
+    isByServer,
     isAudition,
     cannotPlay,
     isChoiceUnsaved,
     notSaved,
   }: Pick<
     PlayerState,
-    'library' | 'isBroken' | 'isAudition' | 'cannotPlay' | 'isChoiceUnsaved' | 'notSaved'
+    | 'library'
+    | 'isBroken'
+    | 'isByServer'
+    | 'isAudition'
+    | 'cannotPlay'
+    | 'isChoiceUnsaved'
+    | 'notSaved'
   >,
   atFault?: string,
 ): Told {
@@ -31,7 +38,8 @@ export function toldOf(
   const silent = namesOf(cannotPlay, tracks);
   const unsaved = namesOf(notSaved, [...tracks, ...not_for_me]);
   // An audition tells this by itself, on its page.
-  const stopped = isBroken && !isAudition && (atFault ?? 'None of these tracks can be played.');
+  const why = (isByServer ? atFault : undefined) ?? 'None of these tracks can be played.';
+  const stopped = isBroken && !isAudition && why;
   const untilOK = [
     !isBroken && silent.length > 0 && `${withOthers(silent)} cannot be played.`,
     isChoiceUnsaved && 'The last choice was not saved.',

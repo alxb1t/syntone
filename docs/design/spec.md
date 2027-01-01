@@ -64,7 +64,7 @@ Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 
 
 **Nearest selection** (used by "nothing matches"): keep the category and take the nearest mood in mood order that has tracks, the calmer one on a tie. If the category has none at all, offer the category-free mood. Always also offer the next wider selection (the category alone, or Everything).
 
-**Not for me** moves the track to state `not_for_me`. The file stays on disk and can be brought back from the web Library. It acts at the press, before it is saved: the track is gone, and when it was the current one, it fades into the next in 1 s. If it cannot be saved, the track is in the library again, at its old place in the history: what plays now plays on, and Previous leads back to it. When there was no other, or none that can be played, it is the current one again and, if it played and nobody has pressed Pause since, plays again from its start. The notice (4.1) tells of it. When the library, read later, has the track as not for me all the same, since only the answer was lost or somebody else removed it, the track goes as if it had been saved, and nothing is told any more. Until the answer, no reading of the library brings the track back, and what is pressed of it in the list of those not for me waits for that answer.
+**Not for me** moves the track to state `not_for_me`. The file stays on disk and can be brought back from the web Library. It acts at the press, before it is saved: the track is gone, and when it was the current one, it fades into the next in 1 s. If it cannot be saved, the track is in the library again, at its old place in the history: what plays now plays on, and Previous leads back to it. When there was no other, or none that can be played, it is the current one again and, if it played and nobody has pressed Pause since, plays again from its start. A refusal starts no other track: when another one has become the current one meanwhile, by another selection or as it came into the library, that one waits for Play, and the refused one is only gone back to. So it is in the web app too when the others could not be played because of the server. The notice (4.1) tells of it. When the library, read later, has the track as not for me all the same, since only the answer was lost or somebody else removed it, the track goes as if it had been saved, whatever was said of it since, and nothing is told any more. When by the time of the refusal the library has the track no more, it stays out, and nothing is told. Until the answer, no reading of the library brings the track back, and what is pressed of it in the list of those not for me waits for that answer.
 
 The order of the tracks, the selection and the session clock are in `docs/player.md` in full, with the numbers that both apps are tested with.
 
@@ -161,13 +161,13 @@ No frame has it. What went wrong with the music, in both apps, is one text in on
 
 | | Sentence | When | Until |
 |---|---|---|---|
-| 1 | `None of these tracks can be played.` | the music stopped because no track could be played; 2 is left out then | the next Play, or another track is the current one |
+| 1 | `None of these tracks can be played.` | the music stopped because no track could be played; 2 is left out then | the next Play, or a track that can be played is the current one, also while paused: another one, or the same after all. Without a track to play it is not said: 5.3, 5.4 |
 | 2 | `Glass grid cannot be played.` | as soon as a track is passed over, so before the next one plays; also when it was to be the next one and the current one plays on | `OK`, the track can be played after all (it was read and decoded, also as the next one), or it is no longer in the library |
-| 3 | `The last choice was not saved.` | the selection, or the pulse of a mood | `OK`, or the next choice that is saved. The same selection chosen once more is saved once more |
-| 4 | `Glass grid was not saved.` | a like, *not for me*, or another change of that track | `OK`, something else is said of that track, or its refused *not for me* was saved after all: section 2 |
+| 3 | `The last choice was not saved.` | the selection, or the pulse of a mood | `OK`, or a choice is saved that was made after this was told; one that was still on its way then does not count. The same selection chosen once more is saved once more |
+| 4 | `Glass grid was not saved.` | a like, *not for me*, or another change of that track | `OK`, something else is said of that track, its refused *not for me* was saved after all (section 2), or it is neither in the library nor in the list of those not for me any more |
 
 - **Several tracks** in 2 and 4: the first one is named. `Glass grid and another track cannot be played.` `Glass grid and 3 other tracks cannot be played.` So too `… were not saved.`
-- **Web**: when the server does not answer, no track is at fault and none is named. If the music stops by that, 1 reads `Syntone does not answer.`, and it goes when the server answers again. Only a track whose own audio is gone or cannot be decoded is named here: another failure of the server names none.
+- **Web**: when the server does not answer, no track is at fault and none is named. If the music stops by that, 1 reads `Syntone does not answer.`, and it goes when the server answers again. If it stopped by the tracks alone, 1 stays as it is, whether the server answers or not. Only a track whose own audio is gone or cannot be decoded is named here: another failure of the server names none.
 - **Mac**: after 2 it says why the library cannot be used any more, if that is so; after 3 and 4 it says why that was not saved. The same reason is given once.
 - **Place**: on the Mac and on Listen between the selection control and the session clock; on Library and Make right above the player bar. During an audition the page itself says that its track cannot be played, or that Syntone does not answer, and 1 is left out here.
 - **Look**: `glass` with a `glass-line` edge, `r-3`, 12 and 10 padding; the text in `body`, `text-1`; at its right the small word button `OK`, which takes away all of 2, 3 and 4. Without one of these there is no `OK`. In the web app, when `OK` had the focus, the first control of that part of the page gets it: the selection control on Listen, Previous in the player bar.
@@ -236,7 +236,7 @@ Template glyph: the three bars of the app icon, 13 wide and 16 high, as high as 
 | `Esc` | calls off what waits for an answer; else closes the panel |
 | `Cmd-W`, `Cmd-Q` | close the panel; quit |
 
-A letter or a digit counts as what the key types. Where it types no Latin letter and no digit, as `L` on a Cyrillic keyboard or `1` on a French one, it counts by its place: as what a US keyboard has there.
+A letter or a digit counts as what the key types. Where it types no letter from A to Z and no digit, as `L` on a Cyrillic keyboard or `1` on a French one, it counts by its place: as what a US keyboard has there.
 
 ### 5.7 Track list
 

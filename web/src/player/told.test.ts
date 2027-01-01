@@ -17,6 +17,7 @@ const library = {
 const after = (cannotPlay: string[], changes: Partial<PlayerState> = {}) => ({
   library,
   isBroken: false,
+  isByServer: false,
   isAudition: false,
   cannotPlay: new Set(cannotPlay),
   isChoiceUnsaved: false,
@@ -54,11 +55,13 @@ test('all that went wrong is told at once, in one order', () => {
 });
 
 test('once the music has stopped no track is named, nor is any at fault when the server is', () => {
-  const broken = after(['a', 'b'], { isBroken: true });
+  const broken = after(['a', 'b'], { isBroken: true, isByServer: true });
   const none = 'None of these tracks can be played.';
   expect(toldOf(broken)).toEqual({ text: none, isForOK: false });
   const away = 'Syntone does not answer.';
   expect(toldOf(broken, away)).toEqual({ text: away, isForOK: false });
+  // The tracks are at fault, whether the server answers now or not.
+  expect(toldOf({ ...broken, isByServer: false }, away)).toEqual({ text: none, isForOK: false });
   expect(toldOf(after(['a']), away).text).toBe('A cannot be played.'); // the music goes on
 });
 

@@ -200,14 +200,13 @@ function Current() {
 }
 
 /** While its track cannot be played. The player's notice leaves that to this page. */
-function WhyStopped({ track: { id, name } }: { track: AuditionTrack }) {
+function WhyStopped({ track: { name } }: { track: AuditionTrack }) {
   const { isAway } = useAudition();
-  const { isAudition, isBroken, cannotPlay } = usePlayer();
+  const { isAudition, isBroken, isByServer } = usePlayer();
   const isAsked = useIsAskedAfter(isBroken);
   const atFault = useServerFault();
-  const isItsOwn = cannotPlay.has(id);
-  if (!isAudition || !isBroken || !(isItsOwn || isAsked)) return null;
-  if (isItsOwn || !atFault) return <p role="alert">{name} cannot be played.</p>;
+  if (!isAudition || !isBroken || (isByServer && !isAsked)) return null;
+  if (!isByServer || !atFault) return <p role="alert">{name} cannot be played.</p>;
   return isAway ? null : <p role="alert">{atFault}</p>; // the page has said so already when it is away itself
 }
 

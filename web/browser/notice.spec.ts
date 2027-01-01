@@ -127,6 +127,59 @@ test('when none can be played it says so, and Play tries again', async ({ page }
   await expect(notice(page)).not.toContainText('None');
 });
 
+test('it is not said beside a track that came since and can be played', async ({ page }) => {
+  await open(page, [LEFT, { ...RIGHT, removed_at: '2026-12-25T12:00:00Z' }]);
+  await spoil(page, LEFT);
+  await press(page, 'Play');
+  await expect(notice(page)).toHaveText('None of these tracks can be played.');
+  await goTo(page, 'Library');
+  await press(page, 'Not for me 1');
+  await press(page, 'Bring back right');
+  await expect(bar(page)).toContainText('right');
+  await expect(notice(page)).toHaveText('left cannot be played.');
+  await isPaused(page);
+});
+
+test('nor when there is no track left', async ({ page }) => {
+  await open(page, [LEFT]);
+  await spoil(page, LEFT);
+  await press(page, 'Play');
+  await expect(notice(page)).toHaveText('None of these tracks can be played.');
+  await give(page, []); // another app has taken it out
+  await press(page, 'High'); // after a change of its own the page reads the library again
+  await expect(track(page)).toHaveText('No tracks yet');
+  await expect(notice(page)).toBeEmpty();
+});
+
+test('a server that is away for a while takes no fault from the tracks', async ({
+  page,
+  server,
+}) => {
+  await open(page, [LEFT, RIGHT]);
+  await spoil(page, LEFT);
+  await spoil(page, RIGHT);
+  await press(page, 'Play');
+  await expect(notice(page)).toHaveText('None of these tracks can be played.');
+  const isUnanswered = (route: Route) => route.abort();
+  await server.restart(async () => {
+    await page.route('/api/tracks/*/audio', isUnanswered);
+    await expect(page.getByText('Syntone does not answer')).toBeVisible(); // in the pill
+    await expect(notice(page)).toHaveText('None of these tracks can be played.');
+    // After any change they are tried once more.
+    const tried = [LEFT, RIGHT].map((tone) =>
+      page.waitForEvent('requestfailed', (request) => request.url().endsWith(audioOf(tone))),
+    );
+    await press(page, 'Like');
+    await Promise.all(tried);
+    await goTo(page, 'Library');
+    await expect(notice(page)).toHaveText('None of these tracks can be played.');
+  });
+  await page.unroute('/api/tracks/*/audio', isUnanswered);
+  await expect(page.getByText('GPU idle')).toBeVisible();
+  await expect(names(page)).toHaveText(['leftCannot be played', 'rightCannot be played']);
+  await expect(notice(page)).toHaveText('None of these tracks can be played.');
+});
+
 test('a failure of the server names no track, also when it answers', async ({ page }) => {
   await open(page, [LEFT, RIGHT]);
   const mend = [await spoil(page, LEFT, 500), await spoil(page, RIGHT, 500)];

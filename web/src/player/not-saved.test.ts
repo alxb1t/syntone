@@ -15,6 +15,7 @@ const STEADY = { ...ALL, mood: 'Steady' };
 
 let server: HeldServer;
 beforeEach(() => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
   server = new HeldServer();
   server.has({ tracks: [track('a'), track('b', { mood: 'Steady', category: 'Classical' })] });
 });
@@ -55,6 +56,37 @@ test('a pulse that was refused goes back, and that is told until a choice is sav
   player.setPulse('High');
   await server.answer(CALM, 500);
   player.choose(CLASSICAL); // the other kind of a choice
+  await server.answer(SELECTION);
+  expect(told(player).text).toBe('');
+});
+
+test('a choice that was made before that was told does not take it away, though it is saved after it', async () => {
+  const player = await server.loaded();
+  player.setPulse('High');
+  player.choose(CLASSICAL);
+  player.setPulse('Off'); // of Steady
+  await server.answer(SELECTION, 500);
+  expect(told(player).text).toBe(LAST);
+  await server.answer(CALM);
+  expect(told(player).text).toBe(LAST);
+  await server.answer('/api/moods/Steady/pulse');
+  expect(told(player).text).toBe(LAST);
+
+  player.choose(CLASSICAL); // the same once more
+  await server.answer(SELECTION);
+  expect(told(player).text).toBe('');
+});
+
+test('nor does one of the same mood that had to wait for the one before it', async () => {
+  const player = await server.loaded();
+  player.setPulse('High');
+  player.setPulse('Off');
+  player.choose(CLASSICAL);
+  await server.answer(SELECTION, 500);
+  await server.answer(CALM);
+  await server.answer(CALM);
+  expect(told(player).text).toBe(LAST);
+  player.choose(ALL);
   await server.answer(SELECTION);
   expect(told(player).text).toBe('');
 });

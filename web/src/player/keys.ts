@@ -13,9 +13,9 @@ const PRESSED_BY_SPACE = 'button, select, summary, input:not([type="range"])';
 const MOVED_BY_ARROWS = 'input';
 
 /**
- * What a key counts as: a Latin letter, in lower case also with Caps Lock, or a digit, where it types one. Where it types
- * another character, as on a Cyrillic keyboard, it is what a US keyboard has in its place, and so it is with the digits
- * that want Shift on a French one. A key with a name, such as `ArrowLeft`, is that one.
+ * What a key counts as: a letter from A to Z, in lower case also with Caps Lock, or a digit, where it types one. Where
+ * it types another character, as on a Cyrillic keyboard, it is what a US keyboard has in its place, and so it is with
+ * the digits that want Shift on a French one. A key with a name, such as `ArrowLeft`, is that one.
  */
 export function keyOf({ key, code }: Pick<KeyboardEvent, 'key' | 'code'>): string {
   if (/^[a-z\d]/i.test(key)) return key.length === 1 ? key.toLowerCase() : key;
