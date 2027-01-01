@@ -12,6 +12,17 @@ export const SEEK = 0.2;
 
 const NONE: ReadonlySet<string> = new Set();
 
+interface Removal {
+  /** Those that it hid. */
+  turns: readonly Turn[];
+  /** The one of them that was the current one. */
+  current: Turn | undefined;
+  /** `back` had led to that one. */
+  cameBack: boolean;
+  /** Which round it was. */
+  round: number;
+}
+
 /**
  * Which track plays, which before and which after it: a shuffle without repeats until every track has played, then
  * another; and back through all that played in this sitting.
@@ -26,11 +37,12 @@ export class Order {
   private readonly round = new Set<string>();
   /** The last turn that was chosen, while it is still ahead. It is no part of the round before it has come. */
   private chosen: Turn | undefined;
-  private goingBack = false;
+  /** `back` has led to the current turn. */
+  private cameBack = false;
   /** Turns of removed tracks. They keep their places among the others, for `putBack`, and every step passes them by. */
   private readonly hidden = new Set<Turn>();
-  /** For each removed track, its turn if that was the current one, and which round it was. */
-  private readonly removals = new Map<string, { current: Turn | undefined; round: number }>();
+  /** The last removal of each track, until it is put back. */
+  private readonly removals = new Map<string, Removal>();
   /** Counts the rounds. */
   private rounds = 0;
 
@@ -72,6 +84,7 @@ export class Order {
   /** When there is none to go to, none is current. */
   forward() {
     this.at = this.ahead;
+    this.cameBack = false;
     this.fillPlace(NONE);
   }
 
@@ -89,7 +102,7 @@ export class Order {
     const isCurrent = this.current?.id === id;
     if (this.current && !isCurrent) this.at++;
     this.turns.splice(this.at, isCurrent ? 1 : 0, { id });
-    this.goingBack = false;
+    this.cameBack = false;
     this.round.add(id);
   }
 
@@ -103,7 +116,7 @@ export class Order {
   back(): boolean {
     if (!this.hasPrevious) return false;
     this.at = this.before;
-    this.goingBack = true;
+    this.cameBack = true;
     return true;
   }
 
@@ -113,39 +126,48 @@ export class Order {
     this.at = 0;
   }
 
-  /** The current one is among those that cannot be played: on to another, the way it was going. */
+  /** The current one is among those that cannot be played: on to another, back again if `back` has led to it. */
   passOver(cannot: ReadonlySet<string>) {
     this.turns.splice(this.at, 1);
-    if (!this.goingBack || !this.back()) this.fillPlace(cannot);
+    if (this.cameBack && this.back()) return;
+    this.cameBack = false;
+    this.fillPlace(cannot);
   }
 
   /**
    * The track is not played again, and going back passes it by, until it is put back. If it is the current one, the
-   * next one is now.
+   * next one is now. Nothing changes when it is removed already.
    */
   remove(id: string) {
-    const { current, rounds: round } = this;
-    this.removals.set(id, { current: current?.id === id ? current : undefined, round });
+    const { cameBack, rounds: round } = this;
+    const current = this.current?.id === id ? this.current : undefined;
+    const turns = this.turns.filter((turn) => turn.id === id && !this.hidden.has(turn));
+    if (this.removals.has(id) && turns.length === 0 && !this.from.includes(id)) return;
+    this.removals.set(id, { turns, current, cameBack, round });
+    if (current) this.cameBack = false;
     // One that was chosen and has not played leaves nothing behind.
     if (this.chosen?.id === id) this.turns = this.turns.filter((turn) => turn !== this.chosen);
-    for (const turn of this.turns) if (turn.id === id) this.hidden.add(turn);
+    for (const turn of turns) this.hidden.add(turn);
     this.at = this.shownFrom(this.at);
     this.tracks = this.from.filter((other) => other !== id);
     this.fillPlace(NONE);
   }
 
   /**
-   * The track was not to be removed after all: its turns are where they were, and the current one stays. When there is
-   * none, and this one was it, it is the current one again. It is chosen again once `tracks` has it, to be set next.
+   * The track was not to be removed the last time: the turns that went with it are where they were, and the current one
+   * stays. When there is none, and this one was it, it is the current one again. It is chosen again once `tracks` has
+   * it, to be set next.
    */
   putBack(id: string) {
-    for (const turn of this.hidden) if (turn.id === id) this.hidden.delete(turn);
     const removal = this.removals.get(id);
     if (!removal) return;
     this.removals.delete(id);
+    for (const turn of removal.turns) this.hidden.delete(turn);
     if (removal.round !== this.rounds) this.round.delete(id); // a round that began without it is its round too
     const place = this.turns.findIndex((turn) => turn === removal.current);
-    if (!this.current && place >= 0) this.at = place;
+    if (this.current || place < 0) return;
+    this.at = place;
+    this.cameBack = removal.cameBack;
   }
 
   /** The place of the turn before the current one; -1 when there is none. */
@@ -166,9 +188,9 @@ export class Order {
 
   /** The current turn is the one that has its place now. If there is none yet, it is chosen. */
   private fillPlace(cannot: ReadonlySet<string>) {
-    this.goingBack = false;
-    this.at = this.shownFrom(this.at);
     const turn = this.turnAt(this.at, cannot);
+    // Not where it was looked for: those that cannot be played have left the row, and hidden ones may be there now.
+    this.at = turn ? this.turns.indexOf(turn) : this.turns.length;
     if (!turn || turn !== this.chosen) return;
     this.chosen = undefined;
     // It is chosen a second time only when all have played: here begins the next round.

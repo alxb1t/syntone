@@ -23,6 +23,9 @@ tracks of the selection fall out of it, and a new round begins with that one. A 
 so nothing is heard twice only because the selection changed for a while. The next one is known before its turn, and is
 in the round only once it has come.
 
+**None is current** before the first `forward`, and when there is no track left that could be. As soon as there are
+tracks then, `forward` is the step that follows, and no other comes before it.
+
 | step | what it does |
 |---|---|
 | `tracks` | the tracks to choose from, the newest first: at the start, and whenever the selection or the library has changed. The current turn and those before it stay. Of those ahead stay the ones whose track is among them. But a turn that was chosen, has not come, and would play a track again in this round, goes when there is a track now that has not played |
@@ -30,9 +33,9 @@ in the round only once it has come.
 | `forward` | the one after the current one is the current one, chosen now if need be. When there is none, none is current |
 | `back` | the one before is the current one. At the first it stays. It tells whether there was one to go to |
 | `put` | this track plays now, in a turn right after the current one; what was ahead comes after it. If it is the next one already, that one comes. If it was chosen further ahead and has not come, it loses that turn. If it is the current one, it begins a new turn in the same place. It need not be one of the tracks. It is in the round |
-| `passOver` | the current one cannot be played and loses its turn: on to the one before it when it had come by `back` and there is one, else to the next one that can be played |
-| `remove` | the track is not for me, or deleted. It is no longer one of the tracks, and all its turns are passed by. If one of them is the current one, the one after it is now |
-| `putBack` | that could not be saved. The turns of the track are again where they were, before the current one or ahead of it, and the current one stays. When none is current, and the track was when it was removed, that turn is the current one again. A turn that was chosen and had not come is not there again. If a round has begun meanwhile, the track is not in it. `tracks` always follows, with this track when the selection has it |
+| `passOver` | the current one cannot be played and loses its turn: on to the one before it when `back` had led to it and there is one, else to the next one that can be played. Whatever is removed or put back meanwhile, a turn to which `back` had led stays one while it is the current one, and when `putBack` makes it that again. The one before it is not asked whether it can be played: if it cannot, it is passed over next, and `back` had led to that one too |
+| `remove` | the track is not for me, or deleted. It is no longer one of the tracks, and all its turns are passed by. If one of them is the current one, the one after it is now, and `back` has not led to that one. Nothing changes when the track is removed already: when it had no turn since, and was not among `tracks` again |
+| `putBack` | that could not be saved: the last `remove` of the track is undone. The turns that it took away are again where they were, before the current one or ahead of it, and the current one stays. Those that an earlier one took, after which the track was among `tracks` again, stay away. When none is current, and the track was when it was removed, that turn is the current one again. A turn that was chosen and had not come is not there again. If a round has begun meanwhile, the track is not in it. `tracks` always follows, with this track when the selection has it |
 | `forget` | another sitting: all turns before the current one are gone. The round stays |
 
 ### `order.test-vector.json`
