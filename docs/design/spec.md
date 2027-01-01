@@ -95,6 +95,21 @@ Named once, used by both surfaces. In CSS they are custom properties on `:root`;
 
 State is never carried by hue alone: selected adds a fill and weight 600; session states differ by shape (hollow ring, filled dot, tick) and wording.
 
+**More contrast.** When the system asks for it (Increase Contrast on the Mac, `prefers-contrast: more` on the web), other tokens take the place of these. No colour is new, and the sizes and the layout stay as they are.
+
+| At rest | With more contrast | Holds then |
+|---|---|---|
+| `line` | `line-2` | 3.3 on bg-1, the edge of a picker cell |
+| `line-2` | `text-3` | 4.7 or better on bg-0 to bg-3 |
+| `glass-line` | `text-3` | 3.4 on the brightest pixel of the drawn background, 5.4 on the fill of the control |
+| `text-3` | `text-2` | 7.5 or better on bg-0 to bg-3 |
+| `glass`, `.ultraThinMaterial` | `bg-2`, solid, without blur | |
+| the edge of play, 24% white | `text-3` | as `glass-line` |
+| a disabled control at 40% opacity | 60% | |
+| an empty cell of the picker, and empty Favourites, at 62% opacity | not dimmed, its text in `text-2` as the row above says | 9.7 on bg-1 |
+
+Each row starts from the values at rest, and no row follows on another: what was `line` has the value `#736960` of `line-2`, not that of `text-3`. All other tokens stay, and so does the background itself.
+
 ### Type
 
 Family: SF Pro on the Mac (`.system`). In CSS: `-apple-system, "SF Pro Text", Inter, system-ui, sans-serif`. Mono (wordmark, cost figures, timings): `ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace`. All numbers use tabular figures.
@@ -127,8 +142,8 @@ One rule set for every control:
 |---|---|
 | hover | fill steps up one surface (transparent or `bg-2` to `bg-3`; play 12% to 18% white); `text-2` becomes `text-1`; primary becomes `accent-hi` |
 | pressed | hover fill, scale 0.96, primary becomes `accent-lo` |
-| focused | 2 px `accent` outline, 2 px offset; keyboard focus only |
-| disabled | 40% opacity, no pointer events |
+| focused | 2 px `accent` outline, 2 px offset; keyboard focus only. Never dimmed, also around a disabled control that keeps the focus |
+| disabled | 40% opacity, no pointer events; 60% with more contrast (section 3) |
 | on / selected | `accent-wash` fill, `accent` text and edge, weight 600 |
 
 | Component | Notes |
@@ -137,7 +152,7 @@ One rule set for every control:
 | Chip, filter | 28 high, `line-2` edge; on = selected |
 | Pulse control | four steps `Off · Low · Medium · High`, 32 high, one always on. `role=group`, each step `aria-pressed` |
 | Like | 44 circle, heart outline; on = filled heart in `accent` |
-| Not for me | 44 circle, x-in-circle. Two steps: first press arms it (pill reading `Remove?` in `danger`, 4 s, Esc or any other click disarms), second press removes. On the Mac there is no key for it |
+| Not for me | 44 circle, x-in-circle. Two steps: first press arms it (pill reading `Remove?` in `danger`), second press removes. How long the question stands: see *Two steps* below. On the Mac there is no key for it |
 | Play / pause | 72 circle, 12% white fill, icon `text-1`. Never accent |
 | Previous, next | 48, no fill at rest |
 | Volume | speaker icon + slider, `text-2` |
@@ -150,6 +165,13 @@ One rule set for every control:
 | Session state pill | see 6.1 |
 | NEW tag | 20 high, `accent` fill |
 | Key cap | 22, mono; audition only |
+
+**Two steps.** Not for me, and on the web also `Delete file` and the removal of a card in Make, ask before they do it. How the question was asked says how long it stands:
+
+- **Pressed with the mouse**: 4 s.
+- **Pressed by keyboard (Tab to it, then Space or Return) or by a screen reader**: no time limit. It stands while the focus stays on the button, and the focus leaving it ends it.
+
+In both cases Esc, a click anywhere else, or another track in its place ends it, and nothing is removed. In both cases the question is read out: from a live region on the web, as an accessibility announcement on the Mac.
 
 SF Symbols: `play.fill`, `pause.fill`, `backward.end.fill`, `forward.end.fill`, `heart`, `heart.fill`, `xmark.circle`, `speaker.wave.2`, `chevron.down`, `checkmark`. The web uses stroke equivalents of the same shapes.
 
@@ -374,6 +396,7 @@ In CSS each field is an absolutely positioned box with `radial-gradient(closest-
 - Every control is a real button, link or input with a name; icon buttons carry labels (`Like`, `Not for me`, `Previous`, `Play`, `Pause`, `Next`, `Volume`). Toggles expose pressed state.
 - Focus is always visible (2 px `accent`, 2 px offset). The picker grid, the Mac app's track list and the audition are fully keyboard driven.
 - The session pill is a live status region; failures are alerts.
+- More contrast, when the system asks for it, changes the tokens as section 3 says: edges of controls hold 3 : 1 then, also on the drawn background.
 - Reduce Motion stops the background drift and replaces fades with cuts.
 
 ## 9. Not in it
