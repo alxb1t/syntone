@@ -1,6 +1,7 @@
 /**
  * The shared parts of the web app, as `docs/design/html/16-system-components.html` draws them. `/sample` shows each in
- * every state, but for `Status`, which has no looks. A `className` places a part on its page: its width, its margin. It wins over the part's own rules.
+ * every state, but for `Status` and `Unseen`, which have no looks. A `className` places a part on its page: its width,
+ * its margin. It wins over the part's own rules.
  */
 
 import './surface.css';
@@ -18,6 +19,7 @@ export { SelectionControl } from './SelectionControl';
 export { SessionPill } from './SessionPill';
 export { Status } from './Status';
 export { Next, Play, Previous } from './transport';
+export { Unseen } from './Unseen';
 export { useTwoSteps } from './useTwoSteps';
 export { Like, NotForMe } from './verdicts';
 export { Volume } from './Volume';

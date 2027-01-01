@@ -92,6 +92,61 @@ test('a session that runs is shown in place of the presets', async () => {
   expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
+test.each<[string, Partial<Session>, string[]]>([
+  [
+    'runs',
+    {},
+    [
+      'waiting for a GPU, done, 0:41',
+      'starting, done, 1:32',
+      'loading the models, done, 2:47',
+      'making track 2 of 2, now, 1:09',
+      'copying, to come, ',
+      'done, GPU released, to come, ',
+    ],
+  ],
+  [
+    'was stopped while it made a track',
+    {
+      ending: 'stopped',
+      steps: [
+        ...RUNNING.steps.map((step) => ({ ...step, ended: step.ended ?? 370 })),
+        { name: 'releasing', track: null, started: 370, ended: null },
+      ],
+    },
+    ['making track 2 of 2, cut short, 1:05', 'copying 1 track, done, 0:05'],
+  ],
+  [
+    'failed before it made one',
+    {
+      ending: 'failed',
+      steps: [
+        { name: 'waiting', track: null, started: 0, ended: 41 },
+        { name: 'starting', track: null, started: 41, ended: 133 },
+        { name: 'releasing', track: null, started: 133, ended: null },
+      ],
+    },
+    [
+      'starting, failed',
+      'loading the models, left out, ',
+      'making 2 tracks, left out, ',
+      'copying, left out, ',
+    ],
+  ],
+])('each step of a session that %s has its state in words', async (_, changes, expected) => {
+  fakeServer({ session: { ...RUNNING, ...changes } });
+  open();
+
+  const steps = await screen.findByRole('list', { name: 'Session' });
+  const read = [...steps.children].map((step) =>
+    [...step.children]
+      .filter((part) => part.getAttribute('aria-hidden') !== 'true')
+      .map((part) => part.textContent)
+      .join(', '),
+  );
+  expect(read).toEqual(expect.arrayContaining(expected));
+});
+
 test('bars show the share of the limit, and how far the track that is made will be', async () => {
   fakeServer({ session: { ...RUNNING, cost: 0.02, clock: 380 } });
   open();

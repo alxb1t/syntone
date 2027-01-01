@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { CrossIcon, Status, TickIcon } from '../parts';
+import { CrossIcon, Status, TickIcon, Unseen } from '../parts';
 import {
   getOffers,
   getPresets,
@@ -62,6 +62,8 @@ function Steps({ session }: { session: Session }) {
               {state === 'failed' && <CrossIcon size={10} />}
             </span>
             <span className={styles.words}>{words}</span>
+            {/* What the sign and the colour say. That it failed is said beside it. */}
+            {state !== 'failed' && <Unseen>{state}</Unseen>}
             <span className={styles.took}>{beside}</span>
           </li>
         ))}
