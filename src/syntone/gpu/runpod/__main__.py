@@ -53,7 +53,7 @@ from gpunit.state import State
 
 from syntone.clock import ALWAYS
 from syntone.gpu.runpod import money, remote
-from syntone.gpu.runpod.provider import RunPod
+from syntone.gpu.runpod.provider import SHOWN, RunPod
 from syntone.gpu.runpod.turn import Files, Turn, may_be_rented
 
 GPU_LOG = 200  # the last lines of the GPU's own log that are looked at, and kept
@@ -63,7 +63,6 @@ STEP = re.compile(r"\S+ step: ")
 NO_CAPACITY, NO_FIT = 4, 5  # gpunit's exit codes for: no GPU is free, none is cheap enough
 SOON = 1  # seconds. A server that looks whether a helper is at work takes the turn for a moment
 LONGEST = 5 * 60  # seconds from one try to release to the next
-SHOWN = 300  # characters of an error of this program that the page shows
 STOPPED = "somebody has ended the program that holds it"
 ANOTHER = (
     "a GPU is still rented that this music folder does not know. Syntone gives it back now; if "

@@ -447,9 +447,11 @@ class _Run:
         try:
             self._gpu.release(lost=self._maybe_lost)
         except Exception as wrong:
-            if not isinstance(wrong, GpuError):
+            if isinstance(wrong, GpuError):
+                why = str(wrong)
+            else:
                 log.exception("releasing")
-            why = str(wrong) if isinstance(wrong, GpuError) else _sentence(wrong)
+                why = _sentence(wrong)
             if why != self.why_not_released:  # not at every try
                 log.warning("the release is not confirmed: %s", why)
             self.why_not_released = why
@@ -538,7 +540,7 @@ class _Run:
             try:
                 if self._try_to_rent(sessions):
                     return True
-                self._write(lambda: sessions.add_try(id))
+                self._write(sessions.add_try, id)
                 self.why_none = None
             except (CannotRent, sqlite3.OperationalError) as wrong:
                 if not waited:
@@ -558,7 +560,7 @@ class _Run:
         session = self.session
         assert session
         self._look_for_room(session)
-        self._write(lambda: sessions.set_maybe_rented(session.id, True))
+        self._write(sessions.set_maybe_rented, session.id, True)
         self._maybe_rented = True
         try:
             self._gpu.rent(session.highest_price, session.limit, partial(self._report, sessions))
@@ -598,10 +600,9 @@ class _Run:
                     self._clock.now() + rental.lasts - RELEASE_TAKES,
                     lambda: self._end(Ending.LIMIT),
                 )
-        id = self.session.id
         try:
-            self._write(lambda: self._write_rental(sessions))
-            self._write(lambda: sessions.next_step(id, STEPS[step], at))
+            self._write(self._write_rental, sessions)
+            self._write(sessions.next_step, self.session.id, STEPS[step], at)
         except SessionEnding:
             pass
         except Exception as wrong:
@@ -616,9 +617,8 @@ class _Run:
         now = datetime.now().astimezone()
         # Its place in the batch is in the id: two may be made within one second.
         id = f"{now:{ID_TIME}}-{track.asked.category.lower()}-{number}"
-        started = self.now()
-        self._write(lambda: sessions.next_step(session, StepName.MAKING, started, number))
-        self._write(lambda: sessions.set_track(session, number, TrackState.MAKING, id))
+        self._write(sessions.next_step, session, StepName.MAKING, self.now(), number)
+        self._write(sessions.set_track, session, number, TrackState.MAKING, id)
         self._gpu.make(
             Order(
                 id=id,
@@ -628,9 +628,8 @@ class _Run:
                 seed=track.seed,
             )
         )
-        made = self.now()
-        self._write(lambda: sessions.next_step(session, StepName.COPYING, made, number))
-        self._write(lambda: sessions.set_track(session, number, TrackState.COPYING))
+        self._write(sessions.next_step, session, StepName.COPYING, self.now(), number)
+        self._write(sessions.set_track, session, number, TrackState.COPYING)
         try:
             try:
                 self._gpu.copy(id, audio(id))
@@ -641,22 +640,23 @@ class _Run:
         except NotWritten as wrong:  # the next track would be paid for and lost too
             raise GpuFailed(f"Track {number} was not copied. {wrong} {NO_MORE}") from wrong
         except GpuFailed as wrong:  # the rental goes on
-            why = f"Track {number} was not copied. {wrong}"
-            self._write(lambda: sessions.set_track(session, number, TrackState.FAILED))
-            self._write(lambda: sessions.add_failure(session, why))
+            self._write(sessions.set_track, session, number, TrackState.FAILED)
+            self._write(sessions.add_failure, session, f"Track {number} was not copied. {wrong}")
         else:
-            self._write(lambda: sessions.set_track(session, number, TrackState.MEASURING))
+            self._write(sessions.set_track, session, number, TrackState.MEASURING)
             self._copied.put(replace(track, track=id))
 
-    def _write(self, write: Callable[[], None]) -> None:
-        """Write what the maker has to say. A database that is busy is tried again for a while: the
-        GPU is paid for, and a session that ends for it loses what is not copied. Anything else,
-        like a full disk, is raised as it is. Raises SessionEnding when the session has ended
-        meanwhile."""
+    def _write[**Asked](
+        self, write: Callable[Asked, None], *asked: Asked.args, **more: Asked.kwargs
+    ) -> None:
+        """Write what the maker has to say: `write`, called with what comes after it. A database
+        that is busy is tried again for a while: the GPU is paid for, and a session that ends for
+        it loses what is not copied. Anything else, like a full disk, is raised as it is. Raises
+        SessionEnding when the session has ended meanwhile."""
         give_up = time.monotonic() + BUSY_FOR
         while True:
             try:
-                return write()
+                return write(*asked, **more)
             except sqlite3.OperationalError as wrong:
                 busy = getattr(wrong, "sqlite_errorcode", None) == sqlite3.SQLITE_BUSY
                 if not busy or time.monotonic() > give_up:

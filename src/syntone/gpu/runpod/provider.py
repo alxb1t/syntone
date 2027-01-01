@@ -22,7 +22,7 @@ from syntone.gpu.runpod.turn import DAY, Turn
 
 LOOKING = 1  # seconds from one look at the list of pods to the next
 LONGEST = 2 * runpod.TIMEOUT_S  # that one call takes: until it is connected, then for its answer
-SHOWN = 300  # characters of what RunPod said that the page shows
+SHOWN = 300  # characters that the page shows of what RunPod said, or of an error of the helper
 # A refusal with one of these words is for lack of stock. RunPod refuses every request that it does
 # not take with the same status, 400, and only its words tell why. Which words it has for stock was
 # not collected: the tests have "There are no instances currently available".
