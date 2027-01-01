@@ -3,8 +3,11 @@ import MediaPlayer
 /// Where macOS shows what plays, and gets the presses of the media keys. A test has one of its own.
 @MainActor protocol MediaCentre: AnyObject {
     var onCommand: (ControlCentre.Command) -> Void { get set }
-    /// The others are shown as such that cannot be pressed.
-    func allow(_ commands: Set<ControlCentre.Command>)
+    /// The place in the track that is asked for there, in seconds from its start.
+    var onPlace: (Double) -> Void { get set }
+    /// The others are shown as such that cannot be pressed, and without `place` the place cannot be
+    /// moved there.
+    func allow(_ commands: Set<ControlCentre.Command>, place: Bool)
     /// Nil is nothing.
     func show(_ playing: ControlCentre.Shown?)
 }
@@ -12,6 +15,7 @@ import MediaPlayer
 /// The one of macOS.
 @MainActor final class SystemMediaCentre: MediaCentre {
     var onCommand: (ControlCentre.Command) -> Void = { _ in }
+    var onPlace: (Double) -> Void = { _ in }
     private var targets: [(command: MPRemoteCommand, target: Any)] = []
 
     private static func remote(_ command: ControlCentre.Command) -> MPRemoteCommand {
@@ -26,8 +30,6 @@ import MediaPlayer
     }
 
     init() {
-        // The design has no way to go to another place in a track.
-        MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled = false
         targets = ControlCentre.Command.allCases.map { command in
             let remote = Self.remote(command)
             remote.isEnabled = false
@@ -38,14 +40,26 @@ import MediaPlayer
             }
             return (remote, target)
         }
+        let place = MPRemoteCommandCenter.shared().changePlaybackPositionCommand
+        place.isEnabled = false
+        let target = place.addTarget { @Sendable [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
+            let seconds = event.positionTime
+            DispatchQueue.main.async { self?.onPlace(seconds) }
+            return .success
+        }
+        targets.append((place, target))
     }
 
     isolated deinit { for (command, target) in targets { command.removeTarget(target) } }
 
-    func allow(_ commands: Set<ControlCentre.Command>) {
+    func allow(_ commands: Set<ControlCentre.Command>, place: Bool) {
         for command in ControlCentre.Command.allCases {
             Self.remote(command).isEnabled = commands.contains(command)
         }
+        MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled = place
     }
 
     func show(_ playing: ControlCentre.Shown?) {

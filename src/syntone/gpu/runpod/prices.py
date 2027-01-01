@@ -1,4 +1,8 @@
-"""What RunPod asks for each GPU that Syntone rents, and which of them are free, now."""
+"""What RunPod asks for each GPU that Syntone rents, and which of them are free, now.
+
+Its answers also say what time it is at RunPod. RunPod is asked to stop a rented GPU at a time of
+day that this computer counts, so nothing is offered while the two clocks are not the same.
+"""
 
 import json
 import time
@@ -6,7 +10,8 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as TooLate
-from http.client import HTTPException
+from email.utils import parsedate_to_datetime
+from http.client import HTTPException, HTTPMessage
 from typing import Any
 from urllib.parse import quote
 
@@ -26,12 +31,14 @@ GPUS = (
 )
 
 LONGEST = 9.0  # seconds that all answers together may take
+OFF = 2 * 60  # seconds that the clock of this computer may be ahead of RunPod's, or behind
 SHOWN = 500  # characters of an answer that is not understood, for the log
 
 
 def offers(key: str, api: str) -> list[Offer]:
     """Those, less the ones that RunPod has no more or names no price for: such a one could be
-    rented without end for any limit. Ends with CannotRent, also when none is left."""
+    rented without end for any limit. Ends with CannotRent, also when none is left, and when the
+    clock of this computer is not RunPod's."""
     end = time.monotonic() + LONGEST
     threads = ThreadPoolExecutor(len(GPUS))
     try:
@@ -41,12 +48,27 @@ def offers(key: str, api: str) -> list[Offer]:
         raise CannotRent("RunPod is not reached: try again later.") from wrong
     finally:
         threads.shutdown(wait=False, cancel_futures=True)
-    if offers := [offer for offer in found if offer]:
+    _same_time([ahead for _, ahead in found if ahead is not None])
+    if offers := [offer for offer, _ in found if offer]:
         return offers
     raise CannotRent("RunPod offers none of the GPUs that Syntone can use.")
 
 
-def _offer(gpu: str, key: str, api: str) -> Offer | None:
+def _same_time(ahead: list[float]) -> None:
+    """Ends with CannotRent when the clock of this computer is more than OFF from RunPod's.
+    `ahead` is what each answer said of it; one that was long on its way says too much."""
+    least = min(ahead, key=abs, default=0)
+    if abs(least) > OFF:
+        where = "ahead of" if least > 0 else "behind"
+        raise CannotRent(
+            f"The clock of this computer is {abs(least) / 60:.0f} minutes {where} RunPod's. "
+            "Set it right, then try again: the time at which a rented GPU is stopped goes by it."
+        )
+
+
+def _offer(gpu: str, key: str, api: str) -> tuple[Offer | None, float | None]:
+    """The offer, when there is one, and the seconds that the clock of this computer is ahead of
+    RunPod's, when the answer says what time it is there."""
     request = urllib.request.Request(
         f"{api}/catalog/gpus/{quote(gpu)}?include=AVAILABILITY&product=POD&cloud=SECURE",
         # RunPod refuses Python's own name.
@@ -56,9 +78,10 @@ def _offer(gpu: str, key: str, api: str) -> Offer | None:
         # Made anew each time: it takes the proxy that the environment names now.
         with urllib.request.build_opener(_NoRedirect).open(request, timeout=LONGEST) as answer:
             said = answer.read()
+            ahead = _ahead(answer.headers)
     except urllib.error.HTTPError as refused:
         if refused.code == 404:
-            return None
+            return None, None
         if refused.code in (401, 403):
             raise CannotRent("RunPod does not accept the key.") from refused
         raise CannotRent(f"RunPod gives no prices now: it answered {refused.code}.") from refused
@@ -66,15 +89,22 @@ def _offer(gpu: str, key: str, api: str) -> Offer | None:
         card = json.loads(said)
         price = float((card["price"] or {}).get("secure") or 0)
         if price <= 0:
-            return None
+            return None, ahead
         kept = money.STARTING + money.STOPPING
-        return Offer(gpu, price, _in_stock(card), beside=money.DISK_PRICE, kept=kept)
+        return Offer(gpu, price, _in_stock(card), beside=money.DISK_PRICE, kept=kept), ahead
     except (AttributeError, KeyError, TypeError, ValueError) as wrong:
         came = said.decode(errors="replace").replace(key, "…")[:SHOWN]
         wrong.add_note(f"RunPod said of the {gpu}: {came}")
         raise CannotRent(
             "Syntone does not understand what RunPod says about its prices: it may have changed."
         ) from wrong
+
+
+def _ahead(headers: HTTPMessage) -> float | None:
+    try:
+        return time.time() - parsedate_to_datetime(headers["Date"]).timestamp()
+    except (TypeError, ValueError):  # it has none, or one that is no date
+        return None
 
 
 def _in_stock(card: dict[str, Any]) -> bool:

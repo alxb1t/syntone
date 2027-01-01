@@ -103,7 +103,7 @@ struct TrackListPanel: View {
         let rows = Self.pitch * Double(tracks.count) + 3 * Tokens.Space.s1
         VStack(spacing: 0) {
             heading
-            Tokens.Colour.line.frame(height: 1)
+            Rectangle().fill(Tokens.Colour.line).frame(height: 1)
             ScrollViewReader { scroll in
                 ScrollView {
                     // Only the rows in view are made: a library may have hundreds. Each one reaches as far

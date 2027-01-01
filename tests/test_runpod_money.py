@@ -5,6 +5,7 @@ long gpunit waits is measured on gpunit itself, on a clock that only counts.
 """
 
 import json
+import math
 import re
 import time
 import urllib.request
@@ -21,12 +22,17 @@ from gpunit import lifecycle, log, runpod
 from gpunit.spec import Spec
 from gpunit.state import State
 
+from copies import PROJECT
 from fake_runpod import FakeRunPod
 from syntone.gpu import CannotRent
 from syntone.gpu.runpod import RunPodGpu, money
+from syntone.runner import RELEASE_TAKES
 
 # boot.py asks RunPod for the stop, gets no answer for 30 s, waits for 30 s and asks again.
 STOPPING = 30 + 30 + 30
+# As the two rentals of 2026-12-31 went: 6 minutes until the GPU was ready for tracks, then 85
+# seconds to make a track of 5 minutes and 10 to copy it.
+ONE_TRACK = 6 * 60 + 85 + 10
 
 
 def cost(price: float, disk: int, seconds: float) -> float:
@@ -149,14 +155,70 @@ def test_a_limit_that_is_too_low_says_which_is_the_lowest_that_works() -> None:
                 money.stop_time(round(lowest - 0.05, 2), price)
 
 
-@pytest.mark.parametrize("price", [0.25, 0.30])
-def test_ten_cents_is_the_lowest_limit_at_the_prices_of_today(price: float) -> None:
-    assert money.stop_time(0.10, price) >= 5 * 60
-    with pytest.raises(CannotRent, match=r"\$0\.10\.$"):
-        money.stop_time(0.05, price)
+def test_a_limit_that_works_gives_the_time_for_a_track_of_5_minutes() -> None:
+    """The session is ended before the stop time, by what the release takes. A limit that leaves
+    less than a track takes is money for nothing."""
+    for limit, price in every_limit_and_price():
+        try:
+            stop_time = money.stop_time(limit, price)
+        except CannotRent:
+            continue
+        assert stop_time - RELEASE_TAKES >= ONE_TRACK, (limit, price)
 
 
-@pytest.mark.parametrize(("limit", "price"), [(0.10, 0.30), (0.25, 0.28), (1.00, 0.25)])
+@pytest.mark.parametrize("length", [1, 60, 100, 150, 299, 300, 600])
+def test_the_limit_that_the_page_wants_for_a_batch_is_taken_at_every_price(length: int) -> None:
+    """The page lets nobody rent with less: `needed` in web/src/make/estimate.ts counts it so, to
+    the cent above. What it lets through, or proposes, is not to be refused here. The numbers are
+    those that the page has."""
+    page = (PROJECT / "web/src/make/estimate.ts").read_text()
+
+    def number(name: str) -> float:
+        (found,) = re.findall(rf"^(?:export )?const {name} = ([\d /]+);", page, re.M)
+        over, _, under = found.partition(" / ")
+        return float(over) / float(under or 1)
+
+    counted = max(length, number("LEAST_LENGTH"))
+    minutes = (
+        number("SETUP_MINUTES")
+        + counted / number("LENGTH_MADE_IN_A_MINUTE")
+        + counted / number("COPIED_IN_A_MINUTE")
+        + number("RELEASE_MINUTES")
+    )
+    paid_for = money.STARTING + money.STOPPING + minutes * 60
+    for cents in range(1, 101):
+        price = cents / 100
+        needed = math.ceil(paid_for / 3600 * (price + money.DISK_PRICE) * 100 - 1e-6) / 100
+        money.stop_time(needed, price)
+
+
+def test_the_spec_counts_the_minutes_of_a_limit_as_the_code_does() -> None:
+    """`docs/design/spec.md`, 6.4. The page counts as the spec: `limitMinutes` in
+    web/src/make/estimate.ts, whose test has the same example."""
+    spec = " ".join((PROJECT / "docs/design/spec.md").read_text().split())
+    ((beside, kept),) = re.findall(r"\$(\S+) and (\d+) s on a real one", spec)
+    ((price, limit, real, pretend),) = re.findall(
+        r"tracks at \$(\S+)/h: .*? A \$(\S+) limit is reached after (\d+) min on a real GPU "
+        r"and after (\d+) min on the pretend one",
+        spec,
+    )
+
+    assert float(beside) == round(money.DISK_PRICE, 4)
+    assert int(kept) == money.STARTING + money.STOPPING
+    assert int(real) == round(money.stop_time(float(limit), float(price)) / 60)
+    assert int(pretend) == round(float(limit) / float(price) * 60)
+
+
+@pytest.mark.parametrize(
+    ("price", "lowest"), [(0.25, 0.10), (0.28, 0.15), (0.30, 0.15), (0.69, 0.30), (0.89, 0.35)]
+)
+def test_the_lowest_limits_at_the_prices_of_today(price: float, lowest: float) -> None:
+    assert money.stop_time(lowest, price) - RELEASE_TAKES >= ONE_TRACK
+    with pytest.raises(CannotRent, match=rf"\${lowest:.2f}\.$"):
+        money.stop_time(round(lowest - 0.05, 2), price)
+
+
+@pytest.mark.parametrize(("limit", "price"), [(0.15, 0.30), (0.25, 0.28), (1.00, 0.25)])
 def test_what_runpod_is_asked_for_keeps_the_limit(
     runpod: FakeRunPod, gpu: RunPodGpu, slowest: Slowest, limit: float, price: float
 ) -> None:
@@ -181,7 +243,38 @@ def test_what_runpod_is_asked_for_keeps_the_limit(
     assert cost(price, asked["disk"], ends - last + STOPPING) <= limit
 
 
+@pytest.mark.parametrize(
+    ("ahead", "says"),
+    [(3600, "60 minutes ahead of RunPod's"), (-900, "15 minutes behind RunPod's")],
+)
+def test_with_a_clock_that_is_not_runpods_nothing_is_rented_and_it_says_to_set_it_right(
+    runpod: FakeRunPod, gpu: RunPodGpu, ahead: float, says: str
+) -> None:
+    """The time of day at which RunPod is to stop the GPU goes by the clock of this computer."""
+    runpod.faults.clock_behind = ahead
+
+    with pytest.raises(CannotRent, match=says):
+        gpu.offers()
+    with pytest.raises(CannotRent, match=says):
+        gpu.rent(0.30, 0.25, lambda *_: None)
+
+    assert not runpod.created
+    assert not any(call.startswith("POST") for call in runpod.heard)
+    runpod.faults.clock_behind = 0
+    gpu.rent(0.30, 0.25, lambda *_: None)
+
+
+@pytest.mark.parametrize("ahead", [-60, 60])
+def test_a_clock_that_is_a_minute_off_runpods_is_good_enough(
+    runpod: FakeRunPod, gpu: RunPodGpu, ahead: float
+) -> None:
+    runpod.faults.clock_behind = ahead
+    assert gpu.offers()
+    gpu.rent(0.30, 0.25, lambda *_: None)
+    assert len(runpod.created) == 1
+
+
 def test_a_limit_that_is_too_low_rents_nothing(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
-    with pytest.raises(CannotRent, match=r"the lowest limit that works is \$0\.10"):
-        gpu.rent(0.30, 0.05, lambda *_: None)
+    with pytest.raises(CannotRent, match=r"the lowest limit that works is \$0\.15"):
+        gpu.rent(0.30, 0.10, lambda *_: None)
     assert not runpod.created

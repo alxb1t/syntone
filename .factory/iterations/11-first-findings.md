@@ -35,4 +35,4 @@ wrong, and this makes them right.**
 ## Done when
 
 - `make check-mac` and `make check` are green, and `make mac-hour` is within its limits.
-- **By the operator:** all of them, tried by hand; then the four rentals of `docs/gpu.md`.
+- **By the operator:** all of them, tried by hand; then [the four rentals](09-test-together.md#the-four-rentals) of iteration 9.

@@ -14,8 +14,9 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it |
 | `src/syntone/gpu/runpod/` | the real GPU, rented through gpunit; `money.py` keeps the spend limit, `image.txt` pins the image |
 | `image/` | what a rented GPU runs; GitHub builds it, `make pin` pins it |
-| `docs/gpu.md` | for the operator: renting a real GPU, what it costs, and when it does not go away |
+| `docs/gpu.md` | the guide to renting a real GPU, for anyone: what to prepare, what it costs, and when it does not go away. What the operator is still to try is in `.factory/iterations/09-test-together.md` |
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
+| `docs/pictures/` | the pictures in the README, all from the sample library and the pretend GPU, never the operator's tracks: `web-…` from `web/browser/web-pictures.spec.ts`, `mac-…` for the Mac app's |
 | `docs/pulse.md` | the pulse rule, for both apps, and beside it the numbers that test it |
 | `docs/player.md` | the rules of the player that both apps have: the order of the tracks, the selection, the sitting. Beside it the numbers that test them, `*.test-vector.json` |
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
@@ -28,11 +29,11 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `web/browser/rented.spec.ts` | the whole path, from the presets to the last verdict, on the code for the real GPU: `tests/rented_app.py` starts that app against `tests/fake_runpod.py`, and it reaches no other machine |
 | `mac/` | the Mac app, a Swift package. `Sources/SyntoneKit/` is all that has no looks: the library, the player, the sound; `Sources/SyntoneViews/` is all that is seen; `Sources/syntone/` starts the app |
 | `mac/Sources/SyntoneKit/Player.swift` | all that a window shows and its buttons do; the rules under it, `Order`, `Selection`, `Sitting`, `Unsaved`, are those of `web/src/player/`, and `Choices`, the picker's, that of `web/src/listen/grid.ts` |
-| `mac/Sources/SyntoneKit/Library/` | the one way to the database, `LibraryFile`: it checks the schema version before each write |
+| `mac/Sources/SyntoneKit/Library/` | the one way to the database, `LibraryFile`: it checks the schema version before each write, and reads the beats of a track only when that track is to play |
 | `mac/Sources/SyntoneKit/Sound/` | from the disk to the loudspeakers: `Voice` reads a track on, `Stage` is what the audio thread runs, `Output` is the engine, `Loudspeakers` what Core Audio tells. A test hears it through `Recorder`, without a loudspeaker |
 | `mac/Sources/SyntoneKit/ControlCentre.swift`, `Sleep.swift`, `OnlyCopy.swift` | the app holds one of each: media keys and Control Centre; a pause before the Mac sleeps; one copy at most plays a library |
 | `mac/Sources/SyntoneKit/Backdrop.swift` | the drawn background as numbers, as `web/src/background/backdrop.ts`, with its motion and colours; `Scenery.swift` beside it is the background as time goes by: fades, states, and when it is still |
-| `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first, and so does `TrackList`, the tracks of the selection, to start one of them. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers. `Background` keeps the time of the drawn background, and `BackdropLayer` draws it with Core Animation |
+| `mac/Sources/SyntoneViews/` | `PlayerWindow` is the window and has the keys, `PlayerView` what is in it. `Picker` lies over it and has its keys first, and so does `TrackList`, the tracks of the selection, to start one of them. `Control` is the one button, with the rules for hover, press and focus; `Tokens` the design's numbers, and those that give way with Increase Contrast. `Background` keeps the time of the drawn background, and `BackdropLayer` draws it with Core Animation |
 | `mac/Sources/SyntoneViews/SyntoneApp.swift` | the app from its start to its end: one copy at most, and what was pressed last is saved before it quits. `mac/Tests/trial/` is that app as a program of its own that nobody sees, for `AppTests` |
 | `mac/Sources/SyntoneViews/MenuBar.swift`, `SystemMenuBar.swift` | the window opened under the item in the menu bar, and closed. `SystemMenuBar` is the menu bar of macOS, which no test opens: a trial has `NoMenuBar` |
 | `mac/bundle/` | what makes a program an app: its `Info.plist`, and the icon in all sizes, made from the drawings |
@@ -54,6 +55,8 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **`make mac-icon`**, after a change of `docs/design/icon/`, makes the Mac app's icon anew in all sizes.
 - **`make background-colours`**, after a change of the background's rule, writes the colours of the web app anew that both
   apps are held to: `docs/design/background/backdrop.colours.json`.
+- **`make web-pictures`**, after a change of the web app's looks, makes its pictures in the README anew. Look at them, and
+  see that the README's words for them still hold. `make check` does not compare them: they differ with each machine.
 - **`make mac-pictures`** draws the Mac app's window in each state: look at them after a change of its
   looks. A new state is a new picture.
 - **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:

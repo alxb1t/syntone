@@ -44,6 +44,10 @@ class App:
     def session(self) -> dict:
         return httpx2.get(f"{self.address}/api/session").json()["session"]
 
+    def release(self) -> dict:
+        """What the news say of the release of the GPU."""
+        return httpx2.get(f"{self.address}/api/session").json()["release"]
+
     def post(self, address: str, **asked: object) -> None:
         assert httpx2.post(self.address + address, json=asked).is_success
 

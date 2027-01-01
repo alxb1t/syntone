@@ -77,9 +77,9 @@ class OnTheClock:
         self._clock.wait(PRACTICE.copying, until=self._released)
         self._gpu.copy(id, to)
 
-    def release(self) -> None:
+    def release(self, *, lost: bool = False) -> None:
         self._released.set()
         if self._ends:
             self._clock.wait(PRACTICE.releasing, until=Event())
-        self._gpu.release()
+        self._gpu.release(lost=lost)
         self._ends = 0

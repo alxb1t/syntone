@@ -36,7 +36,8 @@ The fonts come from Google Fonts; without a network a fallback face is drawn, so
 
 ## Rules that hold on every screen
 
-- Nothing is rented without the confirmation step, and no session passes its spend limit.
+- Nothing is rented without the confirmation step, but for one button of a session that waits for a GPU, which says all
+  that the confirmation would (`spec.md`, 6.4, No stock). No session passes its spend limit.
 - The GPU's state on screen is what the server last confirmed with the provider.
 - The accent means "this is on". The play button is never accent-coloured.
 - Only the session clock and the session's cost are big type.

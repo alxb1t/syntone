@@ -31,4 +31,10 @@ extension Process {
     func waitForItsEnd() {
         while isRunning { usleep(1_000) }
     }
+
+    /// A signal for it, by its number, and only while it runs: once it has ended, macOS gives that number
+    /// to a program of somebody else. False when none was sent.
+    @discardableResult func send(_ signal: Int32) -> Bool {
+        isRunning && kill(processIdentifier, signal) == 0
+    }
 }

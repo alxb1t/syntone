@@ -79,7 +79,11 @@ enum PlayerKey: Equatable {
         case .previous: player.previous()
         case .like:
             if let track = player.track { player.setLiked(!track.isLiked, of: track.id) }
-        case .pulse(let strength): if player.isLoaded { player.setPulse(strength) }
+        case .pulse(let strength):
+            guard player.isLoaded, player.track != nil else { return }
+            player.setPulse(strength)
+            // VoiceOver reads the chip only where it stands.
+            hands.say("Pulse \(strength.rawValue.lowercased())")
         case .trackList: hands.openOrCloseTrackList()
         }
     }

@@ -1,5 +1,5 @@
 import type { Batch, Preset } from '../session/api';
-import { dollars } from '../session/words';
+import { dollars, tracks } from '../session/words';
 import type { Choice, OwnPrompt } from './choice';
 import { type Cost, dearest, estimate, needed } from './estimate';
 
@@ -32,11 +32,15 @@ export function partsOf(presets: Preset[], { counts, edits, own }: Choice): Part
 
 export const ownName = ({ id }: Pick<OwnPrompt, 'id'>) => `New prompt ${String(id)}`;
 
-/** Why these tracks cannot be made. */
-export function wrongIn(parts: Part[]): string | null {
+/** Why these tracks cannot be made. `most` is the greatest batch that the server takes. */
+export function wrongIn(parts: Part[], most: number): string | null {
   if (parts.length === 0) return 'Tick a preset, or add a prompt, to make tracks of it.';
   const empty = parts.find(({ asked }) => !asked.prompt.trim());
-  return empty ? `The prompt of ${empty.name} is empty.` : null;
+  if (empty) return `The prompt of ${empty.name} is empty.`;
+  const count = parts.reduce((sum, { asked }) => sum + asked.count, 0);
+  return count > most
+    ? `A batch has at most ${tracks(most)}: this one has ${String(count)}.`
+    : null;
 }
 
 /** That the session would not come to its end within the limit on the GPU of the estimate, or on another one that may be

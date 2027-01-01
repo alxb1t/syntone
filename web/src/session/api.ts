@@ -72,8 +72,10 @@ export interface Session {
   ending: 'done' | 'stopped' | 'limit' | 'failed' | 'quit' | 'given up' | null;
   why: string | null;
   released_at: string | null;
-  /** The GPU is released, and each track that was copied is measured. */
+  /** The GPU is released, and each track that was copied is measured, or left for the next start to measure. */
   over: boolean;
+  /** Once the GPU is released: why the end of the session could not be written at the last try, as a sentence. */
+  why_not_over: string | null;
   /** Its summary was left. */
   seen: boolean;
   /** As of now, or of the release. */
@@ -85,12 +87,23 @@ export interface Session {
 
 export interface News {
   practice: boolean;
+  /** The most that a session can be asked for: more is refused. */
+  most: {
+    /** Dollars, as a spend limit; and dollars an hour, as a highest price. */
+    amount: number;
+    /** In one batch. */
+    tracks: number;
+  };
   /** Of the GPU, in whatever session it was rented. */
   release: {
     /** The provider was asked for it and has not confirmed it: a GPU may still cost money. */
     unconfirmed: boolean;
     /** The provider is being asked now. */
     asking: boolean;
+    /** Why it was not confirmed the last time, as a sentence, when that is known. */
+    why: string | null;
+    /** The limit is spent, so the GPU should have stopped itself by now. Syntone goes on trying to delete it. */
+    should_have_stopped: boolean;
   };
   /** The newest one, unless it was given up before anything was rented. */
   session: Session | null;
@@ -167,7 +180,10 @@ export const savePreset = async (preset: Preset) =>
 export const removePreset = async (name: string) =>
   (await ask(`/api/presets?name=${encodeURIComponent(name)}`, 'DELETE')) as Preset[];
 
-/** The one call that rents. Only the confirmation makes it. */
+/**
+ * The one call that rents. Two places make it: the confirmation, and the button of a session that waits for a GPU,
+ * which rents a dearer one at once (`NoStock` in `make/Running.tsx`).
+ */
 export const startSession = async (batch: Batch) =>
   (await ask('/api/session', 'POST', batch)) as News;
 
@@ -175,7 +191,7 @@ export const startSession = async (batch: Batch) =>
 export const stopSession = async ({ id }: Session) =>
   (await ask(`/api/session/${String(id)}/stop`, 'POST')) as News;
 
-/** Ask the provider once more for a release that it has not confirmed. */
+/** Ask the provider now for a release that it has not confirmed, and not only when Syntone tries again by itself. */
 export const releaseAgain = async () => (await ask('/api/release', 'POST')) as News;
 
 export const choosePractice = async (chosen: string) =>
