@@ -594,6 +594,75 @@ test('Undo goes back to a verdict that was given elsewhere and judged here again
   expect(judging.getState().trouble).toBeUndefined();
 });
 
+const LOCKED = new Refused('Another program keeps /music/syntone.db locked.', 503);
+
+test('a verdict that was refused is not one of this page: Undo leaves the same one of the Mac app', async () => {
+  const { judging, server, sent, ends } = await open();
+  judging.judge('kept');
+  await ends[0]?.();
+  judging.goTo('a');
+  judging.judge('liked');
+  await ends[1]?.(false, LOCKED);
+  server.has.set('a', 'liked'); // in the Mac app
+
+  judging.takeBack();
+  await ends[2]?.();
+
+  expect(sent.at(-1)).toEqual(['a', 'new', ['kept']]);
+  expect(server.has.get('a')).toBe('liked');
+  expect(shown(judging)).toEqual(['a liked', 'b new', 'c new', 'a']);
+  expect(judging.getState().trouble).toContain('a was liked since');
+});
+
+test('a verdict that is pressed before an Undo is answered: that it was given another one since is said, and Undo goes back to it', async () => {
+  const { judging, server, sent, ends } = await open();
+  judging.judge('kept');
+  await ends[0]?.();
+  judging.goTo('a');
+  judging.judge('not for me');
+  await ends[1]?.();
+  server.has.set('a', 'liked'); // in the Mac app
+  judging.takeBack();
+  judging.judge('not for me');
+  judging.goTo('a');
+  judging.judge('kept');
+  await ends[2]?.();
+
+  const words = 'a was liked since, so nothing was taken back. That Undo is used up.';
+  expect(judging.getState().trouble).toBe(words);
+  expect(shown(judging)[0]).toBe('a kept');
+  await ends[3]?.();
+  expect(server.has.get('a')).toBe('kept'); // it was pressed
+  expect(judging.getState().trouble).toBe(words);
+  expect(toTakeBack(judging)).toEqual(['a', 'a']);
+
+  judging.takeBack();
+  judging.takeBack();
+  await ends[4]?.();
+  await ends[5]?.();
+  expect(sent.at(-1)?.slice(0, 2)).toEqual(['a', 'liked']);
+  expect(server.has.get('a')).toBe('liked');
+  expect(shown(judging)[0]).toBe('a liked');
+  expect(toTakeBack(judging)).toEqual([]);
+  expect(judging.getState().trouble).toBeUndefined();
+});
+
+test('a verdict that is pressed before such an Undo is answered, and not saved then: the other one stays', async () => {
+  const { judging, server, ends } = await open();
+  judging.judge('kept');
+  await ends[0]?.();
+  server.has.set('a', 'liked'); // in the Mac app
+  judging.takeBack();
+  judging.judge('not for me');
+  await ends[1]?.();
+  await ends[2]?.(false, LOCKED);
+
+  expect(server.has.get('a')).toBe('liked');
+  expect(shown(judging)[0]).toBe('a liked');
+  expect(toTakeBack(judging)).toEqual([]);
+  expect(judging.getState().trouble).toContain('a was not saved');
+});
+
 test('Undos that wait when the browser leaves go as one, and can be pressed again when they are not saved', async () => {
   const { judging, server, sent, ends } = await open();
   judging.judge('kept');
@@ -756,7 +825,7 @@ test('whatever is pressed, fails or is left: no verdict is said to be another on
       } else if (press < 6) judging.takeBack();
       else if (press < 7) judging.sendWaiting();
       else if (press < 8) await end(place);
-      else if (press < 9) await end(place, false);
+      else if (press < 9) await end(place, false, any(2) ? LOCKED : undefined);
       else if (seed % 2) {
         await end(place, false, undefined, true);
         isLost ||= place !== undefined;

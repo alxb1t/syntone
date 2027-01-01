@@ -62,7 +62,7 @@ interface Judged {
   wanted: Verdict;
   /** Those of its verdicts that could be taken back when it was saved last. After a save that fails they can be again. */
   undos: readonly Given[];
-  /** All that it may have on the server by what was sent from here, answered or not. Any other was given elsewhere. */
+  /** All that it may have on the server by what was sent from here, unless it was refused. Any other was given elsewhere. */
   ours: Verdict[];
   isSaving: boolean;
   /** The last of its verdicts that stood when it was sent last. */
@@ -351,13 +351,16 @@ export class Judging {
     const isGone =
       'wrong' in answer && answer.wrong instanceof Refused && answer.wrong.status === 404;
     const isLast = isGone || (isAlone && this.givenTo(id).at(-1) === given.at(-1));
+    const waiting = this.givenTo(id).filter((one) => !given.includes(one));
     judged.isSaving = !isLast;
 
     if ('stands' in answer) {
       const { stands } = answer;
       this.saved.set(id, stands);
       if (stands === wanted && isAlone) judged.ours = [wanted];
-      if (isLast && stands !== wanted) this.keptSince(id, judged, stands);
+      // An Undo that waits is told so by its own answer.
+      if (stands !== wanted && !judged.ours.includes(stands) && (isLast || waiting.length))
+        this.keptSince(id, judged, stands, waiting);
       else if (isLast) this.isSaved(id);
     } else {
       console.error('The verdict was not saved', answer.wrong);
@@ -370,13 +373,20 @@ export class Judging {
   }
 
   /** What was pressed last. When that only takes back, it comes in place of nothing but what was said here. */
-  private send(id: string, judged: Judged): Promise<Verdict> {
+  private async send(id: string, judged: Judged): Promise<Verdict> {
     const given = this.givenTo(id);
+    const { wanted } = judged;
     const isUndo = given.every((one) => judged.undos.includes(one));
     const inPlaceOf = isUndo ? [...new Set(judged.ours)] : undefined;
-    judged.ours.push(judged.wanted);
+    judged.ours.push(wanted);
     judged.sent = given.at(-1);
-    return this.server.save(id, judged.wanted, inPlaceOf);
+    try {
+      return await this.server.save(id, wanted, inPlaceOf);
+    } catch (wrong) {
+      // It never came there. Without an answer it may have.
+      if (wrong instanceof Refused) judged.ours.splice(judged.ours.lastIndexOf(wanted), 1);
+      throw wrong;
+    }
   }
 
   private isSaved(id: string) {
@@ -385,14 +395,25 @@ export class Judging {
     this.change({ trouble: undefined });
   }
 
-  /** The verdict was not taken back, for the track has another one, which stays. */
-  private keptSince(id: string, judged: Judged, stands: Verdict) {
+  /**
+   * The verdict was not taken back, for the track has another one, which stays. Those that are `waiting` were pressed since
+   * and come in its place: Undo goes back to it then, and not past it.
+   */
+  private keptSince(id: string, judged: Judged, stands: Verdict, waiting: readonly Given[]) {
     this.troubled = undefined;
-    this.forget(id);
-    this.update(() => ({
-      audition: withVerdict(this.state.audition, id, stands),
-      trouble: `${judged.name} was ${SINCE[stands]} since, so nothing was taken back. That Undo is used up.`,
-    }));
+    const trouble = `${judged.name} was ${SINCE[stands]} since, so nothing was taken back. That Undo is used up.`;
+    const [first] = waiting;
+    if (!first) {
+      this.forget(id);
+      this.update(() => ({ audition: withVerdict(this.state.audition, id, stands), trouble }));
+      return;
+    }
+    first.track = { ...first.track, verdict: stands };
+    judged.undos = judged.undos.filter((one) => waiting.includes(one));
+    judged.ours = [];
+    const { audition } = this.state;
+    const given = audition.given.filter((one) => one.track.id !== id || waiting.includes(one));
+    this.change({ audition: { ...audition, given }, trouble });
   }
 
   /** All is as it was when the track was saved last: what was taken back since can be taken back again. */
