@@ -664,6 +664,96 @@ def test_while_the_library_is_gone_no_gpu_is_asked_for(
     assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
 
 
+def takes_away(folder: Path, copy: Path) -> None:
+    """The database is gone, and a copy of it as it was is kept somewhere else."""
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("VACUUM INTO ?", (str(copy),))
+    for file in folder.glob("syntone.db*"):
+        file.unlink()
+
+
+def test_a_copy_of_the_database_that_is_put_back_while_it_waits_gets_the_tracks(
+    folder: Path, tmp_path: Path
+) -> None:
+    """As after a look into a backup. What is written goes there, not into the file that is gone."""
+    copy, looks = tmp_path / "copy.db", []
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+
+    def look() -> None:
+        looks.append(True)
+        if len(looks) == 1:
+            takes_away(folder, copy)
+        if len(looks) == 2:
+            copy.rename(folder / "syntone.db")
+
+    assert begin(folder, gpu, JumpingClock(look)).wait(60)
+
+    session = stored(folder)
+    assert (session.ending, session.why, states(session)) == ("done", None, ["made"] * 3)
+    assert gpu.asked == 2
+    with open_library(folder) as library:
+        assert len(library.tracks()) == 3
+
+
+def test_a_database_that_is_damaged_while_it_waits_is_told_until_a_whole_one_is_back(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Or one that is half copied still."""
+    copy, looks = tmp_path / "copy.db", []
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+    told: list[str | None] = []
+
+    def look() -> None:
+        looks.append(True)
+        told.append(runner.why_none(before[0]))
+        if len(looks) == 1:
+            takes_away(folder, copy)
+            (folder / "syntone.db").write_bytes(copy.read_bytes())
+            damage(folder)
+        if len(looks) == 2:
+            copy.replace(folder / "syntone.db")
+
+    before: list[Session] = []
+    runner = Runner(folder, gpu, JumpingClock(look))
+    before.append(runner.start(BATCH))
+    assert runner.wait(60)
+
+    assert told[1] and "syntone.db is damaged. Put back a copy of it" in told[1]
+    assert (gpu.asked, states(stored(folder))) == (2, ["made"] * 3)
+
+
+def test_in_a_database_from_before_the_session_nothing_is_rented_for_it(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Nobody would see that session, nor its cost. The next one begins as if it had not been."""
+    copy, looks = tmp_path / "copy.db", []
+    with closing(open_database(folder / "syntone.db")) as database:
+        database.execute("VACUUM INTO ?", (str(copy),))
+    gpu = Counted()
+    gpu.play(Scenario(tries_without_stock=1))
+
+    def look() -> None:
+        looks.append(True)
+        if len(looks) == 1:
+            for file in folder.glob("syntone.db*"):
+                file.unlink()
+            copy.rename(folder / "syntone.db")
+            with pytest.raises(SessionRunning):  # and no second GPU is rented beside its own
+                runner.start(BATCH)
+
+    runner = begin(folder, gpu, JumpingClock(look))
+    assert runner.wait(60)  # nobody goes on trying to write its end into another one
+
+    assert gpu.asked == 1
+    assert nothing_is_rented(gpu)
+    gpu.play(Scenario())
+    runner.start(BATCH)
+    assert runner.wait(60)
+    assert (stored(folder).ending, states(stored(folder))) == ("done", ["made"] * 3)
+
+
 def test_while_the_disk_that_the_tracks_go_to_is_away_no_gpu_is_asked_for(
     folder: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
@@ -1282,6 +1372,66 @@ def test_the_gpu_is_released_also_when_the_music_folder_is_gone(
     assert (session.state, bool(session.ended_at)) == ("released", True)
     assert states(session)[0] == "made"
     assert set(states(session)[1:]) <= {"failed", "not made"}
+
+
+def test_a_copy_of_the_database_that_is_put_back_while_tracks_are_made_gets_them(
+    folder: Path, tmp_path: Path
+) -> None:
+    """They are paid for. The first one is found by its file, for it was being made."""
+    copy = tmp_path / "copy.db"
+
+    class Swaps(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            if order.id.endswith("-1"):
+                takes_away(folder, copy)
+                copy.rename(folder / "syntone.db")
+
+    gpu = Swaps()
+    assert begin(folder, gpu).wait(60)
+
+    session = stored(folder)
+    assert (session.state, session.ending, session.why) == ("released", "done", None)
+    assert states(session) == ["made"] * 3
+    with open_library(folder) as library:
+        assert len(library.tracks()) == 3
+    assert nothing_is_rented(gpu)
+
+
+def test_a_database_that_goes_while_a_track_is_made_ends_the_session_before_the_next_one(
+    folder: Path, tmp_path: Path
+) -> None:
+    """Nobody can say what becomes of that one. The GPU does not wait for an answer."""
+    gone, moved = folder / "syntone.db", tmp_path / "moved"
+    made: list[str] = []
+    released = Event()
+
+    class Loses(PretendGpu):
+        def make(self, order: Order) -> None:
+            super().make(order)
+            made.append(order.id[-1])
+            if not moved.exists():
+                gone.rename(moved)
+
+        def release(self, *, lost: bool = False) -> None:
+            super().release()
+            released.set()
+
+    gpu = Loses()
+    runner = begin(folder, gpu)
+    assert released.wait(60)
+
+    assert nothing_is_rented(gpu)
+    moved.rename(gone)
+    assert runner.wait(60)
+    session = stored(folder)
+    assert made == ["1"]
+    assert (session.state, session.ending) == ("released", "failed")
+    assert session.why == (
+        f"{gone} is not there. Put back the one that was there before the next start of Syntone, "
+        "which makes a new one."
+    )
+    assert states(session) == ["made", "not made", "not made"]
 
 
 @pytest.mark.parametrize("part", ["", "library"], ids=["all", "tracks"])

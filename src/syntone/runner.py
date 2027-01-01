@@ -31,7 +31,7 @@ from shutil import disk_usage
 from threading import Event, Lock, Thread
 
 from syntone.clock import Clock
-from syntone.database import NoLibrary
+from syntone.database import DatabaseRefused, NoLibrary
 from syntone.gpu import (
     CannotRent,
     Gpu,
@@ -48,8 +48,10 @@ from syntone.library import NewTrack, NoSuchTrack, NotAudio, find_library, open_
 from syntone.session import (
     Batch,
     Ending,
+    NoSuchSession,
     Session,
     SessionEnding,
+    SessionRunning,
     Sessions,
     SessionTrack,
     State,
@@ -150,6 +152,8 @@ class Runner:
                 if not self._run.looked:  # it would take this session for the earlier one
                     raise NotGivenBack("The session before could not be read yet. Try again soon.")
             open_library(self.folder).close()
+            if self._run and self._run.session and not self._run.given_back.is_set():
+                raise SessionRunning  # also when its database was put back from before it
             began = self._clock.now()
             with open_sessions(self.folder) as sessions:
                 session = sessions.begin(batch)
@@ -532,11 +536,13 @@ class _Run:
 
     def _make(self) -> None:
         try:
-            with open_library(self._folder) as library, open_sessions(self._folder) as sessions:
-                if self._rent(sessions):
-                    assert self.session
-                    for track in self.session.tracks:
-                        self._make_track(sessions, track, library.audio)
+            with open_library(self._folder) as library:
+                audio = library.audio  # where each goes, for which nothing has to stay open
+            if self._rent():
+                assert self.session
+                for track in self.session.tracks:
+                    with self._open() as sessions:
+                        self._make_track(sessions, track, audio)
             self._end(Ending.DONE)
         except SessionEnding:  # it was ended meanwhile, and that is what counts
             self._end(Ending.QUIT)
@@ -546,7 +552,13 @@ class _Run:
             log.exception("making")
             self._end(Ending.FAILED, self._said_of(wrong))
 
-    def _rent(self, sessions: Sessions) -> bool:
+    def _open(self) -> Sessions:
+        """The sessions, for the maker: anew for what it writes until there is a GPU, and for each
+        track. Another file may be at the path by then, as a copy from a backup, and what is written
+        into one that is gone is lost."""
+        return self._write(open_sessions, self._folder)
+
+    def _rent(self) -> bool:
         """Try until there is a GPU. Says whether there is one, or the session has ended first.
 
         What goes wrong at the first try ends the session, so that the operator sees it at once.
@@ -556,10 +568,11 @@ class _Run:
         id, waited = self.session.id, False
         while not self._ended.is_set():
             try:
-                if self._try_to_rent(sessions):
+                if self._try_to_rent():
                     return True
-                self._write(sessions.add_try, id)
-            except (CannotRent, sqlite3.OperationalError) as wrong:
+                with self._open() as sessions:
+                    self._write(sessions.add_try, id)
+            except (CannotRent, NoLibrary, DatabaseRefused, sqlite3.DatabaseError) as wrong:
                 if not waited:
                     raise
                 self._tell(str(wrong) if isinstance(wrong, CannotRent) else self._said_of(wrong))
@@ -568,16 +581,17 @@ class _Run:
             self._clock.wait(NEXT_TRY, until=self._ended)
         return False
 
-    def _try_to_rent(self, sessions: Sessions) -> bool:
+    def _try_to_rent(self) -> bool:
         """Says whether there is a GPU, or none is free. None is asked for while the library is
-        gone, or the disk has too little room for the batch."""
+        gone or does not have this session, or the disk has too little room for the batch."""
         session = self.session
         assert session
         self._look_for_room(session)
-        self._write(sessions.set_maybe_rented, session.id, True)
+        with self._open() as sessions:
+            self._write(sessions.set_maybe_rented, session.id, True)
         self._maybe_rented = True
         try:
-            self._gpu.rent(session.highest_price, session.limit, partial(self._report, sessions))
+            self._gpu.rent(session.highest_price, session.limit, self._report)
         except NoStock as none:  # this and CannotRent say that none was rented; nothing else does
             self._maybe_rented = False
             self._tell(none.said)
@@ -611,7 +625,7 @@ class _Run:
                 f"{_size(needs, ceil)}. No GPU is rented until there is room."
             )
 
-    def _report(self, sessions: Sessions, step: Step, rental: Rental) -> None:
+    def _report(self, step: Step, rental: Rental) -> None:
         """What `rent` calls at each step. It raises nothing."""
         assert self.session
         at = self.now()
@@ -624,8 +638,9 @@ class _Run:
                     lambda: self._end(Ending.LIMIT),
                 )
         try:
-            self._write(self._write_rental, sessions)
-            self._write(sessions.next_step, self.session.id, STEPS[step], at)
+            with self._open() as sessions:
+                self._write(self._write_rental, sessions)
+                self._write(sessions.next_step, self.session.id, STEPS[step], at)
         except SessionEnding:
             pass
         except Exception as wrong:
@@ -670,9 +685,9 @@ class _Run:
             self._write(sessions.set_track, session, number, TrackState.MEASURING)
             self._copied.put(replace(track, track=id))
 
-    def _write[**Asked](
-        self, write: Callable[Asked, None], *asked: Asked.args, **more: Asked.kwargs
-    ) -> None:
+    def _write[**Asked, Given](
+        self, write: Callable[Asked, Given], *asked: Asked.args, **more: Asked.kwargs
+    ) -> Given:
         """Write what the maker has to say: `write`, called with what comes after it. A database
         that is busy is tried again for a while: the GPU is paid for, and a session that ends for
         it loses what is not copied. Anything else, like a full disk, is raised as it is. Raises
@@ -784,8 +799,11 @@ class _Run:
     def _until_done(self, write: Callable[[Sessions], None]) -> None:
         """Write it, as often as it takes: the disk may be full for a while, the database busy.
         Meanwhile `why_not_over` says what is wrong, for nothing else tells the operator to make
-        room. When quitting there is no time for that, and the next start does it."""
+        room. When quitting there is no time for that, and the next start does it. It gives up when
+        another database is there, without the session: the next one may get the same number."""
         while wrong := self._not_written(write):
+            if isinstance(wrong, NoSuchSession):
+                break
             self.why_not_over = NOT_OVER.format(why=_reason(wrong))
             if self._quitting.wait(NEXT_WRITE):
                 self._try_to(write)

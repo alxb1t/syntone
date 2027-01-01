@@ -136,6 +136,10 @@ class SessionEnding(Exception):
     """It has an ending: it takes no further step."""
 
 
+class NoSuchSession(LookupError):
+    """This database does not have it: another one was put in the place of the one that has."""
+
+
 def open_sessions(folder: Path) -> "Sessions":
     """The sessions in the database that is in the music folder. Raises NoLibrary when there is
     none."""
@@ -339,16 +343,20 @@ class Sessions:
         )
 
     def _read(self, id: int, column: str) -> Any:
-        (value,) = self._database.execute(
+        row = self._database.execute(
             f"SELECT {column} FROM sessions WHERE id = ?", (id,)
         ).fetchone()
-        return value
+        if row is None:
+            raise NoSuchSession(id)
+        return row[0]
 
     def _change(self, id: int, **columns: object) -> None:
         changes = ", ".join(f"{column} = :{column}" for column in columns)
-        self._database.execute(
+        done = self._database.execute(
             f"UPDATE sessions SET {changes} WHERE id = :id", columns | {"id": id}
         )
+        if not done.rowcount:
+            raise NoSuchSession(id)
 
 
 def _session(
