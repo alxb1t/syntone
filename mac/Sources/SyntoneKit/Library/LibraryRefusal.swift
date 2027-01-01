@@ -9,6 +9,8 @@ public enum LibraryRefusal: Error, Equatable {
     case unwritable(String)
     /// Something was to be said of a track that the server has deleted.
     case trackIsGone
+    /// The beats of the track with this name are no list of numbers. It is left out, and the others play.
+    case badBeats(of: String)
 
     /// For the operator.
     public var message: String {
@@ -27,6 +29,8 @@ public enum LibraryRefusal: Error, Equatable {
             "The library cannot be written: \(why)."
         case .trackIsGone:
             "The track was deleted."
+        case .badBeats(let name):
+            "\(name) cannot be played: its beats in the library are no list of numbers."
         }
     }
 }

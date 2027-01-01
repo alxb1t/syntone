@@ -182,7 +182,8 @@ import Testing
         try folder.run("UPDATE moods SET pulse = 'High' WHERE name = 'Calm'")
         let player = await opened()
         #expect(player.pulse == .high)
-        let beats = try #require(player.track?.beats)
+        let beats = try await LibraryFile(in: folder.url).beats(of: try #require(player.track))
+        #expect(beats.count == 20)
 
         let gains = try await gains(player, frames: 90_000)
 
@@ -229,8 +230,9 @@ import Testing
         #expect(player.notSaved == .otherVersion(5))
         #expect(try saved() == "Off")
         #expect(player.isPlaying)
-        #expect(player.pulse == .high)
-        #expect(try recorder.record(10_000).left.contains { $0 != 0 })
+        #expect(player.pulse == .off)  // again as the library has it, and so it is heard
+        let heard = try recorder.record(10_000).left
+        #expect(heard.gains(over: noise.left[10_000...]).allSatisfy { $0 == 1 })
 
         try folder.run("UPDATE meta SET schema_version = 4")
         player.setPulse(.low)

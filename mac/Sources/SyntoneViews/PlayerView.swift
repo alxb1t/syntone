@@ -60,9 +60,11 @@ struct PlayerView: View {
             .frame(maxWidth: .infinity)
             .stepsBack()
             if let track = player.track {
-                TrackName(track: track, pulse: player.pulse, fade: player.fade)
-                    .overlay(alignment: .topTrailing) { TrackListButton() }
-                    .stepsBack()
+                TrackName(
+                    track: track, pulse: player.pulse, fade: player.fade, setPulse: player.setPulse
+                )
+                .overlay(alignment: .topTrailing) { TrackListButton() }
+                .stepsBack()
                 Verdicts(track: track, player: player).stepsBack()
                     .padding(.top, Tokens.Space.s5)
                 transport.padding(.top, Tokens.Space.s4)

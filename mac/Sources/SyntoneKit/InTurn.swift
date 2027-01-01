@@ -8,6 +8,8 @@ import Observation
     private(set) var notSaved: LibraryRefusal?
     /// Called with each one that was saved.
     @ObservationIgnored var onSaved: (Value) -> Void = { _ in }
+    /// Called with each one that could not be saved.
+    @ObservationIgnored var onNotSaved: (Value) -> Void = { _ in }
     private var waiting: Value?
     private let send: (Value) async throws(LibraryRefusal) -> Void
 
@@ -28,9 +30,13 @@ import Observation
                     onSaved(next)
                 } catch {
                     notSaved = error
+                    onNotSaved(next)
                 }
             }
             isSaving = false
         }
     }
+
+    /// The one that waits is not saved after all. The one that is on its way still is.
+    func forget() { waiting = nil }
 }

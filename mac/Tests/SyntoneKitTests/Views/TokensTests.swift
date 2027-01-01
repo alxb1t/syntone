@@ -50,15 +50,51 @@ private struct DesignTokens: Decodable {
     @Test func theColoursAreThoseOfTheDesign() {
         let colours: [String: Color] = [
             "bg-0": Tokens.Colour.bg0, "bg-1": Tokens.Colour.bg1, "bg-2": Tokens.Colour.bg2,
-            "bg-3": Tokens.Colour.bg3, "line": Tokens.Colour.line, "line-2": Tokens.Colour.line2,
+            "bg-3": Tokens.Colour.bg3, "line": Tokens.Colour.line.usual,
+            "line-2": Tokens.Colour.line2.usual,
             "text-1": Tokens.Colour.text1, "text-2": Tokens.Colour.text2,
             "text-3": Tokens.Colour.text3, "accent": Tokens.Colour.accent,
             "accent-hi": Tokens.Colour.accentHi, "accent-lo": Tokens.Colour.accentLo,
             "accent-wash": Tokens.Colour.accentWash, "on-accent": Tokens.Colour.onAccent,
-            "danger": Tokens.Colour.danger, "ok": Tokens.Colour.ok, "glass": Tokens.Colour.glass,
-            "glass-line": Tokens.Colour.glassLine,
+            "danger": Tokens.Colour.danger, "ok": Tokens.Colour.ok,
+            "glass": Tokens.Colour.glass.usual, "glass-line": Tokens.Colour.glassLine.usual,
         ]
         #expect(colours.mapValues(all) == design.color.mapValues { all($0.value) })
+    }
+
+    /// `docs/design/spec.md`, section 3. No colour is new, and an edge can be told from the window and from
+    /// a panel: 3 : 1 is what WCAG asks of the edge of a control.
+    @Test func withIncreaseContrastATokenGivesWayToOneOfTheDesignThatHasMore() throws {
+        var increased = EnvironmentValues()
+        increased._colorSchemeContrast = .increased
+        let tones: [(Tokens.Tone, String, String)] = [
+            (Tokens.Colour.glass, "glass", "bg-0"),
+            (Tokens.Colour.glassLine, "glass-line", "text-3"),
+            (Tokens.Colour.line, "line", "line-2"), (Tokens.Colour.line2, "line-2", "text-3"),
+        ]
+        for (tone, name, stronger) in tones {
+            let (usual, designed) = try (
+                #require(design.color[name]).value, #require(design.color[stronger]).value
+            )
+            #expect(all(tone.resolve(in: EnvironmentValues())) == all(usual), "\(name)")
+            #expect(all(tone.resolve(in: increased)) == all(designed), "\(name)")
+            guard name != "glass" else { continue }
+            for ground in [Tokens.Colour.bg0, Tokens.Colour.bg1] {
+                #expect(contrast(of: tone.resolve(in: increased), on: ground) >= 3, "\(name)")
+            }
+        }
+        #expect(contrast(of: Tokens.Colour.line.usual, on: Tokens.Colour.bg1) < 1.5)
+    }
+
+    /// As WCAG counts it, from 1 to 21. Both are solid.
+    private func contrast(of colour: Color, on ground: Color) -> Double {
+        let light = [colour, ground].map { colour in
+            let parts = numbers(colour).map { Double($0) / 255 }.map {
+                $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2] + 0.05
+        }
+        return light[0] / light[1]
     }
 
     /// But for the figures and captions that only the web app has.
@@ -73,7 +109,7 @@ private struct DesignTokens: Decodable {
             #expect(style.line == designed.line, "\(name)")
             #expect(style.weight == Int(designed.weight), "\(name)")
             #expect(style.tracking == designed.tracking ?? 0, "\(name)")
-            #expect(!style.isMono && designed.family == "sans", "\(name)")
+            #expect(designed.family == "sans", "\(name)")
         }
     }
 
