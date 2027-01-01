@@ -76,4 +76,9 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+
+  /* A whole place is as wide as the window. */
+  main:focus-visible {
+    outline-offset: -2px;
+  }
 }

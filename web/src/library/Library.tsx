@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 
 import { ChevronIcon } from '../parts';
 import { Control } from '../parts/Control';
+import unseen from '../parts/unseen.module.css';
 import type { Library as Known, Track } from '../player/library';
 import { Away, NoTracksYet } from '../player/NoLibrary';
 import { usePlayerPart } from '../player/PlayerProvider';
@@ -22,10 +23,14 @@ export function Library() {
   return (
     <main aria-label="Library" className={styles.page} {...focus}>
       <Away />
-      {library?.tracks.length === 0 && (
+      {library?.tracks.length === 0 ? (
         <div className={styles.empty}>
           <NoTracksYet />
         </div>
+      ) : (
+        <h1 tabIndex={-1} className={unseen.unseen}>
+          Library
+        </h1>
       )}
       {library && library.tracks.length > 0 && tracks && (
         <>
