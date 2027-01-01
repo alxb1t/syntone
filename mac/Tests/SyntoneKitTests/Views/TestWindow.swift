@@ -230,6 +230,9 @@ import Testing
         }
     }
 
+    /// Where the real mouse is. It is only asked, never moved: it is in the hand of whoever sits at this Mac.
+    var mouse: () -> CGPoint = { NSEvent.mouseLocation }
+
     /// It stays there. SwiftUI believes it only when the real mouse was in the window as its view came, so
     /// the window goes there, and its view comes again.
     func move(to name: String) async throws {
@@ -241,12 +244,20 @@ import Testing
     }
 
     private func move(to place: () throws -> CGRect) async throws {
-        let real = NSEvent.mouseLocation
-        window.setFrameOrigin(CGPoint(x: real.x - 2, y: real.y - 2))
         let content = try #require(window.contentView)
-        window.contentView = nil
-        window.contentView = content
-        await rest()
+        // The real mouse is in the middle of the window, as far from its edges as it can be. When it has
+        // left meanwhile all the same, the window follows it and the view comes once more.
+        var tries = 0
+        repeat {
+            try #require(tries < 20, "the real mouse does not stay where it is")
+            tries += 1
+            let (real, size) = (mouse(), window.frame.size)
+            window.setFrameOrigin(
+                CGPoint(x: real.x - size.width / 2, y: real.y - size.height / 2))
+            window.contentView = nil
+            window.contentView = content
+            await rest()
+        } while !window.frame.contains(mouse())
         let place = try place()
         let event = event(.mouseMoved, at: CGPoint(x: place.midX, y: place.midY))
         content.mouseMoved(with: event)

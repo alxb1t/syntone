@@ -272,6 +272,30 @@ import Testing
         try await until { try window.edges(in: play) == atRest }
     }
 
+    /// The hand of a test on the mouse: `TestWindow.move`. The real mouse may be moved at any time by
+    /// whoever sits at this Mac, so it is put as far from the edges of the window as it can be.
+    @Test func forAHoverTheWindowGoesAroundTheRealMouse() async throws {
+        let window = await openWindow(for: try await open([left, right]))
+        try await window.move(to: "Next")
+        let (frame, mouse) = (window.window.frame, NSEvent.mouseLocation)
+        #expect(abs(frame.midX - mouse.x) < 100 && abs(frame.midY - mouse.y) < 100)
+    }
+
+    /// Here the mouse is one of the test, which is elsewhere after the view has come.
+    @Test func aMouseThatHasLeftTheWindowMeanwhileIsFollowed() async throws {
+        let window = await openWindow(for: try await open([left, right]))
+        var places = [CGPoint(x: 300, y: 300), CGPoint(x: 1200, y: 400)]
+        var asked = 0
+        window.mouse = {
+            asked += 1
+            return places.count > 1 ? places.removeFirst() : places[0]
+        }
+        try await window.move(to: "Next")
+        #expect(window.window.frame.contains(CGPoint(x: 1200, y: 400)))
+        // As the window went there, and once its view had come: two times two.
+        #expect(asked == 4)
+    }
+
     /// With Increase Contrast it loses half as much.
     @Test(arguments: [(false, 0.4), (true, 0.7)])
     func whatCannotBePressedIsDimmed(increasesContrast: Bool, left share: Double) async throws {
