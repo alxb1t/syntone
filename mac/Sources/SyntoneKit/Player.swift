@@ -50,6 +50,8 @@ import Observation
 
     /// The fade from one track to another after a press, in frames.
     static let press = 48_000
+    /// The fade from one place in a track to another, in frames: 0.2 seconds, as in the web app.
+    static let seek = 9_600
     /// So much sound lies between two times that the place is kept, in frames: 10 seconds. A track with
     /// no more than that left does not go on there when the app is opened again.
     private static let keeping = 480_000
@@ -112,9 +114,10 @@ import Observation
     private var sitting: Sitting
     /// So many frames of sound are in the sitting already.
     private var counted = 0
-    /// The turn that goes on from where its track was when the app ended, and that place, in seconds. Once
+    /// The turn that begins at a place within its track, in seconds, and the fade with which it comes, in
+    /// frames: it goes on from where its track was when the app ended, or from where it was moved to. Once
     /// it has sounded there is none: gone back to, that track begins at its start as any other.
-    private var resumed: (turn: Turn, place: Double)?
+    private var midway: (turn: Turn, place: Double, fade: Int)?
     /// So many frames of sound there were when the place was kept last.
     private var kept = 0
     /// Ends the sitting.
@@ -238,6 +241,21 @@ import Observation
         follow { order.back() }
     }
 
+    /// The current track goes on from this place, in seconds from its start. Paused it stays so. A place
+    /// before its start or too near its end is held to the track: wherever a track begins, it has room
+    /// for its two fades.
+    public func seek(to place: Double) {
+        guard track != nil else { return }
+        follow {
+            // The next track may have begun just now: the place is one in that.
+            guard let track else { return }
+            order.again()
+            let place = max(0, min(place, track.length - Self.seconds(Voice.shortest)))
+            midway = order.current.map { ($0, place, Self.seek) }
+        }
+        keepPlace()
+    }
+
     /// Plays this one now, from its start, also when it is not in the selection. After it the selection
     /// goes on, with the track that was the next one before.
     public func play(_ id: String) {
@@ -325,13 +343,19 @@ import Observation
             seconds < track.length - Self.seconds(Self.keeping)
         else { return }
         order.begin(with: id)
-        resumed = order.current.map { ($0, seconds) }
+        midway = order.current.map { ($0, seconds, Self.press) }
     }
 
     /// Where in its track this turn begins, in seconds.
     private func start(of turn: Turn) -> Double {
-        guard let resumed, resumed.turn == turn else { return 0 }
-        return resumed.place
+        guard let midway, midway.turn == turn else { return 0 }
+        return midway.place
+    }
+
+    /// Over so many frames this turn comes, when it comes by a press.
+    private func fade(into turn: Turn) -> Int {
+        guard let midway, midway.turn == turn else { return Self.press }
+        return midway.fade
     }
 
     /// Nil when there is none, or something else.
@@ -580,10 +604,11 @@ import Observation
             case .ready(let voice):
                 guard isPlaying else { return }  // Play comes here again
                 openings[turn] = nil
-                resumed = nil
+                let fade = fade(into: turn)
+                midway = nil
                 part = Part(turn: turn, voice: voice)
                 add(voice, of: turn.track)
-                output.start(voice, fade: Self.press)
+                output.start(voice, fade: fade)
                 sound()
             }
         }

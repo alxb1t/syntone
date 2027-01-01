@@ -22,6 +22,14 @@ import Testing
     let right = PlayerSuite.tone("right", 0, 0.5)
     let both = PlayerSuite.tone("both", 0.3, 0.3)
 
+    /// A minute, and each ten seconds of it at a level of their own, from 0.1 to 0.6 on the left: the
+    /// sound tells where the track is.
+    static let stairs = TestTrack(
+        name: "stairs",
+        sound: (2...6).reduce(Noise(frames: 480_000, level: 0.1, right: 0)) {
+            $0 + Noise(frames: 480_000, level: 0.1 * Float($1), right: 0)
+        })
+
     init() throws {
         folder = try MusicFolder()
         recorder = Recorder(time: time.time)

@@ -14,7 +14,7 @@ package final class Voice: @unchecked Sendable {
     struct Silent: Error {}
 
     /// So much of a track is left at least, in frames, wherever it is to begin: its two fades have room.
-    private static let shortest = 2 * Fades.atEnd
+    static let shortest = 2 * Fades.atEnd
 
     /// The seconds after `place`, where it begins, are read then. Away from the caller, who need not wait
     /// for the disk. `beats` are those of the track, in seconds as `place`, and `loudness` is its own, in
