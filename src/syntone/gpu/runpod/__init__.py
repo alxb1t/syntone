@@ -6,6 +6,7 @@
 The helper releases the GPU when it is told to, and when this process is gone.
 """
 
+import secrets
 import sys
 import time
 from collections.abc import Callable
@@ -30,7 +31,7 @@ from syntone.gpu import (
 )
 from syntone.gpu.runpod import money, prices
 from syntone.gpu.runpod.helper import Helper
-from syntone.gpu.runpod.remote import PATIENCE, Remote, Unreachable
+from syntone.gpu.runpod.remote import PATIENCE, SECRET, Remote, Unreachable
 from syntone.gpu.runpod.turn import at_work, may_be_rented
 
 # What the GPU runs, by its digest, and the checksum of the files in `image/` it was built from.
@@ -72,8 +73,10 @@ KEEP_AWAKE = sys.platform == "darwin"  # a rental on a Mac: it does not fall asl
 
 @dataclass(eq=False)
 class _Session:
-    """From the start of `rent` to `release`."""
+    """From the start of `rent` to `release`. `secret` is what the runner on its GPU asks of whoever
+    asks it. It is here, with the helper and RunPod, and on the GPU, and nowhere else."""
 
+    secret: str = field(default_factory=lambda: secrets.token_urlsafe(32), repr=False)
     released: Event = field(default_factory=Event)
     helper: Helper | None = None
     ends: float = 0  # when the GPU stops itself, on the clock
@@ -140,7 +143,7 @@ class RunPodGpu:
                     self._session = None
             raise
         report(Step.STARTING, rental)
-        remote = Remote(self._told(session, end)["port"])
+        remote = Remote(self._told(session, end)["port"], session.secret)
         report(Step.LOADING, rental)
         # Its program answers only once PyTorch is loaded, which can take minutes.
         self._wait(session, "ready", remote.model, end, NOT_READY, heard=end)
@@ -230,6 +233,7 @@ class RunPodGpu:
             "max_hourly": dearest,
             "ceiling_s": lasts,
             "timeout_s": money.WAITING,
+            "env": {SECRET: session.secret},
         }
         free = [offer.gpu for offer in offers if offer.in_stock]
         task = {"rent": rental, "free": free, "answer_by": answer_by, "look_every": LOOKING}
