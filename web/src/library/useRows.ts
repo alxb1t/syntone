@@ -12,7 +12,7 @@ import { flushSync } from 'react-dom';
 /** The height of a row, as `Library.module.css` has it. */
 const ROW = 49;
 /** The rows near the view change by so many, and not at each one that is scrolled past. */
-const STEP = 10;
+const STEP = 20;
 /** So many rows get their words at once, which holds the page too short to be felt. */
 const AT_ONCE = 500;
 
@@ -68,7 +68,7 @@ export function useRows(tracks: { id: string }[]) {
   const onUse = ({ target }: FocusEvent | PointerEvent) => {
     const index = (target as Element).closest('tr')?.sectionRowIndex ?? -1;
     const track = tracks[index];
-    if (track) setUsed({ id: track.id, index });
+    if (track && track.id !== used.id) setUsed({ id: track.id, index });
   };
 
   return {
@@ -88,11 +88,14 @@ export function useRows(tracks: { id: string }[]) {
   };
 }
 
-/** The rows around the view, with one view more above and below, when so many pixels of the table are above it. */
+/**
+ * The rows around the view, with two views more above and below, when so many pixels of the table are above it. With only
+ * one, rows that have no controls come near enough for the browser to draw them, and scrolling costs it twice as much.
+ */
 function near(above: number) {
   const { innerHeight } = window;
   return {
-    from: Math.floor((above - innerHeight) / ROW / STEP) * STEP,
-    to: Math.ceil((above + 2 * innerHeight) / ROW / STEP) * STEP,
+    from: Math.floor((above - 2 * innerHeight) / ROW / STEP) * STEP,
+    to: Math.ceil((above + 3 * innerHeight) / ROW / STEP) * STEP,
   };
 }
