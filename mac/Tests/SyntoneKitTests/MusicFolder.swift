@@ -79,9 +79,18 @@ final class MusicFolder {
         try FileManager.default.removeItem(at: audio(of: track))
     }
 
+    private var away: URL { url.appendingPathExtension("away") }
+
+    /// The whole folder, with all that is in it, has another name until `comeBack`.
+    func goAway() throws { try FileManager.default.moveItem(at: url, to: away) }
+
+    func comeBack() throws { try FileManager.default.moveItem(at: away, to: url) }
+
     func audio(of track: TestTrack) -> URL { url.appending(path: "library/\(track.id).flac") }
 
-    deinit { try? FileManager.default.removeItem(at: url) }
+    deinit {
+        for folder in [url, away] { try? FileManager.default.removeItem(at: folder) }
+    }
 
     /// On a connection of its own, as the server's is.
     func run(_ sql: String) throws { try Connection(database).run(sql) }

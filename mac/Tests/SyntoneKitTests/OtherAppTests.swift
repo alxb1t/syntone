@@ -515,6 +515,35 @@ import Testing
         #expect(player.track?.name == "right")
     }
 
+    /// The same file with the same version as before. That it was gone is seen by a look, or, before the next
+    /// one, by a track that is to play.
+    @Test(arguments: [true, false])
+    func aFolderThatWasAwayForAMomentHasItsTracksAgain(isSeenByALook: Bool) async throws {
+        let player = try await open([left, right, both])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+
+        try folder.goAway()
+        if isSeenByALook {
+            try await look(player)
+        } else {
+            player.play(both.id)
+            try await until { player.track == nil }
+        }
+        #expect(names(player) == [])
+        #expect(player.refusal == .noLibrary(in: folder.url.path))
+
+        try folder.comeBack()
+        for _ in 0..<2 { try await look(player) }
+        #expect(names(player) == ["left", "right", "both"])
+        #expect(player.refusal == nil)
+        #expect(player.cannotPlay.isEmpty)
+        player.play()
+        try await ready(player)
+        #expect(player.isPlaying)
+    }
+
     /// All that can be pressed.
     private func pressAll(_ player: Player) {
         player.setLiked(true, of: left.id)

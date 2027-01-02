@@ -90,6 +90,9 @@ import os
     /// All tracks that may have a turn, by their `id`, as the library has them: also those that the
     /// other app took out of it, while they play here or can be gone back to.
     private var known: [String: Track] = [:]
+    /// What is shown is not what the library has, whether that has changed since or not: it was away, or
+    /// could not be used. The next look reads all.
+    private var mustRead = false
     /// Why the library could not be read at the last look.
     private var unusable: LibraryRefusal?
     /// It is missing, or cannot be read: then no track of it is at fault.
@@ -550,7 +553,8 @@ import os
             showRefusal()
         }
         do {
-            guard try await file.hasChanged() else { return }
+            let hasChanged = try await file.hasChanged()
+            guard hasChanged || mustRead else { return }
             var before: Int
             var read: (library: Library, selection: Selection?)
             repeat {
@@ -564,6 +568,7 @@ import os
             }
             let pulses = stored.pulses
             stored = read.library
+            mustRead = false
             // A mood may have gone, and what plays goes on as it was.
             stored.pulses.merge(pulses) { now, _ in now }
             for track in stored.tracks { known[track.id] = track }
@@ -586,12 +591,14 @@ import os
             }
         } catch {
             refusal = error
+            mustRead = true
             if error.isOfNoLibrary { empty() }
         }
     }
 
     /// The library is not there any more. What plays does so to its end, and no other track follows.
     private func empty() {
+        mustRead = true
         guard !stored.tracks.isEmpty else { return }
         stored.tracks = []
         showLibrary()
