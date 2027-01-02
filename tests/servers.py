@@ -9,6 +9,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
+from threading import Timer
 from typing import Any
 
 import httpx2
@@ -82,6 +83,20 @@ class App:
     def signal(self, number: int) -> None:
         """As a terminal sends it: to the process and to all of its group."""
         os.killpg(self.process.pid, number)
+
+    def says(self, words: str, seconds: float = 30) -> None:
+        """Wait for a line with these words. One that does not come in time ends the app."""
+        assert self.process.stdout
+        late = Timer(seconds, self.process.kill)
+        late.start()
+        try:
+            for line in self.process.stdout:
+                self.said += line
+                if words in line:
+                    return
+        finally:
+            late.cancel()
+        pytest.fail(f"it ended without saying {words!r}:\n{self.said}")
 
     def ended(self, seconds: float = 20) -> str:
         """All that it said, once it has ended."""
