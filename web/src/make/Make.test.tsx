@@ -34,6 +34,12 @@ function open(address = '/make') {
 const review = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Review and rent' });
 const summary = () => screen.getByRole('complementary', { name: 'This batch' });
 
+/** It gets it only after the picture in which what had the focus is gone: React does that in a turn of its own. */
+const headingHasFocus = (name: string) =>
+  waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name }));
+  });
+
 test('with nothing ticked there is nothing to review, and the summary says so', async () => {
   fakeServer();
   open();
@@ -321,7 +327,7 @@ async function rent(session: Session) {
   await userEvent.click(review());
   said.session = session;
   await userEvent.click(screen.getByRole('button', { name: /^Rent now/ }));
-  expect(document.activeElement).toBe(await screen.findByRole('heading', { name: 'Session' }));
+  await headingHasFocus('Session');
   return said;
 }
 
@@ -437,7 +443,7 @@ test('given up, it is back at choosing, with the batch as it was', async () => {
 
   const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Glass grid' });
   expect(box.checked).toBe(true);
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Presets' }));
+  await headingHasFocus('Presets');
 });
 
 test('given up after a reload, the batch is chosen as it was asked for', async () => {
@@ -493,9 +499,9 @@ test('a session that runs is stopped with one press, until it has its ending', a
   await userEvent.click(stop);
 
   expect(asked).toEqual(['POST /api/session/1/stop']);
+  expect(await screen.findByText('Releasing the GPU.')).toBeDefined();
   expect(screen.queryByRole('button', { name: 'Stop now' })).toBeNull();
-  expect(screen.getByText('Releasing the GPU.')).toBeDefined();
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Session' }));
+  await headingHasFocus('Session');
 });
 
 test('a session that was begun elsewhere can be stopped, right after one that was stopped here', async () => {
@@ -819,7 +825,7 @@ test('Audition leaves the summary, and what is missing is chosen then', async ()
   expect(await audition()).toBeDefined();
   expect(asked).toEqual(['POST /api/session/1/seen']);
   expect(await stateOf('GPU released $0.03 spent')).toBeDefined(); // until it is judged
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Audition' }));
+  await headingHasFocus('Audition');
 
   await userEvent.click(screen.getByRole('link', { name: 'Make' }));
   expect(await glassCount()).toBe('1');
@@ -832,7 +838,7 @@ test('a session that made every track goes on into the audition by itself, once'
 
   Object.assign(said, { session: { ...ENDED, ending: 'done', tracks: NEW }, new_tracks: 2 });
   await waitFor(audition, { timeout: 4000 });
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Audition' }));
+  await headingHasFocus('Audition');
 
   await userEvent.click(screen.getByRole('link', { name: 'Make' }));
   const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Glass grid' });
@@ -917,6 +923,7 @@ test('when the audition cannot be opened by itself, the summary says why and has
 });
 
 test('while tracks are new, choosing has the way back to the audition', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
   const seen = { ...ENDED, ending: 'stopped' as const, seen: true };
   const { said, asked } = fakeServer({ session: seen, new_tracks: 3 });
   open();
@@ -931,17 +938,14 @@ test('while tracks are new, choosing has the way back to the audition', async ()
   expect(screen.getByRole('region', { name: '3 tracks are new' })).toBeDefined();
   screen.getByRole('button', { name: 'Audition 3 tracks' }).focus();
   said.new_tracks = 1;
-  expect(
-    await screen.findByRole('region', { name: '1 track is new' }, { timeout: 4000 }),
-  ).toBeDefined();
+  await pass(2000);
+  expect(await screen.findByRole('region', { name: '1 track is new' })).toBeDefined();
   said.new_tracks = 0;
-  await waitFor(
-    () => {
-      expect(screen.queryByText('1 track is new')).toBeNull();
-    },
-    { timeout: 4000 },
-  );
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Presets' }));
+  await pass(2000);
+  await waitFor(() => {
+    expect(screen.queryByText('1 track is new')).toBeNull();
+  });
+  await headingHasFocus('Presets');
 });
 
 test('Make more on the audition leads to choosing, with what was missing', async () => {
@@ -955,7 +959,7 @@ test('Make more on the audition leads to choosing, with what was missing', async
   await userEvent.click(await screen.findByRole('button', { name: 'Make more' }));
 
   expect(await glassCount()).toBe('1');
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Presets' }));
+  await headingHasFocus('Presets');
 });
 
 const MADE_IN = {
@@ -1010,7 +1014,7 @@ test('Make the missing goes back to choosing with just these, as they were asked
   const own = screen.getByRole('article', { name: 'New prompt 1' });
   expect(own.textContent).toContain('rain on a roof');
   expect(own.textContent).toContain('2 min');
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Presets' }));
+  await headingHasFocus('Presets');
 });
 
 test('after a session that made all of it nothing is chosen any more', async () => {
@@ -1058,7 +1062,7 @@ test('a release that is not confirmed is said on every page, and asked for again
   await userEvent.keyboard('{Enter}');
   expect(asked).toHaveLength(1); // it waits, and keeps the focus
   expect(document.activeElement).toBe(notice.getByRole('button', { name: 'Release again' }));
-  expect(notice.getByText('Asking the provider.')).toBeDefined();
+  expect(await notice.findByText('Asking the provider.')).toBeDefined();
 });
 
 test('Release again keeps the focus while Syntone tries by itself, and the heading has it once it is gone', async () => {
@@ -1078,7 +1082,7 @@ test('Release again keeps the focus while Syntone tries by itself, and the headi
   said.session = { ...unconfirmed, state: 'released', why_not_over: 'The disk is full.' };
   await pass(2000);
   await screen.findByRole('region', { name: 'The end cannot be written' });
-  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Session' }));
+  await headingHasFocus('Session');
 });
 
 const AWAY = 'The music folder /music is not there. Connect its disk, or put the folder back.';
@@ -1157,7 +1161,9 @@ test('on a page that is opened while the library is in trouble, the page has the
     expect(screen.queryByRole('button', { name: 'Release again' })).toBeNull();
   });
   const page = screen.getByRole('main', { name: 'Make' });
-  expect(document.activeElement).toBe(page); // it has no heading until the news come
+  await waitFor(() => {
+    expect(document.activeElement).toBe(page); // it has no heading until the news come
+  });
 
   said.trouble = null;
   await pass(2000);
