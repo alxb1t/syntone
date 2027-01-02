@@ -360,10 +360,32 @@ import Testing
         #expect(player.isPlaying)
         try await ready(player)
         #expect(isLevel(try record(2 * second), 0, 0.5))
+
+        // It is at its old place in the history.
+        player.previous()
+        #expect(player.track?.name == "left")
+        #expect(!player.hasPrevious)
+        player.next()
+        #expect(player.track?.name == "right")
         player.next()
         #expect(player.track?.name == "both")
+    }
+
+    /// Of those that had played before and are not the current one too.
+    @Test func oneThatWasPlayedBeforeIsBackInTheHistory() async throws {
+        let player = try await open([left, right, both])
         player.next()
+        player.next()
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.notForMe(right.id)
+        player.previous()
         #expect(player.track?.name == "left")
+        player.next()
+        try await saved(player)
+
+        #expect(player.track?.name == "both")
+        player.previous()
+        #expect(player.track?.name == "right")
     }
 
     @Test func theOnlyTrackPlaysAgainWhenThatCannotBeSaved() async throws {
@@ -377,7 +399,7 @@ import Testing
         try await saved(player)
 
         #expect(player.track?.name == "left")
-        #expect(player.isPlaying)
+        try await until { player.isPlaying }
         try await ready(player)
         heard = heard + (try record(2 * second))
         #expect(isLevel(heard, 0.5, 0))
@@ -435,6 +457,169 @@ import Testing
 
         #expect(player.track?.name == "left")
         #expect(!player.isPlaying)
+    }
+
+    // What plays after a refusal: `docs/design/spec.md`, section 2.
+
+    /// `left` plays, and then is not for me while the server writes, which has the save refused. No other can
+    /// be played by then, and the music has stopped.
+    private func stopped(_ others: [TestTrack]) async throws -> (Player, MusicFolder.Connection) {
+        let player = try await open([left] + others)
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        for track in others { try takeAway(track) }
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 5")
+        player.notForMe(left.id)
+        // The next one was read already.
+        for _ in others where player.isPlaying { player.next() }
+        try await until { player.isBroken }
+        #expect(!player.isPlaying && player.isSaving)
+        return (player, server)
+    }
+
+    private func away(_ track: TestTrack) -> URL { folder.url.appending(path: "\(track.id).away") }
+
+    private func takeAway(_ track: TestTrack) throws {
+        try FileManager.default.moveItem(at: folder.audio(of: track), to: away(track))
+    }
+
+    @Test func whenNoOtherCanBePlayedItPlaysAgainFromItsStart() async throws {
+        let (player, server) = try await stopped([right, both])
+        try server.commit()
+        try await saved(player)
+        try await until { player.isPlaying }
+        #expect(player.track?.name == "left")
+        #expect(!player.isBroken)
+        try await ready(player)
+        #expect(player.place == 0)
+        #expect(isLevel(try record(second + 100), 0.5, 0))
+    }
+
+    /// Whatever was pressed meanwhile, but for Pause.
+    enum Press: CaseIterable { case next, seek, like, notForMe }
+
+    @Test(arguments: Press.allCases)
+    func soItDoesWhenThisWasPressedSinceTheMusicHadStopped(press: Press) async throws {
+        let (player, server) = try await stopped([right, both])
+        switch press {
+        case .next: player.next()
+        case .seek: player.seek(to: 5)
+        case .like: player.setLiked(true, of: right.id)
+        case .notForMe: player.notForMe(try #require(player.track).id)
+        }
+        try await until { player.isOpen }
+        #expect(!player.isPlaying)
+        try server.commit()
+        try await saved(player)
+        try await until { player.isPlaying }
+        #expect(player.track?.name == "left")
+    }
+
+    @Test func afterAPauseItOnlyIsTheCurrentOneAgain() async throws {
+        let (player, server) = try await stopped([right, both])
+        player.pause()
+        try server.commit()
+        try await saved(player)
+        try await until { player.track?.name == "left" && player.isOpen }
+        await settle()
+        #expect(!player.isPlaying)
+        #expect(!player.isBroken)
+    }
+
+    /// Nobody wants it silent any more then, though there is no track to play yet.
+    @Test func playAfterThePauseCountsToo() async throws {
+        let player = try await open([left])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        player.pause()
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 5")
+        player.notForMe(left.id)
+        player.play()
+        #expect(player.track == nil && !player.isPlaying)
+        try server.commit()
+        try await saved(player)
+        try await until { player.isPlaying }
+        #expect(player.track?.name == "left")
+    }
+
+    /// Another that can be played by then is not started.
+    @Test func anotherWhoseFileIsThereAgainWaitsForPlay() async throws {
+        let (player, server) = try await stopped([right])
+        try FileManager.default.moveItem(at: away(right), to: folder.audio(of: right))
+        try server.commit()
+        try await saved(player)
+        try await until { player.isOpen && !player.isBroken }
+        await settle()
+        #expect(player.track?.name == "right")
+        #expect(!player.isPlaying)
+        while player.hasPrevious { player.previous() }
+        #expect(player.track?.name == "left")
+        try await until { player.isOpen }
+        #expect(!player.isPlaying)
+    }
+
+    @Test func aTrackOfAnotherSelectionWaitsForPlay() async throws {
+        let steady = Self.tone("steady", 0, 0.5, mood: "Steady")
+        let player = try await open([left, steady], selection: "mood = 'Calm'")
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 5")
+        player.notForMe(left.id)
+        #expect(player.track == nil && !player.isPlaying)
+        player.choose(.tracks(mood: "Steady"))
+        #expect(player.track?.name == "steady")
+        try server.commit()
+        try await saved(player)
+        try await until { player.isOpen }
+        await settle()
+
+        #expect(player.track?.name == "steady")
+        #expect(!player.isPlaying)
+        player.previous()
+        #expect(player.track?.name == "left")
+    }
+
+    /// Only the answer was lost, or the other app has said so since.
+    @Test func oneThatTheLibraryHasAsNotForMeAfterAllGoesAndIsNotTold() async throws {
+        let player = try await open([left, right, both])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.notForMe(left.id)
+        try await saved(player)
+        player.previous()
+        #expect(player.track?.name == "left" && player.isPlaying)
+        #expect(player.tracksNotSaved.map(\.name) == ["left"])
+
+        try folder.run(
+            """
+            UPDATE meta SET schema_version = 4;
+            UPDATE verdicts SET not_for_me_at = '2026-12-26T12:00:00Z' WHERE track = '\(left.id)'
+            """)
+        try await look(player)
+        #expect(player.track?.name == "right")
+        #expect(player.isPlaying && !player.hasPrevious)
+        #expect(names(player) == ["right", "both"])
+        #expect(player.tracksNotSaved.isEmpty)
+    }
+
+    /// The other app was first, and that was read before the refusal.
+    @Test func oneThatTheLibraryHasNoMoreByTheRefusalStaysOut() async throws {
+        let player = try await open([left, right, both])
+        try folder.run(
+            "UPDATE verdicts SET not_for_me_at = '2026-12-26T12:00:00Z' WHERE track = '\(left.id)'")
+        try await look(player)
+        #expect(player.track?.name == "left")
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.notForMe(left.id)
+        try await saved(player)
+        #expect(player.track?.name == "right")
+        #expect(!player.hasPrevious)
+        #expect(player.tracksNotSaved.isEmpty)
     }
 
     /// It is gone, as was wanted, and more than that.

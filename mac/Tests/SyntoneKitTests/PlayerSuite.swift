@@ -101,14 +101,15 @@ import Testing
             library: LibraryFile(in: folder.url, patience: 60), output: recorder.output,
             defaults: folder.defaults,
             time: time.time, played: played,
-            choose: { [unowned self] in
-                onChoice()
+            // A track may still be on its way to the player when the test is over, and the suite is gone.
+            choose: { [weak self] in
+                self?.onChoice()
                 return $0.lowerBound
             },
             open: { [files, folder] in
                 try await files.open($0, at: $1, beats: $2, in: folder.url)
             },
-            log: { [unowned self] in logged.append(($0, $1)) })
+            log: { [weak self] in self?.logged.append(($0, $1)) })
     }
 
     /// The tracks that can be played, by their names.
