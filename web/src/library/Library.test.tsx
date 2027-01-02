@@ -20,6 +20,9 @@ vi.mock('../session/words', async (original) => {
   return { ...words, day };
 });
 
+vi.mock('../player/output', () => import('../player/fakeSound'));
+vi.mock('../player/voice', () => import('../player/fakeSound'));
+
 const DAYS = { a: '2026-12-03', b: '2026-12-02', c: '2026-12-01' };
 const track = (id: keyof typeof DAYS, changes = {}) =>
   fakeTrack(id, { made_at: `${DAYS[id]}T12:00:00Z`, ...changes });
@@ -78,4 +81,16 @@ test('a read that says nothing new draws no row, and one draws what another app 
   await answer('/api/player');
   expect(drawn).toEqual([DAYS.c]);
   expect(screen.getByRole('button', { name: 'Like Glass' })).toBeDefined();
+});
+
+test('a press in the player draws no row', () => {
+  act(() => {
+    player.setPulse('High');
+    player.setVolume(40);
+    player.play();
+  });
+  act(() => {
+    player.pause();
+  });
+  expect(drawn).toEqual([]);
 });

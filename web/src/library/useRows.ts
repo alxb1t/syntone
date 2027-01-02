@@ -1,0 +1,100 @@
+import {
+  type FocusEvent,
+  type PointerEvent,
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
+import { flushSync } from 'react-dom';
+
+import type { Track } from '../player/library';
+
+/** The height of a row, as `Library.module.css` has it. */
+const ROW = 49;
+/** The rows near the view change by so many, and not at each one that is scrolled past. */
+const STEP = 10;
+/** So many rows get their words at once, which holds the page too short to be felt. */
+const AT_ONCE = 500;
+
+/**
+ * How much there is of each row of a long table. All of it, with its controls, near the view, and where the keys may lead
+ * from there: the row in use, those beside it, and both ends of the table. Its words alone anywhere else, for the
+ * browser's search and for a screen reader. And nothing but its height for a moment after many rows have come, so that
+ * those in view come first.
+ */
+export function useRows(tracks: Track[]) {
+  const ref = useRef<HTMLTableSectionElement>(null);
+  const [view, setView] = useState(() => near(0));
+  /** The row that the focus or a press was in last. */
+  const [used, setUsed] = useState({ id: '', index: 0 });
+  const [written, setWritten] = useState<ReadonlySet<string>>(new Set());
+  const [turn, setTurn] = useState(0);
+
+  useLayoutEffect(() => {
+    const look = () => {
+      const { top } = ref.current?.getBoundingClientRect() ?? { top: 0 };
+      const now = near(-top);
+      setView((view) => (view.from === now.from && view.to === now.to ? view : now));
+    };
+    const lookAtOnce = () => {
+      flushSync(look); // in the same picture
+    };
+    look(); // the place before this one may have been scrolled
+    window.addEventListener('scroll', lookAtOnce, { passive: true });
+    window.addEventListener('resize', lookAtOnce);
+    return () => {
+      window.removeEventListener('scroll', lookAtOnce);
+      window.removeEventListener('resize', lookAtOnce);
+    };
+  }, []);
+
+  const last = tracks.length - 1;
+  const index = tracks.findIndex(({ id }) => id === used.id);
+  if (index >= 0 && index !== used.index) setUsed({ ...used, index });
+  /** When the row in use has left, it is the one in its place, which is to get the focus. */
+  const inUse = index >= 0 ? index : Math.min(used.index, last);
+  const isNear = (i: number) =>
+    i === 0 || i === last || (i >= view.from && i < view.to) || Math.abs(i - inUse) <= 1;
+
+  useEffect(() => {
+    let room = AT_ONCE;
+    const next = tracks.filter(({ id }, i) => written.has(id) || isNear(i) || room-- > 0);
+    if (next.length === written.size && next.every(({ id }) => written.has(id))) return;
+    startTransition(() => {
+      setWritten(new Set(next.map(({ id }) => id)));
+    });
+  });
+
+  const onUse = ({ target }: FocusEvent | PointerEvent) => {
+    const index = (target as Element).closest('tr')?.sectionRowIndex ?? -1;
+    const track = tracks[index];
+    if (track) setUsed({ id: track.id, index });
+  };
+
+  return {
+    isNear,
+    isWritten: (i: number) => isNear(i) || written.has(tracks[i]?.id ?? ''),
+    /**
+     * For when all rows get another place: to begin anew takes half as long as to move each of them. But not under
+     * somebody's hands.
+     */
+    anew: () => {
+      if (ref.current?.querySelector(':focus, form')) return;
+      setTurn(turn + 1);
+      setWritten(new Set());
+    },
+    turn,
+    body: { ref, onFocus: onUse, onPointerDown: onUse },
+  };
+}
+
+/** The rows around the view, with one view more above and below, when so many pixels of the table are above it. */
+function near(above: number) {
+  const { innerHeight } = window;
+  return {
+    from: Math.floor((above - innerHeight) / ROW / STEP) * STEP,
+    to: Math.ceil((above + 2 * innerHeight) / ROW / STEP) * STEP,
+  };
+}

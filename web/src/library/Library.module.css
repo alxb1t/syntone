@@ -76,12 +76,58 @@
   white-space: nowrap;
 }
 
+/*
+ * Each row is a grid, and not the row of a table: only then the browser can leave out of its work those that are out of
+ * view (`.far`). The widths are what those of frame 08 come to in the browser: its last column is a little wider than it
+ * says, for Save and Cancel. It gets what is left.
+ */
 .tracks {
   composes: table;
+  display: block;
+}
+
+.tracks :is(thead, tbody) {
+  display: block;
+}
+
+.tracks tr {
+  display: grid;
+  grid-template-columns:
+    4.999% /* play */
+    26.844% /* name */
+    11.965% /* category */
+    10.959% /* mood */
+    8.974% /* tempo */
+    7.985% /* length */
+    9.96% /* made */
+    5.992% /* liked */
+    minmax(0, 1fr);
+  align-items: center;
+  box-sizing: border-box;
+  height: 49px; /* `useRows.ts` counts with it */
+  border-bottom: 1px solid var(--line);
+}
+
+.tracks thead tr {
+  height: 37px;
+}
+
+.tracks tr > :is(td, th) {
+  height: auto;
+  border: 0;
+}
+
+/* Only its words. The browser's search finds them also while it does not draw them. */
+.tracks .far {
+  content-visibility: auto;
+}
+
+/* Not even these, for a moment. */
+.tracks .blank {
+  display: block;
 }
 
 .tracks thead :is(td, th) {
-  height: 37px;
   color: var(--text-3);
   font: var(--t-caption);
   line-height: normal;
@@ -111,35 +157,6 @@
 
 .tracks [aria-sort='ascending'] .heading svg {
   rotate: 180deg;
-}
-
-/*
- * What the widths of frame 08 come to in the browser: its last column is a little wider than it says, for Save and
- * Cancel. It gets what is left, and here they are the same whether a row has these or not.
- */
-.tracks thead tr > :nth-child(1) {
-  width: 4.999%; /* play */
-}
-.tracks thead tr > :nth-child(2) {
-  width: 26.844%; /* name */
-}
-.tracks thead tr > :nth-child(3) {
-  width: 11.965%; /* category */
-}
-.tracks thead tr > :nth-child(4) {
-  width: 10.959%; /* mood */
-}
-.tracks thead tr > :nth-child(5) {
-  width: 8.974%; /* tempo */
-}
-.tracks thead tr > :nth-child(6) {
-  width: 7.985%; /* length */
-}
-.tracks thead tr > :nth-child(7) {
-  width: 9.96%; /* made */
-}
-.tracks thead tr > :nth-child(8) {
-  width: 5.992%; /* liked */
 }
 
 /* The numbers. */
@@ -301,6 +318,12 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+span.menu {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
 }
 
 .menu:is(:hover, :focus-visible) {

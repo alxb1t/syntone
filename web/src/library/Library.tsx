@@ -9,6 +9,7 @@ import { Filters } from './Filters';
 import styles from './Library.module.css';
 import { Removed } from './Removed';
 import { Row, type RowProps } from './Row';
+import { useRows } from './useRows';
 import { useRowFocus } from './useRowFocus';
 import { type Column, shown, sortedBy, useView } from './view';
 
@@ -63,26 +64,58 @@ const Tracks = memo(function Tracks({
   onNaming,
 }: Pick<Known, 'categories' | 'moods'> & { tracks: Track[] } & Pick<RowProps, 'onNaming'>) {
   const names = useMemo(() => categories.map(({ name }) => name), [categories]);
+  const current = usePlayerPart(({ track }) => track?.id);
+  const notSaved = usePlayerPart(({ notSaved }) => notSaved);
+  const cannotPlay = usePlayerPart(({ cannotPlay }) => cannotPlay);
+  const { isNear, isWritten, anew, turn, body } = useRows(tracks);
   return (
     <div className={styles.wide}>
       <table aria-label="Tracks" className={styles.tracks}>
         <thead>
           <tr>
             <td />
-            <Heading column="name">Name</Heading>
-            <Heading column="category">Category</Heading>
-            <Heading column="mood">Mood</Heading>
-            <Heading column="tempo">Tempo</Heading>
-            <Heading column="length">Length</Heading>
-            <Heading column="made_at">Made</Heading>
-            <Heading column="liked">Liked</Heading>
+            <Heading column="name" onSort={anew}>
+              Name
+            </Heading>
+            <Heading column="category" onSort={anew}>
+              Category
+            </Heading>
+            <Heading column="mood" onSort={anew}>
+              Mood
+            </Heading>
+            <Heading column="tempo" onSort={anew}>
+              Tempo
+            </Heading>
+            <Heading column="length" onSort={anew}>
+              Length
+            </Heading>
+            <Heading column="made_at" onSort={anew}>
+              Made
+            </Heading>
+            <Heading column="liked" onSort={anew}>
+              Liked
+            </Heading>
             <td />
           </tr>
         </thead>
-        <tbody>
-          {tracks.map((track) => (
-            <Row key={track.id} {...track} categories={names} moods={moods} onNaming={onNaming} />
-          ))}
+        <tbody key={turn} {...body}>
+          {tracks.map((track, i) =>
+            isWritten(i) ? (
+              <Row
+                key={track.id}
+                {...track}
+                isNear={isNear(i)}
+                isCurrent={track.id === current}
+                isNotSaved={notSaved.has(track.id)}
+                isSilent={cannotPlay.has(track.id)}
+                categories={names}
+                moods={moods}
+                onNaming={onNaming}
+              />
+            ) : (
+              <tr key={track.id} className={styles.blank} />
+            ),
+          )}
         </tbody>
       </table>
     </div>
@@ -90,7 +123,15 @@ const Tracks = memo(function Tracks({
 });
 
 /** A click sorts by this column, a second one turns the order. */
-function Heading({ column, children }: { column: Column; children: string }) {
+function Heading({
+  column,
+  onSort,
+  children,
+}: {
+  column: Column;
+  onSort: () => void;
+  children: string;
+}) {
   const { view, change } = useView();
   const order = view.by === column ? view.order : undefined;
   return (
@@ -99,6 +140,7 @@ function Heading({ column, children }: { column: Column; children: string }) {
         className={styles.heading}
         onClick={() => {
           change((view) => sortedBy(view, column));
+          onSort();
         }}
       >
         {children}

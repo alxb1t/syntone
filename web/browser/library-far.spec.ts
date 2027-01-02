@@ -1,0 +1,304 @@
+import { expect, type Page } from '@playwright/test';
+
+import { comeBy, test } from './app';
+import { names, openLists } from './libraryPage';
+import { bar, give, LEFT, noChance, press, type Tone } from './music';
+
+/**
+ * Library with more rows than are in view. Only those near the view have their controls, and the operator does not find
+ * out: the browser's search, the keys, the focus and the scroll bar are as if all of them had.
+ */
+
+const COUNT = 300;
+/** As the design has it, with the line under it. */
+const ROW = 49;
+const t = (i: number) => `t${String(i)}`;
+const TONES: Tone[] = Array.from({ length: COUNT }, (_, i) => ({
+  ...LEFT,
+  name: t(i),
+  liked: true,
+  mood: i === 200 ? 'Driving' : 'Calm',
+}));
+const REMOVED = { ...LEFT, name: 'x', removed_at: '2026-12-09T12:00:00Z' };
+
+test.beforeEach(async ({ page }) => {
+  await noChance(page);
+  await openLists(page);
+  await page.setViewportSize({ width: 1360, height: 700 });
+  await give(page, [...TONES, REMOVED]);
+  await page.goto('/library');
+  await expect(names(page)).toHaveText(TONES.map(({ name }) => name));
+});
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const keys = async (page: Page, ...pressed: string[]) => {
+  for (const key of pressed) await page.keyboard.press(key);
+};
+
+/** Goes there as a wheel does, which takes no focus. */
+const scrollTo = (page: Page, where: 'start' | 'middle' | 'end') =>
+  page.evaluate((where) => {
+    const { scrollHeight } = document.documentElement;
+    window.scrollTo(0, { start: 0, middle: scrollHeight / 2, end: scrollHeight }[where]);
+  }, where);
+
+/** The rows that are seen, above the bar, and which of them have not all their controls. */
+const inView = (page: Page) =>
+  page.evaluate(() => {
+    const end = document.querySelector('footer')?.getBoundingClientRect().top ?? NaN;
+    const rows = [...document.querySelectorAll('[aria-label="Tracks"] tbody tr')].filter((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return bottom > 0 && top < end;
+    });
+    const name = (row: Element) => row.querySelector('th')?.textContent;
+    const controls = (row: Element) => row.querySelectorAll('button, [role=combobox], select');
+    return {
+      rows: rows.map(name),
+      bare: rows.filter((row) => controls(row).length < 6).map(name),
+    };
+  });
+
+test('a row has its controls when it is near the view, and its words wherever it is', async ({
+  page,
+}) => {
+  const body = page.getByRole('table', { name: 'Tracks' }).locator('tbody');
+  for (const where of ['start', 'middle', 'end'] as const) {
+    await scrollTo(page, where);
+    await expect.poll(async () => (await inView(page)).bare, where).toEqual([]);
+    expect((await inView(page)).rows.length).toBeGreaterThan(8);
+    expect(await body.getByRole('button').count()).toBeLessThan(0.5 * COUNT * 4);
+    await expect(names(page)).toHaveText(TONES.map(({ name }) => name));
+    expect((await body.boundingBox())?.height).toBe(COUNT * ROW); // so the scroll bar tells the truth
+  }
+});
+
+test('no row is seen without its controls while the page is scrolled, and none of them moves it', async ({
+  page,
+}) => {
+  const seen = await page.evaluate(async () => {
+    const tbody = document.querySelector('[aria-label="Tracks"] tbody');
+    const end = document.querySelector('footer')?.getBoundingClientRect().top ?? NaN;
+    const [bare, jumps]: [string[], number[]] = [[], []];
+    for (let y = 0; y < 9000; y += 120) {
+      window.scrollTo(0, y); // at each picture, so that it is as quick on any machine
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      if (window.scrollY !== y) jumps.push(y);
+      for (const row of tbody?.children ?? []) {
+        const { top, bottom } = row.getBoundingClientRect();
+        if (bottom > 0 && top < end && !row.querySelector('button')) bare.push(row.textContent);
+      }
+    }
+    return { bare, jumps };
+  });
+  expect(seen).toEqual({ bare: [], jumps: [] });
+});
+
+test('the browser’s search finds a track by its name and its mood, and its row has its controls', async ({
+  page,
+}) => {
+  const found = () =>
+    page.evaluate(() => {
+      const row = getSelection()?.anchorNode?.parentElement?.closest('tr');
+      return { text: getSelection()?.toString(), name: row?.querySelector('th')?.textContent };
+    });
+  for (const [text, name] of [
+    ['t250', 't250'],
+    ['Driving', 't200'], // the filter of this name is found first
+  ] as const) {
+    await page.evaluate(() => {
+      getSelection()?.removeAllRanges();
+      window.scrollTo(0, 0);
+    });
+    // The same search as that of its own field, but for the letters, which count here.
+    const search = () =>
+      page.evaluate(
+        (text) =>
+          'find' in window &&
+          (window as unknown as { find: (...of: unknown[]) => boolean }).find(text, true),
+        text,
+      );
+    await expect
+      .poll(async () => {
+        expect(await search(), text).toBe(true);
+        return (await found()).name;
+      })
+      .toBe(name);
+    await expect(button(page, `Like ${name}`)).toBeInViewport();
+    // What was found is still marked, now that the controls are there.
+    expect(await found()).toEqual({ text, name });
+  }
+});
+
+test('Tab goes on from a row that is out of view, and into the table from both its ends', async ({
+  page,
+}) => {
+  await button(page, 'Play t2').focus();
+  await scrollTo(page, 'end');
+  await expect(button(page, 'Like t299')).toBeInViewport();
+  await expect(button(page, 'Play t2')).toBeFocused();
+  await keys(page, 'Tab');
+  await expect(page.getByRole('combobox', { name: 'Category of t2', exact: true })).toBeFocused();
+  await scrollTo(page, 'end');
+  await keys(page, 'Shift+Tab', 'Shift+Tab');
+  await expect(button(page, 'Not for me t1')).toBeFocused();
+
+  await scrollTo(page, 'start');
+  await button(page, 'Not for me 1').evaluate((button) => {
+    button.focus({ preventScroll: true });
+  });
+  await keys(page, 'Shift+Tab');
+  await expect(button(page, 'Not for me t299')).toBeFocused();
+  await expect(button(page, 'Not for me t299')).toBeInViewport();
+
+  await button(page, 'Liked').evaluate((button) => {
+    button.focus({ preventScroll: true });
+  });
+  await keys(page, 'Tab');
+  await expect(button(page, 'Play t0')).toBeFocused();
+  await expect(button(page, 'Play t0')).toBeInViewport();
+});
+
+test('the keys lead through many rows, one after the other', async ({ page }) => {
+  await button(page, 'Like t0').focus();
+  for (let i = 1; i <= 60; i++) {
+    await keys(page, 'ArrowDown');
+    await expect(button(page, `Like ${t(i)}`)).toBeFocused();
+  }
+  // Also when the page was scrolled meanwhile.
+  await scrollTo(page, 'end');
+  await expect(button(page, 'Like t299')).toBeInViewport();
+  await keys(page, 'ArrowDown');
+  await expect(button(page, 'Like t61')).toBeFocused();
+  await expect(button(page, 'Like t61')).toBeInViewport();
+  for (let i = 62; i < 82; i++) {
+    for (const what of ['Not for me', 'Play', 'Category of', 'Mood of', 'Like']) {
+      await keys(page, 'Tab');
+      if (what === 'Not for me') await keys(page, 'Tab'); // past Rename
+      await expect(page.locator(':focus')).toHaveAttribute(
+        'aria-label',
+        `${what} ${t(what === 'Not for me' ? i - 1 : i)}`,
+      );
+    }
+  }
+  await expect(button(page, 'Like t81')).toBeInViewport();
+});
+
+test('End, Home and a page of scrolling lead to rows with their controls', async ({ page }) => {
+  for (const [key, name] of [
+    ['End', 't299'],
+    ['Home', 't0'],
+    ['PageDown', ''],
+    ['PageDown', ''],
+  ] as const) {
+    await keys(page, key);
+    if (name) await expect(button(page, `Like ${name}`)).toBeInViewport();
+    await expect.poll(async () => (await inView(page)).bare, key).toEqual([]);
+  }
+  await expect.poll(async () => (await inView(page)).rows).not.toContain('t0');
+});
+
+test('a row that is in use stays so while it is out of view', async ({ page }) => {
+  await button(page, 'Rename t3').click();
+  const field = page.getByRole('textbox', { name: 'Rename t3' });
+  await page.keyboard.type('Harbor');
+  await scrollTo(page, 'end');
+  await expect(button(page, 'Like t299')).toBeInViewport();
+  await expect(field).toHaveValue('Harbor');
+  await expect(field).toBeFocused();
+
+  // The field stays also when the focus is elsewhere, as does a question that waits there for its answer.
+  await button(page, 'Not for me t299').focus();
+  await keys(page, 'Enter');
+  await scrollTo(page, 'start');
+  await expect(button(page, 'Like t0')).toBeInViewport();
+  await expect(field).toHaveValue('Harbor');
+  await expect(button(page, 'Remove? t299')).toBeFocused();
+  await keys(page, 'Enter');
+  await expect(names(page)).toHaveCount(COUNT - 1);
+  await expect(button(page, 'Not for me t298')).toBeFocused();
+  await expect(button(page, 'Not for me t298')).toBeInViewport();
+
+  // And when the table is sorted.
+  await press(page, 'Name');
+  await expect(page.getByRole('columnheader', { name: 'Name' })).toHaveAttribute(
+    'aria-sort',
+    'ascending',
+  );
+  await expect(field).toHaveValue('Harbor');
+  await field.focus();
+  await keys(page, 'Enter');
+  await expect(button(page, 'Rename Harbor')).toBeFocused();
+
+  const menu = page.getByRole('combobox', { name: 'Mood of t5', exact: true });
+  await menu.focus();
+  await scrollTo(page, 'end');
+  await expect(button(page, 'Like t298')).toBeInViewport();
+  await expect(menu).toBeFocused();
+  await expect(menu.locator('option')).toHaveCount(3);
+});
+
+test('a row that leaves while it is out of view gives its focus to the one in its place', async ({
+  page,
+}) => {
+  await press(page, 'Favourites');
+  await button(page, 'Like t10').focus();
+  await keys(page, 'Shift'); // by keyboard
+  await scrollTo(page, 'end');
+  await expect(button(page, 'Like t299')).toBeInViewport();
+  await keys(page, 'Enter');
+  await expect(names(page)).toHaveCount(COUNT - 1);
+  await expect(button(page, 'Like t11')).toBeFocused();
+  await expect(button(page, 'Like t11')).toBeInViewport();
+});
+
+test('all rows come back with their words, and the columns are as wide in each of them', async ({
+  page,
+}) => {
+  await press(page, 'Driving');
+  await expect(names(page)).toHaveText(['t200']);
+  await press(page, 'Any mood');
+  await expect(names(page)).toHaveText(TONES.map(({ name }) => name));
+  await press(page, 'Name');
+  await press(page, 'Name');
+  await expect(names(page).last()).toHaveText('t0');
+  await expect(names(page)).toHaveText(TONES.map(({ name }) => name).reverse());
+  const columns = await page
+    .getByRole('table', { name: 'Tracks' })
+    .locator('tr')
+    .evaluateAll((rows) => {
+      const edges = ({ children }: Element) =>
+        [...children].map((cell) => cell.getBoundingClientRect().x).join(' ');
+      return new Set(rows.map(edges)).size;
+    });
+  expect(columns).toBe(1);
+  await bar(page).waitFor();
+});
+
+test('a screen reader has every row with its words, and the list under the table', async ({
+  playwright,
+  server,
+}) => {
+  // As Chrome is while one runs. Without it, it does not say what is out of view.
+  const browser = await playwright.chromium.launch({
+    channel: 'chrome',
+    args: ['--force-renderer-accessibility'],
+  });
+  const page = await browser.newPage();
+  await comeBy(page.context(), server);
+  await give(page, [...TONES, REMOVED]);
+  await page.goto(`${server.url}/library`);
+  const chrome = await page.context().newCDPSession(page);
+  /** The names of all that has this role, as Chrome tells them. */
+  const all = async (role: string) => {
+    const { nodes } = await chrome.send('Accessibility.getFullAXTree');
+    return nodes
+      .filter((node) => !node.ignored && node.role?.value === role)
+      .map(({ name }) => name?.value as string);
+  };
+  await expect.poll(() => all('rowheader')).toEqual(TONES.map(({ name }) => name));
+  expect(await all('row')).toHaveLength(COUNT + 1);
+  // In a far row too: what it was made as, how fast and how long it is, and when.
+  expect((await all('cell')).filter((name) => name === '72 bpm')).toHaveLength(COUNT);
+  expect(await all('button')).toContain('Not for me 1');
+  await browser.close();
+});
