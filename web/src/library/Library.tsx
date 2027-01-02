@@ -56,6 +56,16 @@ export function Library() {
   );
 }
 
+const HEADINGS: [Column, string][] = [
+  ['name', 'Name'],
+  ['category', 'Category'],
+  ['mood', 'Mood'],
+  ['tempo', 'Tempo'],
+  ['length', 'Length'],
+  ['made_at', 'Made'],
+  ['liked', 'Liked'],
+];
+
 /** By itself, for a library may change in something that no row shows. */
 const Tracks = memo(function Tracks({
   tracks,
@@ -74,27 +84,11 @@ const Tracks = memo(function Tracks({
         <thead>
           <tr>
             <td />
-            <Heading column="name" onSort={anew}>
-              Name
-            </Heading>
-            <Heading column="category" onSort={anew}>
-              Category
-            </Heading>
-            <Heading column="mood" onSort={anew}>
-              Mood
-            </Heading>
-            <Heading column="tempo" onSort={anew}>
-              Tempo
-            </Heading>
-            <Heading column="length" onSort={anew}>
-              Length
-            </Heading>
-            <Heading column="made_at" onSort={anew}>
-              Made
-            </Heading>
-            <Heading column="liked" onSort={anew}>
-              Liked
-            </Heading>
+            {HEADINGS.map(([column, words]) => (
+              <Heading key={column} column={column} onSort={anew}>
+                {words}
+              </Heading>
+            ))}
             <td />
           </tr>
         </thead>

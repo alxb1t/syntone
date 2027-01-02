@@ -450,8 +450,9 @@ def _track(row: sqlite3.Row, *, beats: bool) -> Track:
     asked["made_at"] = datetime.fromisoformat(row["made_at"])
     measured = None
     if row["length"] is not None:
-        names = [field.name for field in fields(Measurement) if field.name != "beats"]
-        facts: dict[str, Any] = {name: row[name] for name in names}
+        facts: dict[str, Any] = {
+            field.name: row[field.name] for field in fields(Measurement) if field.name != "beats"
+        }
         measured = Measurement(**facts, beats=tuple(json.loads(row["beats"])) if beats else ())
     return Track(
         **asked,

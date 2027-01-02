@@ -102,6 +102,14 @@ const SELECTION = Symbol('the selection');
 const isVolume = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 100;
 
+/** What joins a listener to these, and gives back what takes it away again. */
+const joins = (listeners: Set<() => void>) => (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+
 const without = <T extends { id: string }>(id: string, tracks: T[]) =>
   tracks.filter((track) => track.id !== id);
 
@@ -249,20 +257,10 @@ export class Player {
   };
 
   /** For the state. That time goes by changes nothing of it, and tells nobody here. */
-  readonly subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+  readonly subscribe = joins(this.listeners);
 
   /** For `getPlayed` and `getPlace`: whenever one of them is another second. */
-  readonly subscribeToTime = (listener: () => void) => {
-    this.timeListeners.add(listener);
-    return () => {
-      this.timeListeners.delete(listener);
-    };
-  };
+  readonly subscribeToTime = joins(this.timeListeners);
 
   /** From now on the sitting is kept, and comes to its end, until what it gives back is called. */
   readonly startClock = () => this.clock.start();
