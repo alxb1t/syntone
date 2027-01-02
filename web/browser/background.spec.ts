@@ -121,6 +121,61 @@ test('the background moves only while the music plays, and only on Listen', asyn
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
 });
 
+/** Where each field is, in pixels from the middle of its way, across and down. */
+const places = (page: Page) =>
+  page.evaluate(() => {
+    const fields = document.getAnimations().flatMap(({ effect }) => {
+      const isSway = effect?.getTiming().iterations === Infinity;
+      return isSway && effect instanceof KeyframeEffect ? [effect.target as HTMLElement] : [];
+    });
+    return [...new Set(fields)].flatMap((field) => {
+      const { translate, transform } = getComputedStyle(field);
+      const across = (parseFloat(translate) / 100) * field.offsetWidth;
+      return [across, new DOMMatrix(transform).m42];
+    });
+  });
+
+/** From here on the page's own time goes on only when the test says so. That of its animations is not held. */
+async function holdTime(page: Page) {
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
+}
+
+for (const { width, height, times } of [
+  { width: 1360, height: 1040, times: 7 },
+  { width: 2560, height: 1440, times: 10 },
+]) {
+  test(`at ${String(width)} × ${String(height)} the fields move some ${String(times)} times a second, by half a pixel at the most`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.clock.install();
+    await openListen(page, [LANTERN]);
+    await press(page, 'Play');
+    await expect.poll(swaying(page)).toBe(10);
+    await holdTime(page);
+    const first = await places(page);
+    expect(first).toHaveLength(10);
+    await page.screenshot(); // some refreshes later, which move nothing
+    expect(await places(page)).toEqual(first);
+
+    let [before, steps, largest] = [first, 0, 0];
+    for (let time = 0; time < 2000; time += 20) {
+      await page.clock.runFor(20);
+      const now = await places(page);
+      const step = Math.max(...now.map((place, i) => Math.abs(place - (before[i] ?? NaN))));
+      if (step > 0) steps++;
+      largest = Math.max(largest, step);
+      before = now;
+    }
+    expect(Math.abs(steps - 2 * times)).toBeLessThanOrEqual(2);
+    expect(largest).toBeLessThanOrEqual(0.5);
+    // They have all moved on, by what the rule says for 2 seconds.
+    const moved = before.map((place, i) => Math.abs(place - (first[i] ?? NaN)));
+    expect(Math.min(...moved)).toBeGreaterThan(0);
+    expect(Math.max(...moved)).toBeGreaterThan(largest * 8);
+  });
+}
+
 test('paused, the background fades in 1.2 s to 25 % of its saturation and 70 % of its brightness', async ({
   page,
 }) => {

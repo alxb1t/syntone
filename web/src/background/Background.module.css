@@ -1,4 +1,7 @@
-/* The sway and the fades are of `translate`, `transform` and `opacity` alone, so the browser draws nothing anew. */
+/*
+ * The sway and the fades are of `translate`, `transform` and `opacity` alone, so the browser draws nothing anew. The sway
+ * goes on by steps, as `sway.ts` says: these animations are its way, and not its clock.
+ */
 
 .background,
 .picture,
