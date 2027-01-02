@@ -2,19 +2,24 @@ import Foundation
 import Testing
 
 /// The real server on a music folder, started as `make start` does it, but that it reads no `.env` and
-/// can rent nothing. It is gone after the test, also when the test itself is killed.
+/// can rent nothing. It is asked as by a browser that has opened its link, or it would take no write. It is
+/// gone after the test, also when the test itself is killed.
 final class Server {
     private let process = Process()
     /// The server runs until this is closed, by us or by our end.
     private let leash = Pipe()
     private(set) var address: URL
+    /// It has the key of the server in it, which is to be in no log and no list of programs.
+    private(set) var link: URL
+    /// It has the cookie that came by the link, in memory only.
+    private let session = URLSession(configuration: .ephemeral)
 
     /// Why there is no server, with all that it said.
     struct NotThere: Error, CustomStringConvertible {
         let description: String
     }
 
-    /// `command` starts it. Without its address after so long there is none: nobody may be there to stop a
+    /// `command` starts it. Without its link after so long there is none: nobody may be there to stop a
     /// test that waits for good.
     init(
         in folder: URL, command: String = "uv run --locked syntone start",
@@ -38,6 +43,7 @@ final class Server {
                 ["SYNTONE_FOLDER": folder.path, "SYNTONE_PORT": "0", "SYNTONE_RENT": "0"]
             ) { $1 }
         address = folder
+        link = folder
         process.standardInput = leash
         let said = Said(by: process)
         try process.run()
@@ -46,9 +52,12 @@ final class Server {
         let end = clock.now + patience
         while true {
             let (text, isOver) = said.now
-            // The whole line, or a part of the number could be missing.
-            if let found = try /(http:\/\/127\.0\.0\.1:\d+)\s/.firstMatch(in: text) {
-                address = URL(string: String(found.1))!
+            // The whole line, or a part of the key could be missing.
+            let line = /Open Syntone: ((http:\/\/127\.0\.0\.1:\d+)\/\S+)\n/
+            if let found = try line.firstMatch(in: text) {
+                link = URL(string: String(found.1))!
+                address = URL(string: String(found.2))!
+                try await openLink()
                 return
             }
             if isOver {
@@ -61,7 +70,24 @@ final class Server {
         }
     }
 
+    /// It leads on to the app, which is shown only to who has the key by then.
+    private func openLink() async throws {
+        let status: Int
+        do {
+            status = Self.status(of: try await session.data(from: link).1)
+        } catch {
+            // The error itself would tell the link.
+            throw NotThere(description: "its link did not open: \(error.localizedDescription)")
+        }
+        if status != 200 { throw NotThere(description: "its link did not let us in: \(status)") }
+    }
+
+    private static func status(of response: URLResponse) -> Int {
+        (response as? HTTPURLResponse)?.statusCode ?? 0
+    }
+
     deinit {
+        session.invalidateAndCancel()
         try? leash.fileHandleForWriting.close()
         process.waitForItsEnd()
     }
@@ -74,8 +100,8 @@ final class Server {
         request.httpMethod = method
         request.httpBody = body.map { Data($0.utf8) }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let (answer, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let (answer, response) = try await session.data(for: request)
+        let status = Self.status(of: response)
         try #require((200..<300).contains(status), "\(method) \(path): \(status)")
         return answer
     }
