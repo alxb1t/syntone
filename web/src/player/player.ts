@@ -27,6 +27,7 @@ import { OneByOne } from './one-by-one';
 import { Order, type Turn } from './order';
 import { Output } from './output';
 import { DEPTHS } from './pulse';
+import { asBefore, listAsBefore } from './same';
 import { chosen, isSame, type Selection, thatExists } from './selection';
 import { Shelf } from './shelf';
 import { goOn, isOver, type Sitting } from './sitting';
@@ -674,6 +675,7 @@ export class Player {
     return saved;
   }
 
+  /** What has not changed stays the very same, so that nobody who shows it is drawn again: a library may be large. */
   private takeOver(saved: Library) {
     const { library: before } = this.state;
     if (!before) return;
@@ -702,7 +704,14 @@ export class Player {
     for (const { id } of tracks) this.gone.delete(id);
     this.outByVerdict = new Set([...this.outByVerdict].filter((id) => this.judging.has(id)));
     this.showLibrary(
-      () => ({ ...saved, tracks, not_for_me, pulses, selection: before.selection }),
+      (was) => ({
+        categories: listAsBefore(was.categories, saved.categories, ({ name }) => name),
+        moods: asBefore(was.moods, saved.moods),
+        pulses: asBefore(was.pulses, pulses),
+        tracks: listAsBefore(was.tracks, tracks, ({ id }) => id),
+        not_for_me: listAsBefore(was.not_for_me, not_for_me, ({ id }) => id),
+        revision: saved.revision,
+      }),
       () => {
         // The server has taken it after all, and only its answer was lost. An Undo may still wait: then its answer decides.
         for (const id of [...this.refused].filter(

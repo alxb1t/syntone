@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 
 import { ChevronIcon } from '../parts';
 import { Control } from '../parts/Control';
@@ -12,18 +12,29 @@ import { Row, type RowProps } from './Row';
 import { useRowFocus } from './useRowFocus';
 import { type Column, shown, sortedBy, useView } from './view';
 
+/** Before the library is there. */
+const NOTHING: Pick<Known, 'categories' | 'moods' | 'tracks'> = {
+  categories: [],
+  moods: [],
+  tracks: [],
+};
+
 /** Every track, to be found by filters and by sorting. The player has them, so that a change shows here and there at once. */
 export function Library() {
   const library = usePlayerPart(({ library }) => library);
   const { view } = useView();
   const [named, setNamed] = useState<ReadonlySet<string>>(new Set());
   const focus = useRowFocus();
-  const tracks = library && shown(library, view, named);
+  const { categories, moods, tracks: all } = library ?? NOTHING;
+  const tracks = useMemo(
+    () => shown({ tracks: all, categories, moods }, view, named),
+    [all, categories, moods, view, named],
+  );
   return (
     <main aria-label="Library" className={styles.page} {...focus}>
       <title>Library – Syntone</title>
       <Away />
-      {library?.tracks.length === 0 ? (
+      {library && all.length === 0 ? (
         <div className={styles.empty}>
           <NoTracksYet />
         </div>
@@ -32,15 +43,10 @@ export function Library() {
           Library
         </h1>
       )}
-      {library && library.tracks.length > 0 && tracks && (
+      {all.length > 0 && (
         <>
-          <Filters categories={library.categories} moods={library.moods} count={tracks.length} />
-          <Tracks
-            tracks={tracks}
-            categories={library.categories}
-            moods={library.moods}
-            onNaming={setNamed}
-          />
+          <Filters categories={categories} moods={moods} count={tracks.length} />
+          <Tracks tracks={tracks} categories={categories} moods={moods} onNaming={setNamed} />
           {tracks.length === 0 && <p className={styles.nothing}>Nothing matches</p>}
         </>
       )}
@@ -49,7 +55,8 @@ export function Library() {
   );
 }
 
-function Tracks({
+/** By itself, for a library may change in something that no row shows. */
+const Tracks = memo(function Tracks({
   tracks,
   categories,
   moods,
@@ -80,7 +87,7 @@ function Tracks({
       </table>
     </div>
   );
-}
+});
 
 /** A click sorts by this column, a second one turns the order. */
 function Heading({ column, children }: { column: Column; children: string }) {
