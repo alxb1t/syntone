@@ -35,6 +35,20 @@ const keys = async (page: Page, ...pressed: string[]) => {
   for (const key of pressed) await page.keyboard.press(key);
 };
 
+/**
+ * Presses a key that scrolls, and waits until that has ended. Chrome takes such a key before a scroll and during it, but
+ * between its last picture and its end it drops it, on any page: the view may be there, and the next key come too early.
+ */
+const scrollBy = async (page: Page, key: string) => {
+  const scroll = await page.evaluateHandle(() => {
+    const scroll = { hasEnded: false };
+    window.addEventListener('scrollend', () => (scroll.hasEnded = true), { once: true });
+    return scroll;
+  });
+  await keys(page, key);
+  await expect.poll(() => scroll.evaluate(({ hasEnded }) => hasEnded), key).toBe(true);
+};
+
 /** Goes there as a wheel does, which takes no focus. */
 const scrollTo = (page: Page, where: 'start' | 'middle' | 'end') =>
   page.evaluate((where) => {
@@ -190,7 +204,7 @@ test('End, Home and a page of scrolling lead to rows with their controls', async
     ['PageDown', ''],
     ['PageDown', ''],
   ] as const) {
-    await keys(page, key);
+    await scrollBy(page, key);
     if (name) await expect(button(page, `Like ${name}`)).toBeInViewport();
     await expect.poll(async () => (await inView(page)).bare, key).toEqual([]);
   }
