@@ -18,6 +18,7 @@ import {
   give,
   hears,
   hold,
+  holdSound,
   largestStep,
   LEFT,
   levelOf,
@@ -129,6 +130,27 @@ async function isBack(page: Page, after: number) {
   expect(Math.min(...since(blocks, begins + 0.05).map(({ left }) => left))).toBeGreaterThan(0.4);
   expect(largestStep(blocks)).toBeLessThan(CLICK);
 }
+/**
+ * From the audition to Listen, and until the music is there, which has to be fetched and decoded again. The player does
+ * with it at once what it will: if it were to play by itself, it does so now.
+ */
+async function leaveForMusic(page: Page, decoded: () => Promise<number>) {
+  const before = await decoded();
+  const beats = page.waitForResponse('/api/tracks/music/beats');
+  const music = await hold(page, MUSIC);
+  await link(page, 'Listen');
+  await music.asked;
+  await beats;
+  music.letGo();
+  await expect.poll(decoded).toBe(before + 1);
+  await expect(onListen(page)).toHaveText('music');
+}
+/** The player is paused, and not for a moment only, when all that could start it has come. */
+async function isPaused(page: Page) {
+  await expect(page.getByText('paused')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect.poll(stateOf(page)).toBe('suspended');
+}
 /** Nothing clicked, and the sound never stopped. */
 async function wentOn(page: Page) {
   await wasClean(page);
@@ -210,15 +232,21 @@ test('Space and both big buttons pause the audition and go on with it', async ({
 
 test('afterwards the music goes on with the same track at the same place', async ({ page }) => {
   const music = { ...MUSIC, later: { from: 5, level: [0.2, 0] as [number, number] } };
-  await openAt(page, '/listen', { music: [{ ...OTHER }, music] });
+  // Also on the right, so that only `music` alone is 0.5 and 0.
+  const other = { ...OTHER, level: [0.4, 0.1] as [number, number] };
+  await openAt(page, '/listen', { music: [other, music] });
+  const sound = await holdSound(page, 0.5, 0);
   await press(page, 'Play');
+  await hears(page, 0.4, 0.1);
   await press(page, 'Next');
   await expect(onListen(page)).toHaveText('music');
-  await hears(page, 0.5, 0);
+  // After the fade of 1 s: well before that place, and too far to take the start of the track for it.
+  await sound.isHeld();
   await toAudition(page);
-  const before = await timeOf(page);
+  const before = await clockOf(page);
   await page.keyboard.press('n');
   const pressed = await clockOf(page);
+  await sound.goesOn();
   await hears(page, 0, 0.4);
   await comesTo(page, before + 6); // longer than it takes to that place
 
@@ -274,6 +302,7 @@ test('an audition that was paused when it is left leaves the music paused, at it
 }) => {
   const music = { ...MUSIC, level: [0.2, 0] as [number, number] };
   music.later = { from: 1, level: [0.5, 0] };
+  const { decoded } = await countDecoded(page);
   await openAt(page, '/listen', { music: [music] });
   await press(page, 'Play');
   await hears(page, 0.5, 0);
@@ -284,12 +313,9 @@ test('an audition that was paused when it is left leaves the music paused, at it
   await expect.poll(stateOf(page)).toBe('suspended');
   const paused = await clockOf(page);
 
-  await link(page, 'Listen');
-  await expect(onListen(page)).toHaveText('music');
-  await expect(page.getByText('paused')).toBeVisible();
-  await page.waitForTimeout(300); // longer than it takes to go on
-  await expect.poll(stateOf(page)).toBe('suspended');
-  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  await expect.poll(decoded).toBe(3); // the music, and two of the new ones
+  await leaveForMusic(page, decoded);
+  await isPaused(page);
 
   await press(page, 'Play');
   await isBack(page, paused);
@@ -329,11 +355,12 @@ test('paused before its track turned out not to be playable, it leaves the music
   letGo();
   await expect(said(page)).toHaveText('one cannot be played.');
 
+  // The music is still in memory here, so there is nothing that could come later.
   await link(page, 'Listen');
   await expect(onListen(page)).toHaveText('music');
-  await page.waitForTimeout(300); // longer than it takes to go on
-  await expect(page.getByText('paused')).toBeVisible();
-  await expect.poll(stateOf(page)).toBe('suspended');
+  await isPaused(page);
+  await press(page, 'Play');
+  await hears(page, 0.5, 0);
 });
 
 test('after the last verdict the music goes on also from a pause, and again after an Undo', async ({
@@ -684,6 +711,7 @@ for (const [how, isHeard] of [
   test(`refused while the audition is paused, the music ${isHeard ? 'goes on' : 'is silent'} when that is ${how}`, async ({
     page,
   }) => {
+    const { decoded } = await countDecoded(page);
     await openAt(page, '/listen', { music: [MUSIC], judge: [ONE], selection: { mood: 'Calm' } });
     const { free, letGo } = gate();
     await page.route('/api/tracks/*/not-for-me', async (route) => {
@@ -706,11 +734,8 @@ for (const [how, isHeard] of [
       await page.keyboard.press('k');
       await hears(page, 0.5, 0);
     } else {
-      await link(page, 'Listen');
-      await expect(onListen(page)).toHaveText('music');
-      await page.waitForTimeout(300); // longer than it takes to go on
-      await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
-      await expect.poll(stateOf(page)).toBe('suspended');
+      await leaveForMusic(page, decoded);
+      await isPaused(page);
     }
   });
 }

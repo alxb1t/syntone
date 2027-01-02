@@ -12,8 +12,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, Self
 
-from syntone.database import open_database, writing
-from syntone.library import written
+from syntone.database import open_database, writing, written
 
 
 @dataclass(frozen=True)
@@ -144,6 +143,15 @@ def open_sessions(folder: Path) -> "Sessions":
     """The sessions in the database that is in the music folder. Raises NoLibrary when there is
     none."""
     return Sessions(open_database(folder / "syntone.db"))
+
+
+def mark_deleted(database: sqlite3.Connection, track: str) -> None:
+    """The library deletes this track, in a transaction on `database` that this is a part of: so it
+    was made. Its session may not have been told that yet, and the runner would measure a file that
+    is gone."""
+    database.execute(
+        "UPDATE session_tracks SET state = ? WHERE track = ?", (TrackState.MADE, track)
+    )
 
 
 class Sessions:

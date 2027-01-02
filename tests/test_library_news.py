@@ -119,7 +119,7 @@ def test_a_change_is_in_the_next_news_whoever_made_it(client: TestClient, folder
     with open_library(folder) as library:  # as the thread that makes the tracks of a session
         library.add(another(3))
         assert is_told()
-        library.set_measured(another(3).id, MEASURED)
+        library.add(another(4), MEASURED)
         assert is_told()
         library.set_pulse("Calm", Pulse.OFF)
         assert is_told()

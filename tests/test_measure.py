@@ -1,4 +1,4 @@
-"""A track's length, loudness, tempo and beats are found in its audio, and only they are written."""
+"""A track's length, loudness, tempo and beats are found in its audio."""
 
 import errno
 import os
@@ -11,11 +11,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import syntone.measure
-from syntone.library import Measurement, NotAudio, make_library, open_library
-from syntone.measure import measure, measure_track
+from syntone.library import Measurement, NotAudio
+from syntone.measure import measure
 from syntone.synth import synthesise, write_flac
-from tracks import LANTERN
 
 FIRST = 0.37
 KICKS = np.arange(FIRST, 29.4, 0.6)  # 100 beats a minute
@@ -205,27 +203,6 @@ def test_a_disk_that_fails_while_a_track_is_read_says_nothing_of_the_file(
         broken.setattr(Path, "read_bytes", fails)
         with pytest.raises(OSError, match="Input/output"):
             measure(kicks, 100)
-
-
-def test_a_like_set_while_a_track_is_measured_is_still_there_afterwards(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    with make_library(tmp_path) as server, open_library(tmp_path) as other_app:
-        server.add(LANTERN)
-        write_flac(server.audio(LANTERN.id), np.zeros((48_000, 2)))
-
-        def measure_slowly(path: Path, asked_tempo: float) -> Measurement:
-            found = measure(path, asked_tempo)
-            other_app.set_liked(LANTERN.id, True)
-            assert other_app.track(LANTERN.id).measured is None
-            return found
-
-        monkeypatch.setattr(syntone.measure, "measure", measure_slowly)
-        measure_track(server, LANTERN.id)
-
-        track = server.track(LANTERN.id)
-        assert track.liked
-        assert track.measured is not None and track.measured.length == 1
 
 
 def test_two_processes_that_measure_for_the_first_time_at_once_both_end_well(

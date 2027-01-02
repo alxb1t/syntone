@@ -1,7 +1,7 @@
 /** What the player gets from the server, and saves there: `src/syntone/server/player.py`. */
 
 import type { PulseStrength } from '../parts';
-import { isNotThere, Refused } from '../session/api';
+import { ask, isNotThere, request } from '../session/api';
 import type { Selection } from './selection';
 
 export interface Track {
@@ -50,9 +50,7 @@ export interface Library {
   revision: string;
 }
 
-export async function fetchLibrary(): Promise<Library> {
-  return (await (await ask('player')).json()) as Library;
-}
+export const fetchLibrary = async () => (await ask('/api/player')) as Library;
 
 /** The track itself is why it cannot be played: what belongs to it is gone, or damaged. The server did its part. */
 export class TrackFault extends Error {}
@@ -97,26 +95,15 @@ async function save(address: string, value?: unknown, method?: string): Promise<
   await send(address, value, method);
 }
 
-function send(address: string, value?: unknown, method = 'PUT'): Promise<Response> {
-  return ask(address, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(value),
-    keepalive: true, // it arrives also when the page is closed right after the press
-  });
-}
+/** It arrives also when the page is closed right after the press. */
+const send = (address: string, value?: unknown, method = 'PUT') =>
+  request(`/api/${address}`, method, value, { keepalive: true });
 
 async function askOfTrack(id: string, what: string, signal: AbortSignal): Promise<Response> {
   try {
-    return await ask(`tracks/${id}/${what}`, { signal });
+    return await request(`/api/tracks/${id}/${what}`, undefined, undefined, { signal });
   } catch (error) {
     if (isNotThere(error)) throw new TrackFault(`Its ${what} is not there`, { cause: error });
     throw error;
   }
-}
-
-async function ask(address: string, request?: RequestInit): Promise<Response> {
-  const answer = await fetch(`/api/${address}`, request);
-  if (!answer.ok) throw new Refused(`/api/${address}: ${String(answer.status)}`, answer.status);
-  return answer;
 }

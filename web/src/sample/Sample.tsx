@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 
+import { MOST_TRACKS } from '../make/numbers';
 import {
   Button,
   Chip,
@@ -97,8 +98,10 @@ export function Sample() {
             </Button>
           )}
         </Row>
-        <Row name="Field" note="On = edited for this run" on={<Tempo edited />}>
-          {(state) => <Tempo state={state} />}
+        <Row name="Field">
+          {(state) => (
+            <Field aria-label="Tempo" defaultValue="96" className={styles.field} {...state} />
+          )}
         </Row>
         <div className={styles.list}>
           <Name name="Session state" note="in the top bar of every place" />
@@ -173,18 +176,6 @@ function Selection({ open, state }: { open: boolean; state?: State }) {
   );
 }
 
-function Tempo({ edited, state }: { edited?: boolean; state?: State }) {
-  return (
-    <Field
-      aria-label="Tempo"
-      defaultValue="96"
-      edited={edited}
-      className={styles.field}
-      {...state}
-    />
-  );
-}
-
 function Noted({
   note,
   volume,
@@ -219,8 +210,8 @@ function Also() {
       <Noted note="volume" volume>
         <Volume volume={volume} onChange={setVolume} />
       </Noted>
-      <Noted note="count, 1 to 5">
-        <Count count={count} onChange={setCount} />
+      <Noted note={`count, 1 to ${String(MOST_TRACKS)}`}>
+        <Count count={count} most={MOST_TRACKS} onChange={setCount} aria-label="Tracks" />
       </Noted>
     </div>
   );

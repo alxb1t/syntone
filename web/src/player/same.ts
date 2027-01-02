@@ -23,3 +23,9 @@ export function listAsBefore<T extends object>(
   const list = now.map((one) => asBefore(known.get(idOf(one)) ?? one, one));
   return asBefore(before, list);
 }
+
+/** The marks with this one among them, as the last one, or without it. */
+export const marked = (marks: ReadonlySet<string>, id: string, isSo: boolean) =>
+  marks.has(id) === isSo
+    ? marks
+    : new Set(isSo ? [...marks, id] : [...marks].filter((other) => other !== id));

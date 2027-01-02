@@ -64,7 +64,7 @@ test('a disabled pulse control has no step to press', () => {
 test('count goes one by one, stops at 1 and 5, and keeps the focus there', async () => {
   function Tracks() {
     const [count, setCount] = useState(3);
-    return <Count count={count} onChange={setCount} />;
+    return <Count count={count} most={5} onChange={setCount} aria-label="Tracks" />;
   }
   render(<Tracks />);
   const shown = () => screen.getByRole('status').textContent;
@@ -84,6 +84,17 @@ test('count goes one by one, stops at 1 and 5, and keeps the focus there', async
   await userEvent.keyboard('{Enter}{Enter}{Enter}{Enter}{Enter}{Enter}');
   expect([shown(), isOff(fewer), isOff(more)]).toEqual(['1', true, false]);
   expect(document.activeElement).toBe(fewer);
+});
+
+test('count ends at the most that its place names', async () => {
+  const asked = vi.fn();
+  const { rerender } = render(<Count count={2} most={3} onChange={asked} aria-label="Tracks" />);
+  await userEvent.click(screen.getByRole('button', { name: 'One more' }));
+  expect(asked.mock.calls).toEqual([[3]]);
+
+  rerender(<Count count={3} most={3} onChange={asked} aria-label="Tracks" />);
+  await userEvent.click(screen.getByRole('button', { name: 'One more' }));
+  expect(asked).toHaveBeenCalledOnce();
 });
 
 test('play is named for what a press does', () => {

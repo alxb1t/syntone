@@ -60,7 +60,7 @@ Sample data on the canvas (track names, presets, the GPU model "RTX A4000 · 16 
 
 **The pulse** follows the mood of the track that plays: Low for Calm, Medium for Steady, High for Driving. The pulse control and the keys 1 to 4 set it for that mood, so for all its tracks, on both surfaces, and it persists. Two tracks that cross-fade each keep their own.
 
-**Session clock** counts the time audio has been playing this sitting, shown as `h:mm:ss`. It stops while paused. A sitting ends when the app quits (assumption: or after 30 min paused; confirm).
+**Session clock** counts the time audio has been playing this sitting, shown as `h:mm:ss`. It stops while paused. A sitting ends after 30 minutes without a sound, and the clock shows 0 then. On the Mac it ends when the app quits too; the web app's sitting is kept by the browser, also while the page is closed.
 
 **Nearest selection** (used by "nothing matches"): keep the category and take the nearest mood in mood order that has tracks, the calmer one on a tie. If the category has none at all, offer the category-free mood. Always also offer the next wider selection (the category alone, or Everything).
 
@@ -130,7 +130,7 @@ Family: SF Pro on the Mac (`.system`). In CSS: `-apple-system, "SF Pro Text", In
 
 - Space, 4-point base: `s-1` 4, `s-2` 8, `s-3` 12, `s-4` 16, `s-5` 24, `s-6` 32, `s-7` 48, `s-8` 64. Mac window padding is `s-5`.
 - Radius: `r-1` 6 small controls, `r-2` 8 segments and picker cells, `r-3` 10 buttons and cards, `r-4` 16 panels and dialogs, `r-pill` 999 chips and pills.
-- Control heights: chip 24, small button 28, field and pulse control 32, button and verdict 44, previous/next 48, play 72 (48 in the web player bar and the popover's 44).
+- Control heights: chip 24, small button 28, field and pulse control 32, button and verdict 44, previous/next 48, play 72 (48 in the web player bar).
 
 ## 4. Components and states
 
@@ -160,7 +160,7 @@ One rule set for every control:
 | Button, primary | 44, `accent` fill, `on-accent` text. One per screen at most |
 | Button, secondary | 44, `line-2` edge. Danger variant: `danger` edge and text (`Stop now`) |
 | Button, small word | 28, `line-2` edge (`Rename`, `Bring back`, `Edit for this run`) |
-| Field | 32, `bg-0` fill, `line-2` edge; edited = `accent` edge |
+| Field | 32, `bg-0` fill, `line-2` edge. Only the text area of a preset's card has an edited look: 6.4, Choosing |
 | Count | `−  n  +`, 1 to 5 |
 | Session state pill | see 6.1 |
 | NEW tag | 20 high, `accent` fill |
@@ -426,7 +426,7 @@ function backdrop(id, hue, m) {
 }
 ```
 
-In CSS each field is an absolutely positioned box with `radial-gradient(closest-side, oklch(L C H / alpha), oklch(L C H / 0))`, rotated on an inner element, and two alternating animations (x on `translate`, y on `transform`) with negative delays for the phases. The browser does not run these two, as it would draw the page at every refresh of the screen: a timer moves them on by the time that has passed, whenever the fastest field that the rule can give has gone half a pixel, 7 times a second in a window of 1360 × 1040. It runs only while the fields move and the page is seen. In SwiftUI: a `TimelineView(.animation(minimumInterval: 1/10))` drawing five `EllipticalGradient`s in a `Canvas`; 10 fps is enough at this speed.
+In CSS each field is an absolutely positioned box with `radial-gradient(closest-side, oklch(L C H / alpha), oklch(L C H / 0))`, rotated on an inner element, and two alternating animations (x on `translate`, y on `transform`) with negative delays for the phases. The browser does not run these two, as it would draw the page at every refresh of the screen: a timer moves them on by the time that has passed, whenever the fastest field that the rule can give has gone half a pixel, 7 times a second in a window of 1360 × 1040. It runs only while the fields move and the page is seen. The Mac app draws it with Core Animation layers, which costs it nearly nothing: each field is a radial gradient in a layer of its own, and the rings and the scrim are layers too. It draws 2 frames a second while the fields only drift, and 10 while something fades: a change of track, pause, or the picker. While nothing moves or fades it draws only when there is something else to show, and while nobody sees the window nothing moves.
 
 ## 8. Accessibility
 

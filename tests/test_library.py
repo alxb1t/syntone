@@ -220,8 +220,7 @@ def test_the_audio_of_a_track_is_in_the_music_folder(library: Library, tmp_path:
 
 
 def test_what_was_measured_is_read_back(library: Library) -> None:
-    library.add(LANTERN)
-    library.set_measured(LANTERN.id, MEASURED)
+    library.add(LANTERN, MEASURED)
 
     assert library.track(LANTERN.id).measured == MEASURED
 
@@ -238,20 +237,6 @@ def test_a_silent_track_is_measured_too(library: Library) -> None:
     )
 
     assert library.add(LANTERN, silence).measured == silence
-
-
-def test_measuring_changes_nothing_that_was_put_right_by_hand(library: Library) -> None:
-    library.add(LANTERN)
-    library.set_category(LANTERN.id, "Cinematic")
-    library.set_mood(LANTERN.id, "Calm")
-    library.set_liked(LANTERN.id, True)
-    library.set_not_for_me(LANTERN.id, NOON)
-    library.set_own_name(LANTERN.id, "Mine")
-    before = library.track(LANTERN.id)
-
-    library.set_measured(LANTERN.id, MEASURED)
-
-    assert library.track(LANTERN.id) == replace(before, measured=MEASURED)
 
 
 # Verdicts
@@ -349,10 +334,8 @@ def test_the_revision_is_another_one_after_every_change_that_a_page_shows(librar
         return seen[-1] not in seen[:-1]
 
     one = another(1).id
-    library.add(another(1))
+    library.add(another(1), MEASURED)
     library.add(another(2), MEASURED)
-    assert changed()
-    library.set_measured(one, MEASURED)
     assert changed()
     library.set_liked(one, True)
     assert changed()
@@ -367,6 +350,8 @@ def test_the_revision_is_another_one_after_every_change_that_a_page_shows(librar
     library.set_not_for_me(one, NOON)
     assert changed()
     library.delete(one)
+    assert changed()
+    library.add(another(1))  # as at first, but for what was measured
     assert changed()
 
     library.set_pulse("Steady", Pulse.HIGH)
@@ -437,7 +422,6 @@ def test_a_category_or_a_mood_that_there_is_not_is_refused(library: Library) -> 
 def test_a_track_that_is_not_there_is_said(library: Library) -> None:
     for ask in (
         lambda: library.track("20260301-090000-none"),
-        lambda: library.set_measured("20260301-090000-none", MEASURED),
         lambda: library.set_category("20260301-090000-none", "Cinematic"),
         lambda: library.set_mood("20260301-090000-none", "Calm"),
         lambda: library.set_liked("20260301-090000-none", True),
@@ -603,6 +587,33 @@ def test_when_a_delete_is_not_committed_the_track_and_its_audio_stay(
     library.delete(LANTERN.id)  # and nothing is left half done
     assert library.tracks() == []
     assert not removed.exists()
+
+
+@pytest.mark.parametrize("fails", ["DELETE ON tracks", "UPDATE ON session_tracks"])
+def test_a_track_is_deleted_and_its_session_told_in_one_or_neither_is_done(
+    library: Library, removed: Path, tmp_path: Path, fails: str
+) -> None:
+    """Else the next start would measure a track whose audio is gone."""
+    with (
+        open_sessions(tmp_path) as sessions,
+        closing(sqlite3.connect(tmp_path / "syntone.db", autocommit=True)) as database,
+    ):
+        sessions.set_track(sessions.begin(BATCH).id, 2, TrackState.MEASURING, LANTERN.id)
+        before = library.tracks(), sessions.newest()
+        database.execute(
+            f"CREATE TRIGGER fails AFTER {fails} BEGIN SELECT RAISE(ABORT, 'fails'); END"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="fails"):
+            library.delete(LANTERN.id)
+
+        assert (library.tracks(), sessions.newest()) == before
+        assert removed.read_bytes() == b"fLaC and so on"
+        database.execute("DROP TRIGGER fails")
+        library.delete(LANTERN.id)
+        after = sessions.newest()
+
+    assert library.tracks() == []
+    assert after and [track.state for track in after.tracks] == ["queued", "made", "queued"]
 
 
 def test_a_track_whose_audio_cannot_be_removed_is_deleted_and_the_log_names_the_file(

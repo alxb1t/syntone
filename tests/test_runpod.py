@@ -123,7 +123,7 @@ def test_what_rents_goes_by_the_prices_of_now_and_not_by_those_that_are_kept(
     gpu.offers()
     runpod.cards[A4500].price = 0.31
 
-    assert gpu.rent(0.30, LIMIT, lambda *_: None).gpu == A5000
+    assert rent(gpu, 0.30).gpu == A5000
 
 
 def test_a_gpu_that_runpod_has_no_more_is_not_offered(runpod: FakeRunPod, gpu: RunPodGpu) -> None:
@@ -248,7 +248,7 @@ def test_the_first_free_gpu_up_to_the_highest_price_is_rented_and_no_other(
     runpod: FakeRunPod, gpu: RunPodGpu
 ) -> None:
     runpod.cards[A4500].in_stock = False
-    rental = gpu.rent(0.27, LIMIT, lambda *_: None)
+    rental = rent(gpu, 0.27)
     assert (rental.gpu, rental.price) == (A5000, 0.27)
     gpu.release()
 
@@ -298,7 +298,7 @@ def test_a_request_that_runpod_refuses_for_a_reason_that_stays_is_told_in_its_wo
 
     runpod.faults.refuses = ""
     if free:
-        assert gpu.rent(0.28, LIMIT, lambda *_: None).gpu == A4500
+        assert rent(gpu, 0.28).gpu == A4500
 
 
 @pytest.mark.parametrize("free", [True, False], ids=["free", "taken"])

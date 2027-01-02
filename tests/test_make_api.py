@@ -48,9 +48,7 @@ def clock() -> JumpingClock:
 
 @pytest.fixture
 def gpu(clock: JumpingClock) -> Gpu:
-    gpu = PretendGpu(clock=clock)
-    gpu.play(SCENARIOS[0])
-    return gpu
+    return PretendGpu(clock=clock, scenario=SCENARIOS[0])
 
 
 @pytest.fixture
@@ -411,10 +409,10 @@ def test_why_the_last_try_failed_is_told_when_it_was_not_for_lack_of_stock(
     answers, really = [none, refused, refused, full, none], gpu.rent
     told: list[str | None] = []
 
-    def rent(*asked: Any) -> Rental:
+    def rent(*asked: Any) -> None:
         if answers:
             raise answers.pop(0)
-        return really(*asked)
+        really(*asked)
 
     monkeypatch.setattr(gpu, "rent", rent)
     clock.at_wait = lambda: told.append(get(client, "/api/session")["session"]["why_none"])
@@ -436,7 +434,7 @@ class TestWithAGpuThatIsBeingRented:
 
             def rent(
                 self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-            ) -> Rental:
+            ) -> None:
                 assert self.asked_back.wait(20)
                 raise NotRented("No GPU is rented.")
 
@@ -469,9 +467,9 @@ def test_each_try_is_for_the_highest_price_and_the_limit_that_were_confirmed(
     gpu.play(Scenario(tries_without_stock=2))
     asked, really = [], gpu.rent
 
-    def rent(highest_price: float, limit: float, report: Any) -> Rental:
+    def rent(highest_price: float, limit: float, report: Any) -> None:
         asked.append((highest_price, limit))
-        return really(highest_price, limit, report)
+        really(highest_price, limit, report)
 
     monkeypatch.setattr(gpu, "rent", rent)
     client.post("/api/session", json=BATCH | {"highest_price": 0.37, "limit": 0.21})
@@ -567,7 +565,9 @@ def test_a_release_that_is_not_confirmed_is_asked_for_again(
 class TestWithAGpuThatAnEarlierProcessRented:
     @pytest.fixture
     def gpu(self) -> Gpu:
-        return PretendGpu(rented_before=True, unconfirmed_releases=1)
+        gpu = PretendGpu(scenario=Scenario(unconfirmed_releases=1), rented_before=True)
+        gpu.play(Scenario())  # from the next rental on
+        return gpu
 
     def test_nothing_is_rented_until_its_release_is_confirmed(
         self, client: TestClient, runner: Runner, clock: JumpingClock

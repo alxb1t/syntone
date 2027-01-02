@@ -21,7 +21,7 @@ import numpy as np
 import pyloudnorm
 import soundfile
 
-from syntone.library import Library, Measurement, NotAudio
+from syntone.library import Measurement, NotAudio
 
 ANALYSIS_RATE = 22_050
 HOP = 128  # samples from one onset frame to the next, about 5.8 ms
@@ -40,12 +40,6 @@ class Beats(NamedTuple):
     first_beat: float | None = None
     beats: tuple[float, ...] = ()
     beat_fit: float | None = None
-
-
-def measure_track(library: Library, id: str) -> None:
-    """Measure the audio of a track of the library, and write down what was found."""
-    asked = library.track(id).asked_tempo
-    library.set_measured(id, measure(library.audio(id), asked))
 
 
 def measure(path: Path, asked_tempo: float) -> Measurement:

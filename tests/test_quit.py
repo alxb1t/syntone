@@ -179,8 +179,9 @@ def test_a_second_ctrl_c_does_not_wait_for_the_release(start: Start, folder: Pat
     make(app, SHORT)
     until(lambda: app.session()["steps"][-1]["name"] == "releasing")
     app.signal(signal.SIGINT)
-    time.sleep(0.5)
-    assert app.process.poll() is None
+    app.says("Ctrl-C again quits without waiting for that.")
+    # Were it not to wait, it would have gone on with the end by now, and answer nobody.
+    assert app.session()["steps"][-1]["ended"] is None
 
     app.signal(signal.SIGINT)
 

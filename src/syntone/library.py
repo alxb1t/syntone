@@ -9,13 +9,14 @@ import logging
 import sqlite3
 from collections.abc import Collection
 from dataclasses import asdict, astuple, dataclass, fields
-from datetime import UTC, datetime
+from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Self
 
-from syntone.database import NoLibrary, make_database, open_database, writing
+from syntone.database import NoLibrary, make_database, open_database, writing, written
 from syntone.names import name_for
+from syntone.session import mark_deleted
 
 log = logging.getLogger(__name__)
 
@@ -311,9 +312,6 @@ class Library:
                 self.set_not_for_me(new.id, not_for_me_at)
         return self.track(new.id)
 
-    def set_measured(self, id: str, measured: Measurement) -> None:
-        self._update(id, _measured_columns(measured))
-
     def set_category(self, id: str, category: str) -> None:
         self._update(id, {"category": category})
 
@@ -390,17 +388,15 @@ class Library:
         The audio goes once the rest is gone for certain, so that no delete leaves a track without
         its audio. What cannot be removed then is a file that no track names, and the log says so.
 
-        A session keeps what it was asked to make, and that this was made, which it may not have
-        been told yet. An id cannot lead out of `library/`: the table lets none in with a dot or a
-        slash. Of audio that is a link, only the link goes.
+        A session keeps what it was asked to make, and is told in the same transaction that this was
+        made. An id cannot lead out of `library/`: the table lets none in with a dot or a slash. Of
+        audio that is a link, only the link goes.
         """
         with writing(self._database):
             if not self.track(id).not_for_me_at:
                 raise StillInLibrary(id)
             self._database.execute("DELETE FROM tracks WHERE id = ?", (id,))
-            self._database.execute(
-                "UPDATE session_tracks SET state = 'made' WHERE track = ?", (id,)
-            )
+            mark_deleted(self._database, id)
         audio = self.audio(id)
         try:
             audio.unlink(missing_ok=True)
@@ -478,10 +474,3 @@ def _measured_columns(measured: Measurement | None) -> dict[str, object]:
     if measured is None:
         return {}
     return asdict(measured) | {"beats": json.dumps(measured.beats)}
-
-
-def written(time: datetime) -> str:
-    """The one form of a time in the database: UTC, to the second."""
-    if time.tzinfo is None:
-        raise ValueError(f"{time} has no time zone")
-    return time.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")

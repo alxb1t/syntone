@@ -87,16 +87,16 @@ def begin(folder: Path, gpu: PretendGpu, clock: JumpingClock | None = None) -> R
 @pytest.mark.parametrize("press", ["stop", "quit"])
 def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None:
     """The release comes first and has nothing to release. Then the rental begins all the same."""
-    rentals: list[Rental] = []
+    rented = Event()
 
     class Late(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             runner.stop(1) if press == "stop" else runner.quit()
             assert released.wait(20)
-            rentals.append(super().rent(highest_price, limit, report))
-            return rentals[0]
+            super().rent(highest_price, limit, report)
+            rented.set()
 
         def release(self, *, lost: bool = False) -> None:
             super().release()
@@ -108,7 +108,7 @@ def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None
     runner.start(BATCH)
     assert runner.wait(60)
 
-    assert rentals
+    assert rented.is_set()
     assert nothing_is_rented(gpu)
     session = stored(folder)
     assert (session.state, session.gpu) == ("released", "Pretend GPU")
@@ -128,7 +128,7 @@ def test_a_release_before_the_gpu_is_asked_for_does_not_hide_a_later_one_that_fa
 
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             runner.stop(1)
             assert released.wait(20)
             self.asked = True
@@ -163,7 +163,7 @@ def test_pressed_while_the_gpu_is_rented(folder: Path, press: str, step: StepNam
         return True
 
     clock = JumpingClock(at_wait)
-    gpu = PretendGpu(takes=PRACTICE, clock=clock)
+    gpu = PretendGpu(clock=clock, scenario=Scenario(takes=PRACTICE))
     runner = Runner(folder, gpu, clock)
     runner.start(BATCH)
     assert runner.wait(60)
@@ -204,7 +204,7 @@ def test_stopped_and_waited_for_before_its_threads_have_begun(
 
 def test_quit_while_it_waits_for_stock(folder: Path) -> None:
     clock = JumpingClock(lambda: runner.quit() or True)
-    gpu = PretendGpu(in_stock=False, clock=clock)
+    gpu = PretendGpu(clock=clock, scenario=Scenario(tries_without_stock=inf))
     runner = Runner(folder, gpu, clock)
     runner.start(BATCH)
     assert runner.wait(60)
@@ -247,7 +247,7 @@ def test_all_of_it_at_once(folder: Path) -> None:
         return True
 
     clock = JumpingClock(at_wait)
-    gpu = PretendGpu(takes=PRACTICE, clock=clock)
+    gpu = PretendGpu(clock=clock, scenario=Scenario(takes=PRACTICE))
     runner = Runner(folder, gpu, clock)
     runner.start(BATCH)
     assert runner.wait(60)
@@ -317,8 +317,10 @@ def test_once_the_gpu_should_have_stopped_itself_the_release_is_tried_on_until_i
     assert not runner.should_have_stopped
     assert session.price and session.rented_at is not None
     stops = began + session.rented_at + session.limit / session.price * 3600
-    assert gpu.tried[-1] > stops + 10 * 3600
-    assert {later - sooner for sooner, later in pairwise(gpu.tried[10:])} == {300}
+    # After that it may come once more, at once, for a maker that is not at its end yet.
+    until_confirmed = gpu.tried[:201]
+    assert until_confirmed[-1] > stops + 10 * 3600
+    assert {later - sooner for sooner, later in pairwise(until_confirmed[10:])} == {300}
     assert all(stopped == (now >= stops) for now, stopped in told)
     assert {stopped for _, stopped in told} == {False, True}
     assert session.cost() == pytest.approx(session.limit)
@@ -338,11 +340,12 @@ def test_release_again_makes_the_next_try_come_at_once_also_when_the_gpu_should_
     runner.release_again()
     until(lambda: len(gpu.tried) > tries and not runner.releasing)
     assert (runner.unconfirmed, runner.should_have_stopped) == (True, True)
+    assert gpu.tried[tries:] == [now]
     gpu.refuses = 0
     runner.release_again()
     assert runner.wait(60)
     assert stored(folder).state == "released"
-    assert gpu.tried[tries:] == [now, now]
+    assert set(gpu.tried[tries:]) == {now}  # once more for a maker that is not at its end yet
 
 
 def test_a_computer_that_wakes_long_after_the_limit_tries_the_release_until_the_network_is_back(
@@ -548,7 +551,7 @@ def test_a_gpu_that_cannot_be_rented_ends_it_with_the_reason(folder: Path) -> No
     class NoKey(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             raise CannotRent("There is no key.")
 
     assert begin(folder, NoKey()).wait(60)
@@ -570,9 +573,9 @@ class Counted(PretendGpu):
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
+    ) -> None:
         self.asked += 1
-        return super().rent(highest_price, limit, report)
+        super().rent(highest_price, limit, report)
 
 
 def room(
@@ -849,8 +852,7 @@ def test_room_that_goes_while_it_waits_for_stock_is_told_and_nothing_is_rented_u
 ) -> None:
     told: list[tuple[int, str | None, int]] = []
     free = {0: 1e9, 1: 1e9, 2: 1e6, 3: 1e6, 4: 2e10}  # by the tries that were in vain
-    gpu = Counted(in_stock=False)
-    gpu.play(Scenario(tries_without_stock=2))
+    gpu = Counted(scenario=Scenario(tries_without_stock=2))
 
     def look() -> None:
         session = stored(folder)
@@ -883,7 +885,7 @@ def test_from_when_a_gpu_is_asked_for_until_it_is_said_that_none_was_rented_one_
     class Tells(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             seen.append(stored(folder).maybe_rented)
             raise after
 
@@ -899,7 +901,7 @@ def test_a_rental_that_breaks_before_it_is_known_is_not_said_to_be_none(folder: 
     class Lost(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             raise GpuFailed("The provider's answer was lost.")
 
     assert begin(folder, Lost()).wait(60)
@@ -931,10 +933,10 @@ def test_once_it_waited_for_stock_a_try_that_goes_wrong_is_one_more_try(
     class Away(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             if answers:
                 raise answers.pop(0)
-            return super().rent(highest_price, limit, report)
+            super().rent(highest_price, limit, report)
 
     def add_try(self: Sessions, id: int) -> None:
         if len(answers) == 1 and busy:  # the third
@@ -961,10 +963,10 @@ def test_what_the_provider_says_of_a_try_without_stock_is_told_while_it_waits(
     class Says(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             if answers:
                 raise answers.pop(0)
-            return super().rent(highest_price, limit, report)
+            super().rent(highest_price, limit, report)
 
     clock = JumpingClock(lambda: told.append(runner.why_none(stored(folder))))
     runner = Runner(folder, Says(), clock)
@@ -991,7 +993,7 @@ def test_a_session_that_gets_no_thread_has_failed_and_the_next_one_can_begin(
             raise RuntimeError("can't start new thread")
         really(self)
 
-    def refused(*asked: object) -> Rental:
+    def refused(*asked: object) -> None:
         raise CannotRent("There is no key.")
 
     gpu = PretendGpu()
@@ -1104,7 +1106,9 @@ def test_the_maker_goes_on_when_another_writer_held_the_database_for_longer_than
     with closing(
         sqlite3.connect(folder / "syntone.db", autocommit=True, check_same_thread=False)
     ) as other:
-        assert begin(folder, PretendGpu(takes=PRACTICE, clock=clock), clock).wait(60)
+        assert begin(
+            folder, PretendGpu(clock=clock, scenario=Scenario(takes=PRACTICE)), clock
+        ).wait(60)
         holding[0].join(60)
 
     session = stored(folder)
@@ -1146,7 +1150,7 @@ def test_the_gpu_is_released_also_while_the_maker_waits_for_a_busy_database(
 
     monkeypatch.setattr(Sessions, "next_step", next_step)
     clock = Alarmed(hold)
-    gpu = Releases(takes=PRACTICE, clock=clock)
+    gpu = Releases(clock=clock, scenario=Scenario(takes=PRACTICE))
     with closing(
         sqlite3.connect(folder / "syntone.db", autocommit=True, check_same_thread=False)
     ) as other:
@@ -1301,8 +1305,9 @@ def test_the_release_is_when_it_was_confirmed_however_late_that_is_written(
         runner.recover()
     else:
         runner = begin(folder, PretendGpu(), clock)
-    until(lambda: len(asked) > 1 and stored(folder).ending)
-    released = runner.clock(stored(folder))
+    # One that came before the maker was at its end is not written again: the next one counts.
+    until(lambda: len(asked) > 1 and asked[-1] == asked[-2] and stored(folder).ending)
+    counts, released = asked[-1], runner.clock(stored(folder))
 
     clock.time += 2400
     clock.away += 2400
@@ -1318,7 +1323,7 @@ def test_the_release_is_when_it_was_confirmed_however_late_that_is_written(
     assert runner.wait(60)
     session = stored(folder)
     assert (session.state, session.clock()) == ("released", released)
-    assert len(set(asked)) == 1
+    assert set(asked[count:]) == {counts}
     assert known.released_at
     assert session.released_at == known.released_at.replace(microsecond=0)
 
@@ -1545,7 +1550,7 @@ def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_li
     assert (runner.releasing, len(gpu.tried)) == (False, tries)
     assert client.post("/api/release").status_code == 503
     until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
-    assert len(gpu.tried) == tries + 1
+    assert len(gpu.tried) > tries  # once more for a maker that is not at its end yet
     assert nothing_is_rented(gpu)
     assert client.get("/api/session").json()["release"]["why"] is None
     assert client.get("/api/session").status_code == 503
@@ -2265,7 +2270,9 @@ def test_each_start_releases_first_and_nothing_is_rented_until_that_is_confirmed
             super().release()
 
     clock = JumpingClock()
-    runner = Runner(folder, Slow(rented_before=True, unconfirmed_releases=1), clock)
+    gpu = Slow(scenario=Scenario(unconfirmed_releases=1), rented_before=True)
+    gpu.play(Scenario())  # from the next rental on
+    runner = Runner(folder, gpu, clock)
     only_when_asked(runner, clock)
     runner.recover()  # it comes back at once
     assert releasing.wait(20)

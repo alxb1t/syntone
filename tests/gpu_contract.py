@@ -44,8 +44,12 @@ def will_last(gpu: Gpu, limit: float, highest_price: float) -> float:
     return limit / (dearest.price + dearest.beside) * 3600 - dearest.kept
 
 
-def rent(gpu: Gpu, limit: float = LIMIT) -> Rental:
-    return gpu.rent(gpu.offers()[0].price, limit, lambda *_: None)
+def rent(gpu: Gpu, highest_price: float | None = None, limit: float = LIMIT) -> Rental:
+    """Up to the price of the first offer, unless another is given. Gives what was reported."""
+    rentals: list[Rental] = []
+    price = gpu.offers()[0].price if highest_price is None else highest_price
+    gpu.rent(price, limit, lambda _, rental: rentals.append(rental))
+    return rentals[-1]
 
 
 class GpuContract:
@@ -60,11 +64,12 @@ class GpuContract:
         offer = next(offer for offer in gpu.offers() if offer.in_stock)
         steps: list[tuple[Step, Rental]] = []
 
-        rental = gpu.rent(offer.price, LIMIT, lambda *step: steps.append(step))
+        gpu.rent(offer.price, LIMIT, lambda *step: steps.append(step))
         gpu.make(ORDER)
         gpu.copy(ORDER.id, tmp_path / "track.flac")
         gpu.release()
 
+        rental = steps[0][1]
         assert steps == [(Step.STARTING, rental), (Step.LOADING, rental)]
         assert rental.gpu and rental.model
         assert 0 < rental.price <= offer.price
@@ -78,7 +83,7 @@ class GpuContract:
     def test_how_long_a_rental_lasts_is_known_before_it(self, new_gpu: NewGpu) -> None:
         gpu = new_gpu()
         for limit, highest_price in ((LIMIT, 0.30), (1, 100), (1, gpu.offers()[0].price)):
-            rental = gpu.rent(highest_price, limit, lambda *_: None)
+            rental = rent(gpu, highest_price, limit)
             gpu.release()
             assert rental.lasts == pytest.approx(will_last(gpu, limit, highest_price), abs=1)
 

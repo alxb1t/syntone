@@ -9,9 +9,12 @@ import {
   blocksOf,
   BOTH,
   CLICK,
+  clockOf,
+  comesTo,
   control,
   gate,
   hears,
+  holdSound,
   largestStep,
   LEFT,
   longestSilence,
@@ -157,12 +160,17 @@ test('the only track plays again when its not for me was refused', async ({ page
 });
 
 test('so it does when the refusal comes while it fades out', async ({ page }) => {
-  await playing(page, [LEFT]).then((letGo) => {
-    letGo();
-  });
+  const letGo = await playing(page, [LEFT]);
+  const sound = await holdSound(page, 0.4, 0);
   await remove(page);
+  await sound.isHeld();
+  letGo();
   await expect(notice(page)).toHaveText('left was not saved.');
   await expect(track(page)).toHaveText('left');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  const held = await clockOf(page);
+  await sound.goesOn();
+  await comesTo(page, held + 2); // longer than the fade, at whose end the sound would have stopped
   await hears(page, 0.5, 0);
   expect(largestStep(await blocksOf(page))).toBeLessThan(CLICK);
 });
@@ -192,6 +200,21 @@ test('it stays silent when it was paused before, or the media keys have paused i
   await expect(notice(page)).toHaveText('left was not saved.');
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeEnabled();
   await expect.poll(stateOf(page)).toBe('suspended');
+});
+
+test('removed while it was paused, it plays again when Space was pressed since', async ({
+  page,
+}) => {
+  const letGo = await playing(page, [LEFT]);
+  await press(page, 'Pause');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await remove(page);
+  await expect(track(page)).toHaveText('No tracks yet');
+  await page.keyboard.press(' ');
+  letGo();
+  await expect(track(page)).toHaveText('left');
+  await hears(page, 0.5, 0);
+  await expect(notice(page)).toHaveText('left was not saved.');
 });
 
 test('a refusal starts no other track: one of a selection that was chosen meanwhile', async ({

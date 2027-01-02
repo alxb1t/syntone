@@ -125,26 +125,26 @@ class _Session:
 
 
 class PretendGpu:
-    """It plays a scenario, on the `clock` that its rental's time passes on.
+    """It plays a `scenario`, on the `clock` that its rental's time passes on.
 
-    `rented_before`: one that an earlier process rented is still there, to be released.
+    `rented_before`: one that an earlier process rented is still there, to be released. That goes as
+    `scenario` says, whatever is played next.
     """
 
     def __init__(
         self,
         *,
-        in_stock: bool = True,
-        unconfirmed_releases: int = 0,
-        rented_before: bool = False,
-        takes: Takes = AT_ONCE,
         clock: Clock | None = None,
+        scenario: Scenario | None = None,
+        rented_before: bool = False,
     ) -> None:
         self._clock = clock or Clock()
         self._lock = Lock()  # held for a moment only, so that a release never waits
         self._session: _Session | None = None  # until its release is confirmed
-        self.play(Scenario(takes=takes, tries_without_stock=0 if in_stock else inf))
-        self._unconfirmed_releases = unconfirmed_releases  # still to come
+        self._unconfirmed_releases = 0  # still to come
+        self.play(scenario or Scenario())
         if rented_before:
+            self._unconfirmed_releases = self.scenario.unconfirmed_releases
             earlier = Rental(NAME, PRICE, lasts=0, model="synthesised")
             self._session = _Session(earlier, self._clock.now(), self.scenario)
             self._session.released.set()
@@ -160,7 +160,7 @@ class PretendGpu:
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
+    ) -> None:
         with self._lock:
             if self._session:
                 raise NotReleased("The GPU rented before is not confirmed as released.")
@@ -181,7 +181,6 @@ class PretendGpu:
         ):
             report(step, rental)
             self._pass(session, takes)
-        return rental
 
     def make(self, order: Order) -> None:
         session = self._still(self._session)

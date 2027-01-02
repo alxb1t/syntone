@@ -73,9 +73,7 @@ def folder(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def gpu() -> PretendGpu:
-    gpu = PretendGpu(clock=JumpingClock())
-    gpu.play(SCENARIOS[0])
-    return gpu
+    return PretendGpu(clock=JumpingClock(), scenario=SCENARIOS[0])
 
 
 @pytest.fixture(params=["at the first question", "later"])

@@ -26,7 +26,12 @@ type NewRunner = Callable[[Clock], Runner]
 @pytest.fixture
 def new_runner(tmp_path: Path) -> NewRunner:
     make_library(tmp_path).close()
-    return lambda clock: Runner(tmp_path, PretendGpu(takes=PRACTICE, clock=clock), clock)
+    return lambda clock: Runner(tmp_path, new_gpu(clock), clock)
+
+
+def new_gpu(clock: Clock, *, rented_before: bool = False, **plays: Any) -> Gpu:
+    scenario = Scenario(takes=PRACTICE, **plays)
+    return PretendGpu(clock=clock, scenario=scenario, rented_before=rented_before)
 
 
 def run(runner: Runner) -> None:
@@ -37,14 +42,6 @@ def run(runner: Runner) -> None:
 class TestOnThePretendGpu(SessionScenarios):
     @pytest.fixture
     def new_gpu(self) -> NewGpu:
-        def new_gpu(clock: JumpingClock, *, rented_before: bool = False, **plays: Any) -> Gpu:
-            beforehand = plays["unconfirmed_releases"] if rented_before else 0
-            gpu = PretendGpu(
-                clock=clock, rented_before=rented_before, unconfirmed_releases=beforehand
-            )
-            gpu.play(Scenario(takes=PRACTICE, **plays))
-            return gpu
-
         return new_gpu
 
 

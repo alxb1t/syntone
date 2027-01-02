@@ -195,7 +195,7 @@ async function openAfterSession(page: Page, address: string) {
   await page.route('/api/session/1/seen', async (route) => {
     await answer.free;
     said.news = { ...said.news, session: session && { ...session, seen: true } };
-    await route.fulfill({ json: said.news });
+    await route.fulfill({ json: { ...said.news, revision: 'another' } });
   });
   await page.goto('/library');
   await page.goto(address);
@@ -225,11 +225,12 @@ test('the audition takes no page away that was opened meanwhile', async ({ page 
   await expect(page.getByRole('list', { name: 'Session' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Done' })).toHaveCount(0); // it does not flash up
   await go(page, 'Listen');
-  const answered = page.waitForResponse('/api/session/1/seen');
+  // With that answer the page would go to the audition, and it tells of another library, which the page reads then.
+  const read = page.waitForRequest('/api/player');
   answer.letGo();
-  await answered;
-  await page.waitForTimeout(200);
+  await read;
   await expect(page).toHaveURL(/listen$/);
+  await expect(page.getByRole('main', { name: 'Listen' })).toBeVisible();
   await go(page, 'Make');
   await expect(page.getByRole('region', { name: '6 tracks are new' })).toBeVisible();
   await expect(page).toHaveURL(/make$/);

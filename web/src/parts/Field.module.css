@@ -15,7 +15,7 @@
     border-color: var(--text-2);
   }
 
-  .field:is(.edited, :focus-visible, [data-show='focused']) {
+  .field:is(:focus-visible, [data-show='focused']) {
     border-color: var(--accent);
   }
 

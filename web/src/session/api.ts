@@ -152,22 +152,25 @@ export const NO_ANSWER = 'Syntone does not answer.';
 /** The same of a question that is asked again and again, for as long as it comes to nothing. */
 export const whyUnread = (wrong: unknown) => (wrong instanceof Refused ? wrong.message : NO_ANSWER);
 
-/** Asks, or with a method writes. Gives what the server says to it, if it says anything. */
-export async function ask(
+/**
+ * The one way to ask the server, or with a method to write. Gives its answer as it is, and throws `Refused` when it did
+ * not do it. A `body` is sent as JSON, also `false` and an empty string.
+ */
+export async function request(
   address: string,
   method?: string,
-  body?: object | string,
+  body?: unknown,
   options?: RequestInit,
-): Promise<unknown> {
+): Promise<Response> {
   const answer = await fetch(address, {
     ...options,
     method,
-    ...(body && {
+    ...(body !== undefined && {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     }),
   });
-  if (answer.ok) return answer.status === 204 ? null : answer.json();
+  if (answer.ok) return answer;
   const said = (await answer.json().catch(() => null)) as {
     detail?: unknown;
     release?: Release | null;
@@ -178,6 +181,12 @@ export async function ask(
     answer.status,
     said?.release,
   );
+}
+
+/** The same, of an address that answers with JSON. Gives what the server says, if it says anything. */
+export async function ask(...asked: Parameters<typeof request>): Promise<unknown> {
+  const answer = await request(...asked);
+  return answer.status === 204 ? null : answer.json();
 }
 
 export const getNews = async () => (await ask('/api/session')) as News;

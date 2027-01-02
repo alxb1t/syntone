@@ -123,12 +123,12 @@ class Gpu(Protocol):
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
+    ) -> None:
         """Rent one GPU of at most `highest_price` dollars an hour, and make it ready for tracks.
 
-        The rental never costs more than `limit` dollars, start-up included. `report` is called
-        once for each Step, in order, on the thread of `rent`; it is quick, raises nothing and calls
-        no action.
+        The rental never costs more than `limit` dollars, start-up included. What was rented is told
+        to `report`, and nowhere else: it is called once for each Step, in order, on the thread of
+        `rent`; it is quick, raises nothing and calls no action.
 
         NoStock and CannotRent come within 30 seconds; it never waits for stock. Else at most 15
         minutes, 6 as a rule. Ends also with GpuFailed, with NotRented when `release` was called
