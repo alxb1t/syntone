@@ -91,9 +91,15 @@ export class Shelf<T> {
     this.letIn();
   }
 
+  /**
+   * The next one does not begin in here. Until a request is answered, Chrome keeps the calls that led to it, each with its
+   * object: this load would stay in memory with its track, as a third one, until all of the next one has come.
+   */
   private leave(load: Load<T>) {
     this.placed.delete(load);
-    this.letIn();
+    queueMicrotask(() => {
+      this.letIn();
+    });
   }
 
   private letIn() {

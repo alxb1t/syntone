@@ -1,3 +1,6 @@
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
+
 import { expect, test } from 'vitest';
 
 import { Shelf } from './shelf';
@@ -244,4 +247,64 @@ test('a small one needs no place', async () => {
   await end(2);
   shelf.keep(new Set(['small']), ['b', 'c']);
   expect(begun(loads)).toEqual(['a', 'small', 'b', 'small too', 'c']);
+});
+
+/** Like a request of Chrome: until it is answered, it holds an error, and with that whatever called for it. */
+function openLikeChrome() {
+  setFlagsFromString('--expose-gc');
+  const gc = runInNewContext('gc') as () => void;
+  const requests = new Map<string, { error: Error; end: () => void }>();
+  const made = new Map<string, WeakRef<object>>();
+  const shelf = new Shelf<object>(
+    (id) =>
+      new Promise((resolve) => {
+        const end = () => {
+          const audio = { id };
+          made.set(id, new WeakRef(audio));
+          requests.delete(id);
+          resolve(audio);
+        };
+        requests.set(id, { error: new Error('It may fail'), end });
+      }),
+    () => false,
+  );
+  const end = async (id: string) => {
+    requests.get(id)?.end();
+    await settle();
+  };
+  const isInMemory = async (id: string) => {
+    await settle();
+    gc();
+    return made.get(id)?.deref() !== undefined;
+  };
+  return { shelf, end, isInMemory, asked: () => [...requests.keys()] };
+}
+
+test('one that is let go of is not in memory while the one in its place is on its way', async () => {
+  const { shelf, end, isInMemory, asked } = openLikeChrome();
+  shelf.keep(NONE, ['a', 'b']);
+  void shelf.get('b');
+  await end('a');
+  await end('b');
+  void shelf.get('c');
+  shelf.keep(new Set('a'), ['b', 'c']);
+  expect(await isInMemory('a')).toBe(true);
+  shelf.keep(NONE, ['b', 'c']);
+  expect(asked()).toEqual(['c']);
+  expect(await isInMemory('a')).toBe(false);
+  expect(await isInMemory('b')).toBe(true);
+});
+
+test('nor is one that was called off, once it has ended', async () => {
+  const { shelf, end, isInMemory, asked } = openLikeChrome();
+  shelf.keep(NONE, ['a', 'b']);
+  void shelf.get('b');
+  await end('a');
+  void shelf.get('c');
+  shelf.keep(NONE, ['a', 'c']); // `b` is called off
+  expect(asked()).toEqual(['b']);
+  await end('b');
+  expect(asked()).toEqual(['c']);
+  expect(await isInMemory('b')).toBe(false);
+  expect(await isInMemory('a')).toBe(true);
 });
