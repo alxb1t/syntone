@@ -73,13 +73,16 @@
   display: block;
 }
 
-/* A height of 48, or 36 in the head, and the line under it. */
+/*
+ * A height of 48, or 36 in the head, and the line under it. Where the browser enlarges the text alone, all rows are
+ * higher, as high as the two lines of a name that has a preset under it: `useRows.ts` counts with one height for all.
+ */
 .table tr {
   display: grid;
   grid-template-columns: var(--columns);
   align-items: center;
   box-sizing: border-box;
-  height: 49px; /* `useRows.ts` counts with it */
+  height: max(49px, 2.5em);
   border-bottom: 1px solid var(--line);
 }
 
@@ -109,7 +112,7 @@
 }
 
 .tracks thead tr {
-  height: 37px;
+  height: max(37px, 2em);
 }
 
 .tracks thead :is(td, th) {

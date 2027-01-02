@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { comeBy, test } from './app';
 import { names, openLists, removed } from './libraryPage';
-import { bar, give, LEFT, noChance, press, type Tone } from './music';
+import { bar, gate, give, LEFT, noChance, press, type Tone } from './music';
 
 /**
  * Library with more rows than are in view. Only those near the view have their controls, and the operator does not find
@@ -246,6 +246,46 @@ test('a row that is in use stays so while it is out of view', async ({ page }) =
   await expect(button(page, 'Like t298')).toBeFocused();
 });
 
+test('a row whose name was typed or left does not take the focus when it comes back into view', async ({
+  page,
+}) => {
+  await button(page, 'Rename t3').click();
+  await keys(page, 'Escape');
+  await expect(button(page, 'Rename t3')).toBeFocused();
+  await scrollTo(page, 'middle');
+  await button(page, 'Rename t150').click();
+  const field = page.getByRole('textbox', { name: 'Rename t150' });
+  await page.keyboard.type('Harbor');
+  await expect(button(page, 'Rename t3')).toHaveCount(0);
+
+  await scrollTo(page, 'start');
+  await expect(button(page, 'Rename t3')).toBeInViewport();
+  await expect(field).toBeFocused();
+  await page.keyboard.type(' two');
+  await expect(field).toHaveValue('Harbor two');
+
+  // Nor when its name was saved while it was out of view, and the focus nowhere.
+  const { free, letGo } = gate();
+  await page.route('/api/tracks/t150/name', async (route) => {
+    await free;
+    await route.fallback();
+  });
+  const asked = page.waitForRequest('/api/tracks/t150/name');
+  await keys(page, 'Enter');
+  await asked;
+  await scrollTo(page, 'start'); // what was typed has led back to it
+  await button(page, 'Play t5').evaluate((button: HTMLElement) => {
+    button.focus();
+    button.blur();
+  });
+  letGo();
+  await expect(field).toHaveCount(0);
+  await expect(button(page, 'Rename Harbor two')).toHaveCount(0);
+  await scrollTo(page, 'middle');
+  await expect(button(page, 'Rename Harbor two')).toBeInViewport();
+  await expect(page.locator('body')).toBeFocused();
+});
+
 test('a row that leaves while it is out of view gives its focus to the one in its place', async ({
   page,
 }) => {
@@ -306,6 +346,83 @@ test('the list of those that are not for me is the same: controls near the view,
   await expect(removed(page)).toHaveCount(119);
   await expect(button(page, 'Delete file xt4')).toBeFocused();
   await expect(button(page, 'Delete file xt4')).toBeInViewport();
+});
+
+test('the list of those that are not for me has its controls also when it comes into view without a scroll', async ({
+  page,
+}) => {
+  const some = Array.from({ length: 200 }, (_, i) => ({ ...REMOVED, name: `x${String(i)}` }));
+  await give(page, [...TONES, ...some]);
+  await page.reload();
+  await press(page, 'Not for me 200');
+  await expect(removed(page)).toHaveCount(200);
+  await scrollTo(page, 'start');
+  await expect(button(page, 'Bring back x3')).toHaveCount(0);
+
+  await press(page, 'Driving'); // one track is left above it
+  await expect(names(page)).toHaveText(['t200']);
+  await expect(button(page, 'Bring back x3')).toBeInViewport();
+  await expect(button(page, 'Bring back x20')).toHaveCount(1); // as after a scroll, two views on
+});
+
+test('and when the tracks above it leave one by one, while the page stays as high as it was', async ({
+  page,
+}) => {
+  const gone = TONES.slice(0, 55).map(({ name }) => name);
+  const some = Array.from({ length: 200 }, (_, i) => ({ ...REMOVED, name: `x${String(i)}` }));
+  await give(page, [...TONES.slice(0, 60), ...some]);
+  await page.reload();
+  await press(page, 'Not for me 200');
+  await expect(removed(page)).toHaveCount(200);
+  await scrollTo(page, 'start');
+  await page.evaluate(async (names) => {
+    for (const label of names.flatMap((name) => [`Not for me ${name}`, `Remove? ${name}`])) {
+      const button = () => document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+      while (!button()) await new Promise((resolve) => setTimeout(resolve));
+      button()?.click(); // where it is: a mouse would be led there by a scroll
+    }
+  }, gone);
+  await expect(removed(page)).toHaveCount(255);
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await expect(button(page, 'Bring back t54')).toBeInViewport();
+  await expect(button(page, 'Bring back t30')).toHaveCount(1);
+});
+
+test('with larger text alone all rows are higher, and no word leaves its row', async ({ page }) => {
+  await give(
+    page,
+    TONES.map((tone) => ({ ...tone, preset: 'Glass grid' })),
+  );
+  await page.reload();
+  await expect(names(page)).toHaveCount(COUNT);
+  // As Safari and Firefox make it: the text is twice as large, and what is measured by it, and nothing else.
+  await page.addStyleTag({
+    content: `:root:root {
+      --t-body-s: 400 26px/40px var(--font);
+      --t-label: 500 24px/32px var(--font);
+    }`,
+  });
+  const rows = () =>
+    page.evaluate(() => {
+      const rows = [...document.querySelectorAll('[aria-label="Tracks"] tbody tr')];
+      const heights = new Set(rows.map((row) => row.getBoundingClientRect().height));
+      const leave = rows.filter((row) => {
+        const { top, bottom } = row.getBoundingClientRect();
+        return [...row.querySelectorAll('th span')].some((words) => {
+          const at = words.getBoundingClientRect();
+          return at.top < top || at.bottom > bottom;
+        });
+      });
+      return { heights: [...heights], leave: leave.map((row) => row.textContent) };
+    });
+  for (const where of ['middle', 'end', 'start'] as const) {
+    await scrollTo(page, where);
+    await expect.poll(async () => (await inView(page)).bare, where).toEqual([]);
+    const { heights, leave } = await rows();
+    expect(leave).toEqual([]);
+    expect(heights).toHaveLength(1);
+    expect(heights[0]).toBeGreaterThan(ROW);
+  }
 });
 
 test('a screen reader has every row with its words, and the list under the table', async ({

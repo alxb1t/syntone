@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type RefObject, useLayoutEffect, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 import { isComposing } from '../player/keys';
 import type { Track } from '../player/library';
@@ -15,10 +15,17 @@ export function useRename(
   /** What is in the field. Null while there is none. */
   const [typed, setTyped] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  /** Rename is to get the focus when it comes back, unless that is at work elsewhere by then. */
-  const [takesFocus, setTakesFocus] = useState(false);
+  /** Rename, which is there while the field is not. */
+  const opener = useRef<HTMLButtonElement>(null);
+  /** It is to get the focus as the field closes, and not when it comes again with its row. */
+  const takesFocus = useRef(false);
 
   const isOpen = typed !== null;
+  useLayoutEffect(() => {
+    if (isOpen || !takesFocus.current) return;
+    takesFocus.current = false;
+    opener.current?.focus();
+  }, [isOpen]);
   // Before the browser draws, so that a row that is to leave then is not seen again.
   useLayoutEffect(() => {
     if (!isOpen) return;
@@ -30,7 +37,8 @@ export function useRename(
 
   const close = () => {
     const at = document.activeElement;
-    setTakesFocus(at === document.body || !!row.current?.contains(at));
+    // Unless that is at work elsewhere by now.
+    takesFocus.current = at === document.body || !!row.current?.contains(at);
     setTyped(null);
   };
   const cancel = () => {
@@ -53,7 +61,7 @@ export function useRename(
     typed,
     setTyped,
     isSaving,
-    takesFocus,
+    opener,
     open: () => {
       player.forgetNotSaved(id);
       setTyped(name);

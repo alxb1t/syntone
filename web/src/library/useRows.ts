@@ -2,6 +2,7 @@ import {
   type FocusEvent,
   type PointerEvent,
   startTransition,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -9,7 +10,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 
-/** The height of a row, as `Library.module.css` has it. */
+/** The height of a row, as `Library.module.css` has it. None is less. */
 const ROW = 49;
 /** The rows near the view change by so many, and not at each one that is scrolled past. */
 const STEP = 20;
@@ -24,29 +25,34 @@ const AT_ONCE = 500;
  */
 export function useRows(tracks: { id: string }[]) {
   const ref = useRef<HTMLTableSectionElement>(null);
-  const [view, setView] = useState(() => near(0));
+  const [view, setView] = useState(() => near(0, ROW));
   /** The row that the focus or a press was in last. */
   const [used, setUsed] = useState({ id: '', index: 0 });
   const [written, setWritten] = useState<ReadonlySet<string>>(new Set());
   const [turn, setTurn] = useState(0);
 
+  const look = useCallback(() => {
+    const body = ref.current;
+    if (!body) return;
+    // With larger text the rows are higher, and all the same.
+    const row = Math.max(ROW, body.rows[0]?.getBoundingClientRect().height ?? 0);
+    const now = near(-body.getBoundingClientRect().top, row);
+    setView((view) => (view.from === now.from && view.to === now.to ? view : now));
+  }, []);
+  // After each draw, as what is above this table may have another height now, and no scroll tells of that: the list not
+  // for me is drawn with each change of the tracks above it.
+  useLayoutEffect(look);
   useLayoutEffect(() => {
-    const look = () => {
-      const { top } = ref.current?.getBoundingClientRect() ?? { top: 0 };
-      const now = near(-top);
-      setView((view) => (view.from === now.from && view.to === now.to ? view : now));
-    };
     const lookAtOnce = () => {
       flushSync(look); // in the same picture
     };
-    look(); // the place before this one may have been scrolled
     window.addEventListener('scroll', lookAtOnce, { passive: true });
     window.addEventListener('resize', lookAtOnce);
     return () => {
       window.removeEventListener('scroll', lookAtOnce);
       window.removeEventListener('resize', lookAtOnce);
     };
-  }, []);
+  }, [look]);
 
   const last = tracks.length - 1;
   const index = tracks.findIndex(({ id }) => id === used.id);
@@ -91,11 +97,13 @@ export function useRows(tracks: { id: string }[]) {
 /**
  * The rows around the view, with two views more above and below, when so many pixels of the table are above it. With only
  * one, rows that have no controls come near enough for the browser to draw them, and scrolling costs it twice as much.
+ * `row` is the height of each.
  */
-function near(above: number) {
+function near(above: number, row: number) {
   const { innerHeight } = window;
+  const step = row * STEP;
   return {
-    from: Math.floor((above - 2 * innerHeight) / ROW / STEP) * STEP,
-    to: Math.ceil((above + 3 * innerHeight) / ROW / STEP) * STEP,
+    from: Math.floor((above - 2 * innerHeight) / step) * STEP,
+    to: Math.ceil((above + 3 * innerHeight) / step) * STEP,
   };
 }

@@ -129,10 +129,10 @@ export const Row = memo(function Row(track: RowProps) {
             {rename.typed === null ? (
               <>
                 <Button
+                  ref={rename.opener}
                   key="Rename" // not one of the other two: the click that brings Save would press it too
                   kind="small"
                   aria-label={`Rename ${name}`}
-                  autoFocus={rename.takesFocus}
                   onClick={rename.open}
                 >
                   Rename
