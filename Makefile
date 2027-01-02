@@ -17,7 +17,7 @@ NPM := npm --prefix web
 # it, for GitHub runs that on Linux.
 MAC_CHECKS := mac-format mac-build mac-tests
 
-.PHONY: start practice sample check image image-files pin background-colours web-pictures $(CHECKS) mac mac-app install-mac mac-icon mac-hour mac-cost mac-pictures check-mac $(MAC_CHECKS)
+.PHONY: start practice sample check image image-files pin background-colours web-pictures $(CHECKS) mac mac-app install-mac mac-icon mac-hour mac-cost mac-pictures mac-readme-picture check-mac $(MAC_CHECKS)
 .NOTPARALLEL:
 
 start: web-packages web-build
@@ -173,6 +173,10 @@ mac-pictures: mac-build
 	rm -rf $(MAC_PICTURES)
 	MAC_PICTURES=$(MAC_PICTURES) swift test --package-path mac --skip-build --filter Pictures
 	@echo "The pictures are in $(MAC_PICTURES)"
+
+# The picture of the Mac app in the README, one of those: after a change of its looks.
+mac-readme-picture: mac-pictures
+	cp $(MAC_PICTURES)/playing.png docs/pictures/mac-player.png
 
 # Some of them start the real server, and one opens the web app that it serves, in Chrome.
 # Swift takes it for a success when something quits the tests half way, so their last line has to be there.

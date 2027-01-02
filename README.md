@@ -16,9 +16,12 @@ on a rented GPU, kept on my own disk, and played offline with a fast, gentle vol
 
 *Make.* The price, the time and the spend limit are there before anything is rented.
 
-Both pictures show practice: a pretend GPU, and a small library of synthesised tracks.
+![The window of the Mac app while the track Slow Lantern plays. At the top, the selection Cinematic, Calm, with 4 tracks, and below it a large clock of this sitting, 1:24:07. Then the track's name beside the button for the track list, its chips Cinematic, Calm and Pulse medium, and the buttons to like it, here liked, or remove it. At the bottom, Previous, Pause and Next, the volume and Quit. Behind it all, a dark blue glow with thin rings, drawn for this track.](docs/pictures/mac-player.png)
 
-<!-- The Mac app's picture goes here: docs/pictures/mac-player.png, one of those that `make mac-pictures` draws, on a Mac. -->
+*The Mac app.* Its window opens from the menu bar, and the music goes on when it is closed.
+
+The two pictures of the web app show practice: a pretend GPU, and a small library of synthesised tracks. The Mac app's shows
+a test library with invented names.
 
 **Where it stands.** Both apps work. On 2026-12-31 two sessions on real GPUs made seven tracks, for $0.05 a session. No rental
 has shown yet that the GPU goes away after *Stop now*, when I quit in the middle of a batch, or when the Mac itself is gone.
