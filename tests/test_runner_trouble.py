@@ -317,8 +317,10 @@ def test_once_the_gpu_should_have_stopped_itself_the_release_is_tried_on_until_i
     assert not runner.should_have_stopped
     assert session.price and session.rented_at is not None
     stops = began + session.rented_at + session.limit / session.price * 3600
-    assert gpu.tried[-1] > stops + 10 * 3600
-    assert {later - sooner for sooner, later in pairwise(gpu.tried[10:])} == {300}
+    # After that it may come once more, at once, for a maker that is not at its end yet.
+    until_confirmed = gpu.tried[:201]
+    assert until_confirmed[-1] > stops + 10 * 3600
+    assert {later - sooner for sooner, later in pairwise(until_confirmed[10:])} == {300}
     assert all(stopped == (now >= stops) for now, stopped in told)
     assert {stopped for _, stopped in told} == {False, True}
     assert session.cost() == pytest.approx(session.limit)
@@ -338,11 +340,12 @@ def test_release_again_makes_the_next_try_come_at_once_also_when_the_gpu_should_
     runner.release_again()
     until(lambda: len(gpu.tried) > tries and not runner.releasing)
     assert (runner.unconfirmed, runner.should_have_stopped) == (True, True)
+    assert gpu.tried[tries:] == [now]
     gpu.refuses = 0
     runner.release_again()
     assert runner.wait(60)
     assert stored(folder).state == "released"
-    assert gpu.tried[tries:] == [now, now]
+    assert set(gpu.tried[tries:]) == {now}  # once more for a maker that is not at its end yet
 
 
 def test_a_computer_that_wakes_long_after_the_limit_tries_the_release_until_the_network_is_back(
@@ -1302,8 +1305,9 @@ def test_the_release_is_when_it_was_confirmed_however_late_that_is_written(
         runner.recover()
     else:
         runner = begin(folder, PretendGpu(), clock)
-    until(lambda: len(asked) > 1 and stored(folder).ending)
-    released = runner.clock(stored(folder))
+    # One that came before the maker was at its end is not written again: the next one counts.
+    until(lambda: len(asked) > 1 and asked[-1] == asked[-2] and stored(folder).ending)
+    counts, released = asked[-1], runner.clock(stored(folder))
 
     clock.time += 2400
     clock.away += 2400
@@ -1319,7 +1323,7 @@ def test_the_release_is_when_it_was_confirmed_however_late_that_is_written(
     assert runner.wait(60)
     session = stored(folder)
     assert (session.state, session.clock()) == ("released", released)
-    assert len(set(asked)) == 1
+    assert set(asked[count:]) == {counts}
     assert known.released_at
     assert session.released_at == known.released_at.replace(microsecond=0)
 

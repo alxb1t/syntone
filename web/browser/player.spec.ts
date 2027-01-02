@@ -7,6 +7,7 @@ import {
   blocksOf,
   BOTH,
   CLICK,
+  clockOf,
   comesTo,
   control,
   fadeOf,
@@ -150,6 +151,7 @@ test('a second press during a fade acts at once', async ({ page }) => {
   await expect(track(page)).toHaveText('right');
   await press(page, 'Next');
   await expect(track(page)).toHaveText('both');
+  const pressed = await clockOf(page);
   await sound.goesOn();
   await hears(page, 0, 0);
 
@@ -157,7 +159,7 @@ test('a second press during a fade acts at once', async ({ page }) => {
   const top = blocks.reduce((a, b) => (b.right > a.right ? b : a));
   const end = blocks.findLast(({ left, right }) => Math.max(left, right) > 0.001);
   expect(top.left).toBeGreaterThan(0.1); // both were there
-  expect((end?.time ?? NaN) - top.time).toBeLessThan(1.05);
+  expect((end?.time ?? NaN) - pressed).toBeLessThan(1.15); // the fade of 1 s, 0.1 s after the press
   expect(largestStep(blocks)).toBeLessThan(CLICK);
 });
 

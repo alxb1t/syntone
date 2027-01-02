@@ -243,7 +243,7 @@ test('afterwards the music goes on with the same track at the same place', async
   // After the fade of 1 s: well before that place, and too far to take the start of the track for it.
   await sound.isHeld();
   await toAudition(page);
-  const before = await timeOf(page);
+  const before = await clockOf(page);
   await page.keyboard.press('n');
   const pressed = await clockOf(page);
   await sound.goesOn();

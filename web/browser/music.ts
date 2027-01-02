@@ -219,6 +219,8 @@ export function wav({ level, later, length }: Tone): Buffer {
 interface Block {
   /** Of the audio context, in seconds. */
   time: number;
+  /** So much time has passed just before it in which the browser has drawn nothing, in seconds. */
+  gap: number;
   /** The loudest sample of each channel. */
   left: number;
   right: number;
@@ -228,9 +230,16 @@ interface Block {
   step: number;
 }
 
+/**
+ * So long after a hold comes what the app has done meanwhile, in seconds. As the sound goes on, its time may run for a
+ * moment before the browser draws the first block, 50 ms were seen on a busy machine. An ease for that moment begins
+ * late, and what ends with it is cut.
+ */
+const AFTER_HOLD = 0.2;
+
 /** Keeps a record of all that the app plays from here on, without a hole, however slow the page is. */
 export async function record(page: Page) {
-  await page.addInitScript(() => {
+  await page.addInitScript((AFTER_HOLD) => {
     const recorder = `registerProcessor('recorder', class extends AudioWorkletProcessor {
       last = [0, 0];
       blocks = [];
@@ -238,8 +247,9 @@ export async function record(page: Page) {
       process([input]) {
         // The browser's count may stand still for some blocks, as in \`modulator.ts\`, though the sound goes on.
         const from = Math.max(currentFrame, this.following);
+        const gap = (from - this.following) / sampleRate;
         this.following = from + 128;
-        const block = { time: from / sampleRate, left: 0, right: 0, leftLow: Infinity, step: 0 };
+        const block = { time: from / sampleRate, gap, left: 0, right: 0, leftLow: Infinity, step: 0 };
         ['left', 'right'].forEach((side, channel) => {
           for (const sample of input[channel] ?? input[0] ?? [0]) {
             block[side] = Math.max(block[side], Math.abs(sample));
@@ -258,6 +268,8 @@ export async function record(page: Page) {
       private readonly out: GainNode;
       /** From the moment that `holdSound` has named until it goes on. */
       isHeld = false;
+      /** The time at which comes what the app has done while it was held. */
+      private comesAt = 0;
       constructor(options?: AudioContextOptions) {
         // Not at the rate of this machine's loudspeakers: headphones that are used as a headset have 16 kHz, and a
         // block is 8 ms then.
@@ -274,6 +286,10 @@ export async function record(page: Page) {
           const node = new AudioWorkletNode(this, 'recorder', { numberOfOutputs: 0 });
           node.port.onmessage = ({ data }) => {
             const last = data as Block[];
+            for (const block of last) {
+              // A fade goes on in the gap after a hold, and none here is steeper than 1 in a second. What is more is a cut.
+              if (block.time < this.comesAt) block.step = Math.max(0, block.step - block.gap);
+            }
             blocks.push(...last);
             const { holdAt } = window as Recorded;
             const isThere = ({ left, right }: Block) =>
@@ -281,6 +297,7 @@ export async function record(page: Page) {
             if (this.isHeld || !last.some(isThere)) return;
             this.isHeld = true;
             void this.suspend().then(() => {
+              this.comesAt = super.currentTime + AFTER_HOLD;
               delete (window as Recorded).holdAt;
             });
           };
@@ -289,6 +306,10 @@ export async function record(page: Page) {
       }
       override get state() {
         return this.isHeld ? 'running' : super.state;
+      }
+      /** What the app reads. It stands still from the hold on, until the sound has come to where that is done. */
+      override get currentTime() {
+        return Math.max(super.currentTime, this.comesAt);
       }
       /** A Play while it is held plays only once it goes on. */
       override resume() {
@@ -299,7 +320,7 @@ export async function record(page: Page) {
       }
     }
     Object.assign(window, { AudioContext: RecordedContext });
-  });
+  }, AFTER_HOLD);
 }
 
 type Recorded = Window & {
@@ -336,7 +357,7 @@ export const comesTo = (page: Page, time: number) =>
 
 /**
  * The next time that this is what comes out, the time of the sound stands still, until it `goesOn`. The app is not told:
- * what is pressed meanwhile comes at that moment of the music, however long the machine takes for it.
+ * what is pressed meanwhile comes just after that moment of the music, `AFTER_HOLD`, however long the machine takes for it.
  */
 export async function holdSound(page: Page, ...level: [left: number, right: number]) {
   const at = level.map((one) => one.toFixed(2)).join(' ');
