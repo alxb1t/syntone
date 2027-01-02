@@ -4,7 +4,7 @@ import { test } from './app';
 import { useTestFonts } from './fonts';
 import { coloursAt, differences, leaveOutPlace, openFrame } from './frames';
 import { catchFades, holdAt, settle } from './motion';
-import { give, noChance, playOffline, press, type Tone, track } from './music';
+import { changeTo, give, noChance, playOffline, press, type Tone, track } from './music';
 
 const tone = (name: string, category = 'Cinematic'): Tone => ({
   name,
@@ -223,8 +223,7 @@ test('another category changes the hue of the picture that is there, and nothing
     });
     const before = await fields();
     expect(before.hues).toHaveLength(5);
-    await give(page, [{ ...GLASS, category: kind }]);
-    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // it reads again
+    await changeTo(page, [{ ...GLASS, category: kind }]);
     await expect(page.getByRole('main')).toContainText(kind);
     const after = await fields();
     expect(after.rest).toEqual(before.rest);

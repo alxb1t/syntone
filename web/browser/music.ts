@@ -3,6 +3,7 @@ import { expect, type Page, type Route } from '@playwright/test';
 import type { PulseStrength } from '../src/parts';
 import type { Library } from '../src/player/library';
 import type { Selection } from '../src/player/selection';
+import type { News } from '../src/session/api';
 
 /**
  * A track made for a test: one steady level on the left and on the right, so that what comes out is the gain, and
@@ -41,8 +42,13 @@ export async function revisionOf(page: Page): Promise<string> {
  * Gives the app these tracks and no others, without a pulse. What is said of them is kept, and how strong a mood pulses,
  * for the page reads them again after that. The selection is not.
  */
-export async function give(page: Page, tones: Tone[], selection: Partial<Selection> = {}) {
-  const revision = await revisionOf(page);
+export async function give(
+  page: Page,
+  tones: Tone[],
+  selection: Partial<Selection> = {},
+  otherRevision?: string,
+) {
+  const revision = otherRevision ?? (await revisionOf(page));
   /** What was said of each, by its id, which is the name that it has in `tones`. */
   const said = new Map<string, Partial<Tone>>();
   const deleted = new Set<string>();
@@ -148,6 +154,19 @@ export async function give(page: Page, tones: Tone[], selection: Partial<Selecti
       route.fulfill({ contentType: 'audio/wav', body: wav(tone) }),
     );
   }
+}
+
+/** Somebody else has made these the tracks of the library, and the page is seen again: the news tell it, and it reads them. */
+export async function changeTo(page: Page, tones: Tone[]) {
+  const revision = `with ${tones.map((tone) => JSON.stringify(tone)).join()}`;
+  await give(page, tones, {}, revision);
+  await page.route('/api/session', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...((await response.json()) as News), revision } });
+  });
+  const answer = page.waitForResponse('/api/player');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await answer;
 }
 
 /** What a track is called again when its own name is taken away. */

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { test } from './app';
 import {
@@ -6,6 +6,7 @@ import {
   bar,
   blocksOf,
   BOTH,
+  changeTo,
   CLICK,
   comesTo,
   control,
@@ -18,17 +19,8 @@ import {
   open,
   press,
   RIGHT,
-  type Tone,
   track,
 } from './music';
-
-/** The library has these now, and the page is seen again. */
-async function come(page: Page, tones: Tone[]) {
-  await give(page, tones);
-  const answer = page.waitForResponse('/api/player');
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await answer;
-}
 
 test('new tracks do not disturb the sound, nor the next track, and play in this round', async ({
   page,
@@ -43,7 +35,7 @@ test('new tracks do not disturb the sound, nor the next track, and play in this 
   page.on('request', (request) => asked.push(new URL(request.url()).pathname));
 
   // First among them: without chance that is the one the shuffle takes.
-  await come(page, [BOTH, left, RIGHT]);
+  await changeTo(page, [BOTH, left, RIGHT]);
   await expect(control(page)).toHaveText('Everything 3 tracks');
   await expect(track(page)).toHaveText('left');
   await comesTo(page, 9);
@@ -74,7 +66,7 @@ test('a track that comes while the only one plays is the next one, without a gap
   await hears(page, 0.5, 0);
 
   const right = page.waitForResponse(audioOf(RIGHT));
-  await come(page, [left, RIGHT, BOTH]);
+  await changeTo(page, [left, RIGHT, BOTH]);
   await right;
   await comesTo(page, 15);
   const blocks = await blocksOf(page);
@@ -103,7 +95,7 @@ test('a next turn that sounds already stays when a track comes, however late the
   await open(page, [left]);
   await press(page, 'Play');
   await comesTo(page, 7); // the next turn has begun at 6, and the one after it begins at 12
-  await come(page, [left, RIGHT]);
+  await changeTo(page, [left, RIGHT]);
   await comesTo(page, 13);
   const blocks = await blocksOf(page);
   expect(blocks.find(({ right }) => right > 0)?.time).toBeCloseTo(12, 0);
@@ -116,7 +108,7 @@ test('a track that comes for a selection without one is there, paused, and Play 
   await give(page, [LEFT], { mood: 'Steady' });
   await page.goto('/make');
   await expect(bar(page)).toContainText('Nothing in Steady');
-  await come(page, [{ ...RIGHT, mood: 'Steady' }, LEFT]);
+  await changeTo(page, [{ ...RIGHT, mood: 'Steady' }, LEFT]);
   await expect(bar(page)).toContainText('right');
   await press(page, 'Play');
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
