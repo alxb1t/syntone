@@ -6,7 +6,7 @@ import { type Preset, removePreset, whyNot } from '../session/api';
 import { ownName } from './batch';
 import { changed, type OwnPrompt, useChoice } from './choice';
 import styles from './Make.module.css';
-import { inMinutes } from './numbers';
+import { inMinutes, MOST_TRACKS } from './numbers';
 import { TwoSteps } from './TwoSteps';
 
 const USUAL_LENGTH = 300;
@@ -33,7 +33,7 @@ interface HowManyProps {
 export function HowMany({ count, onChange, label }: HowManyProps) {
   return (
     <div className={styles.count}>
-      <Count count={count} onChange={onChange} aria-label={label} />
+      <Count count={count} most={MOST_TRACKS} onChange={onChange} aria-label={label} />
       <span>{count === 1 ? 'track' : 'tracks'}</span>
     </div>
   );

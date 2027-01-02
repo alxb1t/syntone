@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from 'react';
 
+import { MOST_TRACKS } from '../make/numbers';
 import {
   Button,
   Chip,
@@ -219,8 +220,8 @@ function Also() {
       <Noted note="volume" volume>
         <Volume volume={volume} onChange={setVolume} />
       </Noted>
-      <Noted note="count, 1 to 5">
-        <Count count={count} onChange={setCount} />
+      <Noted note={`count, 1 to ${String(MOST_TRACKS)}`}>
+        <Count count={count} most={MOST_TRACKS} onChange={setCount} aria-label="Tracks" />
       </Noted>
     </div>
   );

@@ -2,19 +2,19 @@ import { Control } from './Control';
 import styles from './Count.module.css';
 
 const FEWEST = 1;
-const MOST = 5;
 
 interface CountProps {
   count: number;
+  most: number;
   onChange: (count: number) => void;
   /** What is counted, for a screen reader. */
-  'aria-label'?: string;
+  'aria-label': string;
 }
 
-/** How many tracks to make of one preset: 1 to 5. */
-export function Count({ count, onChange, 'aria-label': label = 'Tracks' }: CountProps) {
+/** How many tracks to make of one prompt: at least 1. */
+export function Count({ count, most, onChange, 'aria-label': label }: CountProps) {
   const step = (name: string, sign: string, next: number) => {
-    const possible = next >= FEWEST && next <= MOST;
+    const possible = next >= FEWEST && next <= most;
     return (
       // Not `disabled`: the last possible press would take the focus away from under the finger.
       <Control
