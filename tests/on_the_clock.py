@@ -44,7 +44,7 @@ class OnTheClock:
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
+    ) -> None:
         for card in self._runpod.cards.values():
             card.in_stock = self._tries_without_stock <= 0
         self._tries_without_stock -= 1
@@ -57,7 +57,7 @@ class OnTheClock:
             report(step, rental)
             self._clock.wait(takes[step], until=self._released)
 
-        return self._gpu.rent(highest_price, limit, on_the_clock)
+        self._gpu.rent(highest_price, limit, on_the_clock)
 
     def make(self, order: Order) -> None:
         self._ordered += 1

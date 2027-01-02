@@ -24,6 +24,7 @@ from gpunit.state import State
 
 from copies import PROJECT
 from fake_runpod import FakeRunPod
+from gpu_contract import rent
 from syntone.gpu import CannotRent
 from syntone.gpu.runpod import RunPodGpu, money
 from syntone.runner import RELEASE_TAKES
@@ -229,7 +230,7 @@ def test_what_runpod_is_asked_for_keeps_the_limit(
     asked_at: list[float] = []  # before the helper starts, which can take seconds, and after that
     runpod.at_a_create = lambda: asked_at.append(time.time())
     asked_at.append(time.time())
-    rental = gpu.rent(price, limit, lambda *_: None)
+    rental = rent(gpu, price, limit)
 
     asked = runpod.created[0].asked
     stop_time = int(asked["env"]["GPUNIT_CEILING"])

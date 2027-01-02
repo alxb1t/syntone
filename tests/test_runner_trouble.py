@@ -87,16 +87,16 @@ def begin(folder: Path, gpu: PretendGpu, clock: JumpingClock | None = None) -> R
 @pytest.mark.parametrize("press", ["stop", "quit"])
 def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None:
     """The release comes first and has nothing to release. Then the rental begins all the same."""
-    rentals: list[Rental] = []
+    rented = Event()
 
     class Late(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             runner.stop(1) if press == "stop" else runner.quit()
             assert released.wait(20)
-            rentals.append(super().rent(highest_price, limit, report))
-            return rentals[0]
+            super().rent(highest_price, limit, report)
+            rented.set()
 
         def release(self, *, lost: bool = False) -> None:
             super().release()
@@ -108,7 +108,7 @@ def test_pressed_just_before_the_gpu_is_rented(folder: Path, press: str) -> None
     runner.start(BATCH)
     assert runner.wait(60)
 
-    assert rentals
+    assert rented.is_set()
     assert nothing_is_rented(gpu)
     session = stored(folder)
     assert (session.state, session.gpu) == ("released", "Pretend GPU")
@@ -128,7 +128,7 @@ def test_a_release_before_the_gpu_is_asked_for_does_not_hide_a_later_one_that_fa
 
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             runner.stop(1)
             assert released.wait(20)
             self.asked = True
@@ -548,7 +548,7 @@ def test_a_gpu_that_cannot_be_rented_ends_it_with_the_reason(folder: Path) -> No
     class NoKey(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             raise CannotRent("There is no key.")
 
     assert begin(folder, NoKey()).wait(60)
@@ -570,9 +570,9 @@ class Counted(PretendGpu):
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
+    ) -> None:
         self.asked += 1
-        return super().rent(highest_price, limit, report)
+        super().rent(highest_price, limit, report)
 
 
 def room(
@@ -882,7 +882,7 @@ def test_from_when_a_gpu_is_asked_for_until_it_is_said_that_none_was_rented_one_
     class Tells(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             seen.append(stored(folder).maybe_rented)
             raise after
 
@@ -898,7 +898,7 @@ def test_a_rental_that_breaks_before_it_is_known_is_not_said_to_be_none(folder: 
     class Lost(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             raise GpuFailed("The provider's answer was lost.")
 
     assert begin(folder, Lost()).wait(60)
@@ -930,10 +930,10 @@ def test_once_it_waited_for_stock_a_try_that_goes_wrong_is_one_more_try(
     class Away(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             if answers:
                 raise answers.pop(0)
-            return super().rent(highest_price, limit, report)
+            super().rent(highest_price, limit, report)
 
     def add_try(self: Sessions, id: int) -> None:
         if len(answers) == 1 and busy:  # the third
@@ -960,10 +960,10 @@ def test_what_the_provider_says_of_a_try_without_stock_is_told_while_it_waits(
     class Says(PretendGpu):
         def rent(
             self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-        ) -> Rental:
+        ) -> None:
             if answers:
                 raise answers.pop(0)
-            return super().rent(highest_price, limit, report)
+            super().rent(highest_price, limit, report)
 
     clock = JumpingClock(lambda: told.append(runner.why_none(stored(folder))))
     runner = Runner(folder, Says(), clock)
@@ -990,7 +990,7 @@ def test_a_session_that_gets_no_thread_has_failed_and_the_next_one_can_begin(
             raise RuntimeError("can't start new thread")
         really(self)
 
-    def refused(*asked: object) -> Rental:
+    def refused(*asked: object) -> None:
         raise CannotRent("There is no key.")
 
     gpu = PretendGpu()

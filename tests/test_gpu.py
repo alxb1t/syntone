@@ -23,10 +23,9 @@ class PlaysItOnce(PretendGpu):
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
-        rental = super().rent(highest_price, limit, report)
+    ) -> None:
+        super().rent(highest_price, limit, report)
         self.play(Scenario())
-        return rental
 
 
 class TestPretendGpu(GpuContract):

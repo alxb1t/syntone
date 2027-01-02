@@ -123,7 +123,7 @@ class RunPodGpu:
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
+    ) -> None:
         started = time.monotonic()
         end = started + RENTING
         session = _Session()
@@ -148,7 +148,6 @@ class RunPodGpu:
         # Its program answers only once PyTorch is loaded, which can take minutes.
         self._wait(session, "ready", remote.model, end, NOT_READY, heard=end)
         session.remote = remote
-        return rental
 
     def make(self, order: Order) -> None:
         session, remote = self._ready()

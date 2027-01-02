@@ -160,7 +160,7 @@ class PretendGpu:
 
     def rent(
         self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
-    ) -> Rental:
+    ) -> None:
         with self._lock:
             if self._session:
                 raise NotReleased("The GPU rented before is not confirmed as released.")
@@ -181,7 +181,6 @@ class PretendGpu:
         ):
             report(step, rental)
             self._pass(session, takes)
-        return rental
 
     def make(self, order: Order) -> None:
         session = self._still(self._session)
