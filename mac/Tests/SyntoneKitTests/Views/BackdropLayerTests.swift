@@ -37,7 +37,7 @@ struct WebPicture: Decodable, CustomTestStringConvertible {
 
     /// The Mac app's, in the same state and at the same moment.
     var frame: Scenery.Frame {
-        var state = Scenery.State(track: track, hue: hue, fade: 1)
+        var state = Scenery.State(track: track, hue: hue)
         var scenery = Scenery(state, at: .zero)
         _ = scenery.frame(at: .seconds(seconds))
         (state.isPaused, state.isPickerOpen) = (self.state == "paused", self.state == "picker")
@@ -94,8 +94,8 @@ struct WebPicture: Decodable, CustomTestStringConvertible {
             let screen = try draw(frame)
             return [(60, 300), (200, 100), (330, 640)].map { screen.colour($0, $1) }
         }
-        let one = Scenery.State(track: "Glass Harbor", hue: 200, fade: 4, reducesMotion: true)
-        let other = Scenery.State(track: "Paper Moons", hue: 25, fade: 4, reducesMotion: true)
+        let one = Scenery.State(track: "Glass Harbor", hue: 200, reducesMotion: true)
+        let other = Scenery.State(track: "Paper Moons", hue: 25, reducesMotion: true)
         func still(_ state: Scenery.State) -> Scenery.Frame {
             var scenery = Scenery(state, at: .zero)
             return scenery.frame(at: .zero)
@@ -116,7 +116,7 @@ struct WebPicture: Decodable, CustomTestStringConvertible {
     /// The numbers are those of `docs/design/spec.md`, section 7. Of all colours that a field may have the brightest
     /// lies five times over itself, each time by its middle, and a ring over that.
     @Test func textCanBeReadOnTheBrightestPictureThatThereMayBe() throws {
-        let scenery = Scenery(.init(track: "any", hue: 0, fade: 1), at: .zero)
+        let scenery = Scenery(.init(track: "any", hue: 0), at: .zero)
         let brightest = try (0..<360).flatMap { hue in
             try [0.05, 0.11].map { chroma in
                 let field = Backdrop.Field(

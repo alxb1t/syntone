@@ -117,7 +117,9 @@ async function isDimmedButForItsRing(page: Page, button: Locator) {
   ];
   const focused = await page.screenshot();
   // Its text lies over its fill here, and both are dimmed: that is a trace lighter than the two dimmed together.
-  const tolerance = 4;
+  // On ARM, as a Mac has it, Chrome rounds such a fill with round corners up by one more than on x86: 33, and not 32. There
+  // one value on the edge of the heart differs by 5.
+  const tolerance = process.arch === 'arm64' ? 5 : 4;
   await button.evaluate((button: HTMLElement) => {
     button.blur();
   });

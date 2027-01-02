@@ -10,8 +10,6 @@ public struct Scenery: Sendable {
         public var track: String?
         /// That of its category.
         public var hue: Double
-        /// The seconds in which this track comes after the one before.
-        public var fade: Double
         public var isPaused: Bool
         public var isPickerOpen: Bool
         public var reducesMotion: Bool
@@ -19,10 +17,10 @@ public struct Scenery: Sendable {
         public var isSeen: Bool
 
         public init(
-            track: String?, hue: Double, fade: Double, isPaused: Bool = false,
+            track: String?, hue: Double, isPaused: Bool = false,
             isPickerOpen: Bool = false, reducesMotion: Bool = false, isSeen: Bool = true
         ) {
-            (self.track, self.hue, self.fade) = (track, hue, fade)
+            (self.track, self.hue) = (track, hue)
             (self.isPaused, self.isPickerOpen) = (isPaused, isPickerOpen)
             (self.reducesMotion, self.isSeen) = (reducesMotion, isSeen)
         }
@@ -68,6 +66,9 @@ public struct Scenery: Sendable {
     /// changes by one of its 255 values from one frame to the next, so nobody sees a step. But for each frame
     /// the window server draws the window again, with all the glass in it.
     static let whileItDrifts = 0.5
+    /// The seconds in which the picture of a track comes over the one before, however that track came: also
+    /// after a press, where the sound and the name take one.
+    static let fadeOfTrack = 4.0
     /// The seconds in which pause and the picker change it, as all states in the window change. The track
     /// list counts as the picker here.
     static let fadeOfState = 1.2
@@ -162,7 +163,7 @@ public struct Scenery: Sendable {
         } else if !isOther {
             shown[shown.count - 1].hue = state.hue
         } else if shown.count < Self.most {
-            shown.append(picture(fade: state.fade))
+            shown.append(picture(fade: Self.fadeOfTrack))
         }
     }
 

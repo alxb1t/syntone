@@ -239,7 +239,7 @@ Frame: **Mac · Nothing matches**. Reached when a saved selection has become emp
 
 Frame: **Mac · Empty library**. `No tracks yet` and one line: `Tracks are made in the web app.` Selection control and transport disabled, clock `0:00:00`.
 
-**No library.** No frame has it. A folder without a library is not an empty one: no `syntone.db` is there, the file is empty, or the folder itself is gone. The app does not say `No tracks yet` then, but names the folder with its whole path: `There is no library in /Users/me/Music/syntone.` It looks for one all the same, and goes on when there is one. This counts above all when it has read a library before: its tracks are not lost, but the folder was moved or its disk is away. What plays then plays on to its end, with that sentence as the app's notice (4.1), and no other track follows; after it, the sentence is in the track's place. The Mac app does this from iteration 21 on; until then it shows the empty library.
+**No library.** No frame has it. A folder without a library is not an empty one: no `syntone.db` is there, the file is empty, or the folder itself is gone. The app does not say `No tracks yet` then, but names the folder with its whole path: `There is no library in /Users/me/Music/syntone.` It looks for one all the same, and goes on when there is one. This counts above all when it has read a library before: its tracks are not lost, but the folder was moved or its disk is away. What plays then plays on to its end, with that sentence as the app's notice (4.1), and no other track follows; after it, the sentence is in the track's place.
 
 ### 5.5 Menu-bar item
 

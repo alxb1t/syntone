@@ -40,9 +40,17 @@ final class Database {
     let place: Place?
     private let connection: OpaquePointer
 
-    /// Nil when there is no file. None is made. `patience` is how long a write waits for another, in
+    /// Whether there is no file, or one without anything in it, which SQLite takes for a new database.
+    static func isMissing(_ file: URL) -> Bool {
+        var status = stat()
+        if stat(file.path, &status) == 0 { return status.st_size == 0 }
+        return [ENOENT, ENOTDIR].contains(errno)
+    }
+
+    /// Nil when that `isMissing`. No file is made. `patience` is how long a write waits for another, in
     /// seconds.
     init?(at file: URL, patience: Int) throws(Failure) {
+        if Self.isMissing(file) { return nil }
         // Before it is opened. When another file takes its place just then, this is not the one of the
         // file that is open, and it is opened once more.
         place = Place(of: file)
@@ -51,8 +59,7 @@ final class Database {
         guard opened == SQLITE_OK, let connection else {
             sqlite3_close(connection)
             // SQLite has one error for a file that is not there and one that may not be opened.
-            var status = stat()
-            if stat(file.path, &status) != 0, [ENOENT, ENOTDIR].contains(errno) { return nil }
+            if Self.isMissing(file) { return nil }
             throw Failure(code: opened, message: String(cString: sqlite3_errstr(opened)))
         }
         self.connection = connection

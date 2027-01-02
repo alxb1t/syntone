@@ -47,6 +47,10 @@ a plain tint, nor the shadow of the window.
 
 The drawn background stands at the first moment of its motion.
 
+The picture of the Mac app in the [README](../README.md) is `playing.png` of these, kept in git as
+`docs/pictures/mac-player.png`. After a change of the window's looks, `make mac-readme-picture` draws all of them and copies that
+one there. Look at it, and see that the README's words for it still hold. `make check` does not compare it.
+
 ## What it costs
 
 `make mac-cost` plays a library of its own at volume 0 for a minute in each of four states, which take turns, and prints what

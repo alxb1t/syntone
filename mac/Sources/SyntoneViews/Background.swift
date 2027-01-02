@@ -15,7 +15,7 @@ struct Background: View {
         let category = player.library.categories.first { $0.name == track?.category }
         BackgroundPlace(
             state: Scenery.State(
-                track: track?.id, hue: Double(category?.hue ?? 0), fade: player.fade,
+                track: track?.id, hue: Double(category?.hue ?? 0),
                 // Without a track nothing was paused.
                 isPaused: track != nil && !player.isPlaying, isPickerOpen: hands.isCovered,
                 reducesMotion: reducesMotion),

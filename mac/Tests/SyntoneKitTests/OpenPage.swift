@@ -4,17 +4,23 @@ import Foundation
 /// has changed there, and is never touched. It is gone after the test, also when the test is killed.
 final class OpenPage {
     private let process = Process()
-    /// The page is open until this is closed, by us or by our end.
+    /// It tells the page the link. The page is open until this is closed, by us or by our end.
     private let leash = Pipe()
     private let said: Said
 
-    /// Playwright is the one of the web app's own tests in the browser.
+    /// Playwright is the one of the web app's own tests in the browser. What it says of a link that did not
+    /// open has the link in it, and with it the key.
     private static let script = """
         import { chromium } from '@playwright/test';
         const [address, name] = process.argv.slice(1);
-        process.stdin.on('end', () => process.exit()).resume();
+        process.stdin.on('end', () => process.exit());
+        const link = await new Promise((tell) => process.stdin.once('data', (it) => tell(String(it))));
+        process.stdin.resume();
         const browser = await chromium.launch({ channel: 'chrome' });
         const page = await browser.newPage();
+        await page.goto(link).catch((error) => {
+          throw new Error(error.message.replaceAll(link, 'the link'));
+        });
         await page.goto(address + '/library');
         const heart = page.getByRole('button', { name: 'Like ' + name, exact: true });
         for (let last; ; ) {
@@ -33,6 +39,7 @@ final class OpenPage {
         ]
         process.currentDirectoryURL = MusicFolder.repository.appending(path: "web")
         process.standardInput = leash
+        try leash.fileHandleForWriting.write(contentsOf: Data(server.link.absoluteString.utf8))
         said = Said(by: process)
         try process.run()
     }

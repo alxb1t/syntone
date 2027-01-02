@@ -95,13 +95,13 @@ import Testing
         #expect(player.isPlaying)
     }
 
-    @Test func anEmptyLibraryHasNothingToPlay() async throws {
+    @Test func withoutALibraryThereIsNothingToPlayAndThatIsTold() async throws {
         try FileManager.default.removeItem(at: folder.database)
 
         let player = await opened()
         #expect(player.isLoaded)
         #expect(player.track == nil)
-        #expect(player.refusal == nil)
+        #expect(player.refusal == .noLibrary(in: folder.url.path))
 
         player.play()
         #expect(!player.isPlaying)

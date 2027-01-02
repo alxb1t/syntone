@@ -4,6 +4,8 @@ import Observation
 /// last one counts, and those that it overtakes while they wait are not saved at all.
 @MainActor @Observable final class InTurn<Value: Sendable> {
     private(set) var isSaving = false
+    /// Whether there is one after that which is on its way.
+    var isWaiting: Bool { waiting != nil }
     /// Why the last one could not be saved. It holds until the next one that can.
     private(set) var notSaved: LibraryRefusal?
     /// Called with each one that was saved.

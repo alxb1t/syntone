@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// What a window shows and its buttons do: it plays the library without an end. There is one for the
 /// whole app. The web app has the same rules in `web/src/player/player.ts`.
@@ -21,19 +22,26 @@ import Observation
     public private(set) var hasPrevious = false
     /// What was asked for last. The sound comes once the first seconds of the track are read.
     public private(set) var isPlaying = false
-    /// At the last press of Play the track could not be played, and neither could another in its place.
+    /// The music has stopped, as neither the track nor another in its place could be played. It is so until
+    /// the next press of Play, or until the current track can be played, also while paused.
     public private(set) var isBroken = false
+    /// The tracks that could not be played by a fault of their own, the first one first: each until it can
+    /// be, is no longer in the library, or `noticeSeen`. While the library is away none is at fault.
+    public var cannotPlay: [Track] {
+        if isAway { return [] }
+        return silent.compactMap { id in library.tracks.first { $0.id == id } }
+    }
     /// How long sound has played in this sitting, in whole seconds.
     public private(set) var played = 0
     /// How strong the current track pulses: as its mood does.
     public var pulse: PulseStrength { track.map(pulse(of:)) ?? .medium }
     /// From 0 to 100.
     public private(set) var volume: Double
-    /// Why the last change of the selection, or of the pulse, could not be saved. It holds until the
-    /// next one that can.
-    public var notSaved: LibraryRefusal? { selections.notSaved ?? pulses.notSaved }
+    /// Why the last change of the selection, or of the pulse, could not be saved: until one is that was
+    /// made after this was told, or `noticeSeen`.
+    public private(set) var notSaved: LibraryRefusal?
     /// The tracks whose last like, or *not for me*, could not be saved, each until something else is
-    /// said of it or `forgetNotSaved`.
+    /// said of it, it was deleted, or `noticeSeen`.
     public private(set) var tracksNotSaved: [Unsaved] = []
 
     /// Where the current track is, in seconds from its start. It moves on without telling.
@@ -76,13 +84,29 @@ import Observation
     private let time: Time
     private let open: (Track, Double, [Double]) async throws -> Voice
     private let order: Order
+    private let log: (_ track: String, _ fault: any Error) -> Void
     /// What was read last, without the tracks that are not for me since. `library` is made of it.
     private var stored = Library.empty
     /// All tracks that may have a turn, by their `id`, as the library has them: also those that the
     /// other app took out of it, while they play here or can be gone back to.
     private var known: [String: Track] = [:]
+    /// What is shown is not what the library has, whether that has changed since or not: it was away, or
+    /// could not be used. The next look reads all.
+    private var mustRead = false
     /// Why the library could not be read at the last look.
     private var unusable: LibraryRefusal?
+    /// It is missing, or cannot be read: then no track of it is at fault.
+    private var isAway: Bool {
+        switch unusable {
+        case .noLibrary, .unreadable: true
+        default: false
+        }
+    }
+    /// Those of `cannotPlay`, and what the library has no more, by their `id`.
+    private var silent: [String] = []
+    /// Those of them that failed since the library was last found in order. When the next look finds it
+    /// away, it was away then already, perhaps, and they are not at fault.
+    private var inDoubt: Set<String> = []
     /// The tracks that are left out because their beats are no list of numbers, by their `id`: the one
     /// that was found first is the first.
     private var badBeats: [String] = []
@@ -95,6 +119,14 @@ import Observation
     private var strengths: [String: PulseStrength] = [:]
     /// Those that are not for me since a moment ago, which may not be saved yet either.
     private var leaving: Set<String> = []
+    /// Those of them that were pressed while the music played. Nobody has asked for silence since.
+    private var wanted: Set<String> = []
+    /// Those of them that were refused since. Such a one sounds again if the music, which has stopped,
+    /// finds no other that can be played: `docs/design/spec.md`, section 2.
+    private var comesBack: Set<String> = []
+    /// Those of which that was refused, and not pressed again since. The library may have taken it all the
+    /// same.
+    private var refused: Set<String> = []
     /// Counts what was saved of a track or a mood. What was read before the last of them is old.
     private var saves = 0
     /// The one that sounds as the current track, or is paused. While that is on its way here, it is the
@@ -129,6 +161,12 @@ import Observation
     private(set) var looks = 0
     let selections: InTurn<Selection>
     let pulses: InTurn<[String: PulseStrength]>
+    /// Counts the choices: each press of a selection, and of a pulse.
+    private var choices = 0
+    /// Which of them the last selection was, and the last pulse.
+    private var (lastSelection, lastPulse) = (0, 0)
+    /// So many there were when it was told last that one could not be saved.
+    private var choicesTold = 0
     /// The selection is read once, as soon as there is a library: the one that the other app plays after
     /// that does not follow.
     private var hasSelection = false
@@ -145,7 +183,8 @@ import Observation
         library: LibraryFile, output: Output, defaults: UserDefaults, time: Time,
         played: Duration = .zero,
         choose: @escaping (Range<Int>) -> Int = { .random(in: $0) },
-        open: ((Track, Double, [Double]) async throws -> Voice)? = nil
+        open: ((Track, Double, [Double]) async throws -> Voice)? = nil,
+        log: @escaping (_ track: String, _ fault: any Error) -> Void = Player.log
     ) {
         file = library
         self.output = output
@@ -157,8 +196,9 @@ import Observation
                     library.audio(of: $0), at: $1, beats: $2, loudness: $0.loudness)
             }
         order = Order(choose: choose)
-        sitting = Sitting(played: played, last: time.now())
-        self.played = Int(played / .seconds(1))
+        self.log = log
+        let sitting = Sitting(played: played, last: time.now())
+        (self.sitting, self.played) = (sitting, sitting.seconds)
         selections = InTurn { selection throws(LibraryRefusal) in
             try await library.save(selection: selection)
         }
@@ -167,6 +207,8 @@ import Observation
         }
         volume = Self.volume(in: defaults) ?? 100
         output.volume = volume
+        selections.onSaved = { [weak self] _ in self?.selectionSaved() }
+        selections.onNotSaved = { [weak self] _ in self?.selectionNotSaved() }
         pulses.onSaved = { [weak self] in self?.haveSaved($0) }
         pulses.onNotSaved = { [weak self] in self?.haveNotSaved($0) }
         output.onProgress = { [weak self] in self?.progress() }
@@ -200,7 +242,12 @@ import Observation
     // MARK: What the buttons do
 
     public func play() {
-        guard track != nil else { return }
+        guard track != nil else {
+            // The one that is not for me may be refused, and come back.
+            if !leaving.isEmpty { output.press() }
+            return wanted.formUnion(leaving)
+        }
+        comesBack = []
         progress()
         output.press()
         goOn()
@@ -218,16 +265,22 @@ import Observation
     }
 
     public func pause() {
-        isPlaying = false
+        staySilent()
         output.pause()
         keepPlace()
     }
 
     /// Paused and silent when it returns, for the Mac is about to sleep.
     func pauseAtOnce() {
-        isPlaying = false
+        staySilent()
         output.pauseAtOnce()
         keepPlace()
+    }
+
+    /// Nor does what is refused from now on sound again by itself.
+    private func staySilent() {
+        isPlaying = false
+        (wanted, comesBack) = ([], [])
     }
 
     // Without a track there is nothing to skip, though there may be a history.
@@ -268,15 +321,22 @@ import Observation
     }
 
     /// It goes on with another track of the new selection, unless the one that plays is the only one
-    /// there. When there is none at all that one plays to its end.
+    /// there. When there is none at all that one plays to its end. Chosen once more it is only saved, if it
+    /// could not be.
     public func choose(_ selection: Selection) {
-        guard hasSelection, selection != self.selection else { return }
-        follow {
-            self.selection = selection
-            fillOrder()
-            let isAlone = order.tracks.allSatisfy { $0 == order.current?.track }
-            if !isAlone { order.forward() }
+        guard hasSelection else { return }
+        if selection != self.selection {
+            follow {
+                self.selection = selection
+                fillOrder()
+                let isAlone = order.tracks.allSatisfy { $0 == order.current?.track }
+                if !isAlone { order.forward() }
+            }
+        } else if selections.notSaved == nil || selections.isSaving {
+            return
         }
+        choices += 1
+        lastSelection = choices
         selections.save(selection)
     }
 
@@ -290,19 +350,24 @@ import Observation
         if !isSaving { Task { await saveLike(of: id) } }
     }
 
-    /// The track is not played again. If it is the current one, it fades out into the next.
+    /// The track is not played again. If it is the current one, it fades out into the next. When that could
+    /// not be saved, it is back where it was: `docs/design/spec.md`, section 2.
     public func notForMe(_ id: String) {
         guard known[id] != nil, !leaving.contains(id) else { return }
         forgetNotSaved(of: id)
-        let wasPlaying = isPlaying
+        refused.remove(id)
+        if isPlaying { wanted.insert(id) }
         leaving.insert(id)
         follow { order.remove(id) }
         showLibrary()
-        Task { await saveNotForMe(id, wasPlaying: wasPlaying) }
+        Task { await saveNotForMe(id) }
     }
 
-    /// Whoever was told has seen it.
-    public func forgetNotSaved(of id: String) { tracksNotSaved.removeAll { $0.id == id } }
+    /// What was told until now, and stays told until then: the tracks that cannot be played, and what was
+    /// not saved.
+    public func noticeSeen() { (silent, notSaved, tracksNotSaved) = ([], nil, []) }
+
+    private func forgetNotSaved(of id: String) { tracksNotSaved.removeAll { $0.id == id } }
 
     /// For every track of the mood that the current one has. It is heard at once, and is again as the
     /// library has it when it could not be saved.
@@ -310,6 +375,8 @@ import Observation
         guard let track else { return }
         strengths[track.mood] = pulse
         showLibrary()
+        choices += 1
+        lastPulse = choices
         pulses.save(strengths)
     }
 
@@ -395,7 +462,7 @@ import Observation
         showLibrary()
     }
 
-    private func saveNotForMe(_ id: String, wasPlaying: Bool) async {
+    private func saveNotForMe(_ id: String) async {
         var refusal: LibraryRefusal?
         do {
             try await file.saveNotForMe(id)
@@ -406,15 +473,19 @@ import Observation
             refusal = error
         }
         leaving.remove(id)
+        let isWanted = wanted.remove(id) != nil
         guard let refusal else {
             stored.tracks.removeAll { $0.id == id }
+            stored.notForMe.insert(id)
             return
         }
+        // The library has it no more: it is out, as was wanted. But one that is not there says nothing of it.
+        let isMissing = unusable?.isOfNoLibrary ?? false
+        guard isMissing || stored.tracks.contains(where: { $0.id == id }) else { return }
+        refused.insert(id)
+        if isWanted { comesBack.insert(id) }
         tell(refusal, of: id)
-        let hadNone = track == nil
-        showLibrary()
-        // It was the only one, and the music has stopped without it.
-        if hadNone, wasPlaying { goOn() }
+        showLibrary { order.putBack(id) }
     }
 
     private func haveSaved(_ saved: [String: PulseStrength]) {
@@ -423,19 +494,41 @@ import Observation
             stored.pulses[mood] = pulse
             if strengths[mood] == pulse { strengths[mood] = nil }
         }
+        if !pulses.isWaiting { choiceSaved(lastPulse) }
     }
+
+    private func selectionSaved() {
+        if !selections.isWaiting { choiceSaved(lastSelection) }
+    }
+
+    /// Nothing is told of one that gave way to another before it was refused.
+    private func selectionNotSaved() {
+        if !selections.isWaiting, let why = selections.notSaved { choiceNotSaved(why) }
+    }
+
+    /// One that was on its way already when it was told that another could not be saved leaves that told.
+    private func choiceSaved(_ choice: Int) {
+        if choice > choicesTold, notSaved != nil { notSaved = nil }
+    }
+
+    private func choiceNotSaved(_ why: LibraryRefusal) { (notSaved, choicesTold) = (why, choices) }
 
     /// As a like that could not be saved, and as the web app does it: the moods are again as the library
     /// has them, but for those that were set anew since. Only these are in the save that waits: a mood
-    /// that was set again to what was refused is not sent a second time.
+    /// that was set again to what was refused is not sent a second time. It is told of a mood that was not
+    /// set anew.
     private func haveNotSaved(_ refused: [String: PulseStrength]) {
-        for (mood, pulse) in refused where strengths[mood] == pulse { strengths[mood] = nil }
+        for (mood, pulse) in refused where strengths[mood] == pulse {
+            strengths[mood] = nil
+            if let why = pulses.notSaved { choiceNotSaved(why) }
+        }
         showLibrary()
         if strengths.isEmpty { pulses.forget() } else { pulses.save(strengths) }
     }
 
     private func tell(_ why: LibraryRefusal, of id: String) {
         forgetNotSaved(of: id)  // it may be told already, of the other of the two
+        guard unusable != nil || stored.knows(id) else { return }
         tracksNotSaved.append(Unsaved(id: id, name: known[id]?.name ?? id, why: why))
     }
 
@@ -455,15 +548,18 @@ import Observation
     private func look() async {
         if isLooking { return }
         isLooking = true
+        let failedBefore = inDoubt
         var refusal: LibraryRefusal?
         defer {
             isLooking = false
             looks += 1
             unusable = refusal
+            if isAway { clearOfFault() } else { inDoubt.subtract(failedBefore) }
             showRefusal()
         }
         do {
-            guard try await file.hasChanged() else { return }
+            let hasChanged = try await file.hasChanged()
+            guard hasChanged || mustRead else { return }
             var before: Int
             var read: (library: Library, selection: Selection?)
             repeat {
@@ -477,11 +573,19 @@ import Observation
             }
             let pulses = stored.pulses
             stored = read.library
-            // The library may have gone away, and what plays goes on as it was.
+            mustRead = false
+            // A mood may have gone, and what plays goes on as it was.
             stored.pulses.merge(pulses) { now, _ in now }
             for track in stored.tracks { known[track.id] = track }
+            if !tracksNotSaved.allSatisfy({ stored.knows($0.id) }) {
+                tracksNotSaved.removeAll { !stored.knows($0.id) }
+            }
             if isFirst { goBackToPlace() }
-            showLibrary()
+            // Not for me after all: only the answer was lost, or the other app has said so since.
+            let gone = refused.filter { id in !stored.tracks.contains { $0.id == id } }
+            refused.subtract(gone)
+            gone.forEach(forgetNotSaved)
+            showLibrary { gone.forEach(order.remove) }
             // The other app may have put them right, or taken the track away.
             for id in badBeats {
                 if let track = stored.tracks.first(where: { $0.id == id }) {
@@ -492,7 +596,17 @@ import Observation
             }
         } catch {
             refusal = error
+            mustRead = true
+            if error.isOfNoLibrary { empty() }
         }
+    }
+
+    /// The library is not there any more. What plays does so to its end, and no other track follows.
+    private func empty() {
+        mustRead = true
+        guard !stored.tracks.isEmpty else { return }
+        stored.tracks = []
+        showLibrary()
     }
 
     /// The library goes before one track of it.
@@ -541,8 +655,8 @@ import Observation
     private func pulse(of track: Track) -> PulseStrength { library.pulses[track.mood] ?? .medium }
 
     /// Called after every change of what is known of the tracks and the moods. The sound goes on, also
-    /// when the selection has one more now, or one less.
-    private func showLibrary() {
+    /// when the selection has one more now, or one less. `reorder` is what else the order has to do for it.
+    private func showLibrary(_ reorder: () -> Void = {}) {
         var library = stored
         library.tracks = stored.tracks.filter { !leaving.contains($0.id) }
             .compactMap { shown($0.id) }
@@ -550,6 +664,7 @@ import Observation
         if library != self.library { self.library = library }
         setPulses()
         follow {
+            reorder()
             fillOrder()
             if order.current == nil { order.forward() }  // nothing matched until now
         }
@@ -578,14 +693,11 @@ import Observation
         progress()  // the next track may have begun already
         let before = order.current
         change()
-        if order.current != before {
-            isBroken = false
-            if !isPlaying {
-                // Play is to start with the new track, not with the rest of the old one.
-                takeBackWaiting()
-                part = nil
-                output.empty()
-            }
+        if order.current != before, !isPlaying {
+            // Play is to start with the new track, not with the rest of the old one.
+            takeBackWaiting()
+            part = nil
+            output.empty()
         }
         cannot = []
         arrange()
@@ -618,7 +730,14 @@ import Observation
                 order.passOver(cannot: cannot)
                 show()
             case .ready(let voice):
-                guard isPlaying else { return }  // Play comes here again
+                if isBroken { isBroken = false }
+                guard isPlaying else {
+                    // It waits for Play, which comes here again. Only one that was refused waits for nobody.
+                    let isBack = comesBack.contains(turn.track)
+                    comesBack = []
+                    if isBack { goOn() }
+                    return
+                }
                 openings[turn] = nil
                 let fade = fade(into: turn)
                 midway = nil
@@ -654,13 +773,50 @@ import Observation
             var voice: Voice?
             var beats = had
             if beats == nil { beats = await self.beats(of: track) }
-            if let beats { voice = try? await open(track, place, beats) }
+            var fault: (any Error)?
+            if let beats {
+                do { voice = try await open(track, place, beats) } catch { fault = error }
+            }
+            if voice != nil, silent.contains(track.id) { silent.removeAll { $0 == track.id } }
             // Or it is not wanted any more.
             guard case .underway = openings[turn] else { return }
             openings[turn] = voice.map(Opening.ready) ?? .broken
+            if let fault { passOver(track, for: fault) }
             arrange()
         }
         return .underway
+    }
+
+    /// It is told of the track before another one plays, and logged. But when the library has gone with the
+    /// file, that is told, and at once: the next look comes only after the others were tried in vain.
+    private func passOver(_ track: Track, for fault: any Error) {
+        log(track.name, fault)
+        if let missing = file.missing {
+            unusable = missing
+            clearOfFault()
+            showRefusal()
+            empty()
+        } else if !isAway, !silent.contains(track.id) {
+            silent.append(track.id)
+            inDoubt.insert(track.id)
+        }
+    }
+
+    /// The library is away: what failed just before is not told, also when it is back.
+    private func clearOfFault() {
+        guard !inDoubt.isEmpty else { return }
+        silent.removeAll(where: inDoubt.contains)
+        inDoubt = []
+    }
+
+    /// For Console. What macOS says of a file may have its path in it, so for all there is only the number.
+    nonisolated package static func log(_ track: String, _ fault: any Error) {
+        let (number, all) = (fault as NSError, String(describing: fault))
+        Logger(subsystem: "io.github.alxb1t.syntone", category: "player").error(
+            """
+            \(track, privacy: .public) cannot be played: \(number.domain, privacy: .public) \
+            \(number.code, privacy: .public) \(all, privacy: .private)
+            """)
     }
 
     /// Nothing is on its way from the disk. For tests, as is the one below.
@@ -683,8 +839,16 @@ import Observation
             openings[waiting.turn] = .ready(waiting.voice)
             return true
         }
-        part = waiting
+        goOver(to: waiting)
         return false
+    }
+
+    /// The current track has come to its end, and the next one sounds, or nothing.
+    private func goOver(to next: Part?) {
+        if let part, let fault = part.voice.fault {
+            log(known[part.turn.track]?.name ?? part.turn.track, fault)
+        }
+        part = next
     }
 
     private func sound() {
@@ -698,8 +862,9 @@ import Observation
 
     /// There is no track to go on with, or none can be played. The next press of Play tries them again.
     private func stop() {
-        isBroken = !cannot.isEmpty
+        comesBack = []
         order.forward()
+        isBroken = !cannot.isEmpty && order.current != nil
         show()
         isPlaying = false
         part = nil
@@ -710,7 +875,7 @@ import Observation
     private func progress() {
         count()
         while let waiting, waiting.voice.hasStarted {
-            part = waiting
+            goOver(to: waiting)
             self.waiting = nil
             order.forward()
             show(fade: waiting.voice.fadeIn)
@@ -719,7 +884,7 @@ import Observation
         }
         // The next one is late, or there is none.
         if let part, part.voice.isOver, waiting == nil {
-            self.part = nil
+            goOver(to: nil)
             guard part.turn == order.current else { return }
             order.forward()
             cannot = []
@@ -751,8 +916,7 @@ import Observation
             show()
         }
         sitting.goOn(at: now, after: sound)
-        let seconds = Int(sitting.played / .seconds(1))
-        if played != seconds { played = seconds }
+        if played != sitting.seconds { played = sitting.seconds }
         if sounded - kept >= Self.keeping { keepPlace() }
     }
 }

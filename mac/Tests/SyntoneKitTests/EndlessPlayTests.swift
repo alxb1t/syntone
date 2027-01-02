@@ -536,13 +536,50 @@ import Testing
         try await ready(player)
         #expect(isLevel(try record(2 * second), 0, 0.5))
 
-        // It is still not saved when the pulse is, later.
+        // It is told until any choice is saved.
         try folder.run("UPDATE meta SET schema_version = 4")
         player.setPulse(.low)
-        try await until { !player.pulses.isSaving }
+        try await saved(player)
+        #expect(player.notSaved == nil)
+    }
+
+    /// It stays as it was chosen, so that it can be chosen once more.
+    @Test func aSelectionThatCouldNotBeSavedIsSavedWhenItIsChosenOnceMore() async throws {
+        let player = try await open([left, Self.tone("right", 0, 0.5, mood: "Steady"), both])
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.choose(.tracks(mood: "Calm"))
+        try await saved(player)
         #expect(player.notSaved == .otherVersion(5))
-        player.choose(.everything)
-        try await until { !player.selections.isSaving }
+        player.noticeSeen()
+        #expect(player.notSaved == nil)
+
+        try folder.run("UPDATE meta SET schema_version = 4")
+        let track = player.track
+        player.choose(.tracks(mood: "Calm"))
+        #expect(player.isSaving)
+        try await saved(player)
+        #expect(player.track == track)
+        #expect(try folder.value("SELECT mood FROM player") == "Calm")
+        player.choose(.tracks(mood: "Calm"))
+        #expect(!player.isSaving)  // it is saved already
+    }
+
+    /// A choice that was on its way before the other was refused says nothing of it.
+    @Test func aChoiceThatWasMadeBeforeItIsToldLeavesItTold() async throws {
+        let player = try await open([left, right])
+        try folder.run(
+            "CREATE TRIGGER refuse BEFORE UPDATE ON player BEGIN SELECT raise(ABORT, 'no'); END")
+        let server = try folder.beginWriting("UPDATE moods SET pulse = 'Off'")
+        player.choose(.tracks(mood: "Calm"))
+        await settle()
+        player.setPulse(.low)
+        try server.commit()
+        try await saved(player)
+        #expect(player.notSaved == .unwritable("no"))
+        #expect(try folder.value("SELECT pulse FROM moods WHERE name = 'Calm'") == "Low")
+
+        player.setPulse(.high)
+        try await saved(player)
         #expect(player.notSaved == nil)
     }
 

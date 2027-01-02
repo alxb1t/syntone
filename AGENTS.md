@@ -18,7 +18,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `src/syntone/server/door.py` | the key of the web app: its file in the music folder, its link and its cookie. `guard.py` beside it refuses what has none |
 | `docs/gpu.md` | the guide to renting a real GPU, for anyone: what to prepare, what it costs, and when it does not go away. What the operator is still to try is in `.factory/iterations/09-test-together.md` |
 | `docs/library.md` | the music folder and its database, table by table, for both apps |
-| `docs/pictures/` | the pictures in the README, all from the sample library and the pretend GPU, never the operator's tracks: `web-…` from `web/browser/web-pictures.spec.ts`, `mac-…` for the Mac app's |
+| `docs/pictures/` | the pictures in the README, never of the operator's tracks: `web-…` from the sample library and the pretend GPU by `web/browser/web-pictures.spec.ts`, `mac-…` from a test library by `make mac-readme-picture` |
 | `docs/pulse.md` | the pulse rule, for both apps, and beside it the numbers that test it |
 | `docs/player.md` | the rules of the player that both apps have: the order of the tracks, the selection, the sitting. Beside it the numbers that test them, `*.test-vector.json` |
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
@@ -61,7 +61,8 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **`make web-pictures`**, after a change of the web app's looks, makes its pictures in the README anew. Look at them, and
   see that the README's words for them still hold. `make check` does not compare them: they differ with each machine.
 - **`make mac-pictures`** draws the Mac app's window in each state: look at them after a change of its
-  looks. A new state is a new picture.
+  looks. A new state is a new picture. `make mac-readme-picture` makes the one in the README anew: look at it, and see that
+  the README's words for it still hold.
 - **`make mac` builds the Mac app and opens it**, with the same `SYNTONE_FOLDER`. A session adds `MAC_ARGS="-volume 0"`:
   the operator sits at that Mac. The operator's own copy may be running: a trial has a bundle identifier and a
   `SYNTONE_FOLDER` of its own, and stops only what it started, by its number.
@@ -71,7 +72,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 - **Test first.** A test fails for the right reason before the code that makes it pass.
 - **`make check` holds on a Mac and on Linux**, and GitHub's Linux has the last word: only there is a menu's list, with
   its keys, the browser's own (`openLists` in `web/browser/libraryPage.ts`), the dialog of Make compared to the last
-  grey, and a full or a second disk tried.
+  grey, and a full or a second disk tried. Chrome on a Mac with ARM rounds a faint colour by one more than on GitHub's x86.
 - **No GPU is rented** by a session, a test or a script. Only the operator rents, by hand, in iteration 9. Where
   there is an `.env`, start the app with `SYNTONE_RENT=0`. Tests ask `tests/fake_runpod.py`.
 - **No audio in git.** Tests synthesise their tracks.

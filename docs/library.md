@@ -30,8 +30,8 @@ missing, and a file `syntone.db` that is empty, is an error that names it. Only 
 `library/` that is missing beside a `syntone.db`; when there are tracks it says that their audio is missing.
 
 The Mac app opens `syntone.db` for reading and writing, but never creates it (`SQLITE_OPEN_READWRITE` without `CREATE`).
-When there is no file, or it is empty, it shows an empty library; from iteration 21 on it says instead that there is no
-library in this folder, and names it (`docs/design/spec.md`, 5.4).
+When there is no file, or it is empty, it says that there is no library in this folder, and names it
+(`docs/design/spec.md`, 5.4).
 
 - **The version.** `SELECT schema_version FROM meta` gives one number. When it is not the one the app was written for, the
   app says so and writes nothing. The server can upgrade the file while the app is open, so the app reads the version
