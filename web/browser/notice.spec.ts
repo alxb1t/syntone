@@ -237,8 +237,12 @@ test('while the server is away no track is named, and when the music stops by th
     await expect(notice(page)).toHaveText('Syntone does not answer.');
     await expect(ok(page)).toHaveCount(0);
     await isPaused(page);
+    // Play takes the sentence away until the track has been tried again: here, for as long as it is held.
+    const again = await hold(page, steady);
     await press(page, 'Play');
+    await again.asked;
     await expect(notice(page)).toBeEmpty();
+    again.letGo();
     await expect(notice(page)).toHaveText('Syntone does not answer.');
     await goTo(page, 'Library');
     await expect(notice(page)).toHaveText('Syntone does not answer.');
