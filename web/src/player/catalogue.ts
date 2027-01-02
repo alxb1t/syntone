@@ -49,7 +49,10 @@ interface Moved {
 interface Listener {
   /** This is shown now in the place of what was. */
   tell: (changes: Partial<CatalogueState>) => void;
-  /** `change` tells of tracks that are others now. What is to play after that may be another one, by the new `toPlay`. */
+  /**
+   * `change` tells of tracks that are others now, and after it there may be others `toPlay`. The sound goes on, unless its
+   * track is out, and also when the selection has one more now, or one less.
+   */
   rearrange: (change: () => void, moved: Moved) => void;
   /** A press has said that this one is not for me, and that is to be saved. */
   leaves: (id: string) => void;

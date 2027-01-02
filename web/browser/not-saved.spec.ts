@@ -194,6 +194,21 @@ test('it stays silent when it was paused before, or the media keys have paused i
   await expect.poll(stateOf(page)).toBe('suspended');
 });
 
+test('removed while it was paused, it plays again when Space was pressed since', async ({
+  page,
+}) => {
+  const letGo = await playing(page, [LEFT]);
+  await press(page, 'Pause');
+  await expect.poll(stateOf(page)).toBe('suspended');
+  await remove(page);
+  await expect(track(page)).toHaveText('No tracks yet');
+  await page.keyboard.press(' ');
+  letGo();
+  await expect(track(page)).toHaveText('left');
+  await hears(page, 0.5, 0);
+  await expect(notice(page)).toHaveText('left was not saved.');
+});
+
 test('a refusal starts no other track: one of a selection that was chosen meanwhile', async ({
   page,
 }) => {
