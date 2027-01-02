@@ -4,6 +4,7 @@ import sqlite3
 import time
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 # The schema version is the number of these that ran. A change to the tables is a new entry at the
@@ -244,6 +245,13 @@ def writing(database: sqlite3.Connection) -> Generator[None]:
         if database.in_transaction:  # SQLite ends it by itself on some errors, like a full disk
             database.execute("ROLLBACK")
         raise
+
+
+def written(time: datetime) -> str:
+    """The one form of a time in the database: UTC, to the second."""
+    if time.tzinfo is None:
+        raise ValueError(f"{time} has no time zone")
+    return time.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _upgrade(database: sqlite3.Connection, path: Path, upgrades: Sequence[str]) -> None:

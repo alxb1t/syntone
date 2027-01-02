@@ -729,7 +729,7 @@ class _Run:
             try:
                 library.track(track.track)
             except NoSuchTrack:
-                # Or it is deleted since it came there: that has written here that it was made.
+                # Or it is deleted since it came there: `mark_deleted` has written that it was made.
                 if sessions.track_state(id, number) != TrackState.MEASURING:
                     return True
                 audio = library.audio(track.track)

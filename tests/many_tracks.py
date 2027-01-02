@@ -10,8 +10,8 @@ from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
-from syntone.database import open_database, writing
-from syntone.library import make_library, written
+from syntone.database import open_database, writing, written
+from syntone.library import make_library
 from syntone.names import name_for
 from tracks import LANTERN, MEASURED, NOON
 

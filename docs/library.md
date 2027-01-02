@@ -201,7 +201,7 @@ Each track of the batch, with all that was asked for: what was not made can be a
 | `tempo` | real | the tempo asked for |
 | `length` | real | the length asked for |
 | `seed` | integer | the model's seed |
-| `state` | text | `queued`, `making`, `copying`, `measuring`, `made`, `failed` or `not made`. Once it is `made` it is in `tracks`, until it is deleted there; it stays `made` then. One that stays `measuring` after its session is over has its audio, and no row in `tracks`: measuring it went wrong, and each start of the server tries again |
+| `state` | text | `queued`, `making`, `copying`, `measuring`, `made`, `failed` or `not made`. Once it is `made` it is in `tracks`, until it is deleted there; it is `made` then too, also when its session was not told that yet: the delete writes it here in the same transaction. One that stays `measuring` after its session is over has its audio, and no row in `tracks`: measuring it went wrong, and each start of the server tries again |
 | `track` | text? | its `id` in `tracks` and the name of its file, known since its making began |
 
 ### `session_steps`

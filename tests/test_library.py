@@ -605,6 +605,33 @@ def test_when_a_delete_is_not_committed_the_track_and_its_audio_stay(
     assert not removed.exists()
 
 
+@pytest.mark.parametrize("fails", ["DELETE ON tracks", "UPDATE ON session_tracks"])
+def test_a_track_is_deleted_and_its_session_told_in_one_or_neither_is_done(
+    library: Library, removed: Path, tmp_path: Path, fails: str
+) -> None:
+    """Else the next start would measure a track whose audio is gone."""
+    with (
+        open_sessions(tmp_path) as sessions,
+        closing(sqlite3.connect(tmp_path / "syntone.db", autocommit=True)) as database,
+    ):
+        sessions.set_track(sessions.begin(BATCH).id, 2, TrackState.MEASURING, LANTERN.id)
+        before = library.tracks(), sessions.newest()
+        database.execute(
+            f"CREATE TRIGGER fails AFTER {fails} BEGIN SELECT RAISE(ABORT, 'fails'); END"
+        )
+        with pytest.raises(sqlite3.IntegrityError, match="fails"):
+            library.delete(LANTERN.id)
+
+        assert (library.tracks(), sessions.newest()) == before
+        assert removed.read_bytes() == b"fLaC and so on"
+        database.execute("DROP TRIGGER fails")
+        library.delete(LANTERN.id)
+        after = sessions.newest()
+
+    assert library.tracks() == []
+    assert after and [track.state for track in after.tracks] == ["queued", "made", "queued"]
+
+
 def test_a_track_whose_audio_cannot_be_removed_is_deleted_and_the_log_names_the_file(
     library: Library, removed: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
