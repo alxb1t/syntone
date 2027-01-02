@@ -48,9 +48,7 @@ def clock() -> JumpingClock:
 
 @pytest.fixture
 def gpu(clock: JumpingClock) -> Gpu:
-    gpu = PretendGpu(clock=clock)
-    gpu.play(SCENARIOS[0])
-    return gpu
+    return PretendGpu(clock=clock, scenario=SCENARIOS[0])
 
 
 @pytest.fixture
@@ -567,7 +565,9 @@ def test_a_release_that_is_not_confirmed_is_asked_for_again(
 class TestWithAGpuThatAnEarlierProcessRented:
     @pytest.fixture
     def gpu(self) -> Gpu:
-        return PretendGpu(rented_before=True, unconfirmed_releases=1)
+        gpu = PretendGpu(scenario=Scenario(unconfirmed_releases=1), rented_before=True)
+        gpu.play(Scenario())  # from the next rental on
+        return gpu
 
     def test_nothing_is_rented_until_its_release_is_confirmed(
         self, client: TestClient, runner: Runner, clock: JumpingClock

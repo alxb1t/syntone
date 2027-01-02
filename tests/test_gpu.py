@@ -1,8 +1,10 @@
 """The pretend GPU keeps every promise of the GPU interface."""
 
 import re
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from math import inf
 from pathlib import Path
 from threading import Event
 
@@ -16,10 +18,33 @@ from syntone.gpu.pretend import PRACTICE, SCENARIOS, PretendGpu, Scenario, Takes
 from syntone.synth import SAMPLE_RATE
 
 
+class PlaysItOnce(PretendGpu):
+    """What its scenario says goes for one rental. The next ones have nothing wrong with them."""
+
+    def rent(
+        self, highest_price: float, limit: float, report: Callable[[Step, Rental], None]
+    ) -> Rental:
+        rental = super().rent(highest_price, limit, report)
+        self.play(Scenario())
+        return rental
+
+
 class TestPretendGpu(GpuContract):
     @pytest.fixture
     def new_gpu(self) -> NewGpu:
-        return PretendGpu
+        def new_gpu(
+            *, in_stock: bool = True, unconfirmed_releases: int = 0, rented_before: bool = False
+        ) -> PretendGpu:
+            scenario = Scenario(
+                tries_without_stock=0 if in_stock else inf,
+                unconfirmed_releases=unconfirmed_releases,
+            )
+            gpu = PlaysItOnce(scenario=scenario, rented_before=rented_before)
+            if rented_before:  # that was the one rental
+                gpu.play(Scenario())
+            return gpu
+
+        return new_gpu
 
     def test_a_release_while_it_starts_or_makes_a_track_ends_that(
         self, monkeypatch: pytest.MonkeyPatch
@@ -63,7 +88,7 @@ class TestPretendGpu(GpuContract):
 
     def test_in_practice_each_action_takes_as_long_as_on_a_real_gpu(self, tmp_path: Path) -> None:
         clock = JumpingClock()
-        gpu = PretendGpu(takes=PRACTICE, clock=clock)
+        gpu = PretendGpu(clock=clock, scenario=Scenario(takes=PRACTICE))
         began = clock.time
         at: list[tuple[str, float]] = []
 
@@ -89,7 +114,7 @@ class TestPretendGpu(GpuContract):
         ]
 
     def test_a_release_ends_what_would_still_take_long(self) -> None:
-        gpu = PretendGpu(takes=Takes(starting=3600))
+        gpu = PretendGpu(scenario=Scenario(takes=Takes(starting=3600)))
         starting = Event()
         with ThreadPoolExecutor() as threads:
             renting = threads.submit(gpu.rent, 1, LIMIT, lambda *_: starting.set())
@@ -169,6 +194,22 @@ class TestTheScenariosOfPractice:
             with pytest.raises(NotReleased):
                 gpu.release()
             gpu.release()
+
+    def test_what_an_earlier_process_rented_goes_as_the_one_that_the_gpu_is_made_with(self) -> None:
+        clock = JumpingClock()
+        slow = Scenario(takes=Takes(releasing=5), unconfirmed_releases=1)
+        gpu = PretendGpu(clock=clock, scenario=slow, rented_before=True)
+        began = clock.time
+        gpu.play(Scenario())  # from the next rental on
+
+        with pytest.raises(NotReleased):
+            gpu.release()
+        gpu.release()
+        assert clock.time == began + 2 * 5
+
+        rent(gpu)
+        gpu.release()
+        assert clock.time == began + 2 * 5
 
 
 def test_the_times_that_the_interface_names_as_the_rule_are_those_of_practice() -> None:

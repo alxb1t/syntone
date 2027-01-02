@@ -163,7 +163,7 @@ def test_pressed_while_the_gpu_is_rented(folder: Path, press: str, step: StepNam
         return True
 
     clock = JumpingClock(at_wait)
-    gpu = PretendGpu(takes=PRACTICE, clock=clock)
+    gpu = PretendGpu(clock=clock, scenario=Scenario(takes=PRACTICE))
     runner = Runner(folder, gpu, clock)
     runner.start(BATCH)
     assert runner.wait(60)
@@ -204,7 +204,7 @@ def test_stopped_and_waited_for_before_its_threads_have_begun(
 
 def test_quit_while_it_waits_for_stock(folder: Path) -> None:
     clock = JumpingClock(lambda: runner.quit() or True)
-    gpu = PretendGpu(in_stock=False, clock=clock)
+    gpu = PretendGpu(clock=clock, scenario=Scenario(tries_without_stock=inf))
     runner = Runner(folder, gpu, clock)
     runner.start(BATCH)
     assert runner.wait(60)
@@ -247,7 +247,7 @@ def test_all_of_it_at_once(folder: Path) -> None:
         return True
 
     clock = JumpingClock(at_wait)
-    gpu = PretendGpu(takes=PRACTICE, clock=clock)
+    gpu = PretendGpu(clock=clock, scenario=Scenario(takes=PRACTICE))
     runner = Runner(folder, gpu, clock)
     runner.start(BATCH)
     assert runner.wait(60)
@@ -849,8 +849,7 @@ def test_room_that_goes_while_it_waits_for_stock_is_told_and_nothing_is_rented_u
 ) -> None:
     told: list[tuple[int, str | None, int]] = []
     free = {0: 1e9, 1: 1e9, 2: 1e6, 3: 1e6, 4: 2e10}  # by the tries that were in vain
-    gpu = Counted(in_stock=False)
-    gpu.play(Scenario(tries_without_stock=2))
+    gpu = Counted(scenario=Scenario(tries_without_stock=2))
 
     def look() -> None:
         session = stored(folder)
@@ -1104,7 +1103,9 @@ def test_the_maker_goes_on_when_another_writer_held_the_database_for_longer_than
     with closing(
         sqlite3.connect(folder / "syntone.db", autocommit=True, check_same_thread=False)
     ) as other:
-        assert begin(folder, PretendGpu(takes=PRACTICE, clock=clock), clock).wait(60)
+        assert begin(
+            folder, PretendGpu(clock=clock, scenario=Scenario(takes=PRACTICE)), clock
+        ).wait(60)
         holding[0].join(60)
 
     session = stored(folder)
@@ -1146,7 +1147,7 @@ def test_the_gpu_is_released_also_while_the_maker_waits_for_a_busy_database(
 
     monkeypatch.setattr(Sessions, "next_step", next_step)
     clock = Alarmed(hold)
-    gpu = Releases(takes=PRACTICE, clock=clock)
+    gpu = Releases(clock=clock, scenario=Scenario(takes=PRACTICE))
     with closing(
         sqlite3.connect(folder / "syntone.db", autocommit=True, check_same_thread=False)
     ) as other:
@@ -2265,7 +2266,9 @@ def test_each_start_releases_first_and_nothing_is_rented_until_that_is_confirmed
             super().release()
 
     clock = JumpingClock()
-    runner = Runner(folder, Slow(rented_before=True, unconfirmed_releases=1), clock)
+    gpu = Slow(scenario=Scenario(unconfirmed_releases=1), rented_before=True)
+    gpu.play(Scenario())  # from the next rental on
+    runner = Runner(folder, gpu, clock)
     only_when_asked(runner, clock)
     runner.recover()  # it comes back at once
     assert releasing.wait(20)
