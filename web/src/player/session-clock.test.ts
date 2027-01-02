@@ -138,7 +138,7 @@ test('it is kept when the page goes, but by a page that has counted nothing sinc
   expect(kept()).toBe(500);
 });
 
-test('no timer runs while nothing plays, but the one for the end of a sitting', async () => {
+test('no timer runs while nothing plays, but those for a long pause and for the end of a sitting', async () => {
   const player = await opened();
   expect(vi.getTimerCount()).toBe(0);
   await pressPlay(player);
@@ -146,11 +146,13 @@ test('no timer runs while nothing plays, but the one for the end of a sitting', 
   player.next();
   expect(vi.getTimerCount()).toBe(1);
   pressPause(player);
+  expect(vi.getTimerCount()).toBe(2);
+  await vi.advanceTimersByTimeAsync(5 * MINUTE);
   expect(vi.getTimerCount()).toBe(1);
 
   const seen: number[] = [];
   player.subscribeToTime(() => seen.push(player.getPlayed()));
-  await vi.advanceTimersByTimeAsync(30 * MINUTE - 1);
+  await vi.advanceTimersByTimeAsync(25 * MINUTE - 1);
   expect(seen).toEqual([]);
   expect(player.getState().hasPrevious).toBe(true);
   await vi.advanceTimersByTimeAsync(1);
