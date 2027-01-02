@@ -24,7 +24,10 @@ export async function countDecoded(page: Page) {
     BaseAudioContext.prototype.decodeAudioData = async function (file) {
       running++;
       try {
-        await counted.gc?.({ execution: 'async' }); // else what the page does just now is taken for a hold
+        // Else what the page does just now is taken for a hold. Twice: Chrome may have begun to look through the memory
+        // already, and the first one only ends that, with what was let go of since still in it.
+        await counted.gc?.({ execution: 'async' });
+        await counted.gc?.({ execution: 'async' });
         const left = decoded.filter((audio) => audio.deref()).length;
         counted.most = Math.max(counted.most ?? 0, left + running);
         const audio = await decode.call(this, file);

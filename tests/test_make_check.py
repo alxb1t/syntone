@@ -48,7 +48,9 @@ FAULTS = {
 LIMIT = 300  # seconds, many times what a run takes
 
 
-def make_check(copy: Path, *more: str, **settings: str) -> tuple[int, list[str], str]:
+def make_check(
+    copy: Path, *more: str, limit: float = LIMIT, **settings: str
+) -> tuple[int, list[str], str]:
     """Run `make check`: its exit code, the steps that were red, and all it printed.
 
     Red or green, it must leave every file as it was that git holds or would take in. One that hangs
@@ -72,13 +74,13 @@ def make_check(copy: Path, *more: str, **settings: str) -> tuple[int, list[str],
         start_new_session=True,
     ) as run:
         try:
-            output, _ = run.communicate(timeout=LIMIT)
+            output, _ = run.communicate(timeout=limit)
         except BaseException as wrong:
             os.killpg(run.pid, signal.SIGKILL)
             if not isinstance(wrong, subprocess.TimeoutExpired):
                 raise
             output, _ = run.communicate()
-            pytest.fail(f"make check was not over after {LIMIT} seconds:\n{output}")
+            pytest.fail(f"make check was not over after {limit} seconds:\n{output}")
     changed = git("diff", "--name-only") + git("ls-files", "--others", "--exclude-standard")
     assert changed == "", f"make check changed files:\n{changed}\n{output}"
     return run.returncode, re.findall(r"\*\*\* \[(?:.*: )?([\w-]+)\] Error", output), output
@@ -158,25 +160,27 @@ class StandIns:
         packages.mkdir()
         self.fetched = packages / ".fetched"
         self.fetched.write_text(OLDER)
-        self._seen = place / "seen"
+        self.seen = place / "seen"
         self._tools = place / "tools"
         self._tools.mkdir()
         for name in ("uv", "npm"):
             (self._tools / name).write_text(
                 "#!/bin/sh\n"
-                f'echo "$SYNTONE_RENT,$RUNPOD_API_KEY {name} $*" >> "{self._seen}"\n'
-                f'[ $(wc -l < "{self._seen}") -ne "${{RED:-0}}" ]\n'
+                'sleep "${HANGS:-0}"\n'
+                f'echo "$SYNTONE_RENT,$RUNPOD_API_KEY {name} $*" >> "{self.seen}"\n'
+                f'[ $(wc -l < "{self.seen}") -ne "${{RED:-0}}" ]\n'
             )
             (self._tools / name).chmod(0o755)
 
-    def check(self, **settings: str) -> tuple[list[str], list[str]]:
-        """Run `make check` with them, and with `RED=3` the third one fails. Gives the steps that
-        were red, and a line for each start: the switch and the key that it had, and its command."""
-        self._seen.write_text("")
+    def check(self, limit: float = LIMIT, **settings: str) -> tuple[list[str], list[str]]:
+        """Run `make check` with them. With `RED=3` the third one fails, and with `HANGS=3` each
+        takes so many seconds before it says anything. Gives the steps that were red, and a line for
+        each start: the switch and the key that it had, and its command."""
+        self.seen.write_text("")
         path = f"{self._tools}{os.pathsep}{os.environ['PATH']}"
-        code, red, output = make_check(self.copy, **settings, PATH=path)
+        code, red, output = make_check(self.copy, limit=limit, **settings, PATH=path)
         assert (code == 0) == (red == []), output
-        return red, self._seen.read_text().splitlines()
+        return red, self.seen.read_text().splitlines()
 
 
 @pytest.fixture
@@ -218,3 +222,10 @@ def test_no_step_can_rent_whatever_the_operator_has_set(stand_ins: StandIns) -> 
 
     assert red == []
     assert [line.split(" ")[0] for line in started] == ["0,"] * len(STEPS)
+
+
+def test_a_run_that_hangs_is_ended_with_all_that_it_has_started(stand_ins: StandIns) -> None:
+    with pytest.raises(pytest.fail.Exception, match="was not over after 1 seconds"):
+        stand_ins.check(limit=1, HANGS="20")
+
+    assert stand_ins.seen.read_text() == "", "a tool went on after that"

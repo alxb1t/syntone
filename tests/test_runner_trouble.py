@@ -1546,7 +1546,7 @@ def test_a_release_that_is_not_confirmed_is_told_and_asked_for_also_without_a_li
     assert (runner.releasing, len(gpu.tried)) == (False, tries)
     assert client.post("/api/release").status_code == 503
     until(lambda: not client.get("/api/session").json()["release"]["unconfirmed"])
-    assert len(gpu.tried) == tries + 1
+    assert len(gpu.tried) > tries  # once more for a maker that is not at its end yet
     assert nothing_is_rented(gpu)
     assert client.get("/api/session").json()["release"]["why"] is None
     assert client.get("/api/session").status_code == 503

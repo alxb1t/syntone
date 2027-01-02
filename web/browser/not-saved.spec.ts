@@ -9,9 +9,12 @@ import {
   blocksOf,
   BOTH,
   CLICK,
+  clockOf,
+  comesTo,
   control,
   gate,
   hears,
+  holdSound,
   largestStep,
   LEFT,
   longestSilence,
@@ -157,12 +160,17 @@ test('the only track plays again when its not for me was refused', async ({ page
 });
 
 test('so it does when the refusal comes while it fades out', async ({ page }) => {
-  await playing(page, [LEFT]).then((letGo) => {
-    letGo();
-  });
+  const letGo = await playing(page, [LEFT]);
+  const sound = await holdSound(page, 0.4, 0);
   await remove(page);
+  await sound.isHeld();
+  letGo();
   await expect(notice(page)).toHaveText('left was not saved.');
   await expect(track(page)).toHaveText('left');
+  await expect(page.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  const held = await clockOf(page);
+  await sound.goesOn();
+  await comesTo(page, held + 2); // longer than the fade, at whose end the sound would have stopped
   await hears(page, 0.5, 0);
   expect(largestStep(await blocksOf(page))).toBeLessThan(CLICK);
 });

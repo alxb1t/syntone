@@ -290,6 +290,10 @@ export async function record(page: Page) {
       override get state() {
         return this.isHeld ? 'running' : super.state;
       }
+      /** A Play while it is held plays only once it goes on. */
+      override resume() {
+        return this.isHeld ? Promise.resolve() : super.resume();
+      }
       override get destination(): AudioDestinationNode {
         return this.out as unknown as AudioDestinationNode;
       }
@@ -348,8 +352,8 @@ export async function holdSound(page: Page, ...level: [left: number, right: numb
       page.evaluate(async () => {
         const { context } = (window as Recorded).recorded ?? {};
         if (!context) return;
-        await context.resume();
         context.isHeld = false;
+        await context.resume();
       }),
   };
 }

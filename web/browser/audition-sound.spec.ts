@@ -237,9 +237,11 @@ test('afterwards the music goes on with the same track at the same place', async
   await openAt(page, '/listen', { music: [other, music] });
   const sound = await holdSound(page, 0.5, 0);
   await press(page, 'Play');
+  await hears(page, 0.4, 0.1);
   await press(page, 'Next');
   await expect(onListen(page)).toHaveText('music');
-  await sound.isHeld(); // well before that place
+  // After the fade of 1 s: well before that place, and too far to take the start of the track for it.
+  await sound.isHeld();
   await toAudition(page);
   const before = await timeOf(page);
   await page.keyboard.press('n');
