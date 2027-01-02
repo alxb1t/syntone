@@ -8,6 +8,8 @@ import type { Loaded, Voice as RealVoice, VoiceOptions } from './voice';
 
 /** The last one that a player has made. */
 export let output: Output;
+/** Those that it sounds, and those that wait for their time. */
+export let voices: Voice[] = [];
 
 export class Output implements Pick<RealOutput, 'ready' | 'play' | 'pause' | 'setVolume' | 'at'> {
   readonly context = { currentTime: 0, state: 'suspended', decodeAudioData: decode };
@@ -20,6 +22,7 @@ export class Output implements Pick<RealOutput, 'ready' | 'play' | 'pause' | 'se
   ) {
     // eslint-disable-next-line @typescript-eslint/no-this-alias -- for the test
     output = this;
+    voices = [];
   }
 
   /** The browser says that the sound goes on, or has stopped: not before the test does, though it was asked for. */
@@ -54,13 +57,16 @@ export class Voice implements Pick<RealVoice, 'at' | 'placeAt'> {
   ) {
     this.at = options.at;
     this.endsFrom = options.at + LENGTH - options.from - this.fadeOut;
+    voices.push(this);
   }
 
   readonly startsBy = (time: number) => this.at <= time;
   readonly placeAt = (time: number) => this.options.from + Math.max(0, time - this.at);
   readonly setDepth = () => undefined;
+  /** It fades out, and is over when the test drops it. */
   readonly leave = () => undefined;
   readonly drop = () => {
+    voices = voices.filter((voice) => voice !== this);
     this.onEnded(this);
   };
   readonly hush = this.drop;

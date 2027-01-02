@@ -1,5 +1,7 @@
-/** So many large ones there are at most: what sounds and what comes next, or what fades out and what fades in. */
+/** So many large ones there are as a rule: what sounds and what comes next, or what fades out and what fades in. */
 const MOST = 2;
+/** So many there are while somebody waits for one that is none of those two. Never more. */
+const WITH_WANTED = MOST + 1;
 
 interface Load<T> {
   promise: Promise<T>;
@@ -11,14 +13,15 @@ interface Load<T> {
 }
 
 /**
- * The tracks that are in memory, or on their way there. A decoded one of 5 minutes takes about 115 MB, so there are
- * never more than two large ones: a third one is loaded only once one of the two is let go of.
+ * The tracks that are in memory, or on their way there. A decoded one of 5 minutes takes about 115 MB, so a third large
+ * one is loaded only once one of two is let go of. But the one that is to sound now does not wait for that.
  */
 export class Shelf<T> {
   /** The most important one first. Of those that wait for a place, the first one gets it. */
   private readonly loads = new Map<string, Load<T>>();
   /** Those that have a place. One that was called off has it until it has ended: decoding cannot be stopped. */
   private readonly placed = new Set<Load<T>>();
+  private wanted: string | undefined;
 
   /** A small one, as `isSmall` tells of it, takes so little that it needs no place. */
   constructor(
@@ -26,9 +29,15 @@ export class Shelf<T> {
     private readonly isSmall: (id: string) => boolean,
   ) {}
 
+  /** To be asked after `keep`, and not before: that may call off what was given until then. */
   get(id: string): Promise<T> {
-    const known = this.loads.get(id);
-    if (known) return known.promise;
+    const load = this.loads.get(id) ?? this.make(id);
+    this.loads.set(id, load);
+    this.letIn();
+    return load.promise;
+  }
+
+  private make(id: string): Load<T> {
     const { promise, resolve, reject } = Promise.withResolvers<T>();
     const off = new AbortController();
     let isOver = false;
@@ -55,19 +64,25 @@ export class Shelf<T> {
       },
     };
     promise.catch(() => undefined); // nobody may wait for it any more
-    this.loads.set(id, load);
-    this.letIn();
-    return promise;
+    return load;
   }
 
-  /** Lets go of all but these, and of those of them that there is no place for. The most important one is the first. */
-  keep(ids: readonly string[]) {
+  /**
+   * Lets go of all but these. Those that sound have their places until they are over, whatever else there is. The first
+   * of those that are needed is the one that is to sound now: it comes at once, and may be a third one. The ones after it
+   * only have what is left of two places.
+   */
+  keep(sounding: ReadonlySet<string>, needed: readonly string[]) {
     const before = new Map(this.loads);
     this.loads.clear();
-    let places = MOST;
-    for (const id of new Set(ids)) {
-      const load = before.get(id);
-      const hasPlace = (load?.isSmall ?? this.isSmall(id)) || places-- > 0;
+    [this.wanted] = needed;
+    let large = 0;
+    for (const id of new Set([...sounding, ...needed])) {
+      const isWanted = id === this.wanted;
+      const load = before.get(id) ?? (isWanted ? this.make(id) : undefined);
+      const isSmall = load?.isSmall ?? this.isSmall(id);
+      const hasPlace = isSmall || large < MOST || sounding.has(id) || isWanted;
+      if (!isSmall) large++;
       if (!load || (!hasPlace && this.placed.has(load))) continue;
       this.loads.set(id, load);
       before.delete(id);
@@ -82,10 +97,10 @@ export class Shelf<T> {
   }
 
   private letIn() {
-    for (const load of this.loads.values()) {
+    for (const [id, load] of this.loads) {
       if (this.placed.has(load)) continue;
       const large = [...this.placed].filter(({ isSmall }) => !isSmall).length;
-      if (load.isSmall || large < MOST) load.begin();
+      if (load.isSmall || large < (id === this.wanted ? WITH_WANTED : MOST)) load.begin();
     }
   }
 }

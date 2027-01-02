@@ -1,4 +1,7 @@
-/** How many tracks are held decoded, whatever is pressed: each is large. */
+/**
+ * How many tracks are held decoded, whatever is pressed: each is large. Two as a rule, and a third one for as long as the
+ * track that was asked for is on its way while two others sound.
+ */
 
 import { expect, type Page } from '@playwright/test';
 
@@ -45,7 +48,7 @@ test('the one after the next is loaded only once the one before has faded out', 
   expect(await most()).toBe(2);
 });
 
-test('however often Next is pressed, there are never three', async ({ page }) => {
+test('however often Next is pressed, there are never four', async ({ page }) => {
   const { most } = await countDecoded(page);
   await open(page, TONES);
   await press(page, 'Play');
@@ -56,7 +59,26 @@ test('however often Next is pressed, there are never three', async ({ page }) =>
   }
   await expect(track(page)).toHaveText(nameOf(7));
   await heard(page, 7);
-  expect(await most()).toBe(2);
+  expect(await most()).toBeLessThanOrEqual(3);
+});
+
+test('Next in the fade at the end of a track leads on without a gap or a click', async ({
+  page,
+}) => {
+  const { decoded, most } = await countDecoded(page);
+  await open(page, TONES);
+  await press(page, 'Play');
+  await expect.poll(decoded).toBe(2);
+  await page.getByRole('slider', { name: 'Position in t0' }).fill('55');
+  await expect(track(page)).toHaveText('t1');
+  await press(page, 'Next');
+  await expect(track(page)).toHaveText('t2');
+  await heard(page, 2);
+  expect(await most()).toBeLessThanOrEqual(3); // both of the others may still sound as it comes
+  await expect.poll(decoded).toBe(4);
+  const blocks = await blocksOf(page);
+  expect(longestSilence(blocks)).toBeLessThan(0.01);
+  expect(largestStep(blocks)).toBeLessThan(CLICK);
 });
 
 test('another place in the track, and back to the one that still fades out, load nothing again', async ({

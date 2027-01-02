@@ -948,10 +948,9 @@ export class Player {
     let isByServer = false;
     /** Undefined when it cannot be played. */
     const load = async ({ id }: Turn) => {
-      const loading = this.shelf.get(id);
       this.need(this.order.current, this.order.next(cannot));
       try {
-        const loaded = await loading;
+        const loaded = await this.shelf.get(id);
         this.mark('cannotPlay', id, false);
         return loaded;
       } catch (error) {
@@ -1036,7 +1035,7 @@ export class Player {
 
   /**
    * The tracks of these turns stay in memory, or come there as soon as there is a place: what still sounds has its own
-   * until it has faded out.
+   * until it has faded out. The first is the current one, which does not wait for that.
    */
   private need(...turns: (Turn | undefined)[]) {
     this.needed = turns.flatMap((turn) => (turn ? [turn.id] : []));
@@ -1044,7 +1043,7 @@ export class Player {
   }
 
   private tidy() {
-    this.shelf.keep([...[...this.voices].map(({ turn }) => turn.id), ...this.needed]);
+    this.shelf.keep(new Set([...this.voices].map(({ turn }) => turn.id)), this.needed);
   }
 
   /** The next track has started: it is the current one now. */
@@ -1104,15 +1103,25 @@ export class Player {
   private async fetch(id: string, signal: AbortSignal): Promise<Loaded> {
     const { output } = this;
     if (!output) throw new Error('No track is played before the first press of Play');
+    const failed = new AbortController();
+    const off = AbortSignal.any([signal, failed.signal]);
     const decode = async () => {
-      const file = await fetchAudio(id, signal);
-      signal.throwIfAborted(); // to decode is what costs
+      const file = await fetchAudio(id, off);
+      off.throwIfAborted(); // to decode is what costs
       return output.context.decodeAudioData(file).catch((error: unknown) => {
         throw new TrackFault('Its audio cannot be decoded', { cause: error });
       });
     };
-    const [audio, beats] = await Promise.all([decode(), fetchBeats(id, signal), output.ready()]);
-    return { audio, beats };
+    const decoding = decode();
+    try {
+      const [audio, beats] = await Promise.all([decoding, fetchBeats(id, off), output.ready()]);
+      return { audio, beats };
+    } catch (error) {
+      failed.abort();
+      // Decoding goes on to its end all the same, and this has its place on the shelf until then.
+      await decoding.catch(() => undefined);
+      throw error;
+    }
   }
 
   private track(id: string): Playable | undefined {
