@@ -6,16 +6,6 @@ import Testing
 
 /// Tracks that cannot be played are named in the notice: `docs/design/spec.md`, section 4.1, sentences 1 and 2.
 @MainActor @Suite final class CannotPlayTests: WindowSuite {
-    private func away(_ track: TestTrack) -> URL { folder.url.appending(path: "\(track.id).away") }
-
-    private func takeAway(_ track: TestTrack) throws {
-        try FileManager.default.moveItem(at: folder.audio(of: track), to: away(track))
-    }
-
-    private func bringBack(_ track: TestTrack) throws {
-        try FileManager.default.moveItem(at: away(track), to: folder.audio(of: track))
-    }
-
     private func told(_ player: Player) -> String? { Told(by: player)?.text }
 
     private let none = "None of these tracks can be played."

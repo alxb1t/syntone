@@ -479,12 +479,6 @@ import Testing
         return (player, server)
     }
 
-    private func away(_ track: TestTrack) -> URL { folder.url.appending(path: "\(track.id).away") }
-
-    private func takeAway(_ track: TestTrack) throws {
-        try FileManager.default.moveItem(at: folder.audio(of: track), to: away(track))
-    }
-
     @Test func whenNoOtherCanBePlayedItPlaysAgainFromItsStart() async throws {
         let (player, server) = try await stopped([right, both])
         try server.commit()
@@ -548,7 +542,7 @@ import Testing
     /// Another that can be played by then is not started.
     @Test func anotherWhoseFileIsThereAgainWaitsForPlay() async throws {
         let (player, server) = try await stopped([right])
-        try FileManager.default.moveItem(at: away(right), to: folder.audio(of: right))
+        try bringBack(right)
         try server.commit()
         try await saved(player)
         try await until { player.isOpen && !player.isBroken }

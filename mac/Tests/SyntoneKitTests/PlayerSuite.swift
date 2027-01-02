@@ -112,6 +112,17 @@ import Testing
             log: { [weak self] in self?.logged.append(($0, $1)) })
     }
 
+    private func away(_ track: TestTrack) -> URL { folder.url.appending(path: "\(track.id).away") }
+
+    /// Its file is not there, until it is brought back.
+    func takeAway(_ track: TestTrack) throws {
+        try FileManager.default.moveItem(at: folder.audio(of: track), to: away(track))
+    }
+
+    func bringBack(_ track: TestTrack) throws {
+        try FileManager.default.moveItem(at: away(track), to: folder.audio(of: track))
+    }
+
     /// The tracks that can be played, by their names.
     func names(_ player: Player) -> [String] { player.library.tracks.map(\.name) }
 
