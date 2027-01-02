@@ -305,6 +305,7 @@ import Testing
         #expect(isLevel(heard, 0, 0))
         #expect(heard.largestStep < click)
         try await rested()
+        try await saved(player)
         #expect(try isAway(left))
     }
 
