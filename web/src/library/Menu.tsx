@@ -7,36 +7,39 @@ interface MenuProps {
   label: string;
   choices: string[];
   chosen: string;
+  /** Only the text, which nothing can be done with. It stays the same one when this changes. */
+  isPlain?: boolean;
   onChange: (choice: string) => void;
 }
 
 /**
  * A select that looks like the text it stands for until the mouse or the focus is on it. Only from then on it is one:
- * a thousand of them take the browser longer than all the rest of the table.
+ * a hundred of them take the browser longer than all the rest of the table.
  *
  * On some systems a key chooses while the list is closed. Here none does, so that no track is changed by the way: Up and
  * Down open the list, and the player's keys are the player's. The open list has the keys to itself.
  */
-export function Menu({ label, choices, chosen, onChange }: MenuProps) {
+export function Menu({ label, choices, chosen, isPlain, onChange }: MenuProps) {
   const [reached, setReached] = useState<'by mouse' | 'by focus' | null>(null);
+  if (isPlain && reached) setReached(null);
   if (!reached) {
+    const control = {
+      role: 'combobox',
+      tabIndex: 0,
+      'aria-label': label,
+      'aria-expanded': false,
+      // Not `onPointerEnter`: React misses that when the row comes back under a mouse that rests.
+      onPointerOver: () => {
+        setReached('by mouse');
+      },
+      onFocus: () => {
+        setReached('by focus');
+      },
+    };
     return (
-      <button
-        type="button"
-        role="combobox"
-        aria-label={label}
-        aria-expanded="false"
-        className={styles.menu}
-        // Not `onPointerEnter`: React misses that when the row comes back under a mouse that rests.
-        onPointerOver={() => {
-          setReached('by mouse');
-        }}
-        onFocus={() => {
-          setReached('by focus');
-        }}
-      >
+      <span className={styles.menu} {...(!isPlain && control)}>
         {chosen}
-      </button>
+      </span>
     );
   }
   return (

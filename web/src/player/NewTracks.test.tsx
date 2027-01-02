@@ -16,6 +16,8 @@ let isAway: boolean;
 /** So long the answer to a read takes, in milliseconds. */
 let wait: number;
 let reads: number;
+/** How many times the news were asked for. */
+let asked: number;
 
 /** Listen, with an empty library and a session that makes two tracks. */
 beforeEach(async () => {
@@ -34,9 +36,10 @@ beforeEach(async () => {
   liked = [];
   isAway = false;
   wait = 0;
-  reads = 0;
+  reads = asked = 0;
   vi.stubGlobal('fetch', (address: string, request?: RequestInit) => {
     if (address === '/api/session') {
+      asked++;
       return Promise.resolve(Response.json({ ...news, revision: revision() }));
     }
     if (address === '/api/tracks/one/liked') {
@@ -160,7 +163,7 @@ test('what the Mac app has changed is there within 5 seconds, with one read for 
   expect(reads).toBe(3);
 });
 
-test('a like of the Mac app shows also when it was taken back and that was read without the news', async () => {
+test('a like of the Mac app shows also when it was taken back and that was read between the news', async () => {
   const like = (pressed: boolean) => screen.queryByRole('button', { name: 'Like', pressed });
   /** Second by second, for what a page asks for has its time then to come. */
   const passSeconds = async (count: number) => {
@@ -250,16 +253,21 @@ test('a change that could not be read is read as soon as that can be', async () 
   expect(reads).toBe(5);
 });
 
-test('the library is read again when the page is seen again, and not when it is hidden', async () => {
-  names = ['one'];
+test('a page that is seen again asks for the news, and reads the library only when that is another one', async () => {
+  asked = 0;
   const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
   document.dispatchEvent(new Event('visibilitychange'));
   await pass(0);
-  expect(reads).toBe(1);
+  expect([asked, reads]).toEqual([0, 1]);
 
   hidden.mockReturnValue(false);
   document.dispatchEvent(new Event('visibilitychange'));
   await pass(0);
-  expect(reads).toBe(2);
+  expect([asked, reads]).toEqual([1, 1]);
+
+  names = ['one'];
+  document.dispatchEvent(new Event('visibilitychange'));
+  await pass(0);
+  expect([asked, reads]).toEqual([2, 2]);
   expect(title()).toBe('one');
 });

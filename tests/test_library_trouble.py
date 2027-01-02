@@ -78,11 +78,18 @@ def gpu() -> PretendGpu:
     return gpu
 
 
-@pytest.fixture
-def client(tmp_path: Path, folder: Path, gpu: PretendGpu) -> TestClient:
+@pytest.fixture(params=["at the first question", "later"])
+def client(
+    tmp_path: Path, folder: Path, gpu: PretendGpu, request: pytest.FixtureRequest
+) -> TestClient:
+    """From its first question on the server keeps a connection open, of which nobody is to see
+    anything when the library goes."""
     (tmp_path / "dist/assets").mkdir(parents=True)
     app = create_app(tmp_path / "dist", Runner(folder, gpu, JumpingClock()), gpu)
-    return browser(app, raise_server_exceptions=False)
+    client = browser(app, raise_server_exceptions=False)
+    if request.param == "later":
+        assert client.get("/api/session").status_code == 200
+    return client
 
 
 def refused(client: TestClient, method: str = "GET", address: str = "/api/session") -> str:

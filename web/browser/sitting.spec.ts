@@ -47,6 +47,46 @@ test('the clock counts what sounds: no wait for a track, no pause, and a fade on
   await expect.poll(async () => Math.abs(Number(await counted()) - sounded)).toBeLessThan(0.1);
 });
 
+test('the browser keeps the sitting now and then, and at Pause, after which nothing is counted', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const seen = { kept: 0, quick: new Set<unknown>() };
+    Object.assign(window, { seen });
+    const setItem = Storage.prototype.setItem.bind(localStorage);
+    Storage.prototype.setItem = (name: string, value: string) => {
+      if (name === 'syntone.sitting') seen.kept++;
+      setItem(name, value);
+    };
+    // Those that come more than once a second. The news are asked for every two.
+    const [set, clear] = [window.setInterval.bind(window), window.clearInterval.bind(window)];
+    window.setInterval = ((then: () => void, time: number) => {
+      const timer = set(then, time);
+      if (time < 1000) seen.quick.add(timer);
+      return timer;
+    }) as typeof window.setInterval;
+    window.clearInterval = (timer) => {
+      seen.quick.delete(timer);
+      clear(timer);
+    };
+  });
+  const seen = () =>
+    page.evaluate(() => {
+      const { seen } = window as unknown as { seen: { kept: number; quick: Set<unknown> } };
+      return { kept: seen.kept, timers: seen.quick.size };
+    });
+  await open(page, [LEFT]);
+  expect(await seen()).toEqual({ kept: 0, timers: 0 });
+  await press(page, 'Play');
+  await expect(clock(page)).toHaveText(/0:00:0[3-9]/);
+  const { kept, timers } = await seen();
+  expect(timers).toBe(1);
+  expect(kept).toBeLessThan(3); // four times a second, they would be 12
+  await press(page, 'Pause');
+  await expect.poll(async () => (await seen()).timers).toBe(0);
+  expect((await seen()).kept).toBeGreaterThan(0);
+});
+
 test('a sitting goes on after a reload, and ends after 30 minutes paused, the page open or not', async ({
   page,
 }) => {

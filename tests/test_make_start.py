@@ -94,7 +94,9 @@ def test_one_command_builds_the_app_makes_the_library_and_serves_both(
     assert script, page.text
     assert "Places" in app.get(script[1]).text
 
-    assert sorted(entry.name for entry in folder.iterdir()) == [".web-key", "library", "syntone.db"]
+    there = {entry.name for entry in folder.iterdir()}
+    # The log of SQLite is beside the database while the server runs: docs/library.md.
+    assert there - {"syntone.db-shm", "syntone.db-wal"} == {".web-key", "library", "syntone.db"}
     assert list((folder / "library").iterdir()) == []
     with closing(sqlite3.connect(folder / "syntone.db")) as database:
         assert database.execute("SELECT * FROM meta").fetchall() == [(len(UPGRADES),)]

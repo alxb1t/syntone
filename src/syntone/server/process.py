@@ -66,6 +66,8 @@ class _Server(uvicorn.Server):
                 "Start Syntone again: it asks for the release first."
             )
         await super().shutdown(sockets)
+        # Nobody asks any more. The process ends without an end of its own: see `serve`.
+        await asyncio.to_thread(self._app.state.library_news.close)
 
 
 def _say(words: str) -> None:

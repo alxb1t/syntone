@@ -27,9 +27,10 @@ import { OneByOne } from './one-by-one';
 import { Order, type Turn } from './order';
 import { Output } from './output';
 import { DEPTHS } from './pulse';
+import { asBefore, listAsBefore } from './same';
 import { chosen, isSame, type Selection, thatExists } from './selection';
+import { SessionClock } from './session-clock';
 import { Shelf } from './shelf';
-import { goOn, isOver, type Sitting } from './sitting';
 import { soon } from './soon';
 import { type Loaded, Voice, type VoiceOptions } from './voice';
 
@@ -86,14 +87,27 @@ const SOFT = 0.02;
 const RETRY = 1000;
 const LONGEST_RETRY = 30_000;
 
+/**
+ * A track that is shorter than this, in seconds, is small: 7 MB at most. The one after it is not to wait until the one
+ * before it has faded out, as it would come too late for the end of this one. Make has none that is so short.
+ */
+const SHORT = 20;
+
+/** After so long a pause no track stays in memory, in milliseconds. */
+const LONG_PAUSE = 5 * 60_000;
+
 /** The one choice that is not of a mood. */
 const SELECTION = Symbol('the selection');
 
 const isVolume = (value: unknown): value is number =>
   typeof value === 'number' && value >= 0 && value <= 100;
-const isSitting = (value: unknown): value is Sitting => {
-  const { played, last } = (value ?? {}) as Partial<Sitting>;
-  return Number.isFinite(played) && Number.isFinite(last);
+
+/** What joins a listener to these, and gives back what takes it away again. */
+const joins = (listeners: Set<() => void>) => (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 };
 
 const without = <T extends { id: string }>(id: string, tracks: T[]) =>
@@ -119,6 +133,9 @@ export class Player {
     judged: 0,
   };
   private readonly listeners = new Set<() => void>();
+  private readonly timeListeners = new Set<() => void>();
+  /** What those were told last, in whole seconds. */
+  private told = { played: NaN, place: NaN };
   /** All of the library. What is shown of it is without the tracks that are `leaving`. */
   private whole: Library | undefined;
   /**
@@ -142,8 +159,11 @@ export class Player {
   private guest: Guest | undefined;
   /** By which it plays now: one of those two. */
   private order: Turns = this.music;
-  /** The turn of the music that is to go on from a place in its track, in seconds: after an audition, or a seek. */
-  private interrupted: { turn: Turn; from: number } | undefined;
+  /**
+   * By the order: its turn that is to go on from a place in its track, in seconds. For the music that is so after an
+   * audition and a seek, and for both after a long pause.
+   */
+  private readonly interrupted = new WeakMap<Turns, { turn: Turn; from: number }>();
   /** Whether the music plays again after the audition. */
   private goesOn = false;
   /** Those of the `leaving` ones that were pressed while the music played. Since then nobody has asked for silence. */
@@ -156,8 +176,16 @@ export class Player {
   /** Silence was asked for last: by Pause, or by the browser. A track that cannot be played was silenced by nobody. */
   private isSilenced = false;
   private output: Output | undefined;
-  /** Only the current track and the next one stay there: a decoded one is large. */
-  private readonly shelf = new Shelf((id, signal) => this.fetch(id, signal));
+  /** Runs during a pause. At its end the player rests. */
+  private pauseTimer: ReturnType<typeof setTimeout> | undefined;
+  /** As before the first press of Play: nothing is loaded until the next one. */
+  private isResting = false;
+  private readonly shelf = new Shelf(
+    (id, signal) => this.fetch(id, signal),
+    (id) => (this.track(id)?.length ?? Infinity) < SHORT,
+  );
+  /** The tracks of the current turn and of the next one, as far as they are to be in memory. */
+  private needed: readonly string[] = [];
   /** All that sound, those that fade out too, and the next one. */
   private readonly voices = new Set<Voice>();
   /** The one that sounds as the current track. While that is on its way here, it is the one before. */
@@ -168,7 +196,9 @@ export class Player {
   private callOff: (() => void) | undefined;
   /** Counts the calls of `arrange`, so that one still waiting for a track knows that there was another since. */
   private arrangement = 0;
-  private sitting = goOn(kept('sitting', isSitting) ?? { played: 0, last: 0 }, Date.now());
+  private readonly clock: SessionClock = new SessionClock(() => {
+    this.count();
+  });
   /** The time of the audio context up to which the sitting is counted. */
   private counted = 0;
   private readonly own: { [K in keyof Own]: ByTrack<Own[K]> } = {
@@ -216,23 +246,24 @@ export class Player {
   readonly getState = () => this.state;
 
   /** Whole seconds of sound in this sitting. Apart from the state, so that a page without the clock rests. */
-  readonly getPlayed = () => Math.floor(this.sitting.played);
+  readonly getPlayed = () => Math.floor(this.clock.played);
 
   /** Where the current track is, in whole seconds from its start. Apart from the state too. */
   readonly getPlace = () => {
     const { voice, counted } = this;
     const { current } = this.order;
     if (voice && voice.turn === current) return Math.floor(voice.placeAt(counted));
-    const from = this.interrupted?.turn === current ? this.interrupted?.from : current?.from;
-    return Math.floor(from ?? 0);
+    return Math.floor(current ? this.startOf(current) : 0);
   };
 
-  readonly subscribe = (listener: () => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+  /** For the state. That time goes by changes nothing of it, and tells nobody here. */
+  readonly subscribe = joins(this.listeners);
+
+  /** For `getPlayed` and `getPlace`: whenever one of them is another second. */
+  readonly subscribeToTime = joins(this.timeListeners);
+
+  /** From now on the sitting is kept, and comes to its end, until what it gives back is called. */
+  readonly startClock = () => this.clock.start();
 
   /** Goes on until the library is there. */
   readonly load = () => (this.reading = this.start());
@@ -281,12 +312,25 @@ export class Player {
       return;
     }
     this.isSilenced = false;
+    this.isResting = false;
     if (!this.guest) this.comesBack = undefined;
     this.change({ playing: true, isBroken: false });
     // Not before a press: browsers block the sound of a page until then.
-    this.output ??= new Output(this.state.volume, () => {
-      this.silence();
-    });
+    this.output ??= new Output(
+      this.state.volume,
+      () => {
+        this.silence();
+      },
+      (isRunning) => {
+        this.clock.run(isRunning);
+        clearTimeout(this.pauseTimer);
+        if (!isRunning) {
+          this.pauseTimer = setTimeout(() => {
+            this.rest();
+          }, LONG_PAUSE);
+        }
+      },
+    );
     this.output.play();
     void this.arrange();
   };
@@ -299,7 +343,10 @@ export class Player {
   /** The guest plays, in the place of the music, which waits where it is. `change` is what a press does to it. */
   readonly audition = (guest: Guest, change: () => void) => {
     this.follow(() => {
-      if (!this.guest) this.interrupt();
+      if (!this.guest) {
+        this.interrupt();
+        this.goesOn = this.state.playing;
+      }
       this.guest = this.order = guest;
       change();
     });
@@ -399,7 +446,7 @@ export class Player {
     this.go(() => {
       this.music.again();
       const { current: turn } = this.music;
-      this.interrupted = turn && { turn, from };
+      if (turn) this.interrupted.set(this.music, { turn, from });
     });
   };
 
@@ -564,29 +611,6 @@ export class Player {
       return true;
     });
 
-  /**
-   * Counts what sounded since the last call. The page calls it a few times a second, to show it and to keep it; one
-   * that calls it late counts no less.
-   */
-  readonly count = () => {
-    const now = this.output?.context.currentTime ?? 0;
-    // While a track is on its way here, time goes on without a sound.
-    const from = Math.max(this.counted, Math.min(...[...this.voices].map(({ at }) => at)));
-    this.counted = now;
-    const sounded = Math.max(0, now - from);
-    const time = Date.now();
-    if (isOver(this.sitting, time, sounded)) {
-      this.music.forget();
-      this.show();
-    }
-    const sitting = goOn(this.sitting, time, sounded);
-    if (sitting === this.sitting) return;
-    this.sitting = sitting;
-    // Another page of the app may be the one that sounds: this one keeps nothing then.
-    if (sounded > 0) keep('sitting', sitting);
-    this.tell();
-  };
-
   /** The server did not save that this track is not for me, and may not know it any more. */
   private notRemoved(id: string, isUnknown: boolean) {
     const isListed = this.leaving.get(id);
@@ -674,6 +698,7 @@ export class Player {
     return saved;
   }
 
+  /** What has not changed stays the very same, so that nobody who shows it is drawn again: a library may be large. */
   private takeOver(saved: Library) {
     const { library: before } = this.state;
     if (!before) return;
@@ -702,7 +727,14 @@ export class Player {
     for (const { id } of tracks) this.gone.delete(id);
     this.outByVerdict = new Set([...this.outByVerdict].filter((id) => this.judging.has(id)));
     this.showLibrary(
-      () => ({ ...saved, tracks, not_for_me, pulses, selection: before.selection }),
+      (was) => ({
+        categories: listAsBefore(was.categories, saved.categories, ({ name }) => name),
+        moods: asBefore(was.moods, saved.moods),
+        pulses: asBefore(was.pulses, pulses),
+        tracks: listAsBefore(was.tracks, tracks, ({ id }) => id),
+        not_for_me: listAsBefore(was.not_for_me, not_for_me, ({ id }) => id),
+        revision: saved.revision,
+      }),
       () => {
         // The server has taken it after all, and only its answer was lost. An Undo may still wait: then its answer decides.
         for (const id of [...this.refused].filter(
@@ -847,32 +879,58 @@ export class Player {
     }
   }
 
-  /** An audition takes the place of the music. */
+  /** What sounds as the current track is to go on from here later. */
   private interrupt() {
     const { voice, output } = this;
     // It may have been interrupted before, and not have come back to its sound since.
-    if (output && voice && voice.turn === this.music.current) {
-      this.interrupted = { turn: voice.turn, from: voice.placeAt(output.context.currentTime) };
+    if (output && voice && voice.turn === this.order.current) {
+      const from = voice.placeAt(output.context.currentTime);
+      this.interrupted.set(this.order, { turn: voice.turn, from });
     }
-    this.goesOn = this.state.playing;
+  }
+
+  /**
+   * After a long pause. The timer may be late, and come when the music plays again: that it does not touch. The browser
+   * keeps what a voice has, so those go too.
+   */
+  private rest() {
+    if (this.state.playing || this.output?.context.state === 'running') return;
+    this.catchUp();
+    this.isResting = true;
+    this.interrupt();
+    void this.arrange(); // one that waits for a track gives up
+    this.need();
+    this.dropAll();
+  }
+
+  /** The next track may sound already, with the browser about to say so. */
+  private catchUp() {
+    const { context } = this.output ?? {};
+    if (context && this.waiting?.startsBy(context.currentTime)) this.turnOver();
+  }
+
+  /** While nothing is heard, as that is a click. Play starts the current track anew then. */
+  private dropAll() {
+    this.voice = undefined;
+    this.takeWaiting();
+    for (const voice of this.voices) voice.drop();
   }
 
   /** Changes the order because of a press, and the sound with it. */
   private follow(change: () => void) {
-    // The next track may sound already, with the browser about to say so.
+    this.catchUp();
     const { context } = this.output ?? {};
-    if (context && this.waiting?.startsBy(context.currentTime)) this.turnOver();
     const { current } = this.order;
     change();
     if (context && !this.state.playing && this.order.current !== current) {
       // Play is to start with the new track, not with the rest of the old one. That may still be heard for a moment
       // when Pause was only just pressed.
-      this.voice = undefined;
-      this.takeWaiting();
-      const heard = context.state === 'running';
-      for (const voice of this.voices) {
-        if (heard) voice.hush();
-        else voice.drop();
+      if (context.state === 'running') {
+        this.voice = undefined;
+        this.takeWaiting();
+        for (const voice of this.voices) voice.hush();
+      } else {
+        this.dropAll();
       }
     }
     if (this.order.current !== current) this.change({ isBroken: false });
@@ -890,7 +948,7 @@ export class Player {
     let isByServer = false;
     /** Undefined when it cannot be played. */
     const load = async ({ id }: Turn) => {
-      this.shelf.keep([id, this.order.current?.id ?? id]);
+      this.need(this.order.current, this.order.next(cannot));
       try {
         const loaded = await this.shelf.get(id);
         this.mark('cannotPlay', id, false);
@@ -912,7 +970,7 @@ export class Player {
       this.waiting?.turn === this.order.next() && this.voice?.turn === this.order.current;
     if (!isInPlace) this.takeWaiting()?.drop();
     const { output } = this;
-    if (!output) return;
+    if (!output || this.isResting) return;
 
     while (!this.voice || this.voice.turn !== this.order.current) {
       const turn = this.order.current;
@@ -928,6 +986,7 @@ export class Player {
         const isBroken = cannot.size > 0 && isTold;
         this.change({ playing: false, isBroken, isByServer });
         this.voice = undefined;
+        this.need();
         for (const voice of this.voices) voice.leave(output.context.currentTime + LEAD, FADE);
         output.pause(LEAD + FADE);
         return;
@@ -974,6 +1033,19 @@ export class Player {
     }
   }
 
+  /**
+   * The tracks of these turns stay in memory, or come there as soon as there is a place: what still sounds has its own
+   * until it has faded out. The first is the current one, which does not wait for that.
+   */
+  private need(...turns: (Turn | undefined)[]) {
+    this.needed = turns.flatMap((turn) => (turn ? [turn.id] : []));
+    this.tidy();
+  }
+
+  private tidy() {
+    this.shelf.keep(new Set([...this.voices].map(({ turn }) => turn.id)), this.needed);
+  }
+
   /** The next track has started: it is the current one now. */
   private turnOver() {
     this.voice = this.takeWaiting();
@@ -999,22 +1071,24 @@ export class Player {
     const track = this.track(turn.id);
     const gain = gainFor(track?.loudness ?? null);
     const depth = DEPTHS[track ? this.pulseOf(track) : USUAL];
-    const from = turn.from ?? this.interruptedAt(turn);
+    const from = this.startOf(turn);
+    // Only the first turn that sounds after an interruption can be the one that goes on.
+    this.interrupted.delete(this.order);
     const voice = new Voice(turn, loaded, { gain, depth, from, ...when }, input, this.ended);
     this.voices.add(voice);
     return voice;
   }
 
-  /** Only the first turn of the music after an audition, or after a seek, can be the one that goes on. */
-  private interruptedAt(turn: Turn): number {
-    const { interrupted } = this;
-    this.interrupted = undefined;
-    return interrupted?.turn === turn ? interrupted.from : 0;
+  /** The place in its track at which a turn that does not sound yet is to start. */
+  private startOf(turn: Turn): number {
+    const interrupted = this.interrupted.get(this.order);
+    return interrupted?.turn === turn ? interrupted.from : (turn.from ?? 0);
   }
 
   private readonly ended = (voice: Voice) => {
     this.count();
     this.voices.delete(voice);
+    this.tidy();
     if (voice !== this.voice) return;
     this.voice = undefined;
     if (this.waiting) {
@@ -1029,15 +1103,25 @@ export class Player {
   private async fetch(id: string, signal: AbortSignal): Promise<Loaded> {
     const { output } = this;
     if (!output) throw new Error('No track is played before the first press of Play');
+    const failed = new AbortController();
+    const off = AbortSignal.any([signal, failed.signal]);
     const decode = async () => {
-      const file = await fetchAudio(id, signal);
-      signal.throwIfAborted(); // to decode is what costs
+      const file = await fetchAudio(id, off);
+      off.throwIfAborted(); // to decode is what costs
       return output.context.decodeAudioData(file).catch((error: unknown) => {
         throw new TrackFault('Its audio cannot be decoded', { cause: error });
       });
     };
-    const [audio, beats] = await Promise.all([decode(), fetchBeats(id, signal), output.ready()]);
-    return { audio, beats };
+    const decoding = decode();
+    try {
+      const [audio, beats] = await Promise.all([decoding, fetchBeats(id, off), output.ready()]);
+      return { audio, beats };
+    } catch (error) {
+      failed.abort();
+      // Decoding goes on to its end all the same, and this has its place on the shelf until then.
+      await decoding.catch(() => undefined);
+      throw error;
+    }
   }
 
   private track(id: string): Playable | undefined {
@@ -1065,19 +1149,40 @@ export class Player {
     });
   }
 
-  private change(changes: Partial<PlayerState>) {
-    this.state = { ...this.state, ...changes };
-    const { track, cannotPlay } = this.state;
-    this.state.pulse = track ? this.pulseOf(track) : USUAL;
-    if (changes.library) {
-      this.setDepths();
-      const left = [...cannotPlay].filter((id) => this.inLibrary(id));
-      if (left.length < cannotPlay.size) this.state.cannotPlay = new Set(left);
+  /** What sounded since the last call, for the clock and the place. One that comes late counts no less. */
+  private count() {
+    const now = this.output?.context.currentTime ?? 0;
+    // While a track is on its way here, time goes on without a sound.
+    const from = Math.max(this.counted, Math.min(...[...this.voices].map(({ at }) => at)));
+    this.counted = now;
+    if (this.clock.add(Math.max(0, now - from))) {
+      this.music.forget();
+      this.show();
     }
-    this.tell();
+    this.tellTime();
   }
 
-  private tell() {
-    for (const listener of this.listeners) listener();
+  /** Tells nobody when nothing is another one than before. */
+  private change(changes: Partial<PlayerState>) {
+    const state = { ...this.state, ...changes };
+    if (asBefore(this.state, state) !== this.state) {
+      this.state = state;
+      const { track, cannotPlay } = state;
+      state.pulse = track ? this.pulseOf(track) : USUAL;
+      if (changes.library) {
+        this.setDepths();
+        const left = [...cannotPlay].filter((id) => this.inLibrary(id));
+        if (left.length < cannotPlay.size) state.cannotPlay = new Set(left);
+      }
+      for (const listener of this.listeners) listener();
+    }
+    this.tellTime(); // another track, or a seek, is another place
+  }
+
+  private tellTime() {
+    const now = { played: this.getPlayed(), place: this.getPlace() };
+    if (asBefore(this.told, now) === this.told) return;
+    this.told = now;
+    for (const listener of this.timeListeners) listener();
   }
 }

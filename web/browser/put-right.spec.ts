@@ -6,6 +6,7 @@ import {
   bar,
   blocksOf,
   BOTH,
+  changeTo,
   CLICK,
   control,
   gate,
@@ -200,8 +201,7 @@ test('what is typed stays while the library is read, sorted and changed around i
   await rename(page, 'left').click();
   await page.keyboard.type('Harb');
 
-  await give(page, [BOTH, { ...LEFT, name: 'left', liked: true }, RIGHT]);
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await changeTo(page, [BOTH, { ...LEFT, name: 'left', liked: true }, RIGHT]);
   await expect(names(page)).toHaveCount(3);
   await expect(field(page, 'left')).toBeFocused();
   await page.keyboard.type('or');

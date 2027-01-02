@@ -19,15 +19,21 @@ export class Output {
   /** It has started, and was not paused since. */
   private isOn = false;
 
-  /** `onStopped` is called when the browser stops the sound by itself: the computer goes to sleep, for example. */
+  /**
+   * `onStopped` is called when the browser stops the sound by itself: the computer goes to sleep, for example. `onRunning`
+   * whenever its time begins to go on, or stands still, whatever the reason.
+   */
   constructor(
     volume: number,
     private readonly onStopped: () => void,
+    onRunning: (isRunning: boolean) => void,
   ) {
     this.volume = new GainNode(this.context, { gain: gainOf(volume) });
     this.input.connect(this.volume).connect(this.context.destination);
     this.context.onstatechange = () => {
-      if (this.isOn && this.context.state !== 'running') this.stopped();
+      const isRunning = this.context.state === 'running';
+      onRunning(isRunning);
+      if (this.isOn && !isRunning) this.stopped();
     };
   }
 

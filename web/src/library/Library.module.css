@@ -56,32 +56,66 @@
   overflow-x: auto;
 }
 
+/*
+ * Each row is a grid, and not the row of a table: only then the browser can leave out of its work those that are out of
+ * view (`.far`). `--columns` are their widths.
+ */
 .table {
+  display: block;
   width: 100%;
   min-width: 880px;
-  border-spacing: 0;
-  table-layout: fixed;
   color: var(--text-2);
   font: var(--t-body-s);
   line-height: normal;
 }
 
-/* A height of 48, or 36 in the head, and the line under it. */
-.table :is(td, th) {
+.table :is(thead, tbody) {
+  display: block;
+}
+
+/*
+ * A height of 48, or 36 in the head, and the line under it. Where the browser enlarges the text alone, all rows are
+ * higher, as high as the two lines of a name that has a preset under it: `useRows.ts` counts with one height for all.
+ */
+.table tr {
+  display: grid;
+  grid-template-columns: var(--columns);
+  align-items: center;
   box-sizing: border-box;
-  height: 49px;
-  padding: 0 var(--s-3);
+  height: max(49px, 2.5em);
   border-bottom: 1px solid var(--line);
+}
+
+.table :is(td, th) {
+  padding: 0 var(--s-3);
   text-align: left;
   white-space: nowrap;
 }
 
+/* Only its words. The browser's search finds them also while it does not draw them. */
+.table .far {
+  content-visibility: auto;
+}
+
+/* Not even these, for a moment. */
+.table .blank {
+  display: block;
+}
+
+/*
+ * What the widths of frame 08 come to in the browser: the last column is a little wider than it says, for Save and
+ * Cancel. It gets what is left.
+ */
 .tracks {
+  --columns: 4.999% 26.844% 11.965% 10.959% 8.974% 7.985% 9.96% 5.992% minmax(0, 1fr);
   composes: table;
 }
 
+.tracks thead tr {
+  height: max(37px, 2em);
+}
+
 .tracks thead :is(td, th) {
-  height: 37px;
   color: var(--text-3);
   font: var(--t-caption);
   line-height: normal;
@@ -111,35 +145,6 @@
 
 .tracks [aria-sort='ascending'] .heading svg {
   rotate: 180deg;
-}
-
-/*
- * What the widths of frame 08 come to in the browser: its last column is a little wider than it says, for Save and
- * Cancel. It gets what is left, and here they are the same whether a row has these or not.
- */
-.tracks thead tr > :nth-child(1) {
-  width: 4.999%; /* play */
-}
-.tracks thead tr > :nth-child(2) {
-  width: 26.844%; /* name */
-}
-.tracks thead tr > :nth-child(3) {
-  width: 11.965%; /* category */
-}
-.tracks thead tr > :nth-child(4) {
-  width: 10.959%; /* mood */
-}
-.tracks thead tr > :nth-child(5) {
-  width: 8.974%; /* tempo */
-}
-.tracks thead tr > :nth-child(6) {
-  width: 7.985%; /* length */
-}
-.tracks thead tr > :nth-child(7) {
-  width: 9.96%; /* made */
-}
-.tracks thead tr > :nth-child(8) {
-  width: 5.992%; /* liked */
 }
 
 /* The numbers. */
@@ -252,6 +257,7 @@
 }
 
 .list {
+  --columns: 32% 12% 11% 27% minmax(0, 1fr);
   composes: table;
 
   color: var(--text-3);
@@ -259,21 +265,8 @@
 
 /* Its text is under that of the disclosure. */
 .list th {
-  width: 32%;
   padding-left: 26px;
   font-weight: 400;
-}
-
-.list td:nth-child(2) {
-  width: 12%;
-}
-
-.list td:nth-child(3) {
-  width: 11%;
-}
-
-.list td:nth-child(4) {
-  width: 27%;
 }
 
 .delete {
@@ -301,6 +294,12 @@
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+span.menu {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
 }
 
 .menu:is(:hover, :focus-visible) {

@@ -60,6 +60,51 @@ test('a read that fails leaves everything as it is, and the next one counts', as
   expect(ids(player)).toEqual(['b', 'a']);
 });
 
+test('what a read does not change stays the very same, so that nobody has to look at it again', async () => {
+  const gone = {
+    id: 'x',
+    name: 'X',
+    category: 'Classical',
+    mood: 'Calm',
+    removed_at: '2026-12-20',
+  };
+  server.has({ tracks: [track('a'), track('b')], not_for_me: [gone] });
+  const player = await server.loaded();
+  const before = player.getState().library;
+  server.has({ revision: 'another' });
+  void player.readAgain();
+  await server.answer('/api/player');
+  const same = player.getState().library;
+  expect(same?.revision).toBe('another');
+  for (const part of ['categories', 'moods', 'pulses', 'tracks', 'not_for_me'] as const)
+    expect(same?.[part], part).toBe(before?.[part]);
+
+  // One has come, one is another now, and the third is where it was not.
+  server.has({ tracks: [track('c'), track('a', { mood: 'Steady' }), track('b')] });
+  void player.readAgain();
+  await server.answer('/api/player');
+  const after = player.getState().library;
+  expect(after?.tracks).toEqual(server.saved.tracks);
+  expect(after?.tracks[2]).toBe(before?.tracks[1]);
+  expect(after?.categories).toBe(before?.categories);
+});
+
+test('nobody is told when nothing has changed, and of a like, and the read after it, once each', async () => {
+  server.has({ tracks: [track('a'), track('b')] });
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const player = await server.loaded();
+  expect(player.getState().track?.id).toBe('a');
+  let told = 0;
+  player.subscribe(() => told++);
+  player.previous();
+  expect(told).toBe(0);
+  player.setLiked('b', true);
+  expect(told).toBe(1);
+  void player.readAgain();
+  await server.answer('/api/player');
+  expect(told).toBe(2);
+});
+
 test('a like on its way to the server is not overwritten, one of the other app is taken over', async () => {
   server.has({ tracks: [track('a'), track('b')] });
   const player = await server.loaded();

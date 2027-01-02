@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { classes } from '../parts/classes';
 import { useReduceMotion } from '../parts/useReduceMotion';
+import { useSeen } from '../parts/useSeen';
 import { backdrop } from './backdrop';
 import styles from './Background.module.css';
+import { sway } from './sway';
 
 /**
  * How many pictures there may be at once. Each lies over the ones before it until it is wholly there. After more
@@ -28,6 +30,8 @@ interface BackgroundProps extends Shown {
 export function Background({ id, hue, playing, dark }: BackgroundProps) {
   const [pictures, setPictures] = useState([{ key: 0, id, hue }]);
   const cuts = useReduceMotion();
+  const isSeen = useSeen();
+  const ref = useRef<HTMLDivElement>(null);
   const top = pictures.at(-1);
   if (top) {
     const isOther = top.id !== id;
@@ -41,8 +45,15 @@ export function Background({ id, hue, playing, dark }: BackgroundProps) {
       setPictures([...pictures, next]);
     }
   }
+  const hasFields = pictures.some(({ id }) => id !== undefined);
+  const moves = playing && isSeen && hasFields && !cuts;
+  useEffect(() => (moves && ref.current ? sway(ref.current) : undefined), [moves]);
   return (
-    <div aria-hidden="true" className={classes(styles.background, !playing && styles.paused)}>
+    <div
+      ref={ref}
+      aria-hidden="true"
+      className={classes(styles.background, !playing && styles.paused)}
+    >
       {pictures.map(({ key, id, hue }) => (
         <div
           key={key}

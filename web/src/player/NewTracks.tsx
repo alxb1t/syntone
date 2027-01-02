@@ -6,11 +6,11 @@ import { useThePlayer } from './PlayerProvider';
 /**
  * Has the player read the library again when anybody has changed it: the session has made another track, or the Mac app
  * or another page has said something of one. The news of the session, which the page reads every 2 seconds anyhow, tell
- * that. A page that is not seen may read them far less often, so it also reads the library when it is seen again.
+ * that. A page that is not seen may read them far less often, so it asks for them at once when it is seen again.
  */
 export function NewTracks() {
   const player = useThePlayer();
-  const { news } = useSession();
+  const { news, read } = useSession();
   /**
    * The revision for which it is being read again. The news that come meanwhile ask for no other read; those after it do
    * when that failed, or when the library is again as it was then, for a like that is taken back brings an old one back.
@@ -30,13 +30,13 @@ export function NewTracks() {
 
   useEffect(() => {
     const onSeen = () => {
-      if (!document.hidden) void player.readAgain();
+      if (!document.hidden) void read();
     };
     document.addEventListener('visibilitychange', onSeen);
     return () => {
       document.removeEventListener('visibilitychange', onSeen);
     };
-  }, [player]);
+  }, [read]);
 
   return null;
 }

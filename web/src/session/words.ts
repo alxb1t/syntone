@@ -28,15 +28,17 @@ export function timeOfDay(time: string | null): string {
   return new Date(time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Made once: to make one for each day takes most of the time of a large library. */
+const days = (year?: 'numeric') =>
+  new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year });
+const thisYear = days();
+const otherYears = days('numeric');
+
 /** `18 Dec`, of a time that the server gave; with the year when it is not this one. */
 export function day(time: string): string {
   const date = new Date(time);
   const isThisYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: isThisYear ? undefined : 'numeric',
-  });
+  return (isThisYear ? thisYear : otherYears).format(date);
 }
 
 /** The button to all that are new. */

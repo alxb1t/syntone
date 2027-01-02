@@ -104,5 +104,5 @@ function focusIn(row: HTMLTableRowElement, { cell, nth }: Place) {
 }
 
 const controlsOf = (cell: Element | undefined) => [
-  ...(cell?.querySelectorAll<HTMLElement>('button, select') ?? []),
+  ...(cell?.querySelectorAll<HTMLElement>('button, select, [role=combobox]') ?? []),
 ];

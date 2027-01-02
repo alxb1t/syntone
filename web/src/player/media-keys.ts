@@ -61,9 +61,9 @@ export function joinMediaKeys(player: Player): () => void {
     told = now;
   };
   tell();
-  const leave = player.subscribe(tell);
+  const leaves = [player.subscribe(tell), player.subscribeToTime(tell)];
   return () => {
-    leave();
+    for (const leave of leaves) leave();
     silence?.pause();
     session.metadata = null;
     session.playbackState = 'none';

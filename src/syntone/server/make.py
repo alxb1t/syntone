@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 from syntone.gpu import CannotRent
 from syntone.library import Library, NoSuchTrack, Preset, PresetExists, open_library
 from syntone.runner import NotGivenBack, Quitting, Runner
+from syntone.server.library_news import LibraryNews
 from syntone.session import (
     Asked,
     Batch,
@@ -81,7 +82,7 @@ class AskedBatch(BaseModel):
         )
 
 
-def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
+def add_make(app: FastAPI, runner: Runner, library_news: LibraryNews, practice: bool) -> None:
     @app.get("/api/presets")
     def presets() -> list[Preset]:
         with open_library(runner.folder) as library:
@@ -134,8 +135,7 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
         shown = runner.known(newest) if newest and _has_something_to_say(newest) else None
         with open_library(runner.folder) as library:
             session = shown and _shown(shown, runner, library)
-            new_tracks = library.new_tracks()
-            revision = library.revision()
+            known = library_news.read()
         release = _release(runner)
         release["unconfirmed"] |= bool(shown and shown.state == State.UNCONFIRMED)
         return {
@@ -143,8 +143,8 @@ def add_make(app: FastAPI, runner: Runner, practice: bool) -> None:
             "most": {"amount": MOST_DOLLARS, "tracks": MOST_TRACKS},
             "release": release,
             "session": session,
-            "new_tracks": new_tracks,
-            "revision": revision,
+            "new_tracks": known.new_tracks,
+            "revision": known.revision,
         }
 
     @app.post("/api/session", status_code=201)
@@ -242,7 +242,7 @@ def _shown(session: Session, runner: Runner, library: Library) -> dict[str, Any]
 
 def _shown_track(track: SessionTrack, library: Library) -> dict[str, Any]:
     try:
-        landed = library.track(track.track) if track.track else None
+        landed = library.track(track.track, beats=False) if track.track else None
     except NoSuchTrack:
         landed = None
     return {

@@ -21,6 +21,7 @@ from syntone.library import (
     StillInLibrary,
     open_library,
 )
+from syntone.server.library_news import LibraryNews
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,7 @@ def refusing_what_does_not_fit() -> Generator[None]:
         raise HTTPException(422) from None
 
 
-def add_player(app: FastAPI, folder: Path) -> None:
+def add_player(app: FastAPI, folder: Path, library_news: LibraryNews) -> None:
     """Add the routes of the player, on the library in the music folder."""
     routes = APIRouter(prefix="/api")
 
@@ -92,7 +93,7 @@ def add_player(app: FastAPI, folder: Path) -> None:
     @routes.get("/player")
     def player(library: Opened) -> PlayerLibrary:
         # Before the tracks: what is changed meanwhile is read once too often, and not missed.
-        revision = library.revision()
+        revision = library_news.read().revision
         tracks = library.tracks(beats=False)
         return PlayerLibrary(
             categories=library.categories(),

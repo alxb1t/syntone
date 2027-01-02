@@ -38,10 +38,14 @@ library in this folder, and names it (`docs/design/spec.md`, 5.4).
   again in the transaction of each write.
 - **On each connection:** `PRAGMA foreign_keys = ON` and `PRAGMA busy_timeout = 5000`.
 - **The write-ahead log** is on, and the file keeps that by itself: `syntone.db-wal` and `syntone.db-shm` beside it belong
-  to it. Nobody who reads or writes waits for a reader; a write waits for another write, up to the 5 seconds. So a write
-  is short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question.
-- **What the other app wrote** shows in the next read. `PRAGMA data_version` changes when another connection wrote.
-  Both apps look every 2 seconds whether there is something to read, so it shows in the other one within 5.
+  to it. The server keeps one connection open from the first page on, so the two stay there until it ends. While a page is
+  open, it moves what anybody wrote into `syntone.db`, once for each change, as it comes to know of it. While a transaction
+  that began before the change still reads, that waits; else a copy of that file alone lacks the last few seconds at most.
+  Nobody who reads or writes waits for a reader; a write waits for another write, up to the 5 seconds. So a write is
+  short: a transaction (`BEGIN IMMEDIATE`) holds nothing but its statements, never a sound, a file or a question.
+- **What the other app wrote** shows in the next read. `PRAGMA data_version` changes when another connection wrote,
+  and once more when the server has moved that into `syntone.db`. Both apps look every 2 seconds whether there is
+  something to read, so it shows in the other one within 5.
 
 ## Forms
 

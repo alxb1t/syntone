@@ -426,7 +426,7 @@ function backdrop(id, hue, m) {
 }
 ```
 
-In CSS each field is an absolutely positioned box with `radial-gradient(closest-side, oklch(L C H / alpha), oklch(L C H / 0))`, rotated on an inner element, and two alternating animations (x on `translate`, y on `transform`) with negative delays for the phases. In SwiftUI: a `TimelineView(.animation(minimumInterval: 1/10))` drawing five `EllipticalGradient`s in a `Canvas`; 10 fps is enough at this speed.
+In CSS each field is an absolutely positioned box with `radial-gradient(closest-side, oklch(L C H / alpha), oklch(L C H / 0))`, rotated on an inner element, and two alternating animations (x on `translate`, y on `transform`) with negative delays for the phases. The browser does not run these two, as it would draw the page at every refresh of the screen: a timer moves them on by the time that has passed, whenever the fastest field that the rule can give has gone half a pixel, 7 times a second in a window of 1360 × 1040. It runs only while the fields move and the page is seen. In SwiftUI: a `TimelineView(.animation(minimumInterval: 1/10))` drawing five `EllipticalGradient`s in a `Canvas`; 10 fps is enough at this speed.
 
 ## 8. Accessibility
 

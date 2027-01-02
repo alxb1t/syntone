@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 
 import { ChevronIcon } from '../parts';
 import { Control } from '../parts/Control';
@@ -9,8 +9,16 @@ import { Filters } from './Filters';
 import styles from './Library.module.css';
 import { Removed } from './Removed';
 import { Row, type RowProps } from './Row';
+import { useRows } from './useRows';
 import { useRowFocus } from './useRowFocus';
 import { type Column, shown, sortedBy, useView } from './view';
+
+/** Before the library is there. */
+const NOTHING: Pick<Known, 'categories' | 'moods' | 'tracks'> = {
+  categories: [],
+  moods: [],
+  tracks: [],
+};
 
 /** Every track, to be found by filters and by sorting. The player has them, so that a change shows here and there at once. */
 export function Library() {
@@ -18,12 +26,16 @@ export function Library() {
   const { view } = useView();
   const [named, setNamed] = useState<ReadonlySet<string>>(new Set());
   const focus = useRowFocus();
-  const tracks = library && shown(library, view, named);
+  const { categories, moods, tracks: all } = library ?? NOTHING;
+  const tracks = useMemo(
+    () => shown({ tracks: all, categories, moods }, view, named),
+    [all, categories, moods, view, named],
+  );
   return (
     <main aria-label="Library" className={styles.page} {...focus}>
       <title>Library – Syntone</title>
       <Away />
-      {library?.tracks.length === 0 ? (
+      {library && all.length === 0 ? (
         <div className={styles.empty}>
           <NoTracksYet />
         </div>
@@ -32,15 +44,10 @@ export function Library() {
           Library
         </h1>
       )}
-      {library && library.tracks.length > 0 && tracks && (
+      {all.length > 0 && (
         <>
-          <Filters categories={library.categories} moods={library.moods} count={tracks.length} />
-          <Tracks
-            tracks={tracks}
-            categories={library.categories}
-            moods={library.moods}
-            onNaming={setNamed}
-          />
+          <Filters categories={categories} moods={moods} count={tracks.length} />
+          <Tracks tracks={tracks} categories={categories} moods={moods} onNaming={setNamed} />
           {tracks.length === 0 && <p className={styles.nothing}>Nothing matches</p>}
         </>
       )}
@@ -49,41 +56,76 @@ export function Library() {
   );
 }
 
-function Tracks({
+const HEADINGS: [Column, string][] = [
+  ['name', 'Name'],
+  ['category', 'Category'],
+  ['mood', 'Mood'],
+  ['tempo', 'Tempo'],
+  ['length', 'Length'],
+  ['made_at', 'Made'],
+  ['liked', 'Liked'],
+];
+
+/** By itself, for a library may change in something that no row shows. */
+const Tracks = memo(function Tracks({
   tracks,
   categories,
   moods,
   onNaming,
 }: Pick<Known, 'categories' | 'moods'> & { tracks: Track[] } & Pick<RowProps, 'onNaming'>) {
   const names = useMemo(() => categories.map(({ name }) => name), [categories]);
+  const current = usePlayerPart(({ track }) => track?.id);
+  const notSaved = usePlayerPart(({ notSaved }) => notSaved);
+  const cannotPlay = usePlayerPart(({ cannotPlay }) => cannotPlay);
+  const { isNear, isWritten, anew, turn, body } = useRows(tracks);
   return (
     <div className={styles.wide}>
       <table aria-label="Tracks" className={styles.tracks}>
         <thead>
           <tr>
             <td />
-            <Heading column="name">Name</Heading>
-            <Heading column="category">Category</Heading>
-            <Heading column="mood">Mood</Heading>
-            <Heading column="tempo">Tempo</Heading>
-            <Heading column="length">Length</Heading>
-            <Heading column="made_at">Made</Heading>
-            <Heading column="liked">Liked</Heading>
+            {HEADINGS.map(([column, words]) => (
+              <Heading key={column} column={column} onSort={anew}>
+                {words}
+              </Heading>
+            ))}
             <td />
           </tr>
         </thead>
-        <tbody>
-          {tracks.map((track) => (
-            <Row key={track.id} {...track} categories={names} moods={moods} onNaming={onNaming} />
-          ))}
+        <tbody key={turn} {...body}>
+          {tracks.map((track, i) =>
+            isWritten(i) ? (
+              <Row
+                key={track.id}
+                {...track}
+                isNear={isNear(i)}
+                isCurrent={track.id === current}
+                isNotSaved={notSaved.has(track.id)}
+                isSilent={cannotPlay.has(track.id)}
+                categories={names}
+                moods={moods}
+                onNaming={onNaming}
+              />
+            ) : (
+              <tr key={track.id} className={styles.blank} />
+            ),
+          )}
         </tbody>
       </table>
     </div>
   );
-}
+});
 
 /** A click sorts by this column, a second one turns the order. */
-function Heading({ column, children }: { column: Column; children: string }) {
+function Heading({
+  column,
+  onSort,
+  children,
+}: {
+  column: Column;
+  onSort: () => void;
+  children: string;
+}) {
   const { view, change } = useView();
   const order = view.by === column ? view.order : undefined;
   return (
@@ -92,6 +134,7 @@ function Heading({ column, children }: { column: Column; children: string }) {
         className={styles.heading}
         onClick={() => {
           change((view) => sortedBy(view, column));
+          onSort();
         }}
       >
         {children}

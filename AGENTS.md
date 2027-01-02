@@ -12,6 +12,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `.factory/seed/` | the prototype's code, as reference; read it, never import it, never change it |
 | `docs/design/` | the design; `README.md` there says how to read it and what wins. `icon/` has the drawings of the Mac app's icon |
 | `src/syntone/` | the Python server and core; `gpu/` is the one way to a GPU, and `tests/gpu_contract.py` holds each GPU to it; `runner.py` runs a session of Make, `session.py` stores it; `trouble.py` says what is wrong with the library, for the start and for the server |
+| `src/syntone/server/library_news.py` | tells the pages whether the library has changed, without reading it: one connection that stays open as long as the server runs |
 | `src/syntone/gpu/runpod/` | the real GPU, rented through gpunit; `money.py` keeps the spend limit, `image.txt` pins the image |
 | `image/` | what a rented GPU runs; GitHub builds it, `make pin` pins it |
 | `src/syntone/server/door.py` | the key of the web app: its file in the music folder, its link and its cookie. `guard.py` beside it refuses what has none |
@@ -23,7 +24,7 @@ SwiftUI Mac app only plays. "The operator" is that person: the owner and only us
 | `sample/` | a small library for tests: `library.sql` in git, the rest made by `make sample` |
 | `web/` | the web app: `src/` with a folder per page and its tests beside the code; `browser/`, the tests in Chrome |
 | `web/src/player/` | the web app's one player, above its places; `usePlayer()` gives it to a page, and `media-keys.ts` joins it to the media keys |
-| `web/src/library/` | the web app's Library: the table, its filters and order in `view.ts`, its focus in `useRowFocus.ts`, and the *not for me* list |
+| `web/src/library/` | the web app's Library: the table, its filters and order in `view.ts`, its focus in `useRowFocus.ts`, which rows have their controls in `useRows.ts`, and the *not for me* list |
 | `web/src/audition/` | the page after a batch, where new tracks are judged by key; `rule.ts` is its rule, and `src/syntone/server/audition.py` keeps the verdicts |
 | `web/src/background/` | the drawn background: the rule as numbers, and the picture on Listen |
 | `web/src/parts/` | the web app's shared parts; `/sample` in the running app shows each in every state |

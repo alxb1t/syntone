@@ -221,33 +221,59 @@ class Library:
         A track has hundreds of beats, and to read them takes far longer than all the rest. Without
         `beats` each has none.
         """
-        rows = self._database.execute(f"{_TRACKS} ORDER BY made_at DESC, id DESC")
+        rows = self._database.execute(f"{_tracks(beats=beats)} ORDER BY made_at DESC, id DESC")
         return [_track(row, beats=beats) for row in rows]
 
-    def track(self, id: str) -> Track:
-        row = self._database.execute(f"{_TRACKS} WHERE id = ?", (id,)).fetchone()
+    def track(self, id: str, *, beats: bool = True) -> Track:
+        """Without `beats` it has none, as with `tracks`."""
+        row = self._database.execute(f"{_tracks(beats=beats)} WHERE id = ?", (id,)).fetchone()
         if row is None:
             raise NoSuchTrack(id)
-        return _track(row)
+        return _track(row, beats=beats)
 
     def new_tracks(self) -> int:
-        """How many tracks are new, by the same rule as `Track.is_new`. It is asked for every 2
-        seconds, and reads no beats."""
+        """How many tracks are new, by the same rule as `Track.is_new`. It reads no beats."""
         (count,) = self._database.execute(
-            f"SELECT count(*) FROM ({_TRACKS}) WHERE length IS NOT NULL"
+            f"SELECT count(*) FROM ({_tracks(beats=False)}) WHERE length IS NOT NULL"
             " AND NOT heard AND NOT liked AND not_for_me_at IS NULL"
         ).fetchone()
         return count
 
     def revision(self) -> str:
         """Another text whenever either app has changed what a page shows of the tracks, or how
-        strong they pulse. As it is asked for as often as `new_tracks`, it reads no beats."""
+        strong they pulse. It reads no beats."""
         rows = self._database.execute(
             "SELECT id, name, own_name, category, mood, tempo, length, loudness, made_at,"
-            f" liked, heard, not_for_me_at FROM ({_TRACKS}) ORDER BY id"
+            f" liked, heard, not_for_me_at FROM ({_tracks(beats=False)}) ORDER BY id"
         )
         known = ([tuple(row) for row in rows], self.pulses())
         return hashlib.sha256(repr(known).encode()).hexdigest()
+
+    def changes(self) -> int:
+        """Another number than before once another connection has written, whatever that was. It
+        costs the same with any number of tracks."""
+        (number,) = self._database.execute("PRAGMA data_version").fetchone()
+        return number
+
+    def settle(self) -> None:
+        """Move what was written last from the write-ahead log into the database itself, as SQLite
+        does when the last connection closes. It waits for nobody: what a reader or a writer holds
+        up stays in the log, until this is called again.
+
+        With an empty log it does nothing. SQLite would tell every other connection of a change, and
+        the Mac app would read the whole library for it.
+        """
+        (_, _, file) = self._database.execute("PRAGMA database_list").fetchone()
+        log = Path(f"{file}-wal")
+        if not log.exists() or not log.stat().st_size:
+            return
+        (patience,) = self._database.execute("PRAGMA busy_timeout").fetchone()
+        self._database.execute("PRAGMA busy_timeout = 0")
+        try:
+            # This one leaves the log empty once all of it is moved, which is how that is known.
+            self._database.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        finally:
+            self._database.execute(f"PRAGMA busy_timeout = {patience}")
 
     def audio(self, id: str) -> Path:
         """Where the audio of a track is, or has to be put."""
@@ -414,22 +440,29 @@ class Library:
         )
 
 
-# A track without a row in `verdicts` has had none.
-_TRACKS = """
-    SELECT tracks.*, own_name, not_for_me_at,
-        coalesce(liked, 0) AS liked, coalesce(heard, 0) AS heard
-    FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
-"""
+def _tracks(*, beats: bool) -> str:
+    """The query for the rows that `_track` takes. A track has some KB of beats, far more than of
+    all the rest, and SQLite carries them along when they are named."""
+    facts = [field.name for field in (*fields(NewTrack), *fields(Measurement))]
+    if not beats:
+        facts.remove("beats")
+    # A track without a row in `verdicts` has had none.
+    return f"""
+        SELECT name, {", ".join(facts)}, own_name, not_for_me_at,
+            coalesce(liked, 0) AS liked, coalesce(heard, 0) AS heard
+        FROM tracks LEFT JOIN verdicts ON verdicts.track = tracks.id
+    """
 
 
-def _track(row: sqlite3.Row, *, beats: bool = True) -> Track:
+def _track(row: sqlite3.Row, *, beats: bool) -> Track:
     asked: dict[str, Any] = {field.name: row[field.name] for field in fields(NewTrack)}
     asked["made_at"] = datetime.fromisoformat(row["made_at"])
     measured = None
     if row["length"] is not None:
-        facts: dict[str, Any] = {field.name: row[field.name] for field in fields(Measurement)}
-        facts["beats"] = tuple(json.loads(row["beats"])) if beats else ()
-        measured = Measurement(**facts)
+        facts: dict[str, Any] = {
+            field.name: row[field.name] for field in fields(Measurement) if field.name != "beats"
+        }
+        measured = Measurement(**facts, beats=tuple(json.loads(row["beats"])) if beats else ())
     return Track(
         **asked,
         given_name=row["name"],
