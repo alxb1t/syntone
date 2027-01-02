@@ -100,3 +100,37 @@ test('a press in the player, and a like, do not wait for the rows', async ({ pag
   expect(Math.min(...plays), 'Play and Pause').toBeLessThan(limit);
   expect(Math.min(...likes), 'a like').toBeLessThan(limit);
 });
+
+test('the read that follows a like does not hold the page', async ({ page }) => {
+  // By the browser's own count, which has only what takes 50 ms or more: with nothing in it, that is 0.
+  await page.addInitScript(() => {
+    const held: number[] = [];
+    new PerformanceObserver((list) => {
+      held.push(...list.getEntries().map(({ duration }) => duration));
+    }).observe({ type: 'longtask' });
+    Object.assign(window, { held });
+  });
+  await page.goto('/library');
+  const held = () =>
+    page.evaluate(async () => {
+      const drawn = () =>
+        new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      for (let i = 0; i < 3; i++) await drawn();
+      const { held } = window as unknown as { held: number[] };
+      return Math.max(0, ...held.splice(0));
+    });
+  const filter = (name: string) =>
+    page.getByRole('main').getByRole('button', { name, exact: true });
+  const like = page.locator('tbody').getByRole('button', { name: /^Like/ }).first();
+  const [reads, all]: [number[], number[]] = [[], []];
+  for (let i = 0; i < 3; i++) {
+    await filter('Classical').click();
+    all.push(await work(filter('Any category')));
+    const read = page.waitForResponse('/api/player');
+    await like.click();
+    await held();
+    await (await read).finished();
+    reads.push(await held());
+  }
+  expect(Math.min(...reads)).toBeLessThan(Math.min(...all) * OF_ALL_ROWS);
+});

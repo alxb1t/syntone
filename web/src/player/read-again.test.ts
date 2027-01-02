@@ -89,6 +89,22 @@ test('what a read does not change stays the very same, so that nobody has to loo
   expect(after?.categories).toBe(before?.categories);
 });
 
+test('nobody is told when nothing has changed, and of a like, and the read after it, once each', async () => {
+  server.has({ tracks: [track('a'), track('b')] });
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  const player = await server.loaded();
+  expect(player.getState().track?.id).toBe('a');
+  let told = 0;
+  player.subscribe(() => told++);
+  player.previous();
+  expect(told).toBe(0);
+  player.setLiked('b', true);
+  expect(told).toBe(1);
+  void player.readAgain();
+  await server.answer('/api/player');
+  expect(told).toBe(2);
+});
+
 test('a like on its way to the server is not overwritten, one of the other app is taken over', async () => {
   server.has({ tracks: [track('a'), track('b')] });
   const player = await server.loaded();

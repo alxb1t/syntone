@@ -13,6 +13,9 @@ const BREAK = 30 * 60_000;
 export const isOver = ({ last }: Sitting, now: number, more = 0) =>
   now - more * 1000 - last >= BREAK;
 
+/** How long it is from `now` until that is so without another sound, in milliseconds. */
+export const endsIn = ({ last }: Sitting, now: number) => last + BREAK - now;
+
 /** The sitting at the time `now`, after `more` seconds of sound that end now. It may be another one. */
 export function goOn(sitting: Sitting, now: number, more = 0): Sitting {
   if (isOver(sitting, now, more)) return { played: more, last: now };

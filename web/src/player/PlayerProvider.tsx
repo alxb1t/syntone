@@ -12,19 +12,16 @@ import { Player, type PlayerState } from './player';
 
 const PlayerContext = createContext<Player | undefined>(undefined);
 
-/** How often the sitting is counted, in milliseconds. The clock shows seconds, and none may stay twice as long. */
-const COUNT = 250;
-
 /** Holds the one player. It stands above the places, so the sound goes on when the place changes. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [player] = useState(() => new Player());
   useEffect(() => {
     void player.load();
-    const timer = setInterval(player.count, COUNT);
+    const stopClock = player.startClock();
     const leaveMediaKeys = joinMediaKeys(player);
     return () => {
       leaveMediaKeys();
-      clearInterval(timer);
+      stopClock();
     };
   }, [player]);
   return <PlayerContext value={player}>{children}</PlayerContext>;
@@ -48,7 +45,7 @@ export function usePlayerPart<T>(part: (state: PlayerState) => T): T {
 /** How many seconds sound has played in this sitting. */
 export function usePlayed(): number {
   const player = useThePlayer();
-  return useSyncExternalStore(player.subscribe, player.getPlayed);
+  return useSyncExternalStore(player.subscribeToTime, player.getPlayed);
 }
 
 /** The player alone, which is always the same one. */
@@ -61,5 +58,5 @@ export function useThePlayer(): Player {
 /** Where the current track is, in whole seconds from its start. */
 export function usePlace(): number {
   const player = useThePlayer();
-  return useSyncExternalStore(player.subscribe, player.getPlace);
+  return useSyncExternalStore(player.subscribeToTime, player.getPlace);
 }
