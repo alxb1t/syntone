@@ -3,7 +3,7 @@ import type { Library } from '../player/library';
 import { NoTracksYet } from '../player/NoLibrary';
 import { usePlayer } from '../player/PlayerProvider';
 import { countOf, instead, labelOf, whyNothing } from '../player/selection';
-import { inWords } from './Picker';
+import { tracks } from '../session/words';
 import styles from './NoTrack.module.css';
 
 /** Stands in the track's place when there is none: with what else to play, or in an empty library where to make some. */
@@ -32,7 +32,7 @@ export function NoTrack({ library }: { library: Library }) {
               >
                 <PlayIcon size={16} />
                 <span>{labelOf(selection)}</span>{' '}
-                <span>{inWords(countOf(library.tracks, selection))}</span>
+                <span>{tracks(countOf(library.tracks, selection))}</span>
               </Button>
             ))}
           </div>

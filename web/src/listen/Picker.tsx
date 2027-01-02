@@ -7,6 +7,7 @@ import { hasModifier } from '../player/keys';
 import type { Library } from '../player/library';
 import { usePlayer } from '../player/PlayerProvider';
 import { countOf, isSame, labelOf, type Selection } from '../player/selection';
+import { tracks } from '../session/words';
 import { type Cell, gridOf, isArrow, startOf, step } from './grid';
 import styles from './Picker.module.css';
 
@@ -56,7 +57,7 @@ export function Picker({ library, open, onOpen }: PickerProps) {
       <SelectionControl
         ref={control}
         label={labelOf(library.selection)}
-        count={inWords(countOf(library.tracks, library.selection))}
+        count={tracks(countOf(library.tracks, library.selection))}
         open={open}
         aria-haspopup="dialog"
         disabled={library.tracks.length === 0}
@@ -116,7 +117,7 @@ function Panel({ library, onChoose }: PanelProps) {
   const button = (cell: Cell, name: string) => {
     const isEmpty = cell.count === 0;
     return {
-      'aria-label': `${name}, ${inWords(cell.count)}`,
+      'aria-label': `${name}, ${tracks(cell.count)}`,
       'aria-pressed': isSame(cell.selection, selection),
       // Not `disabled`, which would lose the focus when the last track of the cell goes.
       'aria-disabled': isEmpty,
@@ -176,6 +177,3 @@ function Panel({ library, onChoose }: PanelProps) {
     </div>
   );
 }
-
-/** `4 tracks` */
-export const inWords = (count: number) => `${String(count)} ${count === 1 ? 'track' : 'tracks'}`;
