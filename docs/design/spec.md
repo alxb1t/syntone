@@ -160,7 +160,7 @@ One rule set for every control:
 | Button, primary | 44, `accent` fill, `on-accent` text. One per screen at most |
 | Button, secondary | 44, `line-2` edge. Danger variant: `danger` edge and text (`Stop now`) |
 | Button, small word | 28, `line-2` edge (`Rename`, `Bring back`, `Edit for this run`) |
-| Field | 32, `bg-0` fill, `line-2` edge; edited = `accent` edge |
+| Field | 32, `bg-0` fill, `line-2` edge. Only the text area of a preset's card has an edited look: 6.4, Choosing |
 | Count | `−  n  +`, 1 to 5 |
 | Session state pill | see 6.1 |
 | NEW tag | 20 high, `accent` fill |

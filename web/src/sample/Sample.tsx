@@ -98,8 +98,10 @@ export function Sample() {
             </Button>
           )}
         </Row>
-        <Row name="Field" note="On = edited for this run" on={<Tempo edited />}>
-          {(state) => <Tempo state={state} />}
+        <Row name="Field">
+          {(state) => (
+            <Field aria-label="Tempo" defaultValue="96" className={styles.field} {...state} />
+          )}
         </Row>
         <div className={styles.list}>
           <Name name="Session state" note="in the top bar of every place" />
@@ -171,18 +173,6 @@ function TwoSteps({ on, state }: { on: boolean; state?: State }) {
 function Selection({ open, state }: { open: boolean; state?: State }) {
   return (
     <SelectionControl label="Calm" count="13" open={open} className={styles.selection} {...state} />
-  );
-}
-
-function Tempo({ edited, state }: { edited?: boolean; state?: State }) {
-  return (
-    <Field
-      aria-label="Tempo"
-      defaultValue="96"
-      edited={edited}
-      className={styles.field}
-      {...state}
-    />
   );
 }
 
