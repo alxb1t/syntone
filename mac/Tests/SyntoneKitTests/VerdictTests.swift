@@ -134,15 +134,34 @@ import Testing
         #expect(player.tracksNotSaved.map(\.name) == ["left"])
     }
 
-    @Test func whoeverHasSeenThatATrackWasNotSavedCanForgetIt() async throws {
+    @Test func whatWasNotSavedIsToldUntilItIsSeen() async throws {
         let player = try await open([left, right])
         try folder.run("UPDATE meta SET schema_version = 5")
         for track in [left, right] { player.setLiked(true, of: track.id) }
         try await saved(player)
 
-        player.forgetNotSaved(of: left.id)
+        player.noticeSeen()
 
-        #expect(player.tracksNotSaved.map(\.name) == ["right"])
+        #expect(player.tracksNotSaved.isEmpty)
+    }
+
+    /// One that is not for me is still known in the web app, in a list of its own.
+    @Test func itIsToldOfATrackThatIsNotForMeSinceAndNotOfOneThatWasDeleted() async throws {
+        let player = try await open([left, right, both])
+        try folder.run("UPDATE meta SET schema_version = 5")
+        for track in [left, right] { player.setLiked(true, of: track.id) }
+        try await saved(player)
+        #expect(Set(player.tracksNotSaved.map(\.name)) == ["left", "right"])
+
+        try folder.run(
+            """
+            UPDATE meta SET schema_version = 4;
+            UPDATE verdicts SET not_for_me_at = '2026-12-26T12:00:00Z' WHERE track = '\(left.id)'
+            """)
+        try folder.delete(right)
+        try await look(player)
+        #expect(names(player) == ["both"])
+        #expect(player.tracksNotSaved.map(\.name) == ["left"])
     }
 
     @Test func aLikeThatCannotBeSavedIsOfNoMatterWhenAnotherPressTookItBack() async throws {
@@ -178,8 +197,8 @@ import Testing
         #expect(player.track?.name == "one")
         #expect(player.track?.isLiked == false)
         #expect(try record(second).left.allSatisfy { $0 == 0.5 })
-        // The like is told, for it was not saved. That there is none any more is what was wanted.
-        #expect(player.tracksNotSaved.map(\.why) == (like ? [.trackIsGone] : []))
+        // There is no track any more of which it could be told.
+        #expect(player.tracksNotSaved.isEmpty)
         let verdicts = "SELECT count(*) FROM verdicts WHERE track = '\(one.id)'"
         #expect(try folder.value(verdicts) == "0")
     }

@@ -16,6 +16,9 @@ import Testing
     /// Called whenever a next track is chosen.
     var onChoice: () -> Void = {}
 
+    /// What the player has told the log of the Mac: which track could not be played, and why.
+    private(set) var logged: [(track: String, fault: any Error)] = []
+
     /// The tracks stand still, each at a level of its own: a step from one sample to the next is made by
     /// the player.
     let left = PlayerSuite.tone("left", 0.5, 0)
@@ -104,7 +107,8 @@ import Testing
             },
             open: { [files, folder] in
                 try await files.open($0, at: $1, beats: $2, in: folder.url)
-            })
+            },
+            log: { [unowned self] in logged.append(($0, $1)) })
     }
 
     /// The tracks that can be played, by their names.

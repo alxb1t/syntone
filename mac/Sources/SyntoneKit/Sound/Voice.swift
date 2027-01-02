@@ -12,8 +12,13 @@ package final class Voice: @unchecked Sendable {
     let beats: [Double]
     /// Nobody holds it but to read on. The audio thread never does.
     private let file: Mutex<TrackFile>
+    /// In frames, as its file says.
+    private let length: Int
 
     struct Silent: Error {}
+
+    /// The file ends before the track does, after so many seconds of it.
+    struct BrokenOff: Error { let seconds: Double }
 
     /// So much of a track is left at least, in frames, wherever it is to begin: its two fades have room.
     static let shortest = 2 * Fades.atEnd
@@ -37,6 +42,7 @@ package final class Voice: @unchecked Sendable {
     }
 
     private init(_ file: sending TrackFile, _ beats: [Double], _ sound: consuming Sound) {
+        length = file.length
         self.file = Mutex(file)
         self.beats = beats
         self.sound = .allocate(capacity: 1)
@@ -61,6 +67,12 @@ package final class Voice: @unchecked Sendable {
     }
     /// Nothing is heard of it any more, whether it has started or not.
     var isOver: Bool { sound.pointee.isOver }
+
+    /// Nil unless it ends before its time.
+    var fault: BrokenOff? {
+        guard sound.pointee.isWhole, read < length else { return nil }
+        return BrokenOff(seconds: Double(read) / Sound.rate)
+    }
 
     /// Fills the memory up. A track that cannot be read any further ends there.
     func readOn() {

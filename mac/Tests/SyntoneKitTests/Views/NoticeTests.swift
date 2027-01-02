@@ -34,12 +34,32 @@ import Testing
         try folder.run("UPDATE meta SET schema_version = 5")
         await window.press(TestWindow.Key.steps[2])
         try await until { window.has("The last choice was not saved. \(newer)") }
-        #expect(!window.has("OK"))  // it goes by itself
+        #expect(window.has("OK"))
         #expect(player.pulse == .off)  // again as the library has it
 
         try folder.run("UPDATE meta SET schema_version = 4")
         await window.press(TestWindow.Key.steps[3])
         try await until { !window.parts.contains { $0.value.contains("not saved") } }
+        #expect(!window.has("OK"))
+    }
+
+    @Test func okTakesAwayAllThatIsToldUntilItIsSeen() async throws {
+        let player = try await open([left, right, both])
+        try FileManager.default.removeItem(at: folder.audio(of: right))
+        player.play()
+        try await ready(player)
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.setPulse(.high)
+        player.setLiked(true, of: left.id)
+        try await saved(player)
+        let window = await openWindow(for: player)
+        #expect(
+            window.has(
+                "right cannot be played. The last choice was not saved. \(newer) left was not saved."
+            ))
+        try await window.click("OK")
+        try await until { !window.has("OK") }
+        #expect(Told(by: player) == nil)
     }
 
     @Test func manyThingsAreToldInOneTextAndTheReasonOnce() async throws {
@@ -55,13 +75,15 @@ import Testing
             told.text
                 == "\(newer) The last choice was not saved. \(first) and 2 other tracks were not saved."
         )
-        #expect(told.tracks.count == 3)
+        #expect(told.isForOK)
 
-        player.forgetNotSaved(of: told.tracks[0])
-        let next = try #require(player.tracksNotSaved.first?.name)
+        player.noticeSeen()
+        for track in [right, both] {
+            player.setLiked(true, of: track.id)
+            try await saved(player)
+        }
         #expect(
-            try #require(Told(by: player)).text.hasSuffix(
-                "\(next) and another track were not saved."))
+            Told(by: player)?.text == "\(newer) right and another track were not saved.")
     }
 
     /// It goes by itself, once the beats are a list.

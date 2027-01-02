@@ -170,12 +170,14 @@ extension LibraryFile {
 
     @Test func aLibraryThatIsMadeLaterIsReadThen() async throws {
         try folder.addLibrary()
+        _ = try await library.read()
         let away = folder.url.appending(path: "away.db")
         try FileManager.default.moveItem(at: folder.database, to: away)
         await #expect(throws: none) { try await library.read() }
 
         try FileManager.default.moveItem(at: away, to: folder.database)
 
+        #expect(try await library.hasChanged())  // though it is the very same
         #expect(try await library.read().tracks.count == 6)
     }
 

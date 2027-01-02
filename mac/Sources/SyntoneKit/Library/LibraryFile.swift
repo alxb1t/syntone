@@ -57,12 +57,16 @@ public actor LibraryFile {
                 },
                 moods: moods.map(\.name),
                 pulses: Dictionary(uniqueKeysWithValues: moods.map { ($0.name, $0.pulse) }),
-                tracks: try Self.tracks(in: database))
+                tracks: try Self.tracks(in: database),
+                notForMe: Set(
+                    try database.rows(
+                        "SELECT track FROM verdicts WHERE not_for_me_at IS NOT NULL"
+                    ) { $0.text(0) }))
             return (library: library, selection: try Self.selection(in: database))
         }
         // What comes later is read, whatever there was before.
         seen = contents == nil ? nil : moment
-        guard let contents else { throw none }
+        guard let contents else { throw .noLibrary(in: folder.path) }
         return contents
     }
 
@@ -98,7 +102,7 @@ public actor LibraryFile {
         } catch {
             throw Self.refusal(for: error, LibraryRefusal.unreadable)
         }
-        if isMissing { throw none }
+        if let missing { throw missing }
         guard let found else { throw .trackIsGone }
         guard let beats = try? JSONDecoder().decode([Double].self, from: Data(found.utf8)) else {
             throw .badBeats(of: track.name)
@@ -174,7 +178,7 @@ public actor LibraryFile {
     ) throws(LibraryRefusal) -> Value {
         try refusing(LibraryRefusal.unwritable) {
             guard let database = try opened() else {
-                throw none
+                throw LibraryRefusal.noLibrary(in: folder.path)
             }
             return try database.writing {
                 // Again each time: the server may have upgraded the file since.
@@ -186,15 +190,17 @@ public actor LibraryFile {
 
     private nonisolated var file: URL { folder.appending(path: "syntone.db") }
 
-    /// Whether the folder has no library now. It is no wait for the disk of a library that is there.
-    nonisolated var isMissing: Bool { Database.isMissing(file) }
-
-    private nonisolated var none: LibraryRefusal { .noLibrary(in: folder.path) }
+    /// Told when the folder has no library now. Nobody waits for it: no database is opened.
+    nonisolated var missing: LibraryRefusal? {
+        Database.isMissing(file) ? .noLibrary(in: folder.path) : nil
+    }
 
     /// Nil when there is no file. The one that is there now: an open file goes on living when it is
     /// removed or another takes its place, and what is written to it then is lost.
     private func opened() throws -> Database? {
-        if let database, database.place == Database.Place(of: file), !isMissing { return database }
+        if let database, database.place == Database.Place(of: file), missing == nil {
+            return database
+        }
         database = nil
         database = try Database(at: file, patience: patience)
         return database

@@ -172,7 +172,8 @@ import Testing
         #expect(player.library.pulses == ["Calm": .off, "Steady": .low, "Driving": .off])
         let inOrder = "SELECT group_concat(pulse) FROM (SELECT pulse FROM moods ORDER BY position)"
         #expect(try folder.value(inOrder) == "Off,Low,Off")
-        #expect(player.notSaved == nil)
+        // The other was set before this was told, so that it was saved leaves it told.
+        #expect(player.notSaved == .unwritable("no"))
     }
 
     /// The same strength is pressed again while its save waits, and that save is refused: the second is
