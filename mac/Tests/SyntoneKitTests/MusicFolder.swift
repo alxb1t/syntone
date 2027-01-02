@@ -86,9 +86,16 @@ final class MusicFolder {
 
     func comeBack() throws { try FileManager.default.moveItem(at: away, to: url) }
 
+    /// Nothing in the folder can be opened, though it is there, until it is readable again.
+    func setReadable(_ isReadable: Bool) throws {
+        try FileManager.default.setAttributes(
+            [.posixPermissions: isReadable ? 0o755 : 0], ofItemAtPath: url.path)
+    }
+
     func audio(of track: TestTrack) -> URL { url.appending(path: "library/\(track.id).flac") }
 
     deinit {
+        try? setReadable(true)
         for folder in [url, away] { try? FileManager.default.removeItem(at: folder) }
     }
 

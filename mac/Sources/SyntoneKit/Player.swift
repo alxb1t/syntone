@@ -104,6 +104,9 @@ import os
     }
     /// Those of `cannotPlay`, and what the library has no more, by their `id`.
     private var silent: [String] = []
+    /// Those of them that failed since the library was last found in order. When the next look finds it
+    /// away, it was away then already, perhaps, and they are not at fault.
+    private var inDoubt: Set<String> = []
     /// The tracks that are left out because their beats are no list of numbers, by their `id`: the one
     /// that was found first is the first.
     private var badBeats: [String] = []
@@ -545,11 +548,13 @@ import os
     private func look() async {
         if isLooking { return }
         isLooking = true
+        let failedBefore = inDoubt
         var refusal: LibraryRefusal?
         defer {
             isLooking = false
             looks += 1
             unusable = refusal
+            if isAway { clearOfFault() } else { inDoubt.subtract(failedBefore) }
             showRefusal()
         }
         do {
@@ -788,11 +793,20 @@ import os
         log(track.name, fault)
         if let missing = file.missing {
             unusable = missing
+            clearOfFault()
             showRefusal()
             empty()
         } else if !isAway, !silent.contains(track.id) {
             silent.append(track.id)
+            inDoubt.insert(track.id)
         }
+    }
+
+    /// The library is away: what failed just before is not told, also when it is back.
+    private func clearOfFault() {
+        guard !inDoubt.isEmpty else { return }
+        silent.removeAll(where: inDoubt.contains)
+        inDoubt = []
     }
 
     /// For Console. What macOS says of a file may have its path in it, so for all there is only the number.

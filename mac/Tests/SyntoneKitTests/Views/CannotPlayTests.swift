@@ -156,6 +156,48 @@ import Testing
         #expect(try #require(told(player)).hasPrefix("The library cannot be read: "))
     }
 
+    /// It could not be read already when they failed, and the player had not looked yet.
+    @Test func noneIsNamedOnceTheLibraryCanBeReadAgain() async throws {
+        let player = try await open([left, right, both])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+
+        try folder.setReadable(false)
+        for _ in 0..<2 {
+            player.next()
+            try await until { player.isOpen }
+        }
+        #expect(!logged.isEmpty)
+        try await look(player)
+        #expect(try #require(player.refusal).message.hasPrefix("The library cannot be read: "))
+        #expect(player.cannotPlay.isEmpty)
+
+        try folder.setReadable(true)
+        try await look(player)
+        #expect(player.refusal == nil)
+        #expect(player.cannotPlay.map(\.name) == [])
+        player.play()
+        try await ready(player)
+        #expect(player.isPlaying)
+        #expect(told(player) == nil)
+    }
+
+    @Test func oneThatFailedWhileTheLibraryCouldBeReadIsNamedAgainAfterwards() async throws {
+        let player = try await open([left, right, both])
+        try takeAway(right)
+        player.play()
+        try await ready(player)
+        try await look(player)
+
+        try folder.setReadable(false)
+        try await look(player)
+        #expect(player.cannotPlay.isEmpty)
+        try folder.setReadable(true)
+        try await look(player)
+        #expect(told(player) == "right cannot be played.")
+    }
+
     @Test func whyTheLibraryCannotBeUsedComesAfterTheTrack() async throws {
         let player = try await open([left, right, both])
         try takeAway(right)
