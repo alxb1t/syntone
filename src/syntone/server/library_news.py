@@ -63,12 +63,13 @@ class LibraryNews:
         if not self._library:
             self._library, self._file = open_library(self._folder), file
         library = self._library
+        # So that the file alone is the whole library, as it is without the log: for whoever copies
+        # it, and when a copy is written over it, which would be mixed with a log of the old one.
+        # Each time, as somebody who reads may hold it up; mostly the log is empty. A full disk,
+        # say, keeps nobody from reading.
+        with suppress(sqlite3.Error, OSError):
+            library.settle()
         if self._known is None or library.changes() != self._changes:
-            # So that the file alone is the whole library, as it is without the log: for whoever
-            # copies it, and when a copy is written over it, which would be mixed with a log of the
-            # old one. A full disk, say, keeps nobody from reading.
-            with suppress(sqlite3.Error):
-                library.settle()
             # Before the rest: what is written meanwhile is read once too often, and not missed.
             self._changes = library.changes()
             self._known = Known(library.new_tracks(), library.revision())

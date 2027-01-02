@@ -229,6 +229,14 @@ def test_another_library_in_the_place_of_this_one_is_in_the_next_news(
         assert database.execute("PRAGMA integrity_check").fetchall() == [("ok",)]
 
 
+def copy_of(folder: Path, place: Path) -> tuple[int, str]:
+    """What the news would be of a copy of the database file alone."""
+    with make_library(place):
+        pass
+    subprocess.run(["cp", folder / "syntone.db", place / "syntone.db"], check=True)
+    return known(place)
+
+
 def test_a_copy_of_the_database_alone_has_all_that_was_told(
     client: TestClient, folder: Path, tmp_path: Path
 ) -> None:
@@ -236,12 +244,66 @@ def test_a_copy_of_the_database_alone_has_all_that_was_told(
     news(client)
     client.put(f"/api/tracks/{another(0).id}/liked", json=True)
     told = news(client)
-    with make_library(tmp_path / "copy"):
-        pass
 
-    subprocess.run(["cp", folder / "syntone.db", tmp_path / "copy/syntone.db"], check=True)
+    assert copy_of(folder, tmp_path / "copy") == told
 
-    assert known(tmp_path / "copy") == told
+
+def test_what_a_reader_has_held_up_is_in_the_file_as_soon_as_it_is_done(
+    client: TestClient, folder: Path, tmp_path: Path
+) -> None:
+    """While somebody reads what was before, SQLite can move nothing that came after that."""
+    news(client)
+    with closing(sqlite3.connect(folder / "syntone.db", autocommit=True)) as reader:
+        reader.execute("BEGIN")
+        reader.execute("SELECT count(*) FROM tracks").fetchone()
+        client.put(f"/api/tracks/{another(0).id}/liked", json=True)
+        told = {news(client) for _ in range(3)}
+        assert told == {known(folder)}
+        reader.execute("COMMIT")
+        assert {news(client)} == told
+
+        assert copy_of(folder, tmp_path / "copy") == known(folder)
+
+
+def test_the_mac_app_is_told_of_a_change_and_of_the_move_into_the_file_and_then_no_more(
+    client: TestClient, folder: Path
+) -> None:
+    """It reads the whole library each time that it is told."""
+    with closing(sqlite3.connect(folder / "syntone.db", autocommit=True)) as mac:
+
+        def told() -> int:
+            return mac.execute("PRAGMA data_version").fetchone()[0]
+
+        def after_each_of_the_news() -> list[int]:
+            times = []
+            for _ in range(4):
+                news(client)
+                times.append(told() - before)
+            return times
+
+        before = told()
+        client.put(f"/api/tracks/{another(0).id}/liked", json=True)
+        assert told() - before == 1
+        assert after_each_of_the_news() == [2, 2, 2, 2]
+
+        before = told()
+        mac.execute("UPDATE verdicts SET liked = 0")  # its own, which is no news to it
+        assert told() - before == 0
+        assert after_each_of_the_news() == [1, 1, 1, 1]
+
+
+def test_a_database_that_is_a_link_to_another_place_is_whole_by_itself_too(
+    client: TestClient, folder: Path, tmp_path: Path
+) -> None:
+    """SQLite has the log beside the file itself, and not beside the link."""
+    elsewhere_it_is = tmp_path / "elsewhere.db"
+    (folder / "syntone.db").rename(elsewhere_it_is)
+    (folder / "syntone.db").symlink_to(elsewhere_it_is)
+    news(client)
+    client.put(f"/api/tracks/{another(0).id}/liked", json=True)
+    news(client)
+
+    assert copy_of(folder, tmp_path / "copy") == known(folder)
 
 
 def test_while_another_program_writes_there_are_news_of_what_was_before(

@@ -257,11 +257,20 @@ class Library:
 
     def settle(self) -> None:
         """Move what was written last from the write-ahead log into the database itself, as SQLite
-        does when the last connection closes. It waits for nobody: while another one is at work
-        nothing is moved."""
+        does when the last connection closes. It waits for nobody: what a reader or a writer holds
+        up stays in the log, until this is called again.
+
+        With an empty log it does nothing. SQLite would tell every other connection of a change, and
+        the Mac app would read the whole library for it.
+        """
+        (_, _, file) = self._database.execute("PRAGMA database_list").fetchone()
+        log = Path(f"{file}-wal")
+        if not log.exists() or not log.stat().st_size:
+            return
         (patience,) = self._database.execute("PRAGMA busy_timeout").fetchone()
         self._database.execute("PRAGMA busy_timeout = 0")
         try:
+            # This one leaves the log empty once all of it is moved, which is how that is known.
             self._database.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
         finally:
             self._database.execute(f"PRAGMA busy_timeout = {patience}")
