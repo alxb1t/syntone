@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 
 /// `docs/pulse.test-vector.json`: the numbers that both apps are tested with.
@@ -32,8 +31,5 @@ struct PulseVector: Decodable {
     let cases: [Case]
     let changes: [Change]
 
-    static let page = try! JSONDecoder().decode(
-        Self.self,
-        from: Data(
-            contentsOf: MusicFolder.repository.appending(path: "docs/pulse.test-vector.json")))
+    static let page: Self = sharedNumbers("pulse")
 }

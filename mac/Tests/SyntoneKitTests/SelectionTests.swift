@@ -2,121 +2,102 @@ import Testing
 
 @testable import SyntoneKit
 
-/// The cases of the web app: `web/src/player/selection.test.ts`.
-@Suite struct SelectionTests {
-    /// So many tracks of each kind, such as `Classical Calm`.
-    private func library(_ counts: KeyValuePairs<String, Int> = [:]) -> Library {
-        let tracks = counts.flatMap { kind, count in
-            let words = kind.split(separator: " ").map(String.init)
-            return (0..<count).map { track("\(kind) \($0)", words[0], words[1]) }
+/// `docs/selection.test-vector.json`: the numbers that both apps are tested with.
+struct SelectionVector: Decodable {
+    /// A selection as the page writes it.
+    struct Chosen: Decodable {
+        let favourites: Bool
+        let category, mood: String?
+        var selection: Selection {
+            favourites ? .favourites : .tracks(category: category, mood: mood)
+        }
+    }
+
+    /// So many tracks that are alike.
+    struct Kind: Decodable {
+        let category, mood: String
+        let liked: Bool
+        let count: Int
+    }
+
+    struct Label: Decodable, CustomTestStringConvertible {
+        let selection: Chosen
+        let label: String
+        var testDescription: String { label }
+    }
+
+    struct Counts: Decodable, CustomTestStringConvertible {
+        struct Count: Decodable {
+            let selection: Chosen
+            let count: Int
+        }
+        let name: String
+        let tracks: [Kind]
+        let selections: [Count]
+        var testDescription: String { name }
+    }
+
+    struct Instead: Decodable, CustomTestStringConvertible {
+        let name: String
+        let tracks: [Kind]
+        let selection: Chosen
+        let offers: [Chosen]
+        var testDescription: String { name }
+    }
+
+    struct Saved: Decodable, CustomTestStringConvertible {
+        let saved, left: Chosen
+        var testDescription: String { "\(saved.selection.label), then \(left.selection.label)" }
+    }
+
+    let categories, moods: [String]
+    let labels: [Label]
+    let counts: [Counts]
+    let instead: [Instead]
+    let saved: [Saved]
+
+    static let page: Self = sharedNumbers("selection")
+
+    func library(_ kinds: [Kind] = []) -> Library {
+        let tracks = kinds.enumerated().flatMap { place, kind in
+            (0..<kind.count).map {
+                Track(
+                    id: "\(place) \($0)", name: "", category: kind.category, mood: kind.mood,
+                    isLiked: kind.liked, length: 60, loudness: nil)
+            }
         }
         return Library(
-            categories: ["Electronic", "Classical", "Cinematic"].map { .init(name: $0, hue: 0) },
-            moods: ["Calm", "Steady", "Driving"], pulses: [:], tracks: tracks)
+            categories: categories.map { .init(name: $0, hue: 0) }, moods: moods, pulses: [:],
+            tracks: tracks)
+    }
+}
+
+@Suite struct SelectionTests {
+    let page = SelectionVector.page
+
+    @Test(arguments: SelectionVector.page.labels)
+    func aSelectionHasItsLabel(given: SelectionVector.Label) {
+        #expect(given.selection.selection.label == given.label)
     }
 
-    private func track(
-        _ id: String, _ category: String, _ mood: String, isLiked: Bool = false
-    ) -> Track {
-        Track(
-            id: id, name: id, category: category, mood: mood, isLiked: isLiked, length: 60,
-            loudness: nil)
+    @Test(arguments: SelectionVector.page.counts)
+    func theTracksOfASelectionAreCounted(given: SelectionVector.Counts) {
+        let library = page.library(given.tracks)
+        for (selection, count) in given.selections.map({ ($0.selection.selection, $0.count) }) {
+            #expect(library.count(of: selection) == count, "\(selection.label)")
+        }
     }
 
-    @Test(
-        arguments: [
-            (.everything, true),
-            (.tracks(category: "Cinematic"), true),
-            (.tracks(category: "Classical"), false),
-            (.tracks(mood: "Calm"), true),
-            (.tracks(mood: "Driving"), false),
-            (.tracks(category: "Cinematic", mood: "Calm"), true),
-            (.tracks(category: "Cinematic", mood: "Driving"), false),
-            (.tracks(category: "Classical", mood: "Calm"), false),
-            (.favourites, false),
-        ] as [(Selection, Bool)])
-    func aCalmCinematicTrackIsInASelectionOrNot(selection: Selection, isIn: Bool) {
-        #expect(selection.contains(track("a", "Cinematic", "Calm")) == isIn)
-    }
-
-    @Test func aLikedTrackIsOneOfTheFavourites() {
-        #expect(Selection.favourites.contains(track("a", "Cinematic", "Calm", isLiked: true)))
-    }
-
-    @Test(
-        arguments: [
-            (.everything, "Everything"),
-            (.tracks(category: "Cinematic"), "Cinematic"),
-            (.tracks(mood: "Calm"), "Calm"),
-            (.tracks(category: "Cinematic", mood: "Calm"), "Cinematic · Calm"),
-            (.favourites, "Favourites"),
-        ] as [(Selection, String)])
-    func aSelectionHasALabel(selection: Selection, label: String) {
-        #expect(selection.label == label)
-    }
-
-    @Test func theTracksOfASelectionAreCounted() {
-        let library = library(["Classical Calm": 1, "Cinematic Calm": 2])
-        #expect(library.count(of: .everything) == 3)
-        #expect(library.count(of: .tracks(category: "Classical")) == 1)
-        #expect(library.count(of: .favourites) == 0)
-    }
-
-    @Test(
-        arguments: [
-            // The nearest mood of the category, then the category alone.
-            (
-                .tracks(category: "Classical", mood: "Driving"),
-                ["Classical Calm": 5, "Classical Steady": 4], ["Classical · Steady", "Classical"]
-            ),
-            (
-                .tracks(category: "Classical", mood: "Driving"), ["Classical Calm": 5],
-                ["Classical · Calm", "Classical"]
-            ),
-            (
-                .tracks(category: "Classical", mood: "Calm"),
-                ["Classical Driving": 1, "Electronic Calm": 1],
-                ["Classical · Driving", "Classical"]
-            ),
-            // The calmer one on a tie.
-            (
-                .tracks(category: "Classical", mood: "Steady"),
-                ["Classical Driving": 9, "Classical Calm": 1], ["Classical · Calm", "Classical"]
-            ),
-            // The category has none at all: the mood without it.
-            (
-                .tracks(category: "Classical", mood: "Calm"),
-                ["Electronic Calm": 1, "Electronic Driving": 1], ["Calm", "Everything"]
-            ),
-            // And nor has the mood: only the wider one is left.
-            (
-                .tracks(category: "Classical", mood: "Calm"), ["Electronic Driving": 1],
-                ["Everything"]
-            ),
-            (.tracks(category: "Classical"), ["Electronic Driving": 1], ["Everything"]),
-            // Without a category it is the nearest mood too.
-            (
-                .tracks(mood: "Calm"), ["Electronic Driving": 1, "Classical Steady": 1],
-                ["Steady", "Everything"]
-            ),
-            (.favourites, ["Electronic Driving": 1], ["Everything"]),
-            (.everything, [:], []),
-        ] as [(Selection, KeyValuePairs<String, Int>, [String])])
+    @Test(arguments: SelectionVector.page.instead)
     func whenNothingMatchesTheNearestAndTheWiderSelectionAreOffered(
-        empty: Selection, counts: KeyValuePairs<String, Int>, offers: [String]
+        given: SelectionVector.Instead
     ) {
-        #expect(library(counts).instead(of: empty).map(\.label) == offers)
+        let offers = page.library(given.tracks).instead(of: given.selection.selection)
+        #expect(offers == given.offers.map(\.selection))
     }
 
-    @Test(
-        arguments: [
-            (.tracks(category: "Cinematic", mood: "Calm"), "Cinematic · Calm"),
-            (.tracks(category: "Polka", mood: "Calm"), "Calm"),
-            (.tracks(category: "Cinematic", mood: "Angry"), "Cinematic"),
-            (.tracks(category: "Polka"), "Everything"),
-            (.favourites, "Favourites"),
-        ] as [(Selection, String)])
-    func whatIsGoneFallsOutOfASavedSelection(saved: Selection, left: String) {
-        #expect(library().existing(saved).label == left)
+    @Test(arguments: SelectionVector.page.saved)
+    func whatIsGoneFallsOutOfASavedSelection(given: SelectionVector.Saved) {
+        #expect(page.library().existing(given.saved.selection) == given.left.selection)
     }
 }

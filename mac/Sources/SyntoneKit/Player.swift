@@ -157,8 +157,8 @@ import Observation
                     library.audio(of: $0), at: $1, beats: $2, loudness: $0.loudness)
             }
         order = Order(choose: choose)
-        sitting = Sitting(played: played, last: time.now())
-        self.played = Int(played / .seconds(1))
+        let sitting = Sitting(played: played, last: time.now())
+        (self.sitting, self.played) = (sitting, sitting.seconds)
         selections = InTurn { selection throws(LibraryRefusal) in
             try await library.save(selection: selection)
         }
@@ -751,8 +751,7 @@ import Observation
             show()
         }
         sitting.goOn(at: now, after: sound)
-        let seconds = Int(sitting.played / .seconds(1))
-        if played != seconds { played = seconds }
+        if played != sitting.seconds { played = sitting.seconds }
         if sounded - kept >= Self.keeping { keepPlace() }
     }
 }
