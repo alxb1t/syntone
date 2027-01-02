@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 import { comeBy, test } from './app';
-import { names, openLists } from './libraryPage';
+import { names, openLists, removed } from './libraryPage';
 import { bar, give, LEFT, noChance, press, type Tone } from './music';
 
 /**
@@ -209,6 +209,8 @@ test('a row that is in use stays so while it is out of view', async ({ page }) =
   // The field stays also when the focus is elsewhere, as does a question that waits there for its answer.
   await button(page, 'Not for me t299').focus();
   await keys(page, 'Enter');
+  await expect(button(page, 'Play t2')).toHaveCount(0);
+  await expect(button(page, 'Save')).toHaveCount(1);
   await scrollTo(page, 'start');
   await expect(button(page, 'Like t0')).toBeInViewport();
   await expect(field).toHaveValue('Harbor');
@@ -235,6 +237,13 @@ test('a row that is in use stays so while it is out of view', async ({ page }) =
   await expect(button(page, 'Like t298')).toBeInViewport();
   await expect(menu).toBeFocused();
   await expect(menu.locator('option')).toHaveCount(3);
+
+  // One that is in use no more does not take the focus when it comes back into view.
+  await button(page, 'Like t298').focus();
+  await expect(menu).toHaveCount(0);
+  await scrollTo(page, 'start');
+  await expect(menu).toBeInViewport();
+  await expect(button(page, 'Like t298')).toBeFocused();
 });
 
 test('a row that leaves while it is out of view gives its focus to the one in its place', async ({
@@ -272,6 +281,31 @@ test('all rows come back with their words, and the columns are as wide in each o
     });
   expect(columns).toBe(1);
   await bar(page).waitFor();
+});
+
+test('the list of those that are not for me is the same: controls near the view, words everywhere', async ({
+  page,
+}) => {
+  const some = TONES.slice(0, 120).map(({ name }) => ({ ...REMOVED, name: `x${name}` }));
+  await give(page, [LEFT, ...some]);
+  await page.reload();
+  await press(page, 'Not for me 120');
+  await expect(removed(page)).toHaveText(some.map(({ name }) => name));
+  await expect(button(page, 'Bring back xt0')).toBeInViewport();
+  const back = page.getByRole('button', { name: /^Bring back/ });
+  expect(await back.count()).toBeLessThan(80);
+
+  // One that is asked about is still asked about, and Tab goes on from it.
+  await button(page, 'Delete file xt3').focus();
+  await keys(page, 'Enter');
+  await scrollTo(page, 'end');
+  await expect(button(page, 'Bring back xt119')).toBeInViewport();
+  expect(await back.count()).toBeLessThan(80);
+  await expect(button(page, 'Delete file? xt3')).toBeFocused();
+  await keys(page, 'Enter');
+  await expect(removed(page)).toHaveCount(119);
+  await expect(button(page, 'Delete file xt4')).toBeFocused();
+  await expect(button(page, 'Delete file xt4')).toBeInViewport();
 });
 
 test('a screen reader has every row with its words, and the list under the table', async ({

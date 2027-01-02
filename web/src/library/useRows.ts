@@ -9,8 +9,6 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 
-import type { Track } from '../player/library';
-
 /** The height of a row, as `Library.module.css` has it. */
 const ROW = 49;
 /** The rows near the view change by so many, and not at each one that is scrolled past. */
@@ -24,7 +22,7 @@ const AT_ONCE = 500;
  * browser's search and for a screen reader. And nothing but its height for a moment after many rows have come, so that
  * those in view come first.
  */
-export function useRows(tracks: Track[]) {
+export function useRows(tracks: { id: string }[]) {
   const ref = useRef<HTMLTableSectionElement>(null);
   const [view, setView] = useState(() => near(0));
   /** The row that the focus or a press was in last. */

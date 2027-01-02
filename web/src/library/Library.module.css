@@ -56,75 +56,60 @@
   overflow-x: auto;
 }
 
+/*
+ * Each row is a grid, and not the row of a table: only then the browser can leave out of its work those that are out of
+ * view (`.far`). `--columns` are their widths.
+ */
 .table {
+  display: block;
   width: 100%;
   min-width: 880px;
-  border-spacing: 0;
-  table-layout: fixed;
   color: var(--text-2);
   font: var(--t-body-s);
   line-height: normal;
 }
 
+.table :is(thead, tbody) {
+  display: block;
+}
+
 /* A height of 48, or 36 in the head, and the line under it. */
-.table :is(td, th) {
-  box-sizing: border-box;
-  height: 49px;
-  padding: 0 var(--s-3);
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  white-space: nowrap;
-}
-
-/*
- * Each row is a grid, and not the row of a table: only then the browser can leave out of its work those that are out of
- * view (`.far`). The widths are what those of frame 08 come to in the browser: its last column is a little wider than it
- * says, for Save and Cancel. It gets what is left.
- */
-.tracks {
-  composes: table;
-  display: block;
-}
-
-.tracks :is(thead, tbody) {
-  display: block;
-}
-
-.tracks tr {
+.table tr {
   display: grid;
-  grid-template-columns:
-    4.999% /* play */
-    26.844% /* name */
-    11.965% /* category */
-    10.959% /* mood */
-    8.974% /* tempo */
-    7.985% /* length */
-    9.96% /* made */
-    5.992% /* liked */
-    minmax(0, 1fr);
+  grid-template-columns: var(--columns);
   align-items: center;
   box-sizing: border-box;
   height: 49px; /* `useRows.ts` counts with it */
   border-bottom: 1px solid var(--line);
 }
 
-.tracks thead tr {
-  height: 37px;
-}
-
-.tracks tr > :is(td, th) {
-  height: auto;
-  border: 0;
+.table :is(td, th) {
+  padding: 0 var(--s-3);
+  text-align: left;
+  white-space: nowrap;
 }
 
 /* Only its words. The browser's search finds them also while it does not draw them. */
-.tracks .far {
+.table .far {
   content-visibility: auto;
 }
 
 /* Not even these, for a moment. */
-.tracks .blank {
+.table .blank {
   display: block;
+}
+
+/*
+ * What the widths of frame 08 come to in the browser: the last column is a little wider than it says, for Save and
+ * Cancel. It gets what is left.
+ */
+.tracks {
+  --columns: 4.999% 26.844% 11.965% 10.959% 8.974% 7.985% 9.96% 5.992% minmax(0, 1fr);
+  composes: table;
+}
+
+.tracks thead tr {
+  height: 37px;
 }
 
 .tracks thead :is(td, th) {
@@ -269,6 +254,7 @@
 }
 
 .list {
+  --columns: 32% 12% 11% 27% minmax(0, 1fr);
   composes: table;
 
   color: var(--text-3);
@@ -276,21 +262,8 @@
 
 /* Its text is under that of the disclosure. */
 .list th {
-  width: 32%;
   padding-left: 26px;
   font-weight: 400;
-}
-
-.list td:nth-child(2) {
-  width: 12%;
-}
-
-.list td:nth-child(3) {
-  width: 11%;
-}
-
-.list td:nth-child(4) {
-  width: 27%;
 }
 
 .delete {
