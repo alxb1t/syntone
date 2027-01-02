@@ -477,7 +477,7 @@ import Observation
             }
             let pulses = stored.pulses
             stored = read.library
-            // The library may have gone away, and what plays goes on as it was.
+            // A mood may have gone, and what plays goes on as it was.
             stored.pulses.merge(pulses) { now, _ in now }
             for track in stored.tracks { known[track.id] = track }
             if isFirst { goBackToPlace() }
@@ -492,7 +492,15 @@ import Observation
             }
         } catch {
             refusal = error
+            if error.isOfNoLibrary { empty() }
         }
+    }
+
+    /// The library is not there any more. What plays does so to its end, and no other track follows.
+    private func empty() {
+        guard !stored.tracks.isEmpty else { return }
+        stored.tracks = []
+        showLibrary()
     }
 
     /// The library goes before one track of it.

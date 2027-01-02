@@ -465,13 +465,14 @@ import Testing
         let player = await start()
         #expect(player.isLoaded)
         #expect(player.track == nil)
-        #expect(player.refusal == nil)
+        #expect(player.refusal == .noLibrary(in: folder.url.path))
         player.choose(.favourites)
         #expect(player.selection == .everything)  // there is nothing to choose from yet
 
         try folder.addLibrary(of: [])
         try folder.run("UPDATE player SET mood = 'Steady'; UPDATE moods SET pulse = 'High'")
         try await look(player)
+        #expect(player.refusal == nil)
         #expect(player.library.moods.count == 3)
         #expect(player.track == nil)
         #expect(player.selection == .tracks(mood: "Steady"))
@@ -484,7 +485,7 @@ import Testing
         try await ready(player)
     }
 
-    @Test func aLibraryThatGoesAwayIsEmptyAndTheTrackPlaysToItsEnd() async throws {
+    @Test func aLibraryThatGoesAwayIsToldAndTheTrackPlaysToItsEndAndNoneAfterIt() async throws {
         let player = try await open([Self.tone("left", 0.5, 0, seconds: 6), right])
         player.play()
         try await ready(player)
@@ -493,20 +494,23 @@ import Testing
         try folder.removeLibrary()
         try await look(player)
         #expect(names(player) == [])
-        #expect(player.refusal == nil)
+        #expect(player.refusal == .noLibrary(in: folder.url.path))
         #expect(player.track?.name == "left")
         #expect(player.isPlaying)
         player.setLiked(true, of: left.id)
         try await saved(player)
-        #expect(player.tracksNotSaved.map(\.name) == ["left"])
+        #expect(player.tracksNotSaved.map(\.why) == [.noLibrary(in: folder.url.path)])
         #expect(try folder.names().allSatisfy { !$0.hasPrefix("syntone.db") })
 
         _ = try record(5 * second)
         try await until { player.track == nil }
-        #expect(!player.isPlaying)
+        #expect(!player.isPlaying && !player.isBroken)
+        try await look(player)
+        #expect(player.refusal == .noLibrary(in: folder.url.path))
 
         try folder.addLibrary(of: [right])
         try await look(player)
+        #expect(player.refusal == nil)
         #expect(player.track?.name == "right")
     }
 

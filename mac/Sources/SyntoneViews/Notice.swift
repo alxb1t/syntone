@@ -18,7 +18,10 @@ struct Told: Equatable {
             if let why = why?.message, reasons.insert(why).inserted { words.append(why) }
         }
         if player.isBroken { words.append("None of these tracks can be played.") }
-        if let refusal = player.refusal { add(nil, refusal) }
+        // Without a track it stands in the place of that.
+        if let refusal = player.refusal {
+            if player.hasNothing { reasons.insert(refusal.message) } else { add(nil, refusal) }
+        }
         if let why = player.notSaved { add("The last choice was not saved.", why) }
         if let first = player.tracksNotSaved.first {
             let others = player.tracksNotSaved.count - 1
@@ -34,6 +37,11 @@ struct Told: Equatable {
         text = words.joined(separator: " ")
         tracks = player.tracksNotSaved.map(\.id)
     }
+}
+
+extension Player {
+    /// Neither a track nor one that could be: what stands in its place says why.
+    var hasNothing: Bool { track == nil && library.tracks.isEmpty }
 }
 
 struct Notice: View {

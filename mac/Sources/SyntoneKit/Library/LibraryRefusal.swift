@@ -3,6 +3,8 @@ public enum LibraryRefusal: Error, Equatable {
     /// It has this schema version, and not the one that this app was written for.
     case otherVersion(Int)
     case notALibrary
+    /// No library is in this folder, given by its path: the folder is gone, or the file, or that is empty.
+    case noLibrary(in: String)
     /// What the system says about it.
     case unreadable(String)
     /// The same, of a write. Nothing of it was written.
@@ -11,6 +13,8 @@ public enum LibraryRefusal: Error, Equatable {
     case trackIsGone
     /// The beats of the track with this name are no list of numbers. It is left out, and the others play.
     case badBeats(of: String)
+
+    public var isOfNoLibrary: Bool { if case .noLibrary = self { true } else { false } }
 
     /// For the operator.
     public var message: String {
@@ -23,6 +27,8 @@ public enum LibraryRefusal: Error, Equatable {
                 + "\(LibraryFile.version). Start the web app once: it upgrades the library."
         case .notALibrary:
             "The file syntone.db is not a Syntone library."
+        case .noLibrary(let folder):
+            "There is no library in \(folder)."
         case .unreadable(let why):
             "The library cannot be read: \(why)."
         case .unwritable(let why):

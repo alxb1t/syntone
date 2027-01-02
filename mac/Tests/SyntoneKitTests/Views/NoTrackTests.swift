@@ -145,10 +145,10 @@ import Testing
     @Test func itFillsWhileTheWindowIsOpen() async throws {
         let player = await start()  // there is not even a file
         let window = await openWindow(for: player)
-        #expect(window.has("No tracks yet"))
+        #expect(!window.has("No tracks yet"))
         try folder.addLibrary(of: [])
         try await look(player)
-        #expect(window.has("No tracks yet"))
+        try await until { window.has("No tracks yet") }
 
         try folder.add(calm)
         try await look(player)
@@ -157,6 +157,22 @@ import Testing
         #expect(!player.isPlaying)
         await window.press(.space)
         #expect(player.isPlaying)
+    }
+
+    /// It stands where the track would, with the whole path, and all else as in an empty library.
+    @Test func aFolderWithoutALibraryIsNamedInThePlaceOfTheTrack() async throws {
+        let window = await openWindow(for: await start())
+        let told = "There is no library in \(folder.url.path)."
+        #expect(window.has(told))
+        #expect(!window.has("No tracks yet") && !window.has("Tracks are made in the web app."))
+        #expect(window.parts.count { $0.value.contains(told) || $0.name.contains(told) } == 1)
+        let place = try window.place(of: told)
+        #expect(place.minY > 275 && place.maxY < 464 && place.minX >= 24 && place.maxX <= 376)
+        #expect(
+            window.controls.map(\.name) == [
+                "Everything, 0 tracks", "Previous", "Play", "Next", "Volume", "Quit Syntone",
+            ])
+        #expect(window.controls.filter(\.isEnabled).map(\.name) == ["Volume", "Quit Syntone"])
     }
 
     @Test func aLongNameGrowsUpwardsHereToo() async throws {
