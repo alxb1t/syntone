@@ -18,6 +18,7 @@ import {
   give,
   hears,
   hold,
+  holdSound,
   largestStep,
   LEFT,
   levelOf,
@@ -210,15 +211,19 @@ test('Space and both big buttons pause the audition and go on with it', async ({
 
 test('afterwards the music goes on with the same track at the same place', async ({ page }) => {
   const music = { ...MUSIC, later: { from: 5, level: [0.2, 0] as [number, number] } };
-  await openAt(page, '/listen', { music: [{ ...OTHER }, music] });
+  // Also on the right, so that only `music` alone is 0.5 and 0.
+  const other = { ...OTHER, level: [0.4, 0.1] as [number, number] };
+  await openAt(page, '/listen', { music: [other, music] });
+  const sound = await holdSound(page, 0.5, 0);
   await press(page, 'Play');
   await press(page, 'Next');
   await expect(onListen(page)).toHaveText('music');
-  await hears(page, 0.5, 0);
+  await sound.isHeld(); // well before that place
   await toAudition(page);
   const before = await timeOf(page);
   await page.keyboard.press('n');
   const pressed = await clockOf(page);
+  await sound.goesOn();
   await hears(page, 0, 0.4);
   await comesTo(page, before + 6); // longer than it takes to that place
 

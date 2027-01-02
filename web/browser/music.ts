@@ -254,35 +254,62 @@ export async function record(page: Page) {
       }
     })`;
     const blocks: unknown[] = [];
-    class Recorded extends AudioContext {
+    class RecordedContext extends AudioContext {
       private readonly out: GainNode;
+      /** From the moment that `holdSound` has named until it goes on. */
+      isHeld = false;
       constructor(options?: AudioContextOptions) {
         // Not at the rate of this machine's loudspeakers: headphones that are used as a headset have 16 kHz, and a
         // block is 8 ms then.
         super({ ...options, sampleRate: 44_100 });
+        // The first of all listeners: the app does not hear of it.
+        this.addEventListener('statechange', (event) => {
+          if (this.isHeld) event.stopImmediatePropagation();
+        });
         this.out = new GainNode(this);
         this.out.connect(super.destination);
         Object.assign(window, { recorded: { context: this, blocks } });
         const module = URL.createObjectURL(new Blob([recorder], { type: 'text/javascript' }));
         void this.audioWorklet.addModule(module).then(() => {
           const node = new AudioWorkletNode(this, 'recorder', { numberOfOutputs: 0 });
-          node.port.onmessage = ({ data }) => blocks.push(...(data as unknown[]));
+          node.port.onmessage = ({ data }) => {
+            const last = data as Block[];
+            blocks.push(...last);
+            const { holdAt } = window as Recorded;
+            const isThere = ({ left, right }: Block) =>
+              `${left.toFixed(2)} ${right.toFixed(2)}` === holdAt;
+            if (this.isHeld || !last.some(isThere)) return;
+            this.isHeld = true;
+            void this.suspend().then(() => {
+              delete (window as Recorded).holdAt;
+            });
+          };
           this.out.connect(node);
         });
+      }
+      override get state() {
+        return this.isHeld ? 'running' : super.state;
       }
       override get destination(): AudioDestinationNode {
         return this.out as unknown as AudioDestinationNode;
       }
     }
-    Object.assign(window, { AudioContext: Recorded });
+    Object.assign(window, { AudioContext: RecordedContext });
   });
 }
 
-type Recorded = Window & { recorded?: { context: AudioContext; blocks: Block[] } };
+type Recorded = Window & {
+  recorded?: { context: AudioContext & { isHeld: boolean }; blocks: Block[] };
+  /** What is to be heard when the sound is held, as `holdSound` says it. Gone once it stands still. */
+  holdAt?: string;
+};
 
 /** The whole record so far. */
 export const blocksOf = (page: Page) =>
   page.evaluate(() => (window as unknown as Recorded).recorded?.blocks ?? []);
+
+/** How long a test waits for the music, in milliseconds: on a busy machine it comes late. */
+const LONG = 30_000;
 
 /** What comes out now, left and right. */
 export const levelOf = (page: Page) => async () => {
@@ -295,13 +322,37 @@ export const levelOf = (page: Page) => async () => {
 
 /** Waits until this is what comes out. */
 export const hears = (page: Page, ...level: [left: number, right: number]) =>
-  expect.poll(levelOf(page), { intervals: [50] }).toEqual(level);
+  expect.poll(levelOf(page), { intervals: [50], timeout: LONG }).toEqual(level);
 
 /** Waits until the sound has come this far, in seconds of the audio context. */
 export const comesTo = (page: Page, time: number) =>
   expect
-    .poll(async () => (await blocksOf(page)).at(-1)?.time, { timeout: 30_000 })
+    .poll(async () => (await blocksOf(page)).at(-1)?.time, { timeout: LONG })
     .toBeGreaterThan(time);
+
+/**
+ * The next time that this is what comes out, the time of the sound stands still, until it `goesOn`. The app is not told:
+ * what is pressed meanwhile comes at that moment of the music, however long the machine takes for it.
+ */
+export async function holdSound(page: Page, ...level: [left: number, right: number]) {
+  const at = level.map((one) => one.toFixed(2)).join(' ');
+  await page.evaluate((at) => {
+    (window as Recorded).holdAt = at;
+  }, at);
+  return {
+    isHeld: () =>
+      expect
+        .poll(() => page.evaluate(() => (window as Recorded).holdAt), { timeout: LONG })
+        .toBeUndefined(),
+    goesOn: () =>
+      page.evaluate(async () => {
+        const { context } = (window as Recorded).recorded ?? {};
+        if (!context) return;
+        await context.resume();
+        context.isHeld = false;
+      }),
+  };
+}
 
 /** The lowest and the highest level on the left in the last third of a second: some pulses. */
 export const swingOf = (page: Page) => async () => {

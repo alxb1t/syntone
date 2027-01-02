@@ -14,6 +14,7 @@ import {
   give,
   hears,
   hold,
+  holdSound,
   largestStep,
   LEFT,
   levelOf,
@@ -136,15 +137,20 @@ test('Next and Previous fade to the other track in a second', async ({ page }) =
   expect(longestSilence(all)).toBeLessThan(0.01);
 });
 
+/** What is heard after a quarter of it, as LEFT fades into RIGHT. */
+const EARLY_IN_A_FADE = [0.46, 0.2] as const;
+
 test('a second press during a fade acts at once', async ({ page }) => {
   // The third one is not heard, so what is left of the other two is.
   await open(page, [{ ...LEFT, length: 6 }, RIGHT, { ...BOTH, level: [0, 0] }]);
+  const sound = await holdSound(page, ...EARLY_IN_A_FADE);
   await press(page, 'Play');
-  // The first one ends with a fade of 3 s. The press comes early in it.
+  // The first one ends with a fade of 3 s, and both are heard.
+  await sound.isHeld();
   await expect(track(page)).toHaveText('right');
-  await expect.poll(async () => (await levelOf(page)())[1]).toBeGreaterThan(0.05);
   await press(page, 'Next');
   await expect(track(page)).toHaveText('both');
+  await sound.goesOn();
   await hears(page, 0, 0);
 
   const blocks = await blocksOf(page);
@@ -222,9 +228,11 @@ test('a next track that comes only after the end starts then', async ({ page }) 
 
 test('Pause during a fade holds it, and Play goes on with it', async ({ page }) => {
   await open(page, [{ ...LEFT, length: 6 }, RIGHT]);
+  const sound = await holdSound(page, ...EARLY_IN_A_FADE);
   await press(page, 'Play');
-  await expect.poll(async () => (await levelOf(page)())[1]).toBeGreaterThan(0.02); // of 3 s
+  await sound.isHeld();
   await press(page, 'Pause');
+  await sound.goesOn();
   await expect.poll(stateOf(page)).toBe('suspended');
   const { time = NaN } = (await blocksOf(page)).at(-1) ?? {};
 
