@@ -10,6 +10,7 @@ import { countDecoded, WITH_GC } from './decoded';
 import {
   blocksOf,
   CLICK,
+  gate,
   hears,
   largestStep,
   LEFT,
@@ -46,6 +47,27 @@ test('the one after the next is loaded only once the one before has faded out', 
     await expect.poll(decoded).toBe(2 + i);
   }
   expect(await most()).toBe(2);
+});
+
+test('the one that has faded out is not held until all of the one in its place has come', async ({
+  page,
+}) => {
+  const { decoded, most } = await countDecoded(page);
+  await open(page, TONES);
+  const { free, letGo } = gate();
+  await page.route(`/api/tracks/${nameOf(2)}/beats`, async (route) => {
+    await free;
+    await route.fallback();
+  });
+  await press(page, 'Play');
+  await heard(page, 0);
+  await expect.poll(decoded).toBe(2);
+  await press(page, 'Next');
+  await expect.poll(decoded).toBe(3); // its audio is here, and its beats are not
+  expect(await most()).toBe(2);
+  letGo();
+  await press(page, 'Next');
+  await heard(page, 2);
 });
 
 test('however often Next is pressed, there are never four', async ({ page }) => {
