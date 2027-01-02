@@ -491,6 +491,29 @@ import Testing
         #expect(isLevel(try record(second + 100), 0.5, 0))
     }
 
+    /// The second refusal comes while the first track is still on its way from the disk.
+    @Test func ofTwoThatAreRefusedTogetherTheOneThatPlayedFirstPlaysAgain() async throws {
+        let player = try await open([left, right])
+        player.play()
+        try await ready(player)
+        _ = try record(second)
+        files.held = ["left"]
+        let server = try folder.beginWriting("UPDATE meta SET schema_version = 5")
+        player.notForMe(left.id)
+        #expect(player.track?.name == "right" && player.isPlaying)
+        player.notForMe(right.id)
+        #expect(player.track == nil && !player.isPlaying)
+
+        try server.commit()
+        try await saved(player)
+        #expect(Set(player.tracksNotSaved.map(\.name)) == ["left", "right"])
+        files.held = []
+        try await until { player.isPlaying }
+        #expect(player.track?.name == "left")
+        try await ready(player)
+        #expect(isLevel(try record(2 * second), 0.5, 0))
+    }
+
     /// Whatever was pressed meanwhile, but for Pause.
     enum Press: CaseIterable { case next, seek, like, notForMe }
 

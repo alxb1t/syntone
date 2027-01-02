@@ -118,9 +118,9 @@ import os
     private var leaving: Set<String> = []
     /// Those of them that were pressed while the music played. Nobody has asked for silence since.
     private var wanted: Set<String> = []
-    /// The one of them that was refused last. It sounds again if the music, which has stopped, finds no
-    /// other that can be played: `docs/design/spec.md`, section 2.
-    private var comesBack: String?
+    /// Those of them that were refused since. Such a one sounds again if the music, which has stopped,
+    /// finds no other that can be played: `docs/design/spec.md`, section 2.
+    private var comesBack: Set<String> = []
     /// Those of which that was refused, and not pressed again since. The library may have taken it all the
     /// same.
     private var refused: Set<String> = []
@@ -244,7 +244,7 @@ import os
             if !leaving.isEmpty { output.press() }
             return wanted.formUnion(leaving)
         }
-        comesBack = nil
+        comesBack = []
         progress()
         output.press()
         goOn()
@@ -277,7 +277,7 @@ import os
     /// Nor does what is refused from now on sound again by itself.
     private func staySilent() {
         isPlaying = false
-        (wanted, comesBack) = ([], nil)
+        (wanted, comesBack) = ([], [])
     }
 
     // Without a track there is nothing to skip, though there may be a history.
@@ -480,7 +480,7 @@ import os
         let isMissing = unusable?.isOfNoLibrary ?? false
         guard isMissing || stored.tracks.contains(where: { $0.id == id }) else { return }
         refused.insert(id)
-        if isWanted { comesBack = id }
+        if isWanted { comesBack.insert(id) }
         tell(refusal, of: id)
         showLibrary { order.putBack(id) }
     }
@@ -728,8 +728,8 @@ import os
                 if isBroken { isBroken = false }
                 guard isPlaying else {
                     // It waits for Play, which comes here again. Only one that was refused waits for nobody.
-                    let isBack = turn.track == comesBack
-                    comesBack = nil
+                    let isBack = comesBack.contains(turn.track)
+                    comesBack = []
                     if isBack { goOn() }
                     return
                 }
@@ -848,7 +848,7 @@ import os
 
     /// There is no track to go on with, or none can be played. The next press of Play tries them again.
     private func stop() {
-        comesBack = nil
+        comesBack = []
         order.forward()
         isBroken = !cannot.isEmpty && order.current != nil
         show()
