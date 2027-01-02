@@ -37,7 +37,7 @@ struct Noise {
         Noise(left: one.left + next.left, right: one.right + next.right)
     }
 
-    private init(left: [Float], right: [Float]) {
+    init(left: [Float], right: [Float]) {
         (self.left, self.right) = (left, right)
     }
 

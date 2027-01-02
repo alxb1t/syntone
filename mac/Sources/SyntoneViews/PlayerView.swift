@@ -42,7 +42,7 @@ struct PlayerView: View {
 
     @ViewBuilder private var content: some View {
         // What was read before plays on when the library cannot be used any more.
-        if let refusal = player.refusal, player.track == nil, player.library.tracks.isEmpty {
+        if let refusal = player.refusal, !refusal.isOfNoLibrary, player.hasNothing {
             Text(refusal.message)
                 .style(.body)
                 .foregroundStyle(Tokens.Colour.text2)

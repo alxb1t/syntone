@@ -1,12 +1,12 @@
 import SwiftUI
 import SyntoneKit
 
-/// What went wrong while there is something to play, in one text: a library that cannot be used any more,
-/// tracks that cannot be played, a change that was not saved. No frame of the design has it.
+/// What went wrong with the music, in one text: `docs/design/spec.md`, section 4.1, has the sentences and their
+/// order. The web app has the same in `web/src/player/told.ts`.
 struct Told: Equatable {
     let text: String
-    /// The tracks it tells of, which stay told until the operator has seen it.
-    var tracks: [String] = []
+    /// Something in it stays until it was seen.
+    let isForOK: Bool
 
     /// Nil when all is well.
     @MainActor init?(by player: Player) {
@@ -17,23 +17,39 @@ struct Told: Equatable {
             words.append(contentsOf: [what].compactMap(\.self))
             if let why = why?.message, reasons.insert(why).inserted { words.append(why) }
         }
+        let silent = player.isBroken ? [] : player.cannotPlay
         if player.isBroken { words.append("None of these tracks can be played.") }
-        if let refusal = player.refusal { add(nil, refusal) }
+        if !silent.isEmpty {
+            words.append("\(Self.withOthers(silent.map(\.name))) cannot be played.")
+        }
+        // Without a track it stands in the place of that.
+        if let refusal = player.refusal {
+            if player.hasNothing { reasons.insert(refusal.message) } else { add(nil, refusal) }
+        }
         if let why = player.notSaved { add("The last choice was not saved.", why) }
-        if let first = player.tracksNotSaved.first {
-            let others = player.tracksNotSaved.count - 1
-            let what =
-                switch others {
-                case 0: "\(first.name) was not saved."
-                case 1: "\(first.name) and another track were not saved."
-                default: "\(first.name) and \(others) other tracks were not saved."
-                }
-            add(what, first.why)
+        let unsaved = player.tracksNotSaved
+        if let first = unsaved.first {
+            let verb = unsaved.count > 1 ? "were" : "was"
+            add("\(Self.withOthers(unsaved.map(\.name))) \(verb) not saved.", first.why)
         }
         if words.isEmpty { return nil }
         text = words.joined(separator: " ")
-        tracks = player.tracksNotSaved.map(\.id)
+        isForOK = !silent.isEmpty || player.notSaved != nil || !unsaved.isEmpty
     }
+
+    /// Several tracks by the name of the first.
+    private static func withOthers(_ names: [String]) -> String {
+        switch names.count {
+        case 1: names[0]
+        case 2: "\(names[0]) and another track"
+        default: "\(names[0]) and \(names.count - 1) other tracks"
+        }
+    }
+}
+
+extension Player {
+    /// Neither a track nor one that could be: what stands in its place says why.
+    var hasNothing: Bool { track == nil && library.tracks.isEmpty }
 }
 
 struct Notice: View {
@@ -47,9 +63,7 @@ struct Notice: View {
                 .foregroundStyle(Tokens.Colour.text1)
                 .lineLimit(5)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !told.tracks.isEmpty {
-                WordButton(word: "OK") { told.tracks.forEach(player.forgetNotSaved) }
-            }
+            if told.isForOK { WordButton(word: "OK") { player.noticeSeen() } }
         }
         .padding(.horizontal, Tokens.Space.s3)
         .padding(.vertical, 10)

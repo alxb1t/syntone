@@ -405,6 +405,44 @@ final class Pictures: WindowSuite {
         try await take("cannot-be-played", of: openWindow(for: player))
     }
 
+    /// Its name is in the notice, and another track plays.
+    @Test func oneCannotBePlayed() async throws {
+        try folder.addLibrary(of: Self.tracks)
+        try FileManager.default.removeItem(at: folder.audio(of: Self.tracks[0]))
+        let player = await start(played: .seconds(5047))
+        player.play()
+        try await ready(player)
+        try await take("one-cannot-be-played", of: openWindow(for: player))
+    }
+
+    /// As much as can be told at once, of tracks with long names.
+    @Test func allThatCanBeTold() async throws {
+        let tracks = (1...4).map { Self.track("\(Long.name) \($0)") }
+        let player = try await open(tracks)
+        for track in tracks[1...2] {
+            try FileManager.default.removeItem(at: folder.audio(of: track))
+        }
+        player.play()
+        try await ready(player)
+        try folder.run("UPDATE meta SET schema_version = 5")
+        player.setPulse(.high)
+        for track in tracks { player.setLiked(true, of: track.id) }
+        try await saved(player)
+        try await look(player)
+        try await take("all-that-can-be-told", of: openWindow(for: player))
+    }
+
+    @Test func noLibrary() async throws {
+        try await take("no-library", of: openWindow(for: await start()))
+    }
+
+    @Test func noLibraryWhileItPlays() async throws {
+        let (player, window) = try await openWindow()
+        try folder.removeLibrary()
+        try await look(player)
+        try await take("no-library-while-it-plays", of: window)
+    }
+
     @Test func favouritesWithoutALike() async throws {
         let (_, window) = try await openWindow(
             of: [Self.track("Low Tide")], plays: false, selection: "favourites = 1")

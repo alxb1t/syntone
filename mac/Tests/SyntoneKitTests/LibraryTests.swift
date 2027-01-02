@@ -89,7 +89,7 @@ extension LibraryFile {
         await #expect(throws: LibraryRefusal.otherVersion(5)) { try await library.beats(of: track) }
 
         try folder.removeLibrary()
-        await #expect(throws: LibraryRefusal.trackIsGone) { try await library.beats(of: track) }
+        await #expect(throws: none) { try await library.beats(of: track) }
         #expect(try folder.names() == [])
 
         try Data("no database".utf8).write(to: folder.database)
@@ -142,23 +142,42 @@ extension LibraryFile {
         #expect(tracks.allSatisfy { $0.loudness == nil })
     }
 
-    @Test func noFileIsAnEmptyLibraryAndNoneIsMade() async throws {
+    /// What is told of a folder without a library, which is not an empty one.
+    private var none: LibraryRefusal { .noLibrary(in: folder.url.path) }
+
+    @Test func aFolderWithoutALibraryIsNamedAndNoneIsMade() async throws {
         let nowhere = folder.url.appending(path: "nowhere")
 
-        #expect(try await library.read() == .empty)
-        #expect(try await LibraryFile(in: nowhere).read() == .empty)
+        await #expect(throws: none) { try await library.read() }
+        await #expect(throws: LibraryRefusal.noLibrary(in: nowhere.path)) {
+            try await LibraryFile(in: nowhere).read()
+        }
+        #expect(none.message == "There is no library in \(folder.url.path).")
 
         #expect(try folder.names() == [])
     }
 
+    /// As a server leaves it that was ended before it wrote anything.
+    @Test func anEmptyFileIsNoLibraryEither() async throws {
+        try Data().write(to: folder.database)
+        await #expect(throws: none) { try await library.read() }
+        #expect(try Data(contentsOf: folder.database).isEmpty)
+
+        try folder.addLibrary()
+        #expect(try await library.hasChanged())
+        #expect(try await library.read().tracks.count == 6)
+    }
+
     @Test func aLibraryThatIsMadeLaterIsReadThen() async throws {
         try folder.addLibrary()
+        _ = try await library.read()
         let away = folder.url.appending(path: "away.db")
         try FileManager.default.moveItem(at: folder.database, to: away)
-        #expect(try await library.read() == .empty)
+        await #expect(throws: none) { try await library.read() }
 
         try FileManager.default.moveItem(at: away, to: folder.database)
 
+        #expect(try await library.hasChanged())  // though it is the very same
         #expect(try await library.read().tracks.count == 6)
     }
 
@@ -200,9 +219,9 @@ extension LibraryFile {
     }
 
     @Test func aFileThatComesOrGoesIsAChange() async throws {
+        // It is looked for again and again.
+        await #expect(throws: none) { try await library.read() }
         #expect(try await library.hasChanged())
-        #expect(try await library.read() == .empty)
-        #expect(try await library.hasChanged() == false)
 
         try folder.addLibrary()
         #expect(try await library.hasChanged())
@@ -210,9 +229,8 @@ extension LibraryFile {
 
         try folder.removeLibrary()
         #expect(try await library.hasChanged())
-        #expect(try await library.read() == .empty)
-        #expect(try await library.hasChanged() == false)
-        await #expect(throws: LibraryRefusal.self) {
+        await #expect(throws: none) { try await library.read() }
+        await #expect(throws: none) {
             try await library.save(liked: true, of: "20260301-090200-classical")
         }
         #expect(try folder.names() == [])
@@ -418,16 +436,16 @@ extension LibraryFile {
     }
 
     @Test func withoutALibraryThereAreNoSettingsAndNoneAreSaved() async throws {
-        #expect(try await library.selection() == nil)
+        await #expect(throws: none) { try await library.selection() }
 
-        await #expect(throws: LibraryRefusal.self) {
+        await #expect(throws: none) {
             try await library.save(pulses: ["Calm": .low])
         }
-        await #expect(throws: LibraryRefusal.self) {
+        await #expect(throws: none) {
             try await library.save(selection: .everything)
         }
-        await #expect(throws: LibraryRefusal.self) { try await library.save(liked: true, of: "a") }
-        await #expect(throws: LibraryRefusal.self) { try await library.saveNotForMe("a") }
+        await #expect(throws: none) { try await library.save(liked: true, of: "a") }
+        await #expect(throws: none) { try await library.saveNotForMe("a") }
 
         #expect(try folder.names() == [])
     }

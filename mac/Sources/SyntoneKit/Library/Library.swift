@@ -17,6 +17,13 @@ public struct Library: Equatable, Sendable {
     public internal(set) var pulses: [String: PulseStrength]
     /// Those that can be played, the newest first.
     public internal(set) var tracks: [Track]
+    /// The `id`s of those that are not for me. They are there still, and can be brought back in the web app.
+    var notForMe: Set<String> = []
+
+    /// Whether there is still anything to say of this track.
+    func knows(_ track: String) -> Bool {
+        notForMe.contains(track) || tracks.contains { $0.id == track }
+    }
 
     public func count(of selection: Selection) -> Int { tracks.count(where: selection.contains) }
 

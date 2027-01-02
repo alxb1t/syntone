@@ -2,7 +2,7 @@ import SwiftUI
 import SyntoneKit
 
 /// Stands in the place of the track when there is none, with what else to play. In an empty library there
-/// is nothing else.
+/// is nothing else, and a folder without a library is no empty one: it is named.
 struct NoTrack: View {
     let player: Player
 
@@ -12,7 +12,12 @@ struct NoTrack: View {
         let isEmpty = player.library.tracks.isEmpty
         Fading(comes: reducesMotion ? nil : Tokens.Motion.fadeState, leaves: nil) {
             VStack(alignment: .leading, spacing: Tokens.Space.s3) {
-                if isEmpty {
+                if isEmpty, let refusal = player.refusal {
+                    Text(refusal.message)
+                        .style(.control.with(line: 22, weight: 400))
+                        .foregroundStyle(Tokens.Colour.text1)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if isEmpty {
                     title("No tracks yet")
                     Text("Tracks are made in the web app.")
                         .style(.control.with(line: 22, weight: 400))

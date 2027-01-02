@@ -2,56 +2,53 @@ import Testing
 
 @testable import SyntoneKit
 
-/// The cases of the web app: `web/src/player/sitting.test.ts`.
+/// `docs/sitting.test-vector.json`: the numbers that both apps are tested with. All times are in seconds.
+struct SittingVector: Decodable {
+    struct Case: Decodable, CustomTestStringConvertible {
+        struct Start: Decodable {
+            let played, last: Double
+        }
+        struct Step: Decodable {
+            let now, sound: Double
+            let isOver: Bool
+            let played, last: Double
+        }
+        let name: String
+        let start: Start
+        let steps: [Step]
+        var testDescription: String { name }
+    }
+
+    struct Face: Decodable, CustomTestStringConvertible {
+        let seconds: Double
+        let face: String
+        var testDescription: String { "\(seconds) s are \(face)" }
+    }
+
+    let cases: [Case]
+    let faces: [Face]
+
+    static let page: Self = sharedNumbers("sitting")
+}
+
 @Suite struct SittingTests {
-    let noon = Duration.seconds(12 * 3600)
-    let minute = Duration.seconds(60)
-    var sitting: Sitting { Sitting(played: .seconds(100), last: noon) }
-
-    private func after(_ time: Duration, sound: Duration = .zero) -> Sitting {
-        var sitting = sitting
-        sitting.goOn(at: noon + time, after: sound)
-        return sitting
+    @Test(arguments: SittingVector.page.cases)
+    func theSittingIsTheOneOfThePage(given: SittingVector.Case) {
+        var sitting = Sitting(
+            played: .seconds(given.start.played), last: .seconds(given.start.last))
+        for step in given.steps {
+            let (now, sound) = (Duration.seconds(step.now), Duration.seconds(step.sound))
+            #expect(sitting.isOver(at: now, after: sound) == step.isOver, "at \(step.now)")
+            sitting.goOn(at: now, after: sound)
+            #expect(abs(sitting.played / .seconds(1) - step.played) < 0.000001, "at \(step.now)")
+            #expect(abs(sitting.last / .seconds(1) - step.last) < 0.000001, "at \(step.now)")
+        }
     }
 
-    @Test func whatWasPlayedIsAddedUp() {
-        var sitting = sitting
-        sitting.goOn(at: noon + .seconds(0.25), after: .seconds(0.25))
-        #expect(sitting == Sitting(played: .seconds(100.25), last: noon + .seconds(0.25)))
-        sitting.goOn(at: noon + .seconds(0.5), after: .seconds(0.25))
-        #expect(sitting.played == .seconds(100.5))
-    }
-
-    @Test func itStandsWhileNothingSounds() {
-        #expect(after(minute * 29) == sitting)
-        // Many looks at it are no sound.
-        var looked = sitting
-        for minutes in [10, 20, 30] { looked.goOn(at: noon + minute * minutes) }
-        #expect(looked.played == .zero)
-    }
-
-    @Test func after30MinutesWithoutASoundAnotherOneStartsAt0() {
-        #expect(after(minute * 30 - .milliseconds(1)).played == .seconds(100))
-        #expect(after(minute * 30).played == .zero)
-        #expect(after(minute * 480, sound: .seconds(0.25)).played == .seconds(0.25))
-    }
-
-    @Test func itSaysWhenAnotherOneStarts() {
-        #expect(!sitting.isOver(at: noon + minute * 30 - .milliseconds(1)))
-        #expect(sitting.isOver(at: noon + minute * 30))
-        // It sounded all the time.
-        #expect(!sitting.isOver(at: noon + minute * 60, after: .seconds(3600)))
-    }
-
-    @Test func whenItSoundedAllTheTimeItHasGoneOn() {
-        #expect(after(minute * 60, sound: .seconds(3600)).played == .seconds(3700))
-    }
-
-    @Test(
-        arguments: [
-            (0, "0:00:00"), (59, "0:00:59"), (5047, "1:24:07"), (36_000, "10:00:00"),
-        ])
-    func theClockShowsHoursMinutesAndSeconds(seconds: Int, face: String) {
-        #expect(Sitting.face(of: seconds) == face)
+    /// The very way from the sitting to the window: `Player` keeps the whole seconds.
+    @Test(arguments: SittingVector.page.faces)
+    func theClockShowsHoursMinutesAndWholeSeconds(given: SittingVector.Face) {
+        let sitting = Sitting(played: .seconds(given.seconds), last: .zero)
+        #expect(Sitting.face(of: sitting.seconds) == given.face)
     }
 }

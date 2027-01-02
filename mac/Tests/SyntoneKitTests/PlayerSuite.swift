@@ -16,6 +16,9 @@ import Testing
     /// Called whenever a next track is chosen.
     var onChoice: () -> Void = {}
 
+    /// What the player has told the log of the Mac: which track could not be played, and why.
+    private(set) var logged: [(track: String, fault: any Error)] = []
+
     /// The tracks stand still, each at a level of its own: a step from one sample to the next is made by
     /// the player.
     let left = PlayerSuite.tone("left", 0.5, 0)
@@ -98,13 +101,26 @@ import Testing
             library: LibraryFile(in: folder.url, patience: 60), output: recorder.output,
             defaults: folder.defaults,
             time: time.time, played: played,
-            choose: { [unowned self] in
-                onChoice()
+            // A track may still be on its way to the player when the test is over, and the suite is gone.
+            choose: { [weak self] in
+                self?.onChoice()
                 return $0.lowerBound
             },
             open: { [files, folder] in
                 try await files.open($0, at: $1, beats: $2, in: folder.url)
-            })
+            },
+            log: { [weak self] in self?.logged.append(($0, $1)) })
+    }
+
+    private func away(_ track: TestTrack) -> URL { folder.url.appending(path: "\(track.id).away") }
+
+    /// Its file is not there, until it is brought back.
+    func takeAway(_ track: TestTrack) throws {
+        try FileManager.default.moveItem(at: folder.audio(of: track), to: away(track))
+    }
+
+    func bringBack(_ track: TestTrack) throws {
+        try FileManager.default.moveItem(at: away(track), to: folder.audio(of: track))
     }
 
     /// The tracks that can be played, by their names.

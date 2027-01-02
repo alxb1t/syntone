@@ -6,10 +6,8 @@ import Testing
 @Suite struct SceneryTests {
     private let start = Duration.seconds(1_000_000)
 
-    private func playing(_ track: String? = "one", hue: Double = 285, fade: Double = 4)
-        -> Scenery.State
-    {
-        Scenery.State(track: track, hue: hue, fade: fade)
+    private func playing(_ track: String? = "one", hue: Double = 285) -> Scenery.State {
+        Scenery.State(track: track, hue: hue)
     }
 
     private func changed(_ state: Scenery.State, _ change: (inout Scenery.State) -> Void)
@@ -61,11 +59,11 @@ import Testing
     @Test func aFadeWantsMoreFramesThanTheDrift() {
         var scenery = Scenery(playing("one"), at: start)
         #expect(scenery.interval == 0.5)
-        scenery.show(playing("two", fade: 1), at: start)
+        scenery.show(playing("two"), at: start)
         #expect(scenery.interval == 0.1)
-        _ = scenery.frame(at: start + .seconds(1))
+        _ = scenery.frame(at: start + .seconds(4))
         #expect(scenery.interval == 0.5)
-        scenery.show(changed(playing("two")) { $0.isPickerOpen = true }, at: start + .seconds(1))
+        scenery.show(changed(playing("two")) { $0.isPickerOpen = true }, at: start + .seconds(4))
         #expect(scenery.interval == 0.1)
     }
 
@@ -159,10 +157,10 @@ import Testing
 
     // MARK: From one track to the next
 
-    @Test func thePictureFadesIntoTheNextAsLongAsTheSoundDoes() {
+    @Test func thePictureFadesIntoTheNextInFourSeconds() {
         var scenery = Scenery(playing("one"), at: start)
         let change = start + .seconds(100)
-        scenery.show(playing("two", fade: 4), at: change)
+        scenery.show(playing("two"), at: change)
         #expect(seen(scenery.frame(at: change)) == ["one 1.0", "two 0.0"])
         let later = scenery.frame(at: change + .seconds(1))
         #expect(seen(later) == ["one 1.0", "two 0.25"])
@@ -172,38 +170,40 @@ import Testing
     }
 
     @Test func pausedItFadesTooAndThenRests() {
-        let paused = { (track: String) in changed(playing(track, fade: 1)) { $0.isPaused = true } }
+        let paused = { (track: String) in changed(playing(track)) { $0.isPaused = true } }
         var scenery = Scenery(paused("one"), at: start)
         scenery.show(paused("two"), at: start)
         #expect(scenery.interval != nil)
         #expect(
-            seen(scenery.frame(at: start + .milliseconds(500))) == ["one 1.0", "two 0.5"])
-        #expect(seen(scenery.frame(at: start + .seconds(1))) == ["two 1.0"])
+            seen(scenery.frame(at: start + .seconds(2))) == ["one 1.0", "two 0.5"])
+        #expect(seen(scenery.frame(at: start + .seconds(4))) == ["two 1.0"])
         #expect(scenery.interval == nil)
     }
 
     @Test func aSecondChangeDuringTheFirstLiesOverBoth() {
         var scenery = Scenery(playing("one"), at: start)
-        scenery.show(playing("two", fade: 4), at: start)
-        scenery.show(playing("three", fade: 1), at: start + .seconds(2))
+        scenery.show(playing("two"), at: start)
+        scenery.show(playing("three"), at: start + .seconds(2))
         #expect(
-            seen(scenery.frame(at: start + .milliseconds(2500))) == [
-                "one 1.0", "two 0.63", "three 0.5",
+            seen(scenery.frame(at: start + .seconds(3))) == [
+                "one 1.0", "two 0.75", "three 0.25",
             ])
-        #expect(seen(scenery.frame(at: start + .seconds(3))) == ["three 1.0"])
+        #expect(
+            seen(scenery.frame(at: start + .seconds(5))) == ["two 1.0", "three 0.75"])
+        #expect(seen(scenery.frame(at: start + .seconds(6))) == ["three 1.0"])
     }
 
     @Test func quickChangesPileUpNoPicturesAndEndWithTheLast() {
         var scenery = Scenery(playing("0"), at: start)
         for i in 1...6 {
-            scenery.show(playing("\(i)", fade: 1), at: start + .milliseconds(100 * i))
+            scenery.show(playing("\(i)"), at: start + .milliseconds(100 * i))
             #expect(scenery.frame(at: start + .milliseconds(100 * i)).pictures.count <= 3)
         }
         // The first of the fades is over, and the last track has its turn.
-        let next = scenery.frame(at: start + .milliseconds(1200))
+        let next = scenery.frame(at: start + .milliseconds(4200))
         #expect(next.pictures.map(\.track) == ["2", "6"])
         #expect(scenery.interval != nil)
-        #expect(seen(scenery.frame(at: start + .milliseconds(2200))) == ["6 1.0"])
+        #expect(seen(scenery.frame(at: start + .milliseconds(8200))) == ["6 1.0"])
     }
 
     @Test func eachPictureHasANumberOfItsOwn() {
@@ -226,9 +226,9 @@ import Testing
 
     @Test func withoutATrackItFadesToTheRingsAndRests() {
         var scenery = Scenery(playing("one"), at: start)
-        scenery.show(playing(nil, fade: 1), at: start)
+        scenery.show(playing(nil), at: start)
         #expect(scenery.interval != nil)
-        let end = scenery.frame(at: start + .seconds(1))
+        let end = scenery.frame(at: start + .seconds(4))
         #expect(seen(end) == ["none 1.0"])
         #expect(end.light == .full)
         #expect(scenery.interval == nil)

@@ -388,7 +388,7 @@ import Testing
         }
         try await look(player)
         try await until { !window.isPickerOpen }
-        #expect(player.library.categories.isEmpty)
+        #expect(player.library.tracks.isEmpty)
         #expect(player.isPlaying)
         #expect(try record(second).left.allSatisfy { $0 == 0.5 })
     }

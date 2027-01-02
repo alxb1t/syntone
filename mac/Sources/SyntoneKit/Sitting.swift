@@ -10,6 +10,9 @@ struct Sitting: Equatable {
     /// When it was heard last, by the clock that gives `now` below.
     private(set) var last: Duration
 
+    /// What was played, in whole seconds: a part of one is cut off.
+    var seconds: Int { Int(played / .seconds(1)) }
+
     /// Another sitting starts then, if there is no sound before.
     var end: Duration { last + Self.pause }
 

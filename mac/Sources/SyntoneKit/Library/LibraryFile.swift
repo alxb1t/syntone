@@ -42,7 +42,7 @@ public actor LibraryFile {
     }
 
     /// The tracks to play and what sorts them, and the last selection, of either app, at the same
-    /// moment. When there is no library yet, an empty one and none.
+    /// moment.
     func contents() throws(LibraryRefusal) -> (library: Library, selection: Selection?) {
         // Before it: what is written meanwhile counts as a change, whether it is read or not.
         let moment = try moment()
@@ -57,11 +57,17 @@ public actor LibraryFile {
                 },
                 moods: moods.map(\.name),
                 pulses: Dictionary(uniqueKeysWithValues: moods.map { ($0.name, $0.pulse) }),
-                tracks: try Self.tracks(in: database))
+                tracks: try Self.tracks(in: database),
+                notForMe: Set(
+                    try database.rows(
+                        "SELECT track FROM verdicts WHERE not_for_me_at IS NOT NULL"
+                    ) { $0.text(0) }))
             return (library: library, selection: try Self.selection(in: database))
         }
-        seen = moment
-        return contents ?? (.empty, nil)
+        // What comes later is read, whatever there was before.
+        seen = contents == nil ? nil : moment
+        guard let contents else { throw .noLibrary(in: folder.path) }
+        return contents
     }
 
     /// Whether anybody else has written since all was read last, or a file has come or gone. Cheap
@@ -96,6 +102,7 @@ public actor LibraryFile {
         } catch {
             throw Self.refusal(for: error, LibraryRefusal.unreadable)
         }
+        if let missing { throw missing }
         guard let found else { throw .trackIsGone }
         guard let beats = try? JSONDecoder().decode([Double].self, from: Data(found.utf8)) else {
             throw .badBeats(of: track.name)
@@ -153,7 +160,7 @@ public actor LibraryFile {
         folder.appending(path: "library/\(track.id).flac")
     }
 
-    /// Nil when there is no library yet.
+    /// Nil when there is no library.
     private func reading<Value>(_ body: (Database) throws -> Value) throws(LibraryRefusal) -> Value?
     {
         try refusing(LibraryRefusal.unreadable) {
@@ -171,7 +178,7 @@ public actor LibraryFile {
     ) throws(LibraryRefusal) -> Value {
         try refusing(LibraryRefusal.unwritable) {
             guard let database = try opened() else {
-                throw LibraryRefusal.unwritable("there is none yet")
+                throw LibraryRefusal.noLibrary(in: folder.path)
             }
             return try database.writing {
                 // Again each time: the server may have upgraded the file since.
@@ -183,10 +190,17 @@ public actor LibraryFile {
 
     private nonisolated var file: URL { folder.appending(path: "syntone.db") }
 
+    /// Told when the folder has no library now. Nobody waits for it: no database is opened.
+    nonisolated var missing: LibraryRefusal? {
+        Database.isMissing(file) ? .noLibrary(in: folder.path) : nil
+    }
+
     /// Nil when there is no file. The one that is there now: an open file goes on living when it is
     /// removed or another takes its place, and what is written to it then is lost.
     private func opened() throws -> Database? {
-        if let database, database.place == Database.Place(of: file) { return database }
+        if let database, database.place == Database.Place(of: file), missing == nil {
+            return database
+        }
         database = nil
         database = try Database(at: file, patience: patience)
         return database
