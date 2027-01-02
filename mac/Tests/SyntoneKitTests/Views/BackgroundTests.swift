@@ -71,23 +71,10 @@ import Testing
         await window.press(.right)
         try await until { view.state.track == cinematic.id }
         #expect(view.state.hue == 285)
-        #expect(view.state.fade == player.fade)
         try await window.click("Everything, 2 tracks")
         try await until { view.state.isPickerOpen }
         await window.press(.escape)
         try await until { !view.state.isPickerOpen }
-    }
-
-    @Test func theFadeIsThatOfTheSound() async throws {
-        let short = Self.tone("short", 0.5, 0, seconds: 6)
-        let player = try await open([short, right])
-        let view = try background(of: await openWindow(for: player))
-        player.play()
-        try await ready(player)
-        _ = try record(5 * second)
-        try await until { view.state.track == right.id }
-        #expect(view.state.fade == player.fade)
-        #expect(player.fade > 1)
     }
 
     @Test func withoutATrackThereAreOnlyTheRings() async throws {
@@ -121,8 +108,14 @@ import Testing
         let drifting = view.frames
         try await pass(.milliseconds(100), of: view, in: 10)
         #expect(view.frames > drifting)
-        try await pass(.milliseconds(900), of: view, in: 90)
-        #expect((9...11).contains(view.frames - drifting))
+        // It takes its 4 seconds, though the sound has changed in one after the press.
+        #expect(player.fade == 1)
+        try await pass(.milliseconds(3800), of: view, in: 380)
+        #expect((36...41).contains(view.frames - drifting))
+        try await pass(.milliseconds(200), of: view, in: 20)
+        let faded = view.frames
+        try await pass(.seconds(10), of: view, in: 400)
+        #expect((19...21).contains(view.frames - faded))
     }
 
     @Test func pausedItIsNotDrawnAgainOnceItHasFaded() async throws {
