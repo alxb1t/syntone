@@ -92,8 +92,8 @@ the track that plays, and it counts for every track of that mood, in both apps.
 ### `tracks`
 
 What was asked for and what was measured in the audio, also for the tracks of the prototype. The columns from `length` on
-are the measured ones. Of the others only `category` and `mood` change: the web app's Library can put them right, and
-measuring a track again leaves them alone.
+are the measured ones: the server measures a track once, before it writes its row. Only `category` and `mood` change after
+that: the web app's Library can put them right.
 
 A track that is *not for me* can be deleted in the web app's Library, for good: its row here and its row in `verdicts`
 go together, and then its audio. When the server ends between the two, or cannot remove the audio, that is a file that
@@ -114,7 +114,7 @@ is removed.
 | `asked_tempo` | real | the tempo asked for |
 | `asked_length` | real | the length asked for |
 | `made_at` | text | when it was made; of a track of a session, when its making began |
-| `length` | real? | the length of the audio. Empty: the track is not measured yet, and is not played |
+| `length` | real? | the length of the audio. Empty: the track is not measured, and is not played. The server writes none like that |
 | `sample_rate` | integer? | in Hz; empty until measured |
 | `loudness` | real? | integrated loudness in LUFS; empty for silence too |
 | `tempo` | real? | the tempo found; empty when no beat was found |
@@ -124,8 +124,8 @@ is removed.
 
 ### `verdicts`
 
-What the listener said. Measuring a track never touches it. **A track that nothing was said of has no row here**, which
-means the same as a row of zeros and empty columns.
+What the listener said. **A track that nothing was said of has no row here**, which means the same as a row of
+zeros and empty columns.
 
 | column | type | holds |
 |---|---|---|

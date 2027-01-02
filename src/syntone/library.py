@@ -312,9 +312,6 @@ class Library:
                 self.set_not_for_me(new.id, not_for_me_at)
         return self.track(new.id)
 
-    def set_measured(self, id: str, measured: Measurement) -> None:
-        self._update(id, _measured_columns(measured))
-
     def set_category(self, id: str, category: str) -> None:
         self._update(id, {"category": category})
 
